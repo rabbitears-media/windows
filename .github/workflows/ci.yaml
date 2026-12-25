@@ -7,7 +7,7 @@ name: ci
 # `branches` is spelled out: a bare `push:` also matches tags.
 on:
   push:
-    branches: ['**']
+    branches: ["**"]
 
 concurrency:
   group: ci-${{ github.ref }}
