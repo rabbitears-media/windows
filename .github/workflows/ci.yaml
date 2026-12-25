@@ -63,11 +63,16 @@ jobs:
           path: dist
           retention-days: 7
 
-  package-xbox:
+  # The one Windows job a push runs: both apps' packages, as a release makes them.
+  package:
     needs: [test-unit, build]
-    if: startsWith(github.ref, 'refs/heads/shell')
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/shell')
     runs-on: windows-2025
     timeout-minutes: 30
+    env:
+      # Without them, each package.ps1 signs with a throwaway certificate.
+      WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+      WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -76,45 +81,28 @@ jobs:
         with:
           name: dist
           path: dist
-      # Without the secrets, package.ps1 signs with a throwaway certificate.
       - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode SideloadOnly
-        env:
-          XBOX_SIGNING_PFX_BASE64: ${{ secrets.XBOX_SIGNING_PFX_BASE64 }}
-          XBOX_SIGNING_PFX_PASSWORD: ${{ secrets.XBOX_SIGNING_PFX_PASSWORD }}
       - uses: actions/upload-artifact@v7
         with:
           name: xbox-sideload
           path: build/xbox
           if-no-files-found: error
           retention-days: 7
-      # What Partner Center takes; the Store signs it.
-      - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode StoreUpload
-      - uses: actions/upload-artifact@v7
-        with:
-          name: xbox-store
-          path: build/xbox/**/*.msixupload
-          if-no-files-found: error
-          retention-days: 7
-
-  package-desktop:
-    needs: [test-unit, build]
-    if: startsWith(github.ref, 'refs/heads/shell')
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/download-artifact@v8
-        with:
-          name: dist
-          path: dist
       - run: pwsh -NoProfile -File shells/desktop/package.ps1 -Mode SideloadOnly
-        env:
-          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
-          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-sideload
           path: build/desktop
+          if-no-files-found: error
+          retention-days: 7
+      # What Partner Center takes; the Store signs it.
+      - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode StoreUpload
+      - run: pwsh -NoProfile -File shells/desktop/package.ps1 -Mode StoreUpload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: store
+          path: |
+            build/xbox/**/*.msixupload
+            build/desktop/*.msixupload
+          if-no-files-found: error
           retention-days: 7

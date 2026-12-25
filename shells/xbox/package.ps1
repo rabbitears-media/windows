@@ -5,7 +5,7 @@ Packages the web app in dist/ as the Xbox app, into build/xbox/. Windows only.
 .DESCRIPTION
 SideloadOnly: a signed .msix with its .cer and the dependency packages, which
 Device Portal installs together. It signs with the PFX in
-XBOX_SIGNING_PFX_BASE64 (password XBOX_SIGNING_PFX_PASSWORD) when set, else
+WINDOWS_SIGNING_PFX_BASE64 (password WINDOWS_SIGNING_PFX_PASSWORD) when set, else
 with a throwaway self-signed certificate; either way the certificate subject
 must equal the manifest's Publisher.
 
@@ -107,11 +107,11 @@ $certificate = $null
 $throwaway = $false
 if ($Mode -eq 'SideloadOnly') {
     $publisher = ([xml](Get-Content $manifest -Raw)).Package.Identity.Publisher
-    if ($env:XBOX_SIGNING_PFX_BASE64) {
-        Write-Host 'Signing with the PFX in XBOX_SIGNING_PFX_BASE64'
+    if ($env:WINDOWS_SIGNING_PFX_BASE64) {
+        Write-Host 'Signing with the PFX in WINDOWS_SIGNING_PFX_BASE64'
         $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]'PersistKeySet, UserKeySet'
         $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
-            [Convert]::FromBase64String($env:XBOX_SIGNING_PFX_BASE64), $env:XBOX_SIGNING_PFX_PASSWORD, $flags)
+            [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64), $env:WINDOWS_SIGNING_PFX_PASSWORD, $flags)
         $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
         $store.Open('ReadWrite')
         $store.Add($certificate)

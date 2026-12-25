@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 
 SOURCE=package.json
 # What ships in a package; What's new reads the changelogs.
-PATHS="src xbox.html vite.config.ts package.json package-lock.json shells changelog-xbox.json"
+PATHS="src xbox.html desktop.html vite.config.ts package.json package-lock.json shells changelog-xbox.json changelog-windows.json"
 
 die() { echo "error: $*" >&2; exit 1; }
 

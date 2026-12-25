@@ -34,10 +34,13 @@ jobs:
           path: dist
           retention-days: 7
 
-  xbox:
+  windows:
     needs: web
     runs-on: windows-2025
     timeout-minutes: 30
+    env:
+      WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+      WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,24 +51,32 @@ jobs:
           name: dist
           path: dist
       - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode SideloadOnly
-        env:
-          XBOX_SIGNING_PFX_BASE64: ${{ secrets.XBOX_SIGNING_PFX_BASE64 }}
-          XBOX_SIGNING_PFX_PASSWORD: ${{ secrets.XBOX_SIGNING_PFX_PASSWORD }}
       - uses: actions/upload-artifact@v7
         with:
           name: xbox-sideload
           path: build/xbox
+          if-no-files-found: error
           retention-days: 7
-      - run: pwsh -NoProfile -Command "Remove-Item -Recurse -Force build/xbox"
-      - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode StoreUpload
+      - run: pwsh -NoProfile -File shells/desktop/package.ps1 -Mode SideloadOnly
       - uses: actions/upload-artifact@v7
         with:
-          name: xbox-store
-          path: build/xbox
+          name: desktop-sideload
+          path: build/desktop
+          if-no-files-found: error
+          retention-days: 7
+      - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode StoreUpload
+      - run: pwsh -NoProfile -File shells/desktop/package.ps1 -Mode StoreUpload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: store
+          path: |
+            build/xbox/**/*.msixupload
+            build/desktop/*.msixupload
+          if-no-files-found: error
           retention-days: 7
 
   publish:
-    needs: xbox
+    needs: windows
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -81,8 +92,12 @@ jobs:
           path: build/xbox-sideload
       - uses: actions/download-artifact@v8
         with:
-          name: xbox-store
-          path: build/xbox-store
+          name: desktop-sideload
+          path: build/desktop-sideload
+      - uses: actions/download-artifact@v8
+        with:
+          name: store
+          path: build/store
       - run: make release TAG="$GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ github.token }}
