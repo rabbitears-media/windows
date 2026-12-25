@@ -3,11 +3,11 @@
 Packages the web app in dist/ as the Xbox app, into build/xbox/. Windows only.
 
 .DESCRIPTION
-SideloadOnly: a signed .msix with its .cer and the dependency packages, which
-Device Portal installs together. It signs with the PFX in
-WINDOWS_SIGNING_PFX_BASE64 (password WINDOWS_SIGNING_PFX_PASSWORD) when set, else
-with a throwaway self-signed certificate; either way the certificate subject
-must equal the manifest's Publisher.
+SideloadOnly: a signed, timestamped .msix with its .cer and the dependency
+packages, which Device Portal installs together. It signs with the PFX in
+WINDOWS_SIGNING_PFX_BASE64 (password WINDOWS_SIGNING_PFX_PASSWORD) when set, and
+the package's Publisher becomes the certificate's subject; else with a
+throwaway self-signed certificate for the manifest's Publisher.
 
 StoreUpload: the unsigned .msixupload Partner Center takes; the Store signs it.
 
@@ -101,51 +101,39 @@ $properties = @(
     '/p:AppxBundle=Never'
     "/p:AppxPackageDir=$out\"
     '/p:GenerateAppxPackageOnBuild=true'
+    # signtool signs the sideload package below; the Store signs uploads itself.
+    '/p:AppxPackageSigningEnabled=false'
 )
 
-$certificate = $null
-$throwaway = $false
+# A sideload package's Publisher must be its signing certificate's subject: the PFX's, else the
+# committed manifest's, which the throwaway certificate takes.
+$publisher = $null
 if ($Mode -eq 'SideloadOnly') {
-    $publisher = ([xml](Get-Content $manifest -Raw)).Package.Identity.Publisher
-    if ($env:WINDOWS_SIGNING_PFX_BASE64) {
-        Write-Host 'Signing with the PFX in WINDOWS_SIGNING_PFX_BASE64'
-        $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]'PersistKeySet, UserKeySet'
-        $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
-            [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64), $env:WINDOWS_SIGNING_PFX_PASSWORD, $flags)
-        $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
-        $store.Open('ReadWrite')
-        $store.Add($certificate)
-        $store.Close()
-    } else {
-        Write-Host "Signing with a throwaway self-signed certificate for $publisher"
-        $certificate = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature `
-            -FriendlyName 'Rabbit Ears Xbox sideload' -CertStoreLocation Cert:\CurrentUser\My `
-            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-        $throwaway = $true
-    }
-    if ($certificate.Subject -ne $publisher) {
-        throw "The certificate subject '$($certificate.Subject)' is not the manifest Publisher '$publisher'"
-    }
-    # Device Portal installs the package with this, to trust its signature.
-    $cer = (Get-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)").Export('Cert')
-    $properties += '/p:AppxPackageSigningEnabled=true'
-    $properties += "/p:PackageCertificateThumbprint=$($certificate.Thumbprint)"
     $properties += '/p:GenerateTestArtifacts=true'
-} else {
-    $properties += '/p:AppxPackageSigningEnabled=false'
+    if ($env:WINDOWS_SIGNING_PFX_BASE64) {
+        $pfxBytes = [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64)
+        $loaded = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+            $pfxBytes, [string]$env:WINDOWS_SIGNING_PFX_PASSWORD, 'EphemeralKeySet')
+        $publisher = $loaded.Subject
+        $cer = $loaded.Export('Cert')
+        $loaded.Dispose()
+    } else {
+        $publisher = ([xml](Get-Content $manifest -Raw)).Package.Identity.Publisher
+    }
+    Write-Host "Publisher $publisher"
 }
 
 # Stamped for this build only, so the committed manifest stays as written.
 $original = Get-Content $manifest -Raw
 try {
-    $stamped = $original -replace '(<Identity\b[^>]*?\bVersion=")[^"]*', "`${1}$version"
-    if ($stamped -eq $original) { throw 'Could not stamp the Version in Package.appxmanifest' }
-    Set-Content $manifest $stamped -NoNewline
+    [xml]$xml = $original
+    $xml.Package.Identity.Version = $version
+    if ($publisher) { $xml.Package.Identity.Publisher = $publisher }
+    $xml.Save($manifest)
     if (Test-Path $out) { Remove-Item $out -Recurse -Force }
     & $msbuild $project /restore /nologo /verbosity:minimal @properties
 } finally {
     Set-Content $manifest $original -NoNewline
-    if ($throwaway) { Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -ErrorAction Continue }
 }
 
 Write-Host "--- $out"
@@ -156,13 +144,39 @@ Get-ChildItem $out -Recurse -File | ForEach-Object {
 if ($Mode -eq 'SideloadOnly') {
     $package = Get-ChildItem $out -Recurse -Filter 'RabbitEars.Xbox_*.msix' | Select-Object -First 1
     if (-not $package) { throw "No package in $out" }
-    if (-not (Get-ChildItem $package.Directory -Filter *.cer)) {
-        $path = Join-Path $package.Directory "$($package.BaseName).cer"
-        [System.IO.File]::WriteAllBytes($path, $cer)
-        Write-Host "Wrote $path"
-    }
     $dependencies = Get-ChildItem $out -Recurse -Include *.appx, *.msix | Where-Object FullName -ne $package.FullName
     if (-not $dependencies) { throw "No dependency packages beside $($package.Name)" }
-} elseif (-not (Get-ChildItem $out -Recurse -Include *.msixupload, *.appxupload)) {
-    throw "No Store upload in $out"
+
+    $signTool = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin\10.*\x64\signtool.exe') |
+        Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1 -ExpandProperty FullName
+    if (-not $signTool) { throw 'signtool.exe is missing: install the Windows SDK' }
+    # Neither the PFX's copy on disk nor the throwaway certificate outlives the signing.
+    $pfx = $null
+    $created = $null
+    try {
+        if ($env:WINDOWS_SIGNING_PFX_BASE64) {
+            Write-Host 'Signing with the PFX in WINDOWS_SIGNING_PFX_BASE64'
+            $pfx = Join-Path ([IO.Path]::GetTempPath()) 'RabbitEars.Xbox-signing.pfx'
+            [IO.File]::WriteAllBytes($pfx, $pfxBytes)
+            $key = @('/f', $pfx, '/p', $env:WINDOWS_SIGNING_PFX_PASSWORD)
+        } else {
+            $created = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature `
+                -FriendlyName 'Rabbit Ears Xbox sideload' -CertStoreLocation Cert:\CurrentUser\My `
+                -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+            Write-Host "Signing with a throwaway self-signed certificate, $($created.Thumbprint)"
+            $cer = $created.Export('Cert')
+            $key = @('/sha1', $created.Thumbprint)
+        }
+        # The RFC 3161 timestamp keeps the signature valid after the certificate expires.
+        & $signTool sign /v /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 @key $package.FullName
+    } finally {
+        if ($pfx) { Remove-Item $pfx -Force -Verbose }
+        if ($created) { Remove-Item "Cert:\CurrentUser\My\$($created.Thumbprint)" -DeleteKey -Verbose }
+    }
+    # Device Portal installs the package with this, to trust its signature.
+    $path = Join-Path $package.Directory "$($package.BaseName).cer"
+    [System.IO.File]::WriteAllBytes($path, $cer)
+    Write-Host "Wrote $path"
+} elseif (-not (Get-ChildItem $out -Recurse -Filter *.msixupload)) {
+    throw "No .msixupload in $out"
 }

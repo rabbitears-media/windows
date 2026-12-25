@@ -7,11 +7,12 @@ Packages the web app in dist/ in the desktop shell, into build/desktop/.
 Builds one MSIX per architecture (x64, arm64) and bundles them, at version
 M.m.N.0: M.m from package.json, N the commit count.
 
-SideloadOnly signs the bundle with the PFX in WINDOWS_SIGNING_PFX_BASE64 and
-WINDOWS_SIGNING_PFX_PASSWORD when set, else with a throwaway self-signed
-certificate, exported beside the bundle as a .cer; the package's Publisher
-becomes the certificate's subject. Dependencies/ holds the Windows App Runtime
-framework packages a sideloading machine may lack.
+SideloadOnly signs the bundle, with a timestamp, with the PFX in
+WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PFX_PASSWORD when set, and the
+package's Publisher becomes the certificate's subject; else with a throwaway
+self-signed certificate for the manifest's Publisher. Either certificate is
+exported beside the bundle as RabbitEars.cer. Dependencies/ holds the Windows
+App Runtime framework packages a sideloading machine may lack.
 
 StoreUpload writes an unsigned bundle and its .msixupload for Partner Center,
 whose product identity must first replace the placeholders in
@@ -122,26 +123,22 @@ Write-Host "PowerShell $($PSVersionTable.PSVersion)"
 Write-Host "MakeAppx $makeAppx"
 Write-Host "SignTool $signTool"
 
-# The certificate comes first: in a sideload package, Publisher must be its subject.
-$certificate = $null
+# In a sideload package, Publisher must be the signing certificate's subject: the PFX's, else
+# the committed manifest's, which the throwaway certificate takes.
+$publisher = $null
 if ($Mode -eq 'SideloadOnly') {
     if ($env:WINDOWS_SIGNING_PFX_BASE64) {
-        $pfx = Join-Path ([IO.Path]::GetTempPath()) "$Name-signing.pfx"
-        [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64))
+        $pfxBytes = [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64)
         $loaded = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
-            $pfx, $env:WINDOWS_SIGNING_PFX_PASSWORD)
-        $certificate = @{ Subject = $loaded.Subject; Sign = @('/f', $pfx, '/p', $env:WINDOWS_SIGNING_PFX_PASSWORD) }
+            $pfxBytes, [string]$env:WINDOWS_SIGNING_PFX_PASSWORD, 'EphemeralKeySet')
+        $publisher = $loaded.Subject
+        $cer = $loaded.Export('Cert')
         $loaded.Dispose()
-        Write-Host "Signing with the PFX for $($certificate.Subject)"
     }
     else {
-        $created = New-SelfSignedCertificate -Type Custom -Subject 'CN=replace-me' `
-            -KeyUsage DigitalSignature -FriendlyName "$Name sideload (throwaway)" `
-            -CertStoreLocation 'Cert:\CurrentUser\My' `
-            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-        $certificate = @{ Subject = 'CN=replace-me'; Thumbprint = $created.Thumbprint; Sign = @('/sha1', $created.Thumbprint) }
-        Write-Host "Signing with a throwaway self-signed certificate, $($created.Thumbprint)"
+        $publisher = ([xml](Get-Content $Manifest -Raw)).Package.Identity.Publisher
     }
+    Write-Host "Publisher $publisher"
 }
 
 Remove-Item $Out, $Stage -Recurse -Force -ErrorAction SilentlyContinue
@@ -157,7 +154,7 @@ $original = Get-Content $Manifest -Raw
 try {
     [xml]$xml = $original
     $xml.Package.Identity.Version = $Version
-    if ($certificate) { $xml.Package.Identity.Publisher = $certificate.Subject }
+    if ($publisher) { $xml.Package.Identity.Publisher = $publisher }
     $xml.Save($Manifest)
 
     Push-Location $Shell
@@ -195,19 +192,37 @@ finally {
 }
 
 $bundle = Join-Path $Out "${Name}_$Version.msixbundle"
-if ($certificate) {
-    Get-ChildItem $bundleDir -Filter *.msix | ForEach-Object {
-        & $signTool sign /fd SHA256 @($certificate.Sign) $_.FullName
-    }
-}
-& $makeAppx bundle /o /bv $Version /d $bundleDir /p $bundle
-
 if ($Mode -eq 'SideloadOnly') {
-    & $signTool sign /fd SHA256 @($certificate.Sign) $bundle
-    if ($certificate.Contains('Thumbprint')) {
-        $cer = Get-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)"
-        [IO.File]::WriteAllBytes((Join-Path $Out "$Name.cer"), $cer.Export('Cert'))
+    # Neither the PFX's copy on disk nor the throwaway certificate outlives the signing.
+    $pfx = $null
+    $created = $null
+    try {
+        if ($env:WINDOWS_SIGNING_PFX_BASE64) {
+            Write-Host 'Signing with the PFX in WINDOWS_SIGNING_PFX_BASE64'
+            $pfx = Join-Path ([IO.Path]::GetTempPath()) "$Name-signing.pfx"
+            [IO.File]::WriteAllBytes($pfx, $pfxBytes)
+            $key = @('/f', $pfx, '/p', $env:WINDOWS_SIGNING_PFX_PASSWORD)
+        }
+        else {
+            $created = New-SelfSignedCertificate -Type Custom -Subject $publisher `
+                -KeyUsage DigitalSignature -FriendlyName "$Name sideload (throwaway)" `
+                -CertStoreLocation 'Cert:\CurrentUser\My' `
+                -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+            Write-Host "Signing with a throwaway self-signed certificate, $($created.Thumbprint)"
+            $cer = $created.Export('Cert')
+            $key = @('/sha1', $created.Thumbprint)
+        }
+        # The RFC 3161 timestamp keeps the signatures valid after the certificate expires.
+        $sign = @('sign', '/v', '/fd', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256') + $key
+        Get-ChildItem $bundleDir -Filter *.msix | ForEach-Object { & $signTool @sign $_.FullName }
+        & $makeAppx bundle /o /bv $Version /d $bundleDir /p $bundle
+        & $signTool @sign $bundle
     }
+    finally {
+        if ($pfx) { Remove-Item $pfx -Force -Verbose }
+        if ($created) { Remove-Item "Cert:\CurrentUser\My\$($created.Thumbprint)" -DeleteKey -Verbose }
+    }
+    [IO.File]::WriteAllBytes((Join-Path $Out "$Name.cer"), $cer)
 
     # Framework-dependent: a machine without this Windows App Runtime installs it first.
     [xml]$project = Get-Content (Join-Path $Shell "$Name.csproj") -Raw
@@ -221,6 +236,7 @@ if ($Mode -eq 'SideloadOnly') {
     }
 }
 else {
+    & $makeAppx bundle /o /bv $Version /d $bundleDir /p $bundle
     $upload = Join-Path $Out "${Name}_$Version.msixupload"
     Compress-Archive -Path $bundle -DestinationPath "$upload.zip"
     Move-Item "$upload.zip" $upload
