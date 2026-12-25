@@ -25,6 +25,10 @@ async function shell() {
     </ModelProvider>,
   );
   await screen.findByRole("button", { name: "Sprite Fright" });
+  // The sections come from their own request, which may answer after Home's.
+  await waitFor(() =>
+    expect(screen.getByRole("navigation", { name: "Sections" }).textContent).toContain("Movies"),
+  );
 }
 
 const key = (k: string, o: KeyboardEventInit = {}) =>
