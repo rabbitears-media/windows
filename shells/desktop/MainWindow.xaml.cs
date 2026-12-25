@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
 using Windows.ApplicationModel;
@@ -116,8 +117,36 @@ public sealed partial class MainWindow : Window
         };
         core.ContainsFullScreenElementChanged += (_, _) => SetFullScreen(core.ContainsFullScreenElement);
         core.WebMessageReceived += OnWebMessage;
+        core.ProcessFailed += OnProcessFailed;
 
         core.Navigate(Origin + "desktop.html");
+    }
+
+    // A renderer that died or hung (out of memory, say) reloads the page rather than leave it
+    // blank. A dead browser process closes its WebView2 for good, so a new one takes its place.
+    private void OnProcessFailed(CoreWebView2 core, CoreWebView2ProcessFailedEventArgs e)
+    {
+        switch (e.ProcessFailedKind)
+        {
+            case CoreWebView2ProcessFailedKind.RenderProcessExited:
+            case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
+                core.Reload();
+                break;
+            case CoreWebView2ProcessFailedKind.BrowserProcessExited:
+                ReplaceWebView();
+                break;
+        }
+    }
+
+    private void ReplaceWebView()
+    {
+        var panel = (Panel)WebView.Parent;
+        var view = new WebView2 { DefaultBackgroundColor = Colors.Transparent };
+        Grid.SetRow(view, Grid.GetRow(WebView));
+        panel.Children[panel.Children.IndexOf(WebView)] = view;
+        WebView = view;
+        SetFullScreen(false);
+        _ = StartAsync();
     }
 
     private async void OnWebMessage(CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)

@@ -69,10 +69,20 @@ namespace RabbitEars.Xbox
             core.NewWindowRequested += (s, e) => e.Handled = true;
             core.PermissionRequested += (s, e) => e.State = CoreWebView2PermissionState.Deny;
             core.WebMessageReceived += OnWebMessageReceived;
-            // A page whose renderer died (out of memory, say) starts over rather than sit blank.
+            // A page whose renderer died or hung (out of memory, say) starts over rather than sit
+            // blank. A dead browser process closes its WebView2 for good, so a new one takes its place.
             core.ProcessFailed += (s, e) =>
             {
-                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) s.Reload();
+                switch (e.ProcessFailedKind)
+                {
+                    case CoreWebView2ProcessFailedKind.RenderProcessExited:
+                    case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
+                        s.Reload();
+                        break;
+                    case CoreWebView2ProcessFailedKind.BrowserProcessExited:
+                        Start();
+                        break;
+                }
             };
 
             // Focusable only once its core exists.
