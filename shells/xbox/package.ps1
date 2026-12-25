@@ -148,20 +148,19 @@ try {
     if ($throwaway) { Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -ErrorAction Continue }
 }
 
-if ($Mode -eq 'SideloadOnly') {
-    $package = Get-ChildItem $out -Recurse -Include *.msix, *.appx |
-        Where-Object { $_.Directory.Name -ne 'x64' -or $_.Directory.Parent.Name -ne 'Dependencies' } |
-        Select-Object -First 1
-    if (-not $package) { throw "No package in $out" }
-    if (-not (Get-ChildItem $package.Directory -Filter *.cer)) {
-        [System.IO.File]::WriteAllBytes((Join-Path $package.Directory "$($package.BaseName).cer"), $cer)
-    }
-    if (-not (Get-ChildItem (Join-Path $package.Directory 'Dependencies\x64') -ErrorAction SilentlyContinue)) {
-        throw "No dependency packages next to $($package.Name)"
-    }
-}
-
 Write-Host "--- $out"
 Get-ChildItem $out -Recurse -File | ForEach-Object {
     '{0,12:N0}  {1}' -f $_.Length, $_.FullName.Substring($out.Length + 1)
 } | Out-Host
+
+if ($Mode -eq 'SideloadOnly') {
+    $package = Get-ChildItem $out -Recurse -Filter 'RabbitEars.Xbox_*.msix' | Select-Object -First 1
+    if (-not $package) { throw "No package in $out" }
+    if (-not (Get-ChildItem $package.Directory -Filter *.cer)) {
+        $path = Join-Path $package.Directory "$($package.BaseName).cer"
+        [System.IO.File]::WriteAllBytes($path, $cer)
+        Write-Host "Wrote $path"
+    }
+    $dependencies = Get-ChildItem $out -Recurse -Include *.appx, *.msix | Where-Object FullName -ne $package.FullName
+    if (-not $dependencies) { throw "No dependency packages beside $($package.Name)" }
+}
