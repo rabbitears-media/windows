@@ -46,9 +46,10 @@ is invited to one.
   the owner raises, and `N`, the commit count, which the build stamps and
   never commits. The packages' version is `M.m.N.0`.
 - `make deploy` tags `origin/main` `v<M.m.N>` once CI is green there. The
-  tag's release job attaches both apps' sideload and Store packages to the
-  GitHub release, with the `changelog-xbox.json` and `changelog-windows.json`
-  changes since the previous tag as its notes.
+  tag's release job attaches both apps' sideload packages to the GitHub
+  release, and each app's Store package once its `Package.appxmanifest` has
+  the Partner Center product identity, with the `changelog-xbox.json` and
+  `changelog-windows.json` changes since the previous tag as its notes.
 
 ------------------------------------------------------------------------
 ## Requirements

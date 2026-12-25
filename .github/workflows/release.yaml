@@ -46,6 +46,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - if: env.WINDOWS_SIGNING_PFX_BASE64 == ''
+        run: echo "::warning::WINDOWS_SIGNING_PFX_BASE64 is not set, so the sideload packages are signed with a throwaway certificate"
       - uses: actions/download-artifact@v8
         with:
           name: dist
@@ -65,13 +67,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode StoreUpload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xbox-store
+          path: build/xbox/**/*.msixupload
+          if-no-files-found: error
+          retention-days: 7
       - run: pwsh -NoProfile -File shells/desktop/package.ps1 -Mode StoreUpload
       - uses: actions/upload-artifact@v7
         with:
-          name: store
-          path: |
-            build/xbox/**/*.msixupload
-            build/desktop/*.msixupload
+          name: desktop-store
+          path: build/desktop/*.msixupload
           if-no-files-found: error
           retention-days: 7
 
@@ -96,8 +102,13 @@ jobs:
           path: build/desktop-sideload
       - uses: actions/download-artifact@v8
         with:
-          name: store
-          path: build/store
+          name: xbox-store
+          path: build/store/xbox
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-store
+          path: build/store/desktop
       - run: make release TAG="$GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ github.token }}
+          WINDOWS_SIGNING_PFX_SET: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 != '' }}
