@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -267,8 +267,8 @@ describe("DetailScreen", () => {
     expect(screen.getAllByText("English · 5.1")).toHaveLength(2);
     expect(screen.getByText("4K HDR10 · HEVC")).toBeTruthy();
     expect(screen.getByText("4.3 GB")).toBeTruthy();
-    // The Play key does what the page's Resume does.
-    dispatch("play");
+    // The Play key does what the page's Resume does, once the page's effects have registered it.
+    await waitFor(() => expect(dispatch("play")).toBe(true));
     expect(pushes).toEqual([{ route: "player", params: { id: movie.id } }]);
     pushes.length = 0;
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
