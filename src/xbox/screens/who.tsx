@@ -1,6 +1,7 @@
 // Who's watching: the household's profiles, a PIN pad for one that has a PIN.
 import { ApiError, ok } from "@rabbit-ears/core";
 import { color } from "@rabbit-ears/core/data";
+import { possessive } from "@rabbit-ears/core/format";
 import { useEffect, useState } from "react";
 import type { Profile } from "../../shared/app/model";
 import { useImage } from "../../shared/ui/image";
@@ -51,7 +52,7 @@ export function WhoScreen() {
       <div className="page who">
         <FocusGroup boundary autoFocus>
           <Face profile={pinFor} size={120} />
-          <h1>{`Enter ${pinFor.name}’s PIN`}</h1>
+          <h1>{`Enter ${possessive(pinFor.name)} PIN`}</h1>
           <PinPad onDone={(pin) => choose(pinFor, pin)} />
           <p style={{ margin: "32px auto", color: error ? "var(--accent)" : undefined }}>
             {error ?? "Forgot it? An adult in your household can reset it."}
@@ -60,7 +61,6 @@ export function WhoScreen() {
         </FocusGroup>
       </div>
     );
-  const household = model.me?.household?.name;
   const last = model.lastProfile;
   return (
     <div className="page who">
@@ -78,7 +78,7 @@ export function WhoScreen() {
       </FocusGroup>
       {error && <div className="error">{error}</div>}
       <FocusGroup className="household">
-        <span>{`This Xbox is in ${household ? `${household}’s` : "your"} household.`}</span>
+        <span>{`This Xbox is in ${model.householdLabel}.`}</span>
         <Button title="Sign in as someone else" onPress={() => model.signOut()} />
       </FocusGroup>
     </div>

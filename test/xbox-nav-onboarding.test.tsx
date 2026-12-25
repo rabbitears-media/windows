@@ -50,7 +50,7 @@ async function signedIn(routes: Record<string, Answer> = {}, households: unknown
   const world = app(routes);
   await world.model.signedIn(FOUND, {
     token: "t",
-    me: { profiles: [AVERY] },
+    me: { profiles: [AVERY], account: { name: "Avery" } },
     households,
   } as never);
   return world;
