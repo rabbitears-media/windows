@@ -33,10 +33,12 @@ public sealed partial class MainWindow : Window
     private readonly OverlappedPresenter presenter;
     private readonly WindowPlacement placement;
 
-    // When the page last had to start over; a fourth time within a minute ends the attempts.
+    // When the page last had to start over; a fourth time within five minutes ends the attempts.
     private readonly Queue<DateTime> recoveries = new();
     private int unresponsive;
     private DateTime lastUnresponsive;
+    private bool failed;
+    private TaskCompletionSource browserExited = new();
 
     public MainWindow()
     {
@@ -94,6 +96,9 @@ public sealed partial class MainWindow : Window
             Path.Combine(ApplicationData.Current.LocalFolder.Path, "WebView2"),
             options
         );
+        var exited = new TaskCompletionSource();
+        environment.BrowserProcessExited += (_, _) => exited.TrySetResult();
+        browserExited = exited;
         await WebView.EnsureCoreWebView2Async(environment);
         var core = WebView.CoreWebView2;
 
@@ -135,6 +140,8 @@ public sealed partial class MainWindow : Window
     // it blank. A dead browser process closes its WebView2 for good, so a new one takes its place.
     private void OnProcessFailed(CoreWebView2 core, CoreWebView2ProcessFailedEventArgs e)
     {
+        if (failed)
+            return;
         switch (e.ProcessFailedKind)
         {
             case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
@@ -167,11 +174,13 @@ public sealed partial class MainWindow : Window
     private bool MayRecover()
     {
         var now = DateTime.UtcNow;
-        while (recoveries.Count > 0 && now - recoveries.Peek() > TimeSpan.FromMinutes(1))
+        while (recoveries.Count > 0 && now - recoveries.Peek() > TimeSpan.FromMinutes(5))
             recoveries.Dequeue();
         recoveries.Enqueue(now);
         if (recoveries.Count <= 3)
             return true;
+        failed = true;
+        WebView.Close();
         WebView.Visibility = Visibility.Collapsed;
         SetFullScreen(false);
         Failure.Text = "Rabbit Ears stopped working. Close it and open it again.";
@@ -181,8 +190,8 @@ public sealed partial class MainWindow : Window
 
     private async Task ReplaceWebViewAsync()
     {
-        // The old browser process may still be letting go of the profile folder.
-        await Task.Delay(1000);
+        // A new browser process cannot start until the old one has let go of the profile folder.
+        await Task.WhenAny(browserExited.Task, Task.Delay(TimeSpan.FromSeconds(10)));
         var panel = (Panel)WebView.Parent;
         var view = new WebView2 { DefaultBackgroundColor = Colors.Transparent };
         Grid.SetRow(view, Grid.GetRow(WebView));

@@ -32,11 +32,12 @@ namespace RabbitEars.Xbox
         private bool awake;
         private WebView2 view;
 
-        // When the page last had to start over; a fourth time within a minute ends the attempts.
+        // When the page last had to start over; a fourth time within five minutes ends the attempts.
         private readonly Queue<DateTime> recoveries = new Queue<DateTime>();
         private int unresponsive;
         private DateTime lastUnresponsive;
         private bool failed;
+        private TaskCompletionSource<bool> browserExited = new TaskCompletionSource<bool>();
 
         public MainPage()
         {
@@ -67,6 +68,9 @@ namespace RabbitEars.Xbox
             view = new WebView2 { Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x1C, 0x1C, 0x1E)) };
             await view.EnsureCoreWebView2Async();
             var core = view.CoreWebView2;
+            var exited = new TaskCompletionSource<bool>();
+            core.Environment.BrowserProcessExited += (s, e) => exited.TrySetResult(true);
+            browserExited = exited;
 
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsGeneralAutofillEnabled = false;
@@ -103,6 +107,7 @@ namespace RabbitEars.Xbox
         // it blank. A dead browser process closes its WebView2 for good, so a new one takes its place.
         private void OnProcessFailed(CoreWebView2 core, CoreWebView2ProcessFailedEventArgs e)
         {
+            if (failed) return;
             switch (e.ProcessFailedKind)
             {
                 case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
@@ -131,7 +136,7 @@ namespace RabbitEars.Xbox
         private bool MayRecover()
         {
             var now = DateTime.UtcNow;
-            while (recoveries.Count > 0 && now - recoveries.Peek() > TimeSpan.FromMinutes(1))
+            while (recoveries.Count > 0 && now - recoveries.Peek() > TimeSpan.FromMinutes(5))
                 recoveries.Dequeue();
             recoveries.Enqueue(now);
             if (recoveries.Count <= 3) return true;
@@ -141,8 +146,8 @@ namespace RabbitEars.Xbox
 
         private async void Restart()
         {
-            // The old browser process may still be letting go of the profile folder.
-            await Task.Delay(1000);
+            // A new browser process cannot start until the old one has let go of the profile folder.
+            await Task.WhenAny(browserExited.Task, Task.Delay(TimeSpan.FromSeconds(10)));
             Start();
         }
 
