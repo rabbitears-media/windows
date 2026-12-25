@@ -1,0 +1,155 @@
+// Signing in, on one card as on the Mac: the server, checked when its field is
+// left, then email and password. A server that answers only plain http waits
+// on a warning first.
+import type { Schemas } from "@rabbit-ears/core";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { findServer, type Found } from "../../shared/app/server";
+import { useModel } from "../../shared/ui/model-context";
+import { useReady } from "../../shared/ui/ready";
+
+export function Card({ children }: { children: ReactNode }) {
+  return (
+    <div className="center">
+      <div className="card">{children}</div>
+    </div>
+  );
+}
+
+export function SignInView({ found }: { found?: Found }) {
+  const model = useModel();
+  const [address, setAddress] = useState(found ? found.base.replace(/^https?:\/\//, "") : "");
+  const [checking, setChecking] = useState(false);
+  const [note, setNote] = useState<string>();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  useReady(found ? "sign-in" : "server");
+  const check = async () => {
+    const typed = address.trim();
+    if (!typed || (found && found.base.replace(/^https?:\/\//, "") === typed)) return;
+    setChecking(true);
+    setNote(undefined);
+    try {
+      model.chose(await findServer(typed, model.fetch));
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!found) return check();
+    setBusy(true);
+    setError(undefined);
+    try {
+      await model.signInWithPassword(found, email.trim(), password);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+  const plain = found && !found.encrypted;
+  return (
+    <Card>
+      <form onSubmit={submit}>
+        <h1>Sign in to {found?.health.serverName || "Rabbit Ears"}</h1>
+        <label>
+          <span>Server</span>
+          <div className="input prefixed">
+            <span className={plain ? "prefix plain" : "prefix"}>
+              {plain ? "http://" : "https://"}
+            </span>
+            <input
+              aria-label="Server"
+              value={address}
+              placeholder="media.example.com"
+              autoFocus={!found}
+              spellCheck={false}
+              onChange={(e) => setAddress(e.target.value)}
+              onBlur={check}
+            />
+          </div>
+          {checking && <small>Checking {address}…</small>}
+          {note && <small className="error">{note}</small>}
+        </label>
+        <label>
+          <span>Email</span>
+          <input
+            className="input"
+            aria-label="Email"
+            type="email"
+            autoComplete="username"
+            autoFocus={!!found}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <label>
+          <span>Password</span>
+          <input
+            className="input"
+            aria-label="Password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        {error && <p className="error">{error}</p>}
+        <button className="primary wide" type="submit" disabled={busy || !found}>
+          {busy ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+    </Card>
+  );
+}
+
+export function UnencryptedView({ found }: { found: Found }) {
+  const model = useModel();
+  useReady("unencrypted");
+  const name = found.health.serverName || "Rabbit Ears";
+  return (
+    <Card>
+      <h1>This connection isn’t encrypted</h1>
+      <p>
+        {name} at {found.base.replace(/^https?:\/\//, "")} answers only over plain HTTP. Anyone on
+        this network could read your password and see what you watch.
+      </p>
+      <div className="actions">
+        <button onClick={() => model.accept(found)}>Connect without encryption</button>
+        <button className="primary" autoFocus onClick={() => model.signOut()}>
+          Cancel
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+export function HouseholdView({ households }: { households: Schemas["HouseholdChoice"][] }) {
+  const model = useModel();
+  const [error, setError] = useState<string>();
+  useReady("household");
+  return (
+    <Card>
+      <h1>Which household is this device in?</h1>
+      <p>Its profiles show on Who’s watching.</p>
+      <div className="actions column">
+        {households.map((h) => (
+          <button
+            key={h.id}
+            onClick={() =>
+              model
+                .chooseHousehold(h)
+                .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+            }
+          >
+            {h.name}
+          </button>
+        ))}
+      </div>
+      {error && <p className="error">{error}</p>}
+    </Card>
+  );
+}

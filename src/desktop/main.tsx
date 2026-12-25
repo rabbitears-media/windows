@@ -1,3 +1,20 @@
+import { Reporter } from "@rabbit-ears/core/report";
 import { createRoot } from "react-dom/client";
+import { AppModel } from "../shared/app/model";
+import { hostFetch } from "../shared/platform/host";
+import { localStore } from "../shared/platform/storage";
+import { ModelProvider } from "../shared/ui/model-context";
+import { App } from "./app";
+import "./theme.css";
 
-createRoot(document.getElementById("root")!).render(<p>Rabbit Ears</p>);
+const model = new AppModel({
+  storage: localStore(),
+  reporter: new Reporter(),
+  fetch: hostFetch(),
+  deviceModel: "Windows",
+});
+createRoot(document.getElementById("root")!).render(
+  <ModelProvider model={model}>
+    <App />
+  </ModelProvider>,
+);

@@ -1,0 +1,345 @@
+/* The desktop app's look: Windows 11's dark theme over the window's Mica,
+   every client's palette, goldenrod for the primary action and progress.
+   Sizes are CSS pixels, which Windows scales with the display. */
+:root {
+  --ground: #1c1c1e;
+  --sidebar: rgba(32, 32, 34, 0.72);
+  --raised: #2a2a2d;
+  --stroke: rgba(255, 255, 255, 0.08);
+  --tonal: rgba(255, 255, 255, 0.08);
+  --tonal-hover: rgba(255, 255, 255, 0.12);
+  --text: #f2f2f7;
+  --secondary: #c7c7cc;
+  --dim: #98989d;
+  --accent: #f2b33d;
+  --ok: #5bd47a;
+  --error: #ff6b6b;
+  --red: #ff453a;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: var(--ground);
+  color: var(--text);
+  font:
+    14px/1.43 "Segoe UI Variable Text",
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2 {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-weight: 700;
+  margin: 0 0 16px;
+}
+
+h1 {
+  font-size: 22px;
+}
+
+p {
+  color: var(--secondary);
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--tonal);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: default;
+}
+
+button:hover:not(:disabled) {
+  background: var(--tonal-hover);
+}
+
+button:disabled {
+  opacity: 0.45;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #000;
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  background: #f5c463;
+}
+
+button.wide {
+  width: 100%;
+  height: 40px;
+  margin-top: 8px;
+}
+
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+}
+
+.input,
+.search input {
+  font: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--stroke);
+  border-bottom-color: rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  padding: 7px 10px;
+  width: 100%;
+  outline: none;
+}
+
+.input:focus-within {
+  border-bottom: 2px solid var(--accent);
+}
+
+.prefixed {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.prefixed input {
+  flex: 1;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+  padding: 0;
+}
+
+.prefix {
+  color: var(--secondary);
+}
+
+.prefix.plain {
+  color: var(--red);
+}
+
+.error {
+  color: var(--error);
+}
+
+.center {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+}
+
+.card {
+  width: 400px;
+  padding: 28px;
+  border-radius: 12px;
+  background: var(--raised);
+  border: 1px solid var(--stroke);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
+}
+
+.card label {
+  display: block;
+  margin-bottom: 14px;
+}
+
+.card label > span {
+  display: block;
+  color: var(--secondary);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.card small {
+  display: block;
+  margin-top: 4px;
+  color: var(--secondary);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.actions.column {
+  flex-direction: column;
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  overflow: hidden;
+  color: #fff;
+  font-weight: 700;
+  flex: none;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.who h1 {
+  font-size: 32px;
+}
+
+.profiles {
+  display: flex;
+  gap: 28px;
+  margin: 24px 0;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 0;
+  padding: 8px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.profile:hover .avatar {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+
+.pin {
+  text-align: center;
+}
+
+.household {
+  margin-top: 24px;
+}
+
+/* The window */
+.window {
+  display: flex;
+  height: 100%;
+}
+
+.sidebar {
+  width: 240px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+  background: var(--sidebar);
+  border-right: 1px solid var(--stroke);
+}
+
+.section {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.section.current {
+  background: var(--tonal-hover);
+  font-weight: 600;
+}
+
+.section .svg {
+  color: var(--accent);
+  display: inline-flex;
+}
+
+.sidebar-foot {
+  margin-top: auto;
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.toolbar {
+  height: 52px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px;
+}
+
+.page-title {
+  font-size: 18px;
+  margin: 0;
+  flex: 1;
+}
+
+.icon-button {
+  display: inline-flex;
+  padding: 6px;
+  background: none;
+  border: 0;
+}
+
+.search {
+  position: relative;
+  width: 320px;
+  display: flex;
+  align-items: center;
+}
+
+.search .svg {
+  position: absolute;
+  left: 10px;
+  color: var(--secondary);
+  display: inline-flex;
+}
+
+.search input {
+  padding-left: 32px;
+  border-radius: 999px;
+}
+
+.content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 24px 32px;
+}
