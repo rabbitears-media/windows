@@ -1,0 +1,168 @@
+// The app model from launch to a profile, against a fake server: what it keeps,
+// what it asks the server, and which screen it moves to.
+import { Reporter } from "@rabbit-ears/core/report";
+import { beforeEach, describe, expect, it } from "vitest";
+import { AppModel, type Storage } from "../src/shared/app/model";
+
+const BASE = "http://media.lan:8477";
+const avery = { id: "0190a000-0000-7000-8000-000000000001", name: "Avery", hasPin: false };
+const kit = { id: "0190a000-0000-7000-8000-000000000002", name: "Kit", hasPin: true };
+const me = { activeProfileId: avery.id, profiles: [avery, kit], household: { name: "Avery" } };
+const found = { base: BASE, encrypted: true, health: { version: "0.59.1", status: "ok" } } as never;
+
+let kept: Map<string, string>;
+let sent: { method: string; path: string; auth: string | null; body: string }[];
+let routes: Record<string, () => Response>;
+
+const storage: Storage = {
+  get: (k) => kept.get(k),
+  set: (k, v) => (v === undefined ? kept.delete(k) : kept.set(k, v)),
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+async function fetch(req: Request): Promise<Response> {
+  const path = new URL(req.url).pathname.replace("/api/v2", "");
+  sent.push({
+    method: req.method,
+    path,
+    auth: req.headers.get("Authorization"),
+    body: req.method === "GET" ? "" : await req.text(),
+  });
+  const route = routes[`${req.method} ${path}`];
+  return route ? route() : json({ error: "not found" }, 404);
+}
+
+const model = () => new AppModel({ storage, reporter: new Reporter(), fetch, deviceModel: "Xbox" });
+
+beforeEach(() => {
+  kept = new Map();
+  sent = [];
+  routes = {
+    "GET /me": () => json(me),
+    "GET /health": () => json({ status: "ok", version: "0.59.1" }),
+    "POST /auth/sign-in": () => json({ token: "device-token", me }),
+    [`POST /profiles/${avery.id}/unlock`]: () => new Response(null, { status: 204 }),
+    [`POST /profiles/${kit.id}/unlock`]: () => new Response(null, { status: 204 }),
+    "POST /me/lock": () => new Response(null, { status: 204 }),
+    "POST /auth/sign-out": () => new Response(null, { status: 204 }),
+  };
+});
+
+describe("launch", () => {
+  it("asks for a server when nothing is kept", async () => {
+    const m = model();
+    await m.start();
+    expect(m.phase.kind).toBe("server");
+    expect(sent).toEqual([]);
+  });
+
+  it("goes to Who's watching with the kept sign-in, sending its token", async () => {
+    kept.set("server", BASE);
+    kept.set("token", "kept-token");
+    const m = model();
+    await m.start();
+    expect(m.phase.kind).toBe("who");
+    expect(sent[0]).toMatchObject({ method: "GET", path: "/me", auth: "Bearer kept-token" });
+    expect(m.profiles.map((p) => p.name)).toEqual(["Avery", "Kit"]);
+  });
+
+  it("asks for a server again, forgetting the sign-in, when the server no longer takes the token", async () => {
+    kept.set("server", BASE);
+    kept.set("token", "revoked");
+    routes["GET /me"] = () => json({ error: "unauthorized" }, 401);
+    const m = model();
+    await m.start();
+    expect(m.phase.kind).toBe("server");
+    expect(kept.has("token")).toBe(false);
+  });
+});
+
+describe("sign-in", () => {
+  it("signs in as this Xbox on the web platform and keeps the server and token", async () => {
+    const m = model();
+    await m.signInWithPassword(found, "avery@example.com", "correct horse battery");
+    const signIn = sent.find((s) => s.path === "/auth/sign-in")!;
+    expect(JSON.parse(signIn.body)).toEqual({
+      email: "avery@example.com",
+      password: "correct horse battery",
+      deviceName: "Xbox",
+      platform: "web",
+    });
+    expect(signIn.auth).toBeNull();
+    expect(kept.get("server")).toBe(BASE);
+    expect(kept.get("token")).toBe("device-token");
+    expect(m.phase.kind).toBe("who");
+  });
+
+  it("asks which household when the adult is in several, and moves the device to the one picked", async () => {
+    routes["PUT /me/household"] = () => json({});
+    const m = model();
+    const households = [
+      { id: "h1", name: "Avery" },
+      { id: "h2", name: "Helga" },
+    ];
+    await m.signedIn(found, { token: "t", me, households } as never);
+    expect(m.phase).toEqual({ kind: "household", households });
+    await m.chooseHousehold(households[1]);
+    expect(JSON.parse(sent.find((s) => s.path === "/me/household")!.body)).toEqual({
+      householdId: "h2",
+    });
+    expect(m.phase.kind).toBe("who");
+  });
+
+  it("keeps the device in the first household without asking the server", async () => {
+    const m = model();
+    const households = [
+      { id: "h1", name: "Avery" },
+      { id: "h2", name: "Helga" },
+    ];
+    await m.signedIn(found, { token: "t", me, households } as never);
+    await m.chooseHousehold(households[0]);
+    expect(sent.some((s) => s.path === "/me/household")).toBe(false);
+  });
+});
+
+describe("profiles", () => {
+  async function signedIn() {
+    const m = model();
+    await m.signedIn(found, { token: "t", me } as never);
+    return m;
+  }
+
+  it("unlocks the profile chosen, with its PIN when it has one, and remembers it", async () => {
+    const m = await signedIn();
+    await m.choose(kit as never, "1234");
+    const unlock = sent.find((s) => s.path === `/profiles/${kit.id}/unlock`)!;
+    expect(JSON.parse(unlock.body)).toEqual({ pin: "1234" });
+    expect(m.phase.kind).toBe("browsing");
+    expect(m.profile?.id).toBe(kit.id);
+    expect(m.lastProfile).toBe(kit.id);
+  });
+
+  it("stays on Who's watching when the server refuses the PIN", async () => {
+    routes[`POST /profiles/${kit.id}/unlock`] = () =>
+      json({ error: "wrong pin", code: "pin_incorrect" }, 403);
+    const m = await signedIn();
+    await expect(m.choose(kit as never, "0000")).rejects.toThrow();
+    expect(m.phase.kind).toBe("who");
+    expect(m.profile).toBeUndefined();
+  });
+
+  it("locks the device when switching profiles", async () => {
+    const m = await signedIn();
+    await m.choose(avery as never);
+    await m.switchProfile();
+    expect(m.phase.kind).toBe("who");
+    expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/me/lock" });
+  });
+
+  it("signs out on the server and forgets everything kept", async () => {
+    const m = await signedIn();
+    await m.choose(avery as never);
+    await m.signOut();
+    expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/auth/sign-out", auth: "Bearer t" });
+    expect([...kept.keys()]).toEqual([]);
+    expect(m.phase.kind).toBe("server");
+  });
+});
