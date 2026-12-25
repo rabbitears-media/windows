@@ -1,5 +1,193 @@
-import type { Params } from "../nav";
+// A Movies or TV tab: the profile's titles as a grid of posters under the
+// Unwatched filter, the count and Sort.
+import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
+import { TRY_AGAIN } from "@rabbit-ears/core/copy";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  SORTS,
+  caption,
+  choices,
+  grid,
+  loadTitles,
+  type ItemKind,
+  type Sort,
+  type Title,
+} from "../../shared/app/library";
+import { Button, FocusGroup } from "../focus";
+import { Icon } from "../icon";
+import { useModel } from "../model-context";
+import { useCommand, type Params } from "../nav";
+import { useReady } from "../ready";
+import { PlayKeyScope, Tile, useOpen, usePlay, useShownAgain } from "../tiles";
+import "../browse.css";
+
+// Six to a line: six tiles and the gaps between them fill the width between the gutters.
+const TILE = 254;
+const SORT_BUTTON = "library-sort";
 
 export function LibraryScreen({ params }: { params: Params }) {
-  return <div className="page">{params.library}</div>;
+  const model = useModel();
+  const kind: ItemKind = params.library === "tv" ? "show" : "movie";
+  const page = `library-${kind}`;
+  const kept = choices(model.profile!.id, kind);
+  const [titles, setTitles] = useState<Title[]>();
+  const [failed, setFailed] = useState(false);
+  const [sort, setSort] = useState(kept.sort);
+  const [reversed, setReversed] = useState(kept.reversed);
+  const [unwatched, setUnwatched] = useState(kept.filters.unwatched);
+  const [menu, setMenu] = useState(false);
+  const play = usePlay();
+  const open = useOpen();
+  const load = useCallback(
+    () =>
+      loadTitles(model.viewer, kind)
+        .then((t) => {
+          setTitles(t);
+          setFailed(false);
+        })
+        .catch((e) => {
+          model.fail("library.load", e);
+          setFailed(true);
+        }),
+    [model, kind],
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
+  const ready = titles && `library ${params.library}`;
+  const anchor = useShownAgain(() => {
+    load();
+    setFocus(page);
+  }, ready);
+  useEffect(() => {
+    Object.assign(kept, { sort, reversed, filters: { unwatched } });
+  }, [kept, sort, reversed, unwatched]);
+  const shown = useMemo(
+    () => titles && grid(titles, { unwatched }, sort, reversed),
+    [titles, unwatched, sort, reversed],
+  );
+  useReady(ready);
+  const closeMenu = () => {
+    setMenu(false);
+    setFocus(SORT_BUTTON);
+  };
+  return (
+    <div className="page browse" ref={anchor}>
+      <PlayKeyScope>
+        <FocusGroup focusKey={page}>
+          <FocusGroup className="library-bar">
+            <Button
+              title="Unwatched"
+              className={unwatched ? "on" : undefined}
+              label={`Unwatched: ${unwatched ? "On" : "Off"}`}
+              onPress={() => setUnwatched(!unwatched)}
+            />
+            <div className="caption">
+              {titles && shown ? caption(kind, titles.length, shown.length, unwatched) : ""}
+            </div>
+            <div style={{ position: "relative" }}>
+              <Button
+                focusKey={SORT_BUTTON}
+                label={`Sort: ${SORTS.find((s) => s.key === sort)!.title}`}
+                onPress={() => setMenu(!menu)}
+              >
+                <Icon name="arrow-up-down" />
+                <span className="faint">Sort:</span>
+                <span>{SORTS.find((s) => s.key === sort)!.title}</span>
+                <Icon name="chevron-down" />
+              </Button>
+              {menu && (
+                <SortMenu
+                  sort={sort}
+                  reversed={reversed}
+                  close={closeMenu}
+                  pick={(s) => {
+                    // A sort other than the current one starts in its default direction.
+                    if (s !== sort) {
+                      setSort(s);
+                      setReversed(false);
+                    }
+                    closeMenu();
+                  }}
+                  reverse={() => {
+                    setReversed(!reversed);
+                    closeMenu();
+                  }}
+                />
+              )}
+            </div>
+          </FocusGroup>
+          {!shown ? (
+            failed ? (
+              <>
+                <div className="message">Your library isn’t available right now.</div>
+                <FocusGroup className="message-row">
+                  <Button title={TRY_AGAIN} onPress={load} />
+                </FocusGroup>
+              </>
+            ) : (
+              <div className="message">Loading…</div>
+            )
+          ) : shown.length === 0 ? (
+            <div className="message">
+              {kind === "movie" ? "No movies match." : "No shows match."}
+            </div>
+          ) : (
+            <FocusGroup className="grid" key={`${sort}${reversed}${unwatched}`}>
+              {shown.map((t) => (
+                <Tile
+                  key={t.id}
+                  width={TILE}
+                  title={t.title}
+                  line={t.line}
+                  art={t.poster}
+                  step={t.step}
+                  progress={t.progress}
+                  onPlayKey={play.title(t)}
+                  onPress={() => open(t)}
+                />
+              ))}
+            </FocusGroup>
+          )}
+        </FocusGroup>
+      </PlayKeyScope>
+    </div>
+  );
+}
+
+function SortMenu(p: {
+  sort: Sort;
+  reversed: boolean;
+  pick: (s: Sort) => void;
+  reverse: () => void;
+  close: () => void;
+}) {
+  useCommand("back", () => p.close());
+  return (
+    <FocusGroup className="menu" boundary>
+      {SORTS.map((s) => (
+        <Button
+          key={s.key}
+          label={s.title}
+          autoFocus={s.key === p.sort}
+          onPress={() => p.pick(s.key)}
+        >
+          <span>{s.title}</span>
+          {s.key === p.sort && (
+            <span className="chosen">
+              <Icon name="check" />
+            </span>
+          )}
+        </Button>
+      ))}
+      <Button label="Reverse order" onPress={p.reverse}>
+        <span>Reverse order</span>
+        {p.reversed && (
+          <span className="chosen">
+            <Icon name="check" />
+          </span>
+        )}
+      </Button>
+    </FocusGroup>
+  );
 }

@@ -1,0 +1,192 @@
+import type { Schemas } from "@rabbit-ears/core";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  entryStep,
+  entrySub,
+  entryTitle,
+  loadHome,
+  progressing,
+  rowName,
+} from "../src/shared/app/home";
+import { dispatch } from "../src/xbox/nav";
+import { HomeScreen } from "../src/xbox/screens/home";
+import { PROFILE, browsing, fakeServer, item, renderScreen, state } from "./support";
+
+const video = { id: "v1", title: "A video" } as Schemas["YouTubeVideo"];
+const station = { id: "st1", name: "A station" } as Schemas["Station"];
+
+describe("loadHome", () => {
+  it("asks for the profile's rows of today and keeps only titles", async () => {
+    const movie = item("movie");
+    const show = item("show");
+    const s = fakeServer({
+      [`GET /profiles/${PROFILE}/home`]: {
+        rows: [
+          { kind: "continue_watching", entries: [{ video }, { item: movie }] },
+          { kind: "on_now", entries: [{ station }] },
+          { kind: "new_videos", entries: [{ video }] },
+          { kind: "next_up", entries: [{ video }] },
+          { kind: "recently_added", entries: [{ item: show }] },
+        ],
+      },
+    });
+    const rows = await loadHome(s.ctx, () => "2026-12-24");
+    expect(s.calls[0].query.get("date")).toBe("2026-12-24");
+    expect(rows.map((r) => r.kind)).toEqual(["continue_watching", "recently_added"]);
+    expect(rows[0].entries).toEqual([{ item: movie }]);
+  });
+});
+
+describe("rowName", () => {
+  it("names an occasion's row by its headline, else its name, and the rest by kind", () => {
+    const occasion: Schemas["ActiveOccasion"] = {
+      id: "o",
+      name: "Halloween",
+      headline: "Spooky season",
+      wash: { strength: 0, brightness: 0, sharpness: 0, reach: 0 },
+      anchorDate: "2026-10-31",
+      firstDate: "2026-10-01",
+      lastDate: "2026-10-31",
+    };
+    expect(rowName({ kind: "occasion", occasion, entries: [] })).toBe("Spooky season");
+    expect(
+      rowName({ kind: "occasion", occasion: { ...occasion, headline: "" }, entries: [] }),
+    ).toBe("Halloween");
+    expect(rowName({ kind: "next_up", entries: [] })).toBe("Next up");
+    expect(rowName({ kind: "recently_added", entries: [] })).toBe("Recently added");
+  });
+});
+
+describe("entries", () => {
+  const ep = item("episode", {
+    seasonNumber: 1,
+    episodeNumber: 5,
+    showTitle: "The Show",
+    metadata: { provider: "tmdb", status: "matched", title: "The Pilot", runtimeMinutes: 30 },
+    // An episode's posterUrl is its still.
+    posterUrl: "/art/still",
+  });
+
+  it("names an episode by its show and says what is left of it", () => {
+    const e = { item: ep, watchState: state(ep.id, { positionMs: 12 * 60000, watchStep: 40 }) };
+    const hero = progressing(e, true)!;
+    expect(entryTitle(e)).toBe("The Show");
+    expect(hero.line).toBe("S1 E5 · The Pilot · 18m left");
+    expect(progressing(e, false)!.line).toBe("S1 E5 · 18m left");
+    expect(hero.fraction).toBeCloseTo(0.4);
+    expect(hero.step).toBe(40);
+    expect(hero.art).toBe("/art/still");
+    // Resume: no position, so the player takes the server's.
+    expect(hero.play).toEqual({ id: ep.id });
+  });
+
+  it("steps a show by its progress, and leaves one the progress omits unmarked", () => {
+    const show = item("show");
+    const progress = { showId: show.id, seasons: 2, episodes: 10, unwatched: 5, inProgress: false };
+    expect(entryStep({ item: show, showProgress: progress })).toBe(50);
+    expect(entryStep({ item: show, showProgress: { ...progress, watchStep: 55 } })).toBe(55);
+    expect(entryStep({ item: show })).toBe(100);
+  });
+
+  it("steps a movie by its watch state, unwatched with none", () => {
+    const movie = item("movie");
+    expect(entryStep({ item: movie })).toBe(0);
+    expect(entryStep({ item: movie, watchState: state(movie.id, { watched: true }) })).toBe(100);
+  });
+
+  it("says where a playlist's current title has got to in place of its own line", () => {
+    const movie = item("movie", { parsedYear: 1999 });
+    const playlist = { id: "p", name: "Mix" } as Schemas["Playlist"];
+    const playlistProgress = { index: 3, count: 27 } as Schemas["PlaylistProgress"];
+    expect(entrySub({ item: movie, playlist, playlistProgress })).toBe("4 of 27 in Mix");
+    expect(entrySub({ item: movie })).toBe("1999");
+  });
+});
+
+describe("HomeScreen", () => {
+  afterEach(cleanup);
+
+  it("features the title in progress with Resume and Details, and the rest under Also in progress", async () => {
+    const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 10 };
+    const movie = item("movie", { metadata: { ...meta, title: "Sprite Fright" } });
+    const other = item("movie", { metadata: { ...meta, title: "Charge" } });
+    const show = item("show", { metadata: { ...meta, title: "Caminandes" } });
+    const s = await browsing({
+      [`GET /profiles/${PROFILE}/home`]: {
+        rows: [
+          {
+            kind: "continue_watching",
+            entries: [
+              { item: movie, watchState: state(movie.id, { positionMs: 3 * 60000 }) },
+              { item: other, watchState: state(other.id, { positionMs: 60000 }) },
+            ],
+          },
+          { kind: "recently_added", entries: [{ item: show }] },
+        ],
+      },
+    });
+    const { pushes } = renderScreen(s.model, createElement(HomeScreen, { params: {} }));
+    await screen.findByText("Sprite Fright");
+    // Resume holds focus at launch, and the Play key does what it does.
+    await waitFor(() => {
+      dispatch("play");
+      expect(pushes).toEqual([{ route: "player", params: { id: movie.id } }]);
+    });
+    pushes.length = 0;
+    expect(screen.getByText("Continue watching")).toBeTruthy();
+    expect(screen.getByText("7m left")).toBeTruthy();
+    expect(screen.getByText("Also in progress")).toBeTruthy();
+    expect(screen.getByText("Charge")).toBeTruthy();
+    expect(screen.getByText("Recently added")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Caminandes" }));
+    expect(pushes).toEqual([
+      { route: "player", params: { id: movie.id } },
+      { route: "detail", params: { id: movie.id } },
+      { route: "detail", params: { id: show.id } },
+    ]);
+    expect(document.documentElement.dataset.ready).toBe("home");
+  });
+
+  it("reloads and marks itself ready again when a pushed screen closes over it", async () => {
+    let rows = 0;
+    const s = await browsing({
+      [`GET /profiles/${PROFILE}/home`]: () => {
+        rows++;
+        return { rows: [] };
+      },
+    });
+    // The shell hides a tab's content under the screens pushed over it.
+    renderScreen(
+      s.model,
+      createElement(
+        "div",
+        { "data-testid": "host" },
+        createElement(
+          "div",
+          { className: "tab-content" },
+          createElement(HomeScreen, { params: {} }),
+        ),
+      ),
+    );
+    await screen.findByText("Nothing here yet. Add some media on your server.");
+    const host = screen.getByTestId("host");
+    host.style.display = "none";
+    document.documentElement.dataset.ready = "detail Sprite Fright";
+    await Promise.resolve();
+    // The closed screen's cleanup takes its marker.
+    delete document.documentElement.dataset.ready;
+    host.style.display = "";
+    await waitFor(() => expect(document.documentElement.dataset.ready).toBe("home"));
+    await waitFor(() => expect(rows).toBe(2));
+  });
+
+  it("says when there is nothing to show", async () => {
+    const s = await browsing({ [`GET /profiles/${PROFILE}/home`]: { rows: [] } });
+    renderScreen(s.model, createElement(HomeScreen, { params: {} }));
+    await screen.findByText("Nothing here yet. Add some media on your server.");
+  });
+});
