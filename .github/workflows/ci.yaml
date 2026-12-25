@@ -2,7 +2,7 @@ name: ci
 
 # The Linux jobs run `make` targets on every push; `checks` runs style and
 # lint together, so one run reports both. The Xbox package needs Windows and
-# runs only on main and on `shell*` branches, once per push.
+# runs only on `shell*` branches, once per push.
 #
 # `branches` is spelled out: a bare `push:` also matches tags.
 on:
@@ -65,7 +65,7 @@ jobs:
 
   package-xbox:
     needs: [test-unit, build]
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/shell')
+    if: startsWith(github.ref, 'refs/heads/shell')
     runs-on: windows-2025
     timeout-minutes: 30
     steps:

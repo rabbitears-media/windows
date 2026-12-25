@@ -1,0 +1,88 @@
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag must be the version of its commit
+        run: scripts/cut-release.sh --check "$GITHUB_REF_NAME"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: make deps
+      - run: make test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  xbox:
+    needs: web
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode SideloadOnly
+        env:
+          XBOX_SIGNING_PFX_BASE64: ${{ secrets.XBOX_SIGNING_PFX_BASE64 }}
+          XBOX_SIGNING_PFX_PASSWORD: ${{ secrets.XBOX_SIGNING_PFX_PASSWORD }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xbox-sideload
+          path: build/xbox
+          retention-days: 7
+      - run: pwsh -NoProfile -Command "Remove-Item -Recurse -Force build/xbox"
+      - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode StoreUpload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xbox-store
+          path: build/xbox
+          retention-days: 7
+
+  publish:
+    needs: xbox
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: xbox-sideload
+          path: build/xbox-sideload
+      - uses: actions/download-artifact@v8
+        with:
+          name: xbox-store
+          path: build/xbox-store
+      - run: make release TAG="$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
