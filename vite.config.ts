@@ -20,7 +20,11 @@ export default defineConfig({
   // The Xbox shell serves dist/ from a folder, so every asset path is relative.
   base: "./",
   define: { __APP_VERSION__: JSON.stringify(version) },
-  build: { target: "chrome120", outDir: "dist", rollupOptions: { input: { xbox: "xbox.html" } } },
+  build: {
+    target: "chrome120",
+    outDir: "dist",
+    rollupOptions: { input: { xbox: "xbox.html", desktop: "desktop.html" } },
+  },
   test: {
     environment: "jsdom",
     include: ["test/**/*.test.{ts,tsx}"],
