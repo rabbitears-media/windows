@@ -5,7 +5,7 @@
 // text field; Ctrl+F goes to Search. The player fills the window.
 import { ok } from "@rabbit-ears/core";
 import { ChevronLeft, Film, House, Search, Tv } from "lucide-static";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useModel } from "../shared/ui/model-context";
 import { NavContext, TitleContext, type Nav } from "./nav";
 import { FULL_WINDOW, ROUTES, SECTIONS, type Params } from "./routes";
@@ -57,9 +57,16 @@ export function Shell() {
   const top = stack[stack.length - 1];
   const full = !!top && FULL_WINDOW.has(top.route);
   const offered = sections.map((s) => s.key).join(" ");
+  // The keys are listened for once and read these as of the last commit, so a key pressed as soon
+  // as a change is drawn, before its passive effects run, sees it.
+  const latest = useRef({ full, help, offered });
+  useLayoutEffect(() => {
+    latest.current = { full, help, offered };
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
+      const { full, help, offered } = latest.current;
       if (help) {
         if (e.key === "Escape") setHelp(false);
         return;
@@ -91,7 +98,7 @@ export function Shell() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mouseup", onMouse);
     };
-  }, [nav, full, help, offered]);
+  }, [nav]);
   // A pushed page names itself once it knows its title; a page under it no longer does.
   const depth = stack.length;
   const nameTitle = useCallback((text: string) => setTitle({ depth, text }), [depth]);

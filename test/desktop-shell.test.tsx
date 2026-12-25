@@ -75,6 +75,42 @@ describe("Shell", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("opens a section with Ctrl and its number the moment the section is drawn", async () => {
+    let answer!: () => void;
+    const answered = new Promise<void>((r) => (answer = r));
+    const libraries = JSON.stringify({ items: [{ id: "l1", kind: "movies", name: "Movies" }] });
+    const { model } = await browsing({
+      // The sections come only once answer is called.
+      "GET /libraries": () =>
+        new Response(
+          new ReadableStream({
+            async start(body) {
+              await answered;
+              body.enqueue(new TextEncoder().encode(libraries));
+              body.close();
+            },
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+      [`GET /profiles/${PROFILE}/home`]: { rows: [] },
+    });
+    render(
+      <ModelProvider model={model}>
+        <Shell />
+      </ModelProvider>,
+    );
+    const sidebar = screen.getByRole("navigation", { name: "Sections" });
+    // A mutation is seen once React has drawn the sections, before it runs their effects.
+    const watcher = new MutationObserver(() => {
+      if (!sidebar.textContent?.includes("Movies")) return;
+      watcher.disconnect();
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", ctrlKey: true }));
+    });
+    watcher.observe(sidebar, { childList: true, subtree: true, characterData: true });
+    answer();
+    await waitFor(() => expect(toolbarTitle()).toBe("Movies"));
+  });
+
   it("gives the player the whole window", async () => {
     await shell();
     fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
