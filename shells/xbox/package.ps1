@@ -163,4 +163,6 @@ if ($Mode -eq 'SideloadOnly') {
     }
     $dependencies = Get-ChildItem $out -Recurse -Include *.appx, *.msix | Where-Object FullName -ne $package.FullName
     if (-not $dependencies) { throw "No dependency packages beside $($package.Name)" }
+} elseif (-not (Get-ChildItem $out -Recurse -Include *.msixupload, *.appxupload)) {
+    throw "No Store upload in $out"
 }

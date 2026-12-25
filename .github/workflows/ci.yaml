@@ -87,3 +87,11 @@ jobs:
           path: build/xbox
           if-no-files-found: error
           retention-days: 7
+      # What Partner Center takes; the Store signs it.
+      - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode StoreUpload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xbox-store
+          path: build/xbox/**/*.msixupload
+          if-no-files-found: error
+          retention-days: 7
