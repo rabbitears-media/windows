@@ -44,6 +44,7 @@ lint: ## Type checking, then ESLint
 	timeout 300 $(NPM) run -s lint
 
 screenshots: build ## TV store screenshots in screenshots/xbox/ from the demo server, in headless Chromium (ONLY=01,05 for some)
+	timeout 600 $(NPX) playwright install chromium
 	timeout 900 node scripts/screenshots.mjs $(ONLY)
 
 deploy: ## Tag origin/main v<version> once CI is green there, and push the tag
