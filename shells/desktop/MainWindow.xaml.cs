@@ -96,6 +96,8 @@ public sealed partial class MainWindow : Window
 #if !DEBUG
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreDefaultContextMenusEnabled = false;
+        // Ctrl+R, F5 and the like reach the page, which keeps its own shortcuts, and no further.
+        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
 #endif
         core.SetVirtualHostNameToFolderMapping(
             Host,
