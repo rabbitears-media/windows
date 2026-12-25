@@ -211,7 +211,7 @@ if ($Mode -eq 'SideloadOnly') {
 
     # Framework-dependent: a machine without this Windows App Runtime installs it first.
     [xml]$project = Get-Content (Join-Path $Shell "$Name.csproj") -Raw
-    $sdkVersion = $project.SelectSingleNode("//PackageReference[@Include='Microsoft.WindowsAppSDK']").GetAttribute('Version')
+    $sdkVersion = $project.SelectSingleNode("//PackageReference[@Include='Microsoft.WindowsAppSDK.Runtime']").GetAttribute('Version')
     $packages = ((dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', '').Trim()
     foreach ($target in $Architectures) {
         $runtime = Join-Path $packages "microsoft.windowsappsdk.runtime/$sdkVersion/tools/MSIX/win10-$($target.Arch)"
