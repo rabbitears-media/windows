@@ -27,6 +27,11 @@ export function startFocus() {
 }
 
 /** A group of controls; it remembers the one last focused, so returning lands there. */
+const groups = new Set<string>();
+
+/** Whether key is a FocusGroup's: holding focus on one leaves no control focused. */
+export const isGroup = (key: string) => groups.has(key);
+
 export function FocusGroup({
   children,
   className,
@@ -58,6 +63,10 @@ export function FocusGroup({
     saveLastFocusedChild: true,
     isFocusBoundary: boundary,
   });
+  useEffect(() => {
+    groups.add(key);
+    return () => void groups.delete(key);
+  }, [key]);
   useEffect(() => {
     if (autoFocus) focusSelf();
   }, [autoFocus, focusSelf]);

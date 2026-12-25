@@ -1,5 +1,6 @@
 import type { Schemas } from "@rabbit-ears/core";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -182,6 +183,34 @@ describe("HomeScreen", () => {
       { route: "detail", params: { id: show.id } },
     ]);
     expect(document.documentElement.dataset.ready).toBe("home");
+  });
+
+  it("gives Resume focus when it comes back after an empty Home held focus", async () => {
+    const empty = await browsing({ [`GET /profiles/${PROFILE}/home`]: { rows: [] } });
+    renderScreen(empty.model, createElement(HomeScreen, { params: {} }));
+    await waitFor(() => expect(document.documentElement.dataset.ready).toBe("home"));
+    // An empty Home given focus back holds it on its page, a group no control is in.
+    act(() => {
+      setFocus("home-page");
+    });
+    cleanup();
+    const movie = item("movie", { parsedTitle: "Sprite Fright" });
+    const s = await browsing({
+      [`GET /profiles/${PROFILE}/home`]: {
+        rows: [
+          {
+            kind: "continue_watching",
+            entries: [{ item: movie, watchState: state(movie.id, { positionMs: 60000 }) }],
+          },
+        ],
+      },
+    });
+    const { pushes } = renderScreen(s.model, createElement(HomeScreen, { params: {} }));
+    await screen.findByText("Sprite Fright");
+    await waitFor(() => {
+      dispatch("play");
+      expect(pushes).toEqual([{ route: "player", params: { id: movie.id } }]);
+    });
   });
 
   it("reloads and marks itself ready again when a pushed screen closes over it", async () => {

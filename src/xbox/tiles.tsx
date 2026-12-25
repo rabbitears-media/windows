@@ -20,7 +20,7 @@ import {
 } from "react";
 import { playParams, titlePlay, type PlayRequest } from "../shared/app/play-key";
 import { useImage } from "../shared/ui/image";
-import { useFocusRef } from "./focus";
+import { isGroup, useFocusRef } from "./focus";
 import { WatchMark } from "./icon";
 import { useModel } from "./model-context";
 import { useCommand, useNav } from "./nav";
@@ -160,13 +160,14 @@ export function Tile(p: TileProps) {
 
 const ASPECT: Record<Shape, number> = { poster: 1.5, wide: 9 / 16 };
 
-/** Focuses key once, when nothing holds focus, as at launch; a tab's screen never takes it from the tab bar. */
+/** Focuses key once, when no control holds focus, as at launch; a tab's screen never takes it from the tab bar. */
 export function useFirstFocus(key: string | undefined) {
   useEffect(() => {
     if (!key) return;
     // The key of a screen taken down, as Who's watching, may linger as the current one.
     const current = getCurrentFocusKey();
-    if (!current || current === "SN:ROOT" || !doesFocusableExist(current)) setFocus(key);
+    if (!current || current === "SN:ROOT" || !doesFocusableExist(current) || isGroup(current))
+      setFocus(key);
   }, [key]);
 }
 
