@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { runLink, type LinkState } from "../src/shared/app/link";
+import { fakeServer, json, notFound } from "./support";
+
+const EXPIRES = "2026-12-25T00:10:00Z";
+
+/** A server that hands out link n on the nth POST and answers each poll of a link with poll(n). */
+function linking(poll: (n: number) => Response) {
+  let made = 0;
+  const server = fakeServer({
+    "POST /device-links": () => {
+      made++;
+      return {
+        id: `l${made}`,
+        code: `CODE-000${made}`,
+        link: "/link",
+        expiresAt: EXPIRES,
+        pollToken: `t${made}`,
+      };
+    },
+    "GET /device-links/l1": () => poll(1),
+    "GET /device-links/l2": () => poll(2),
+  });
+  return server;
+}
+
+/** Runs a link through `sleeps` polls, then stops polling, and gives the states it told. */
+async function run(server: ReturnType<typeof fakeServer>, sleeps: number) {
+  const states: LinkState[] = [];
+  let slept = 0;
+  let done!: () => void;
+  const settled = new Promise<void>((r) => (done = r));
+  const stop = runLink({
+    api: server.api,
+    base: "http://s",
+    deviceName: "Xbox",
+    onState: (s) => states.push(s),
+    sleep: () => {
+      if (++slept <= sleeps) return Promise.resolve();
+      done();
+      return new Promise(() => {});
+    },
+  });
+  await settled;
+  stop();
+  return states;
+}
+
+const codes = (states: LinkState[]) =>
+  states.flatMap((s) => (s.kind === "waiting" ? [s.link.code] : []));
+
+describe("linking with a code", () => {
+  it("asks for a new link when the old one answers 404, as after its hand-over was lost", async () => {
+    const server = linking((n) =>
+      n === 1 ? notFound() : json({ status: "pending", expiresAt: EXPIRES }),
+    );
+    const states = await run(server, 3);
+    expect(server.to("/device-links")).toHaveLength(2);
+    expect(codes(states)).toEqual(["CODE-0001", "CODE-0002"]);
+    expect(states.at(-1)).toMatchObject({ kind: "waiting", link: { id: "l2" } });
+  });
+
+  it("keeps waiting on the same link through a server error", async () => {
+    const server = linking(() => json({ code: "internal", message: "internal error" }, 500));
+    const states = await run(server, 3);
+    expect(server.to("/device-links")).toHaveLength(1);
+    expect(server.to("/device-links/l1")).toHaveLength(3);
+    expect(codes(states)).toEqual(["CODE-0001"]);
+  });
+});

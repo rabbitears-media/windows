@@ -45,7 +45,10 @@ export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
 
 /** fetch through the shell: each request is sent whole and answered whole, so it suits API calls and images, not streams. */
 export function bridgeFetch(view: WebView): Fetch {
-  let next = 1;
+  // Ids start at a random point each load, so a reply the shell sends to the page it had before a
+  // reload resolves no request of this one. They stay integers below 2^31, which the shells read
+  // as numbers.
+  let next = 1 + Math.floor(Math.random() * 2 ** 30);
   const waiting = new Map<number, (reply: FetchReply) => void>();
   view.addEventListener("message", (e) => {
     const reply = e.data as FetchReply;

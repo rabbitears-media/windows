@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bridgeFetch,
   fromBase64,
@@ -76,6 +76,28 @@ describe("fetch through the shell", () => {
   it("fails as fetch does, with a TypeError, when the shell could not reach the server", async () => {
     const { view } = shell(() => ({ error: "No route to host" }));
     await expect(bridgeFetch(view)(new Request("http://s/a"))).rejects.toThrow(TypeError);
+  });
+
+  it("answers no request with a reply the shell sends after the page reloads", async () => {
+    // The page before the reload: its request is still with the shell.
+    const before: FetchMessage[] = [];
+    void bridgeFetch({
+      addEventListener: () => {},
+      postMessage: (m) => before.push(m as FetchMessage),
+    })(new Request("http://s/old"));
+    let deliver: (data: unknown) => void = () => {};
+    const sent: FetchMessage[] = [];
+    const view: WebView = {
+      addEventListener: (_, l) => (deliver = (data) => l({ data })),
+      postMessage: (m) => sent.push(m as FetchMessage),
+    };
+    const reply = bridgeFetch(view)(new Request("http://s/new"));
+    await vi.waitFor(() => expect(before.length + sent.length).toBe(2));
+    deliver({ type: "fetch", id: before[0].id, status: 200, headers: [], body: text("old") });
+    deliver({ type: "fetch", id: sent[0].id, status: 200, headers: [], body: text("new") });
+    expect(await (await reply).text()).toBe("new");
+    // The shells read the id as a number.
+    expect(Number.isSafeInteger(sent[0].id)).toBe(true);
   });
 
   it("carries binary bodies, such as images, unchanged", async () => {
