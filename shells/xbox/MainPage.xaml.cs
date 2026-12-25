@@ -66,6 +66,11 @@ namespace RabbitEars.Xbox
             core.NewWindowRequested += (s, e) => e.Handled = true;
             core.PermissionRequested += (s, e) => e.State = CoreWebView2PermissionState.Deny;
             core.WebMessageReceived += OnWebMessageReceived;
+            // A page whose renderer died (out of memory, say) starts over rather than sit blank.
+            core.ProcessFailed += (s, e) =>
+            {
+                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) s.Reload();
+            };
 
             // Focusable only once its core exists.
             Content = view;

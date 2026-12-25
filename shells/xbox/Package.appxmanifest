@@ -6,14 +6,18 @@
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap rescap">
+  IgnorableNamespaces="uap mp rescap">
 
   <Identity
     Name="RabbitEars.Xbox"
     Publisher="CN=replace-me"
     Version="0.0.0.0" />
+
+  <!-- The packaging tools require it (APPX1673), though no phone runs the app. -->
+  <mp:PhoneIdentity PhoneProductId="4a2f18f5-dc22-4695-9797-12f23b3cbb2f" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
 
   <Properties>
     <DisplayName>Rabbit Ears</DisplayName>
