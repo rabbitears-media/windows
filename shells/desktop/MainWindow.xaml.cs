@@ -1,0 +1,177 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.Web.WebView2.Core;
+using Windows.ApplicationModel;
+using Windows.Graphics;
+using Windows.Storage;
+using Windows.System;
+
+namespace RabbitEars;
+
+public sealed partial class MainWindow : Window
+{
+    private const string Host = "app.rabbit-ears.internal";
+
+    // http, not https: an https page could not load the server's plain-http media on the LAN.
+    private const string Origin = "http://" + Host + "/";
+
+    // The origin counts as secure, for the APIs only secure contexts get. Hardware media
+    // keys and the System Media Transport Controls follow the page's media session; that
+    // is Chromium's default on Windows, named here so a changed default cannot drop it.
+    private const string BrowserArguments =
+        "--unsafely-treat-insecure-origin-as-secure=http://" + Host
+        + " --enable-features=HardwareMediaKeyHandling";
+
+    private const int MinimumWidth = 960;
+    private const int MinimumHeight = 600;
+
+    private readonly OverlappedPresenter presenter;
+    private readonly WindowPlacement placement;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Title = "Rabbit Ears";
+        SystemBackdrop = new MicaBackdrop();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
+        AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+
+        presenter = (OverlappedPresenter)AppWindow.Presenter;
+        var scale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
+        presenter.PreferredMinimumWidth = (int)(MinimumWidth * scale);
+        presenter.PreferredMinimumHeight = (int)(MinimumHeight * scale);
+        placement = new WindowPlacement(AppWindow, presenter);
+        if (!placement.Restore())
+            CenterOnPrimaryDisplay(scale);
+        AppWindow.Closing += (_, _) => placement.Save();
+
+        // Mica shows through until the page paints.
+        WebView.DefaultBackgroundColor = Colors.Transparent;
+        _ = StartAsync();
+    }
+
+    private async Task StartAsync()
+    {
+        try
+        {
+            await StartWebViewAsync();
+        }
+        catch (Exception e)
+        {
+            // Most often the WebView2 Runtime is missing or broken.
+            Failure.Text = $"Rabbit Ears could not start its web view.\n\n{e.Message}";
+            Failure.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void CenterOnPrimaryDisplay(double scale)
+    {
+        var area = DisplayArea.Primary.WorkArea;
+        var width = Math.Min((int)(1280 * scale), area.Width);
+        var height = Math.Min((int)(800 * scale), area.Height);
+        AppWindow.MoveAndResize(
+            new RectInt32(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height)
+        );
+    }
+
+    private async Task StartWebViewAsync()
+    {
+        var options = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = BrowserArguments };
+        var environment = await CoreWebView2Environment.CreateWithOptionsAsync(
+            null,
+            Path.Combine(ApplicationData.Current.LocalFolder.Path, "WebView2"),
+            options
+        );
+        await WebView.EnsureCoreWebView2Async(environment);
+        var core = WebView.CoreWebView2;
+
+        core.Settings.IsStatusBarEnabled = false;
+#if !DEBUG
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.AreDefaultContextMenusEnabled = false;
+#endif
+        core.SetVirtualHostNameToFolderMapping(
+            Host,
+            Path.Combine(Package.Current.InstalledLocation.Path, "web"),
+            CoreWebView2HostResourceAccessKind.Allow
+        );
+
+        core.NavigationStarting += (_, e) =>
+        {
+            if (e.Uri.StartsWith(Origin, StringComparison.OrdinalIgnoreCase))
+                return;
+            e.Cancel = true;
+            OpenInBrowser(e.Uri);
+        };
+        core.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            OpenInBrowser(e.Uri);
+        };
+        core.ContainsFullScreenElementChanged += (_, _) => SetFullScreen(core.ContainsFullScreenElement);
+        core.WebMessageReceived += OnWebMessage;
+
+        core.Navigate(Origin + "desktop.html");
+    }
+
+    private async void OnWebMessage(CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (!e.Source.StartsWith(Origin, StringComparison.OrdinalIgnoreCase))
+            return;
+        Bridge.FetchRequest request;
+        try
+        {
+            using var message = JsonDocument.Parse(e.WebMessageAsJson);
+            var type = message.RootElement.GetProperty("type").GetString();
+            if (type == "exit")
+            {
+                Close();
+                return;
+            }
+            if (type != "fetch")
+                return;
+            request = Bridge.ParseFetch(message.RootElement);
+        }
+        catch (Exception)
+        {
+            // A message host.ts does not define; nothing on the page awaits it.
+            return;
+        }
+        var reply = await Bridge.FetchAsync(request);
+        try
+        {
+            core.PostWebMessageAsJson(reply);
+        }
+        catch (Exception)
+        {
+            // The page closed while the request was out; no one is left to answer.
+        }
+    }
+
+    private void SetFullScreen(bool fullScreen)
+    {
+        AppTitleBar.Visibility = fullScreen ? Visibility.Collapsed : Visibility.Visible;
+        if (fullScreen)
+            AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+        else
+            AppWindow.SetPresenter(presenter);
+    }
+
+    private static void OpenInBrowser(string uri)
+    {
+        if (
+            Uri.TryCreate(uri, UriKind.Absolute, out var target)
+            && (target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeHttps)
+        )
+            _ = Launcher.LaunchUriAsync(target);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+}
