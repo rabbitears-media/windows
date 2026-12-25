@@ -33,6 +33,11 @@ public sealed partial class MainWindow : Window
     private readonly OverlappedPresenter presenter;
     private readonly WindowPlacement placement;
 
+    // When the page last had to start over; a fourth time within a minute ends the attempts.
+    private readonly Queue<DateTime> recoveries = new();
+    private int unresponsive;
+    private DateTime lastUnresponsive;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -121,34 +126,70 @@ public sealed partial class MainWindow : Window
         core.WebMessageReceived += OnWebMessage;
         core.ProcessFailed += OnProcessFailed;
 
+        // A replacement after a crash gets no activation to give it the keyboard.
+        WebView.Focus(FocusState.Programmatic);
         core.Navigate(Origin + "desktop.html");
     }
 
-    // A renderer that died or hung (out of memory, say) reloads the page rather than leave it
-    // blank. A dead browser process closes its WebView2 for good, so a new one takes its place.
+    // A renderer that died (out of memory, say) or stays hung reloads the page rather than leave
+    // it blank. A dead browser process closes its WebView2 for good, so a new one takes its place.
     private void OnProcessFailed(CoreWebView2 core, CoreWebView2ProcessFailedEventArgs e)
     {
         switch (e.ProcessFailedKind)
         {
-            case CoreWebView2ProcessFailedKind.RenderProcessExited:
             case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
-                core.Reload();
+                if (StillHung() && MayRecover())
+                    core.Reload();
+                break;
+            case CoreWebView2ProcessFailedKind.RenderProcessExited:
+                if (MayRecover())
+                    core.Reload();
                 break;
             case CoreWebView2ProcessFailedKind.BrowserProcessExited:
-                ReplaceWebView();
+                if (MayRecover())
+                    _ = ReplaceWebViewAsync();
                 break;
         }
     }
 
-    private void ReplaceWebView()
+    // Reports repeat every few seconds while the page stays hung; one alone is a stall that passes.
+    private bool StillHung()
     {
+        var now = DateTime.UtcNow;
+        unresponsive = now - lastUnresponsive < TimeSpan.FromSeconds(30) ? unresponsive + 1 : 1;
+        lastUnresponsive = now;
+        if (unresponsive < 2)
+            return false;
+        unresponsive = 0;
+        return true;
+    }
+
+    private bool MayRecover()
+    {
+        var now = DateTime.UtcNow;
+        while (recoveries.Count > 0 && now - recoveries.Peek() > TimeSpan.FromMinutes(1))
+            recoveries.Dequeue();
+        recoveries.Enqueue(now);
+        if (recoveries.Count <= 3)
+            return true;
+        WebView.Visibility = Visibility.Collapsed;
+        SetFullScreen(false);
+        Failure.Text = "Rabbit Ears stopped working. Close it and open it again.";
+        Failure.Visibility = Visibility.Visible;
+        return false;
+    }
+
+    private async Task ReplaceWebViewAsync()
+    {
+        // The old browser process may still be letting go of the profile folder.
+        await Task.Delay(1000);
         var panel = (Panel)WebView.Parent;
         var view = new WebView2 { DefaultBackgroundColor = Colors.Transparent };
         Grid.SetRow(view, Grid.GetRow(WebView));
         panel.Children[panel.Children.IndexOf(WebView)] = view;
         WebView = view;
         SetFullScreen(false);
-        _ = StartAsync();
+        await StartAsync();
     }
 
     private async void OnWebMessage(CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)

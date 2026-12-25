@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Windows.ApplicationModel;
@@ -30,6 +32,12 @@ namespace RabbitEars.Xbox
         private bool awake;
         private WebView2 view;
 
+        // When the page last had to start over; a fourth time within a minute ends the attempts.
+        private readonly Queue<DateTime> recoveries = new Queue<DateTime>();
+        private int unresponsive;
+        private DateTime lastUnresponsive;
+        private bool failed;
+
         public MainPage()
         {
             InitializeComponent();
@@ -41,6 +49,20 @@ namespace RabbitEars.Xbox
         }
 
         private async void Start()
+        {
+            try
+            {
+                await StartWebView();
+            }
+            catch (Exception e)
+            {
+                // Most often the WebView2 Runtime is missing or broken.
+                Debug.WriteLine("WebView2 failed to start: " + e);
+                ShowFailure();
+            }
+        }
+
+        private async Task StartWebView()
         {
             view = new WebView2 { Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x1C, 0x1C, 0x1E)) };
             await view.EnsureCoreWebView2Async();
@@ -69,26 +91,77 @@ namespace RabbitEars.Xbox
             core.NewWindowRequested += (s, e) => e.Handled = true;
             core.PermissionRequested += (s, e) => e.State = CoreWebView2PermissionState.Deny;
             core.WebMessageReceived += OnWebMessageReceived;
-            // A page whose renderer died or hung (out of memory, say) starts over rather than sit
-            // blank. A dead browser process closes its WebView2 for good, so a new one takes its place.
-            core.ProcessFailed += (s, e) =>
-            {
-                switch (e.ProcessFailedKind)
-                {
-                    case CoreWebView2ProcessFailedKind.RenderProcessExited:
-                    case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
-                        s.Reload();
-                        break;
-                    case CoreWebView2ProcessFailedKind.BrowserProcessExited:
-                        Start();
-                        break;
-                }
-            };
+            core.ProcessFailed += OnProcessFailed;
 
             // Focusable only once its core exists.
             Content = view;
             view.Focus(FocusState.Programmatic);
             core.Navigate(StartUri);
+        }
+
+        // A renderer that died (out of memory, say) or stays hung reloads the page rather than leave
+        // it blank. A dead browser process closes its WebView2 for good, so a new one takes its place.
+        private void OnProcessFailed(CoreWebView2 core, CoreWebView2ProcessFailedEventArgs e)
+        {
+            switch (e.ProcessFailedKind)
+            {
+                case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
+                    if (StillHung() && MayRecover()) core.Reload();
+                    break;
+                case CoreWebView2ProcessFailedKind.RenderProcessExited:
+                    if (MayRecover()) core.Reload();
+                    break;
+                case CoreWebView2ProcessFailedKind.BrowserProcessExited:
+                    if (MayRecover()) Restart();
+                    break;
+            }
+        }
+
+        // Reports repeat every few seconds while the page stays hung; one alone is a stall that passes.
+        private bool StillHung()
+        {
+            var now = DateTime.UtcNow;
+            unresponsive = now - lastUnresponsive < TimeSpan.FromSeconds(30) ? unresponsive + 1 : 1;
+            lastUnresponsive = now;
+            if (unresponsive < 2) return false;
+            unresponsive = 0;
+            return true;
+        }
+
+        private bool MayRecover()
+        {
+            var now = DateTime.UtcNow;
+            while (recoveries.Count > 0 && now - recoveries.Peek() > TimeSpan.FromMinutes(1))
+                recoveries.Dequeue();
+            recoveries.Enqueue(now);
+            if (recoveries.Count <= 3) return true;
+            ShowFailure();
+            return false;
+        }
+
+        private async void Restart()
+        {
+            // The old browser process may still be letting go of the profile folder.
+            await Task.Delay(1000);
+            Start();
+        }
+
+        private void ShowFailure()
+        {
+            failed = true;
+            if (awake) display.RequestRelease();
+            awake = false;
+            Content = new TextBlock
+            {
+                Text = "Rabbit Ears stopped working. Press B to close it, then open it again.",
+                Foreground = new SolidColorBrush(Colors.White),
+                FontSize = 32,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(96),
+            };
         }
 
         private static bool IsOwn(string uri) =>
@@ -131,6 +204,11 @@ namespace RabbitEars.Xbox
         private void OnBackRequested(object sender, BackRequestedEventArgs e)
         {
             e.Handled = true;
+            if (failed)
+            {
+                Application.Current.Exit();
+                return;
+            }
             view?.CoreWebView2?.PostWebMessageAsJson("{\"type\":\"back\"}");
         }
     }
