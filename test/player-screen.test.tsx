@@ -23,7 +23,11 @@ interface Call {
   body: unknown;
 }
 
-function world(params: Record<string, string>) {
+function world(
+  params: Record<string, string>,
+  more: Record<string, () => Response> = {},
+  profile: Record<string, unknown> = {},
+) {
   const calls: Call[] = [];
   const answers: Record<string, () => Response> = {
     "POST /playback/sessions": json(
@@ -50,6 +54,7 @@ function world(params: Record<string, string>) {
     [`GET /items/${ITEM}`]: json({ id: ITEM, kind: "movie", parsedTitle: "Sprite Fright" }),
     [`PUT /playback/sessions/${SESSION}/position`]: () => new Response(null, { status: 204 }),
     [`DELETE /playback/sessions/${SESSION}`]: () => new Response(null, { status: 204 }),
+    ...more,
   };
   const api = createApi({
     baseUrl: BASE + "/api/v2",
@@ -65,10 +70,12 @@ function world(params: Record<string, string>) {
       return answers[key]?.() ?? json({ message: "Not found" }, 404)();
     },
   });
+  const active = { id: PROFILE, skipBackSeconds: 15, skipForwardSeconds: 30, ...profile };
   const model = {
     api,
     base: BASE,
-    profile: { id: PROFILE, skipBackSeconds: 15, skipForwardSeconds: 30 },
+    profile: active,
+    viewer: { api, profile: active },
     phase: { kind: "browsing" },
     me: undefined,
     subscribe: () => () => {},
@@ -100,7 +107,7 @@ function world(params: Record<string, string>) {
     st.paused = true;
     video.dispatchEvent(new Event("pause"));
   });
-  return { calls, nav, video, st, view };
+  return { calls, nav, video, st, view, model };
 }
 
 const flush = () => act(() => vi.advanceTimersByTimeAsync(10));
@@ -135,6 +142,22 @@ describe("PlayerScreen", () => {
     expect(calls.find((c) => c.key === "POST /playback/sessions")!.body).toMatchObject({
       positionMs: 0,
     });
+  });
+
+  it("starts a playlist's row in the playlist, and a collection's movie in the collection", async () => {
+    const inPlaylist = world({ id: ITEM, playlist: "p", index: "3" });
+    await flush();
+    expect(inPlaylist.calls.find((c) => c.key === "POST /playback/sessions")!.body).toMatchObject({
+      itemId: ITEM,
+      playlistId: "p",
+      index: 3,
+    });
+    cleanup();
+    const inCollection = world({ id: ITEM, collection: "c", edition: "e" });
+    await flush();
+    const body = inCollection.calls.find((c) => c.key === "POST /playback/sessions")!.body;
+    expect(body).toMatchObject({ itemId: ITEM, collectionId: "c", editionId: "e" });
+    expect(body).not.toHaveProperty("index");
   });
 
   it("shows the title and the time left", async () => {
@@ -197,6 +220,19 @@ describe("PlayerScreen", () => {
     expect(calls.find((c) => c.key.endsWith("/tracks"))?.body).toEqual({});
   });
 
+  it("Back on a pending position leaves a paused video paused", async () => {
+    const { video, st, nav } = world({ id: ITEM });
+    await flush();
+    await act(async () => void video.pause());
+    st.currentTime = 200;
+    await act(async () => void video.dispatchEvent(new Event("timeupdate")));
+    await act(async () => void dispatch("forward"));
+    await act(async () => void dispatch("back"));
+    expect(nav.pop).not.toHaveBeenCalled();
+    expect(st.paused).toBe(true);
+    expect(st.currentTime).toBe(200);
+  });
+
   it("Back cancels a pending position, then ends the session where it is and closes", async () => {
     const { video, st, calls, nav } = world({ id: ITEM });
     await flush();
@@ -213,6 +249,76 @@ describe("PlayerScreen", () => {
     expect(calls.at(-1)).toMatchObject({
       key: `DELETE /playback/sessions/${SESSION}`,
       query: { positionMs: "201000" },
+    });
+  });
+
+  describe("at the end", () => {
+    const NEXT = "0190a000-0000-7000-8000-00000000000a";
+    const UP_NEXT = `GET /profiles/${PROFILE}/up-next/${ITEM}`;
+    const next = {
+      [UP_NEXT]: json({ itemId: NEXT, kind: "episode", title: "The Show · S2 E6 · Next" }),
+      [`GET /items/${NEXT}`]: json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
+    };
+    const starts = (calls: Call[]) =>
+      calls.filter((c) => c.key === "POST /playback/sessions").map((c) => c.body);
+    const end = async (video: HTMLVideoElement) => {
+      await flush();
+      await act(async () => void video.dispatchEvent(new Event("ended")));
+      await flush();
+    };
+
+    it("offers what plays next and plays it once the countdown runs out", async () => {
+      const { video, calls, view, nav } = world({ id: ITEM }, next);
+      await end(video);
+      expect(view.getByText("Next up: The Show · S2 E6 · Next")).toBeTruthy();
+      expect(view.getByText("Plays in 10s")).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(9000));
+      expect(view.getByText("Plays in 1s")).toBeTruthy();
+      expect(starts(calls)).toHaveLength(1);
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      await flush();
+      expect(starts(calls).at(-1)).toMatchObject({ itemId: NEXT, positionMs: 0 });
+      expect(view.queryByText(/Next up/)).toBeNull();
+      expect(nav.pop).not.toHaveBeenCalled();
+    });
+
+    it("waits for Play with the profile's autoplay off, and saves it turned on", async () => {
+      const { video, calls, view, model } = world(
+        { id: ITEM },
+        {
+          ...next,
+          [`PUT /profiles/${PROFILE}/preferences`]: json({ autoplay: true }),
+        },
+        { autoplay: false },
+      );
+      await end(video);
+      expect(view.queryByText(/Plays in/)).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(starts(calls)).toHaveLength(1);
+      await act(async () => void view.getByText("Autoplay: Off").click());
+      await flush();
+      expect(calls.find((c) => c.key.endsWith("/preferences"))?.body).toEqual({ autoplay: true });
+      expect(model.profile?.autoplay).toBe(true);
+      expect(view.getByText("Plays in 10s")).toBeTruthy();
+      await act(async () => void dispatch("play"));
+      await flush();
+      expect(starts(calls).at(-1)).toMatchObject({ itemId: NEXT });
+    });
+
+    it("Back on the card closes the player", async () => {
+      const { video, calls, nav } = world({ id: ITEM }, next);
+      await end(video);
+      await act(async () => void dispatch("back"));
+      await flush();
+      expect(nav.pop).toHaveBeenCalledOnce();
+      expect(starts(calls)).toHaveLength(1);
+    });
+
+    it("asks nothing for a play alone, and closes", async () => {
+      const { video, calls, nav } = world({ id: ITEM, alone: "1" }, next);
+      await end(video);
+      expect(nav.pop).toHaveBeenCalledOnce();
+      expect(calls.some((c) => c.key === UP_NEXT)).toBe(false);
     });
   });
 });

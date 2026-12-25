@@ -15,10 +15,20 @@ export interface StartOptions {
   snapshot: () => Promise<Snapshot>;
   audioTrackId?: string;
   subtitleTrackId?: string;
+  /** Absent plays the default edition. */
+  editionId?: string;
+  /** The playlist it plays in, at row index of its play order. */
+  playlistId?: string;
+  index?: number;
+  /** The collection it plays in; not with playlistId. */
+  collectionId?: string;
 }
 
 /** How often a playing player reports its position, as the web client does. */
 export const REPORT_MS = 5000;
+
+/** How often a playing player reports its throughput, as well as on every stall. */
+export const THROUGHPUT_MS = 10_000;
 
 /**
  * A pause at least this long reports before playing on: the server ends a session 30 minutes
@@ -32,6 +42,9 @@ export class Playback {
   stream!: Stream;
   // Set by starting again after the server ended the session; an answer from the new one clears it.
   private again = false;
+  // Set by end: nothing starts again after it.
+  private closed = false;
+  private endedId: string | undefined;
 
   constructor(
     private api: Api,
@@ -47,6 +60,10 @@ export class Playback {
         body: {
           profileId: o.profileId,
           itemId: o.itemId,
+          editionId: o.editionId,
+          playlistId: o.playlistId,
+          index: o.playlistId ? o.index : undefined,
+          collectionId: o.playlistId ? undefined : o.collectionId,
           audioTrackId: o.audioTrackId,
           subtitleTrackId: o.subtitleTrackId,
           ...(position === undefined ? {} : { positionMs: at(position) }),
@@ -75,6 +92,24 @@ export class Playback {
     });
     if (response.ok) this.again = false;
     return response.status;
+  }
+
+  /** The telemetry report; restart when Auto fell to its floor rung or rose off it. */
+  async throughput(t: Schemas["ThroughputTelemetry"]): Promise<Update> {
+    return this.take(
+      await ok(
+        this.api.PUT("/playback/sessions/{sessionId}/throughput", { ...this.path, body: t }),
+      ),
+    );
+  }
+
+  async stalled(positionMs: number) {
+    await ok(
+      this.api.POST("/playback/sessions/{sessionId}/events", {
+        ...this.path,
+        body: { kind: "stall", positionMs: at(positionMs) },
+      }),
+    );
   }
 
   /**
@@ -126,17 +161,27 @@ export class Playback {
     }
   }
 
-  private async restart(positionMs: number): Promise<Update> {
+  private async restart(positionMs: number): Promise<Update | undefined> {
+    if (this.closed) return undefined;
     this.again = true;
-    return { action: "restart", stream: await this.start(at(positionMs)) };
+    const stream = await this.start(at(positionMs));
+    // Ended while the server was starting it again: the new session ends too.
+    if (this.closed) return void (await this.end());
+    return { action: "restart", stream };
   }
 
-  /** Ends the session, recording positionMs as its final position when given. */
+  /**
+   * Ends the session, recording positionMs as its final position when given. Nothing starts again
+   * after; a session already ended is not ended twice.
+   */
   async end(positionMs?: number, keepalive = false) {
-    if (!this.stream) return;
+    this.closed = true;
+    const id = this.stream?.sessionId;
+    if (!id || id === this.endedId) return;
+    this.endedId = id;
     const query = positionMs === undefined ? {} : { positionMs: at(positionMs) };
     await this.api.DELETE("/playback/sessions/{sessionId}", {
-      params: { path: { sessionId: this.stream.sessionId }, query },
+      params: { path: { sessionId: id }, query },
       keepalive,
     });
   }

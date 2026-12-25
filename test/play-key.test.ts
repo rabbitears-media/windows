@@ -75,6 +75,19 @@ describe("playParams", () => {
     expect(playParams({ id: "a", positionMs: 0 })).toEqual({ id: "a", positionMs: "0" });
   });
 
+  it("names the edition and the playlist row or collection it plays in", () => {
+    expect(playParams({ id: "a", playlistId: "p", index: 0 })).toEqual({
+      id: "a",
+      playlist: "p",
+      index: "0",
+    });
+    expect(playParams({ id: "a", collectionId: "c", editionId: "e" })).toEqual({
+      id: "a",
+      collection: "c",
+      edition: "e",
+    });
+  });
+
   it("marks a play alone, as Search plays", () => {
     expect(playParams({ id: "a" }, true)).toEqual({ id: "a", alone: "1" });
   });

@@ -1,5 +1,5 @@
 import { createApi } from "@rabbit-ears/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Snapshot } from "../src/shared/player/capabilities";
 import { Playback, srtToVtt } from "../src/shared/player/playback";
 
@@ -50,7 +50,7 @@ interface Call {
 }
 
 /** An API whose answers are keyed "METHOD /path"; anything else answers 404. */
-function fakeApi(answers: Record<string, () => Response>) {
+function fakeApi(answers: Record<string, () => Response | Promise<Response>>) {
   const calls: Call[] = [];
   const api = createApi({
     baseUrl: "http://media.example.com/api/v2",
@@ -64,10 +64,17 @@ function fakeApi(answers: Record<string, () => Response>) {
         body: text ? JSON.parse(text) : undefined,
         keepalive: req.keepalive,
       });
-      return answers[key]?.() ?? json({ code: "not_found", message: "Not found" }, 404)();
+      return (await answers[key]?.()) ?? json({ code: "not_found", message: "Not found" }, 404)();
     },
   });
   return { api, calls };
+}
+
+/** An answer held until the test gives it. */
+function held() {
+  let give!: (r: Response) => void;
+  const p = new Promise<Response>((r) => (give = r));
+  return { answer: () => p, give };
 }
 
 const options = (over = {}) => ({
@@ -199,6 +206,44 @@ describe("Playback", () => {
     expect(calls[2].body).toEqual(sel);
     await pb.start();
     expect(calls[3].body).toMatchObject(sel);
+  });
+});
+
+describe("Playback once ended", () => {
+  const OTHER = "0190a000-0000-7000-8000-000000000008";
+
+  it("starts no new session when the server ended the old one first", async () => {
+    const { api, calls } = fakeApi({
+      "POST /playback/sessions": json(stream(), 201),
+      [`DELETE /playback/sessions/${SESSION}`]: empty(),
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    await pb.end(1000);
+    expect(await pb.failed(1000, "decode")).toBeUndefined();
+    expect(await pb.resume(1000)).toBeUndefined();
+    expect(calls.filter((c) => c.key === "POST /playback/sessions")).toHaveLength(1);
+  });
+
+  it("ends a session that started again while it was ending", async () => {
+    const again = held();
+    let starts = 0;
+    const { api, calls } = fakeApi({
+      "POST /playback/sessions": () => (starts++ === 0 ? json(stream(), 201)() : again.answer()),
+      [`DELETE /playback/sessions/${SESSION}`]: empty(),
+      [`DELETE /playback/sessions/${OTHER}`]: empty(),
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    const failing = pb.failed(1000, "decode");
+    await vi.waitFor(() => expect(starts).toBe(2));
+    await pb.end(1000);
+    again.give(json(stream({ sessionId: OTHER }), 201)());
+    expect(await failing).toBeUndefined();
+    expect(calls.map((c) => c.key).filter((k) => k.startsWith("DELETE"))).toEqual([
+      `DELETE /playback/sessions/${SESSION}`,
+      `DELETE /playback/sessions/${OTHER}`,
+    ]);
   });
 });
 

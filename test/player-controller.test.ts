@@ -57,7 +57,9 @@ interface Call {
   body: unknown;
 }
 
-function fakeApi(answers: Record<string, () => Response>) {
+type Answer = () => Response | Promise<Response>;
+
+function fakeApi(answers: Record<string, Answer>) {
   const calls: Call[] = [];
   const api = createApi({
     baseUrl: BASE + "/api/v2",
@@ -70,7 +72,7 @@ function fakeApi(answers: Record<string, () => Response>) {
         query: Object.fromEntries(url.searchParams),
         body: text ? JSON.parse(text) : undefined,
       });
-      return answers[key]?.() ?? json({ code: "not_found", message: "Not found" }, 404)();
+      return (await answers[key]?.()) ?? json({ code: "not_found", message: "Not found" }, 404)();
     },
   });
   return { api, calls };
@@ -126,10 +128,17 @@ class FakeHls {
 
 const snap = { network: { discoveredLocally: true } } as unknown as Snapshot;
 
+/** An answer held until the test gives it. */
+function held() {
+  let give!: (r: Response) => void;
+  const p = new Promise<Response>((r) => (give = r));
+  return { answer: () => p, give };
+}
+
 function setup(
   start: unknown,
   over: Partial<ControllerOptions> = {},
-  answers: Record<string, () => Response> = {},
+  answers: Record<string, Answer> = {},
 ) {
   const { api, calls } = fakeApi({
     "POST /playback/sessions": json(start, 201),
@@ -497,6 +506,112 @@ describe("closing", () => {
   });
 });
 
+describe("an answer after closing", () => {
+  const EVENTS = `POST /playback/sessions/${SESSION}/events`;
+  const restart = () => json({ action: "restart", stream: hlsStream() })();
+  const fails = (video: ReturnType<typeof fakeVideo>) => {
+    Object.defineProperty(video.v, "error", { value: { code: 4, message: "unsupported" } });
+    video.fire("error");
+  };
+  const quiet = (c: PlayerController, video: ReturnType<typeof fakeVideo>) => {
+    expect(c.phase).toBe("closed");
+    expect(FakeHls.made).toHaveLength(0);
+    expect(video.v.getAttribute("src")).toBeNull();
+  };
+
+  it("plays nothing a subtitle pick's answer brings", async () => {
+    const later = held();
+    const { c, video } = setup(
+      stream(),
+      {},
+      { [`PUT /playback/sessions/${SESSION}/tracks`]: later.answer },
+    );
+    await c.open(video.v);
+    const picking = c.selectSubtitles("t9");
+    await settle();
+    await c.close();
+    const plays = vi.mocked(video.v.play).mock.calls.length;
+    later.give(restart());
+    await picking;
+    quiet(c, video);
+    expect(video.v.play).toHaveBeenCalledTimes(plays);
+  });
+
+  it("plays nothing a failure report's answer brings", async () => {
+    const later = held();
+    const { c, video } = setup(stream(), {}, { [EVENTS]: later.answer });
+    await c.open(video.v);
+    fails(video);
+    await settle();
+    await c.close();
+    later.give(restart());
+    await settle();
+    quiet(c, video);
+  });
+
+  it("plays nothing the long-pause check brings", async () => {
+    const later = held();
+    let reports = 0;
+    const { c, calls, video } = setup(
+      stream(),
+      {},
+      { [POSITION]: () => (reports++ < 1 ? empty()() : later.answer()) },
+    );
+    await c.open(video.v);
+    video.st.readyState = 4;
+    video.fire("loadeddata");
+    video.v.pause();
+    await settle();
+    await vi.advanceTimersByTimeAsync(LONG_PAUSE_MS);
+    void video.v.play();
+    await settle();
+    await c.close();
+    later.give(json({ code: "not_found" }, 404)());
+    await settle();
+    quiet(c, video);
+    expect(keys(calls).filter((k) => k === "POST /playback/sessions")).toHaveLength(1);
+  });
+
+  it("starts no session when the server ended the old one before the failure report", async () => {
+    const later = held();
+    const { c, calls, video } = setup(stream(), {}, { [EVENTS]: later.answer });
+    await c.open(video.v);
+    fails(video);
+    await settle();
+    await c.close();
+    later.give(json({ code: "not_found" }, 404)());
+    await settle();
+    quiet(c, video);
+    expect(keys(calls).filter((k) => k === "POST /playback/sessions")).toHaveLength(1);
+  });
+
+  it("ends a session the server started again as the viewer left", async () => {
+    const OTHER = "0190a000-0000-7000-8000-000000000008";
+    const later = held();
+    let starts = 0;
+    const { c, calls, video } = setup(
+      stream(),
+      {},
+      {
+        "POST /playback/sessions": () => (starts++ === 0 ? json(stream(), 201)() : later.answer()),
+        [EVENTS]: json({ code: "not_found" }, 404),
+        [`DELETE /playback/sessions/${OTHER}`]: empty(),
+      },
+    );
+    await c.open(video.v);
+    fails(video);
+    await vi.waitFor(() => expect(starts).toBe(2));
+    await c.close();
+    later.give(json(hlsStream({ sessionId: OTHER }), 201)());
+    await settle();
+    quiet(c, video);
+    expect(keys(calls).filter((k) => k.startsWith("DELETE"))).toEqual([
+      END,
+      `DELETE /playback/sessions/${OTHER}`,
+    ]);
+  });
+});
+
 describe("failure", () => {
   it("moves to the server's next entry when the element fails", async () => {
     const { c, calls, video } = setup(
@@ -554,6 +669,198 @@ describe("failure", () => {
     await settle();
     expect(c.phase).toBe("failed");
     expect(c.error).toBe(NO_WAY);
+  });
+});
+
+describe("up next", () => {
+  const NEXT = "0190a000-0000-7000-8000-00000000000a";
+  const PROFILE = "0190a000-0000-7000-8000-000000000002";
+  const UP_NEXT = `GET /profiles/${PROFILE}/up-next/${ITEM}`;
+  const next = (over = {}) =>
+    json({ itemId: NEXT, kind: "episode", title: "The Show · S2 E6 · Next", ...over });
+
+  async function ends(over: Partial<ControllerOptions>, answers: Record<string, Answer>) {
+    const s = setup(stream(), over, {
+      [`GET /items/${NEXT}`]: json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
+      ...answers,
+    });
+    await s.c.open(s.video.v);
+    s.video.st.duration = 2520;
+    s.video.st.ended = true;
+    s.video.fire("ended");
+    await settle();
+    return s;
+  }
+
+  it("ends the session at its length, then offers what the server plays next", async () => {
+    const { c, calls } = await ends({ askNext: true }, { [UP_NEXT]: next() });
+    const end = calls.findIndex((x) => x.key === END);
+    expect(calls[end].query).toEqual({ positionMs: "2520000" });
+    expect(calls.findIndex((x) => x.key === UP_NEXT)).toBeGreaterThan(end);
+    expect(c.phase).toBe("up-next");
+    expect(c.upNext).toEqual({ title: "The Show · S2 E6 · Next" });
+    expect(c.ended).toBe(false);
+  });
+
+  it("plays the next row of the playlist in it, from the start", async () => {
+    const { c, calls, video } = await ends(
+      { askNext: true, playlistId: "p", index: 3 },
+      { [UP_NEXT]: next({ index: 4, editionId: "e5" }) },
+    );
+    expect(calls.find((x) => x.key === UP_NEXT)?.query).toEqual({ playlistId: "p", index: "3" });
+    await c.playNext();
+    await settle();
+    expect(calls.filter((x) => x.key === "POST /playback/sessions").at(-1)?.body).toMatchObject({
+      itemId: NEXT,
+      editionId: "e5",
+      playlistId: "p",
+      index: 4,
+      positionMs: 0,
+    });
+    expect(c.phase).toBe("playing");
+    expect(c.upNext).toBeUndefined();
+    expect(c.title).toBe("Next one");
+    expect(video.v.play).toHaveBeenCalled();
+  });
+
+  it("plays the next movie of the collection in it", async () => {
+    const { c, calls } = await ends(
+      { askNext: true, collectionId: "c" },
+      { [UP_NEXT]: next({ collectionId: "c" }) },
+    );
+    expect(calls.find((x) => x.key === UP_NEXT)?.query).toEqual({ collectionId: "c" });
+    await c.playNext();
+    expect(calls.filter((x) => x.key === "POST /playback/sessions").at(-1)?.body).toMatchObject({
+      itemId: NEXT,
+      collectionId: "c",
+    });
+  });
+
+  it("offers nothing once closed while the server was asked", async () => {
+    const later = held();
+    const { c } = await ends({ askNext: true }, { [UP_NEXT]: later.answer });
+    await c.close();
+    later.give(next()());
+    await settle();
+    expect(c.phase).toBe("closed");
+    expect(c.upNext).toBeUndefined();
+  });
+
+  it("ends when nothing follows", async () => {
+    const { c } = await ends(
+      { askNext: true },
+      { [UP_NEXT]: () => new Response(null, { status: 204 }) },
+    );
+    expect(c.ended).toBe(true);
+    expect(c.upNext).toBeUndefined();
+  });
+
+  it("asks nothing unless told to", async () => {
+    const { c, calls } = await ends({}, { [UP_NEXT]: next() });
+    expect(c.ended).toBe(true);
+    expect(keys(calls)).not.toContain(UP_NEXT);
+  });
+});
+
+describe("throughput", () => {
+  const THROUGHPUT = `PUT /playback/sessions/${SESSION}/throughput`;
+  const EVENTS = `POST /playback/sessions/${SESSION}/events`;
+  const sent = (calls: Call[], key: string) =>
+    calls.filter((x) => x.key === key).map((x) => x.body);
+
+  async function rolling(start: unknown, answers: Record<string, Answer> = {}) {
+    const s = setup(
+      start,
+      {},
+      {
+        [THROUGHPUT]: json({ action: "continue", stream: start }),
+        [EVENTS]: json({ action: "continue", stream: start }),
+        ...answers,
+      },
+    );
+    Object.defineProperty(s.video.v, "buffered", {
+      value: { length: 1, start: () => 0, end: () => 100 },
+    });
+    await s.c.open(s.video.v);
+    s.video.st.readyState = 4;
+    s.video.fire("loadeddata");
+    s.video.st.currentTime = 90;
+    s.video.fire("timeupdate");
+    s.video.fire("playing");
+    return s;
+  }
+
+  it("reports every ten seconds while playing, with hls.js's estimate and the rung in use", async () => {
+    const { calls, video } = await rolling(hlsStream());
+    const h = FakeHls.made[0] as FakeHls & { bandwidthEstimate: number; currentLevel: number };
+    h.levels = [
+      { height: 720, bitrate: 3e6 },
+      { height: 1080, bitrate: 8e6 },
+    ];
+    h.bandwidthEstimate = 12_345_678.9;
+    h.currentLevel = 1;
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(sent(calls, THROUGHPUT)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sent(calls, THROUGHPUT)).toEqual([
+      {
+        measuredBitrate: 12_345_679,
+        bufferMs: 10_000,
+        stallCount: 0,
+        rungHeight: 1080,
+        rungBitrate: 8_000_000,
+        positionMs: 90_000,
+      },
+    ]);
+    video.v.pause();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sent(calls, THROUGHPUT)).toHaveLength(1);
+  });
+
+  it("reports a file's buffer with no estimate or rung", async () => {
+    const { calls } = await rolling(stream());
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(sent(calls, THROUGHPUT)).toEqual([
+      { measuredBitrate: 0, bufferMs: 10_000, stallCount: 0, positionMs: 90_000 },
+    ]);
+  });
+
+  it("reports each stall at once, as an event and in the throughput, counting them", async () => {
+    const { calls, video } = await rolling(stream());
+    video.fire("waiting");
+    await settle();
+    video.fire("playing");
+    video.fire("waiting");
+    await settle();
+    expect(sent(calls, EVENTS)).toEqual([
+      { kind: "stall", positionMs: 90_000 },
+      { kind: "stall", positionMs: 90_000 },
+    ]);
+    expect(sent(calls, THROUGHPUT).map((b) => (b as { stallCount: number }).stallCount)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it("counts no wait before the picture starts, or while seeking, as a stall", async () => {
+    const s = setup(stream(), {}, { [EVENTS]: json({ action: "continue", stream: stream() }) });
+    await s.c.open(s.video.v);
+    s.video.fire("waiting");
+    s.video.fire("playing");
+    Object.defineProperty(s.video.v, "seeking", { value: true });
+    s.video.fire("waiting");
+    await settle();
+    expect(keys(s.calls)).not.toContain(EVENTS);
+  });
+
+  it("plays the stream a throughput answer restarts with", async () => {
+    const floor = hlsStream({ positionMs: 95_000, streamUrl: "/api/v2/streams/k/1/master.m3u8" });
+    const { c } = await rolling(hlsStream(), {
+      [THROUGHPUT]: json({ action: "restart", stream: floor }),
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(FakeHls.made).toHaveLength(2);
+    expect(FakeHls.made[1].config).toMatchObject({ startPosition: 95 });
+    expect(c.stream?.streamUrl).toBe("/api/v2/streams/k/1/master.m3u8");
   });
 });
 

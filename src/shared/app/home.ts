@@ -7,6 +7,7 @@ import { CONTINUE_WATCHING, NEXT_UP } from "@rabbit-ears/core/copy";
 import {
   epCode,
   epTitle,
+  inProgress,
   resumeFraction,
   title,
   today as localDay,
@@ -123,6 +124,14 @@ export function progressing(e: HomeEntry, named: boolean): Progressing | undefin
   if (!item) return undefined;
   const where = containerOf(e);
   const runtimeMin = item.metadata?.runtimeMinutes;
+  // A playlist's row leaves its edition to the server; a collection's movie resumes in its own.
+  const editionId = inProgress(w) ? w?.editionId : undefined;
+  const play: PlayRequest =
+    e.playlist && e.playlistProgress
+      ? { id: item.id, playlistId: e.playlist.id, index: e.playlistProgress.index }
+      : e.collection && e.collectionProgress
+        ? { id: item.id, collectionId: e.collection.id, editionId }
+        : { id: item.id, editionId };
   return {
     id: item.id,
     kind: item.kind,
@@ -136,6 +145,6 @@ export function progressing(e: HomeEntry, named: boolean): Progressing | undefin
     art: artKey(item, true),
     fraction: resumeFraction(w, (runtimeMin ?? 0) * 60000),
     step: stepOf(w),
-    play: { id: item.id },
+    play,
   };
 }

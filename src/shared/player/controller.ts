@@ -1,19 +1,30 @@
 // The player behind the screen: starts the session, attaches its stream to the
 // <video> element (hls.js for HLS, the element itself for a file), reports the
-// position as the web client does, walks the plan on failure and ends the
-// session on close. The screen draws its state and calls its methods.
+// position as the web client does and the throughput and stalls as the spec
+// asks, walks the plan on failure, at the end offers what plays next, and ends
+// the session on close. The screen draws its state and calls its methods.
 import type Hls from "hls.js";
 import { ok, serverUrl, type Api, type Schemas } from "@rabbit-ears/core";
-import { epTitle, title as itemTitle } from "@rabbit-ears/core/data";
+import { epTitle, title as itemTitle, upNext } from "@rabbit-ears/core/data";
 import { join, language } from "@rabbit-ears/core/format";
 import { levelIndex, type Stream } from "@rabbit-ears/core/quality";
 import type { Snapshot } from "./capabilities";
-import { LONG_PAUSE_MS, Playback, REPORT_MS, srtToVtt, type Update } from "./playback";
+import {
+  LONG_PAUSE_MS,
+  Playback,
+  REPORT_MS,
+  THROUGHPUT_MS,
+  srtToVtt,
+  type StartOptions,
+  type Update,
+} from "./playback";
 import { START_WINDOW_MS, watchStart } from "./start-watch";
 
 type HlsClass = typeof Hls;
 
-export type Phase = "starting" | "playing" | "failed" | "closed";
+/** up-next: the video has ended and upNext names what plays next. */
+export type Phase = "starting" | "playing" | "up-next" | "failed" | "closed";
+type Start = Omit<StartOptions, "profileId" | "snapshot" | "audioTrackId" | "subtitleTrackId">;
 /** Subtitles off, only the forced track the server sends, or a subtitle track's id. */
 export type SubtitleChoice = "off" | "forced" | string;
 
@@ -25,6 +36,13 @@ export interface ControllerOptions {
   itemId: string;
   /** Absent resumes from watch state; 0 starts from the beginning. */
   positionMs?: number;
+  /** Absent plays the default edition. */
+  editionId?: string;
+  /** The playlist it plays in, at row index of its play order. */
+  playlistId?: string;
+  index?: number;
+  /** The collection it plays in; not with playlistId. */
+  collectionId?: string;
   snapshot: () => Promise<Snapshot>;
   /** Reads a sidecar subtitle file. */
   fetchText: (url: string) => Promise<string>;
@@ -36,6 +54,8 @@ export interface ControllerOptions {
    * start variant's codecs and never has to switch codec mid-stream.
    */
   xbox: boolean;
+  /** At the end, asks the server what plays next and offers it; otherwise the end sets ended. */
+  askNext?: boolean;
 }
 
 export const NO_WAY = "No way to play this on this device.";
@@ -47,8 +67,10 @@ export class PlayerController {
   title = "";
   /** An episode's code and name under the title. */
   line = "";
-  /** The video played to its end: the screen closes. */
+  /** The video played to its end with nothing to follow: the screen closes. */
   ended = false;
+  /** What plays next, while the phase is up-next. */
+  upNext: { title: string } | undefined;
   /** The picture has started moving since the stream was attached. */
   rolling = false;
   subtitle: SubtitleChoice = "forced";
@@ -56,6 +78,8 @@ export class PlayerController {
   subtitleTracks: Schemas["Track"][] = [];
 
   private pb: Playback;
+  private cur: Start;
+  private next: Start | undefined;
   private video: HTMLVideoElement | undefined;
   private hls: Hls | undefined;
   // Bumped by every attach and by close; work begun under an older value is dropped.
@@ -66,17 +90,31 @@ export class PlayerController {
   private pausedAt: number | undefined;
   private adjusting = false;
   private timer: ReturnType<typeof setInterval> | undefined;
+  private telemetry: ReturnType<typeof setInterval> | undefined;
+  // The stalls of the item in play, which every throughput report carries.
+  private stalls = 0;
   private stopStart: (() => void) | undefined;
   private off = new AbortController();
   private runtimeMs: number | undefined;
   private listeners = new Set<() => void>();
 
   constructor(private o: ControllerOptions) {
-    this.pb = new Playback(o.api, {
-      profileId: o.profileId,
+    this.cur = {
       itemId: o.itemId,
       positionMs: o.positionMs,
-      snapshot: o.snapshot,
+      editionId: o.editionId,
+      playlistId: o.playlistId,
+      index: o.index,
+      collectionId: o.collectionId,
+    };
+    this.pb = this.playback(this.cur);
+  }
+
+  private playback(start: Start) {
+    return new Playback(this.o.api, {
+      ...start,
+      profileId: this.o.profileId,
+      snapshot: this.o.snapshot,
     });
   }
 
@@ -86,7 +124,7 @@ export class PlayerController {
   }
 
   get positionMs(): number {
-    if (!this.video || !this.stream) return this.o.positionMs ?? 0;
+    if (!this.video || !this.stream) return this.cur.positionMs ?? 0;
     return this.startMs ?? this.video.currentTime * 1000;
   }
 
@@ -103,12 +141,18 @@ export class PlayerController {
   async open(video: HTMLVideoElement) {
     this.video = video;
     this.listen(video);
+    await this.begin();
+  }
+
+  private async begin() {
+    const pb = this.pb;
     void this.name();
     try {
-      const s = await this.pb.start();
+      const s = await pb.start();
       // Closed while the server was starting it: end the session, never play it.
-      if (this.phase === "closed") return void (await this.pb.end().catch(() => {}));
+      if (this.phase === "closed") return void (await pb.end().catch(() => {}));
       this.timer = setInterval(() => this.tick(), REPORT_MS);
+      this.telemetry = setInterval(() => void this.throughput(), THROUGHPUT_MS);
       // The server may start a full track, as the profile's subtitle language picks one.
       this.subtitle = s.sidecars.find((sc) => !sc.forced)?.trackId ?? "forced";
       void this.loadTracks(s.mediaFileId);
@@ -137,6 +181,28 @@ export class PlayerController {
     this.changed();
   }
 
+  /** Plays what upNext names from its start, in place of the video that ended. */
+  async playNext() {
+    const next = this.next;
+    if (this.phase !== "up-next" || !next) return;
+    this.cur = next;
+    this.next = undefined;
+    this.upNext = undefined;
+    this.pb = this.playback(next);
+    this.phase = "starting";
+    this.stream = undefined;
+    this.title = "";
+    this.line = "";
+    this.runtimeMs = undefined;
+    this.subtitleTracks = [];
+    this.rolling = false;
+    this.stalls = 0;
+    this.gen++;
+    this.clearSource();
+    this.changed();
+    await this.begin();
+  }
+
   /** Stops playing and ends the session at the position reached. */
   async close() {
     if (this.phase === "closed") return;
@@ -144,6 +210,7 @@ export class PlayerController {
     this.phase = "closed";
     this.gen++;
     clearInterval(this.timer);
+    clearInterval(this.telemetry);
     this.stopStart?.();
     this.off.abort();
     this.video?.pause();
@@ -177,7 +244,12 @@ export class PlayerController {
       if (video.currentTime > 0) this.startMs = undefined;
     };
     on("timeupdate", () => (moved(), this.changed()));
-    for (const e of ["durationchange", "loadedmetadata", "waiting"]) on(e, () => this.changed());
+    for (const e of ["durationchange", "loadedmetadata"]) on(e, () => this.changed());
+    on("waiting", () => {
+      this.changed();
+      // A wait for data once the picture has moved, not for a seek, is a stall.
+      if (this.rolling && !video.seeking) void this.stalled();
+    });
     on("playing", () => {
       this.rolling = true;
       this.changed();
@@ -201,10 +273,7 @@ export class PlayerController {
       if (this.adjusting || this.phase !== "playing") return;
       void this.pb.position(this.positionMs, video.paused).catch(() => {});
     });
-    on("ended", () => {
-      this.ended = true;
-      this.changed();
-    });
+    on("ended", () => void this.over());
     on("error", () => {
       if (video.error) void this.fail(video.error.message || `media error ${video.error.code}`);
     });
@@ -222,9 +291,9 @@ export class PlayerController {
 
   private async name() {
     try {
-      const { api, itemId } = this.o;
-      const item = await ok(api.GET("/items/{itemId}", { params: { path: { itemId } } }));
-      const edition = item.editions?.find((e) => e.isDefault);
+      const { itemId, editionId } = this.cur;
+      const item = await ok(this.o.api.GET("/items/{itemId}", { params: { path: { itemId } } }));
+      const edition = item.editions?.find((e) => (editionId ? e.id === editionId : e.isDefault));
       const minutes = item.metadata?.runtimeMinutes;
       this.runtimeMs = edition?.runtimeMs ?? (minutes ? minutes * 60_000 : undefined);
       if (item.kind === "episode") {
@@ -237,6 +306,75 @@ export class PlayerController {
     }
   }
 
+  /**
+   * Played to its end. Asked, the session ends at its length first, as playing to the end moves a
+   * playlist or collection on, and then the server says what follows; with nothing, ended is set.
+   */
+  private async over() {
+    if (!this.o.askNext || this.phase !== "playing") {
+      this.ended = true;
+      return this.changed();
+    }
+    clearInterval(this.timer);
+    clearInterval(this.telemetry);
+    this.stopStart?.();
+    const pb = this.pb;
+    const cur = this.cur;
+    await pb.end(this.durationMs).catch((e) => this.o.report("player.end", e));
+    const ctx = { api: this.o.api, profile: { id: this.o.profileId } };
+    const n = await upNext(ctx, cur.itemId, cur).catch((e) => this.o.report("player.next", e));
+    if (this.phase !== "playing" || this.pb !== pb) return;
+    if (!n) {
+      this.ended = true;
+      return this.changed();
+    }
+    this.next = {
+      itemId: n.itemId,
+      positionMs: 0,
+      editionId: n.editionId,
+      playlistId: cur.playlistId,
+      index: n.index,
+      collectionId: n.collectionId ?? cur.collectionId,
+    };
+    this.upNext = { title: n.title };
+    this.phase = "up-next";
+    this.changed();
+  }
+
+  /** Throughput as the element and hls.js measure it; a restart answer plays the new stream. */
+  private async throughput() {
+    const v = this.video;
+    if (!v || v.paused || this.adjusting || this.phase !== "playing") return;
+    const b = v.buffered;
+    const level = this.hls?.levels[this.hls.currentLevel];
+    const u = await this.pb
+      .throughput({
+        measuredBitrate: Math.round(this.hls?.bandwidthEstimate || 0),
+        bufferMs: b?.length
+          ? Math.max(0, Math.round((b.end(b.length - 1) - v.currentTime) * 1000))
+          : 0,
+        stallCount: this.stalls,
+        ...(level?.height ? { rungHeight: level.height } : {}),
+        ...(level?.bitrate ? { rungBitrate: level.bitrate } : {}),
+        positionMs: Math.round(this.positionMs),
+      })
+      .catch((e) => this.o.report("player.throughput", e));
+    if (u?.action !== "restart" || this.adjusting || this.phase !== "playing") return;
+    this.adjusting = true;
+    try {
+      await this.apply(u);
+    } finally {
+      this.adjusting = false;
+    }
+  }
+
+  private async stalled() {
+    if (this.adjusting || this.phase !== "playing") return;
+    this.stalls++;
+    void this.pb.stalled(this.positionMs).catch((e) => this.o.report("player.stall", e));
+    await this.throughput();
+  }
+
   private clearSource() {
     this.hls?.destroy();
     this.hls = undefined;
@@ -247,6 +385,7 @@ export class PlayerController {
   }
 
   private async attach(s: Stream, atMs: number) {
+    if (this.phase === "closed") return;
     const video = this.video!;
     const mine = ++this.gen;
     this.stopStart?.();
@@ -267,7 +406,9 @@ export class PlayerController {
         void this.fail(`Playback did not start within ${START_WINDOW_MS / 1000} s`);
     });
     const start = atMs / 1000;
-    if (s.streamKind === "hls" && (await this.o.hlsViaLibrary())) {
+    const viaLibrary = s.streamKind === "hls" && (await this.o.hlsViaLibrary());
+    if (mine !== this.gen) return;
+    if (viaLibrary) {
       const H = await this.o.loadHls();
       if (mine !== this.gen) return;
       // The server runs one encoder per session and a request for another rung takes it over:
@@ -403,6 +544,7 @@ export class PlayerController {
 
   /** A server answer: restart switches stream at its position, continue keeps playing. */
   private async apply(u: Update) {
+    if (this.phase === "closed") return;
     if (u.action === "restart") await this.attach(u.stream, u.stream.positionMs);
     else {
       this.stream = u.stream;

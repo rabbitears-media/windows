@@ -105,6 +105,39 @@ describe("entries", () => {
   });
 });
 
+describe("an entry's play", () => {
+  const movie = item("movie");
+  const resuming = state(movie.id, { positionMs: 60000, editionId: "e2" });
+
+  it("plays a playlist's current title at its row of the playlist", () => {
+    const playlist = { id: "p", name: "Mix" } as Schemas["Playlist"];
+    const playlistProgress = { index: 3, count: 27 } as Schemas["PlaylistProgress"];
+    expect(progressing({ item: movie, playlist, playlistProgress }, false)!.play).toEqual({
+      id: movie.id,
+      playlistId: "p",
+      index: 3,
+    });
+  });
+
+  it("plays a collection's current movie in the collection, in the edition it resumes", () => {
+    const collection = { id: "c", name: "Saga" } as Schemas["Collection"];
+    const collectionProgress = { index: 1, count: 3 } as Schemas["CollectionProgress"];
+    const e = { item: movie, collection, collectionProgress, watchState: resuming };
+    expect(progressing(e, false)!.play).toEqual({
+      id: movie.id,
+      collectionId: "c",
+      editionId: "e2",
+    });
+  });
+
+  it("resumes a title in the edition it was playing", () => {
+    expect(progressing({ item: movie, watchState: resuming }, false)!.play).toEqual({
+      id: movie.id,
+      editionId: "e2",
+    });
+  });
+});
+
 describe("HomeScreen", () => {
   afterEach(cleanup);
 

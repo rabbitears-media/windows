@@ -2,7 +2,10 @@
 // controller is in use, the title, seek bar and Subtitles. Left and right skip
 // by the profile's amounts, pausing on a pending position A or Play plays from;
 // Back closes what is open, then the player, ending the session where it is.
+// At the end, unless it plays alone, a card offers what plays next.
 import { setFocus, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
+import { NEXT_UP } from "@rabbit-ears/core/copy";
+import { setAutoplay as saveAutoplay } from "@rabbit-ears/core/data";
 import { clock, language } from "@rabbit-ears/core/format";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { deviceSnapshot, hlsLibrarySupported } from "../../shared/player/capabilities";
@@ -19,6 +22,8 @@ import "../player.css";
 const IDLE_MS = 5000;
 const BAR = "player-bar";
 const SUBTITLES = "player-subtitles";
+/** How long Up next counts down before it plays, with the profile's autoplay on. */
+const COUNTDOWN_S = 10;
 
 const startAt = (p: string | undefined) => {
   const n = p === undefined ? NaN : Number(p);
@@ -37,6 +42,10 @@ export function PlayerScreen({ params }: { params: Params }) {
         profileId: model.profile!.id,
         itemId: params.id,
         positionMs: startAt(params.positionMs),
+        editionId: params.edition,
+        playlistId: params.playlist,
+        index: startAt(params.index),
+        collectionId: params.collection,
         snapshot: () => deviceSnapshot(model.base!),
         // Through the device's fetch, which reaches the server whatever its CORS answers.
         fetchText: async (url) => {
@@ -48,12 +57,16 @@ export function PlayerScreen({ params }: { params: Params }) {
         loadHls: () => import("hls.js").then((m) => m.default),
         hlsViaLibrary: hlsLibrarySupported,
         xbox: /Xbox/i.test(navigator.userAgent),
+        askNext: !params.alone,
       }),
   );
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [shown, setShown] = useState(true);
   const [target, setTarget] = useState<number>();
+  // Whether it was playing when the pending position began: Back plays on only then.
+  const resumes = useRef(false);
   const [menu, setMenu] = useState(false);
+  const [autoplay, setAutoplay] = useState(model.profile?.autoplay !== false);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -111,7 +124,10 @@ export function PlayerScreen({ params }: { params: Params }) {
   /** A skip pauses on a pending position, which further skips move on from. */
   const scrub = (by: number) => {
     if (!playing || menu) return;
-    if (target === undefined && !c.paused) c.togglePlay();
+    if (target === undefined) {
+      resumes.current = !c.paused;
+      if (resumes.current) c.togglePlay();
+    }
     const end = c.durationMs;
     setTarget((t) => {
       const next = (t ?? c.positionMs) + by;
@@ -125,16 +141,29 @@ export function PlayerScreen({ params }: { params: Params }) {
     setTarget(undefined);
   };
 
+  const upNext = c.phase === "up-next" ? c.upNext : undefined;
+  const playNext = useCallback(() => void c.playNext(), [c]);
+  const autoplayOn = (on: boolean) => {
+    setAutoplay(on);
+    saveAutoplay(model.viewer, on)
+      .then((saved) => {
+        // The next player reads the profile's.
+        if (model.profile) model.profile.autoplay = saved;
+      })
+      .catch((e) => model.fail("player.autoplay", e, "Couldn’t save Autoplay."));
+  };
+
   useCommand("back", () => {
-    if (menu) {
+    if (upNext) leave();
+    else if (menu) {
       setMenu(false);
       setFocus(SUBTITLES);
     } else if (target !== undefined) {
       setTarget(undefined);
-      c.togglePlay();
+      if (resumes.current) c.togglePlay();
     } else leave();
   });
-  useCommand("play", commit);
+  useCommand("play", () => (upNext ? playNext() : commit()));
   useCommand("rewind", () => scrub(-behind));
   useCommand("forward", () => scrub(ahead));
 
@@ -213,6 +242,15 @@ export function PlayerScreen({ params }: { params: Params }) {
           </FocusGroup>
         </div>
       ) : null}
+      {upNext ? (
+        <UpNextCard
+          title={upNext.title}
+          autoplay={autoplay}
+          onAutoplay={autoplayOn}
+          play={playNext}
+          cancel={leave}
+        />
+      ) : null}
       {c.phase === "failed" ? (
         <div className="player-card" role="alert">
           <p>{c.error}</p>
@@ -274,6 +312,43 @@ function SeekBar(p: {
         <Icon name={p.paused ? "play" : "pause"} size={40} />
         <span>{`-${clock(Math.max(0, length - at) / 1000)}`}</span>
       </div>
+    </div>
+  );
+}
+
+/** What plays next, counting down while autoplay is on; Play now, Cancel and the Autoplay switch. */
+function UpNextCard(p: {
+  title: string;
+  autoplay: boolean;
+  onAutoplay(on: boolean): void;
+  play(): void;
+  cancel(): void;
+}) {
+  const { autoplay, play } = p;
+  const [left, setLeft] = useState(COUNTDOWN_S);
+  useEffect(() => {
+    if (!autoplay) return;
+    const t = setInterval(() => setLeft((n) => n - 1), 1000);
+    return () => clearInterval(t);
+  }, [autoplay]);
+  useEffect(() => {
+    if (autoplay && left <= 0) play();
+  }, [autoplay, left, play]);
+  return (
+    <div className="player-next" role="dialog">
+      <div className="player-next-title">{`${NEXT_UP}: ${p.title}`}</div>
+      {autoplay ? <div className="player-next-line">{`Plays in ${Math.max(0, left)}s`}</div> : null}
+      <FocusGroup className="player-next-row" autoFocus boundary>
+        <Button title="Play now" onPress={play} />
+        <Button title="Cancel" onPress={p.cancel} />
+        <Button
+          title={autoplay ? "Autoplay: On" : "Autoplay: Off"}
+          onPress={() => {
+            setLeft(COUNTDOWN_S);
+            p.onAutoplay(!autoplay);
+          }}
+        />
+      </FocusGroup>
     </div>
   );
 }

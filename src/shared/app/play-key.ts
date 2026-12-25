@@ -17,6 +17,13 @@ import {
 export interface PlayRequest {
   id: string;
   positionMs?: number;
+  /** Absent plays the default edition. */
+  editionId?: string;
+  /** The playlist it plays in, at row index of its play order. */
+  playlistId?: string;
+  index?: number;
+  /** The collection it plays in; not with playlistId. */
+  collectionId?: string;
 }
 
 export const resumeOrStart = (id: string, resumes: boolean): PlayRequest =>
@@ -27,6 +34,10 @@ export function playParams(r: PlayRequest, alone?: boolean): Record<string, stri
   return {
     id: r.id,
     ...(r.positionMs !== undefined && { positionMs: String(r.positionMs) }),
+    ...(r.editionId && { edition: r.editionId }),
+    ...(r.playlistId && { playlist: r.playlistId }),
+    ...(r.index !== undefined && { index: String(r.index) }),
+    ...(r.collectionId && { collection: r.collectionId }),
     ...(alone && { alone: "1" }),
   };
 }
