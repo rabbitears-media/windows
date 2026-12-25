@@ -1,0 +1,211 @@
+import { createApi } from "@rabbit-ears/core";
+import { describe, expect, it } from "vitest";
+import type { Snapshot } from "../src/shared/player/capabilities";
+import { Playback, srtToVtt } from "../src/shared/player/playback";
+
+const SESSION = "0190a000-0000-7000-8000-000000000007";
+const PROFILE = "0190a000-0000-7000-8000-000000000002";
+const ITEM = "0190a000-0000-7000-8000-000000000005";
+
+const stream = (over = {}) => ({
+  sessionId: SESSION,
+  mediaFileId: "0190a000-0000-7000-8000-000000000009",
+  entry: {
+    position: 0,
+    verdict: "direct_play",
+    videoAction: "copy",
+    audioAction: "copy",
+    subtitleAction: "none",
+    bad: false,
+  },
+  streamUrl: "/api/v2/streams/k/0/file",
+  streamKind: "file",
+  positionMs: 90_000,
+  negotiated: { verdict: "direct_play", width: 1920, height: 1080, bitrate: 8_000_000 },
+  rungs: [],
+  sidecars: [],
+  ...over,
+});
+const snap = {
+  decoder: { audioCodecs: ["aac"] },
+  display: {},
+  audioRoute: {},
+  network: { discoveredLocally: true },
+} as unknown as Snapshot;
+
+const json =
+  (b: unknown, status = 200) =>
+  () =>
+    new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+const empty =
+  (status = 204) =>
+  () =>
+    new Response(null, { status });
+
+interface Call {
+  key: string;
+  query: Record<string, string>;
+  body: unknown;
+  keepalive: boolean;
+}
+
+/** An API whose answers are keyed "METHOD /path"; anything else answers 404. */
+function fakeApi(answers: Record<string, () => Response>) {
+  const calls: Call[] = [];
+  const api = createApi({
+    baseUrl: "http://media.example.com/api/v2",
+    fetch: async (req) => {
+      const url = new URL(req.url);
+      const key = `${req.method} ${url.pathname.replace("/api/v2", "")}`;
+      const text = req.method === "GET" || req.method === "DELETE" ? "" : await req.text();
+      calls.push({
+        key,
+        query: Object.fromEntries(url.searchParams),
+        body: text ? JSON.parse(text) : undefined,
+        keepalive: req.keepalive,
+      });
+      return answers[key]?.() ?? json({ code: "not_found", message: "Not found" }, 404)();
+    },
+  });
+  return { api, calls };
+}
+
+const options = (over = {}) => ({
+  profileId: PROFILE,
+  itemId: ITEM,
+  snapshot: async () => snap,
+  ...over,
+});
+
+describe("Playback", () => {
+  it("starts without positionMs so the server resumes from watch state", async () => {
+    const { api, calls } = fakeApi({ "POST /playback/sessions": json(stream(), 201) });
+    const s = await new Playback(api, options()).start();
+    expect(s.positionMs).toBe(90_000);
+    expect(calls[0].body).toEqual({ profileId: PROFILE, itemId: ITEM, snapshot: snap });
+  });
+
+  it("sends a given position, 0 included, which starts from the beginning", async () => {
+    const { api, calls } = fakeApi({ "POST /playback/sessions": json(stream(), 201) });
+    await new Playback(api, options({ positionMs: 0 })).start();
+    await new Playback(api, options({ positionMs: 61_234.6 })).start();
+    expect(calls[0].body).toMatchObject({ positionMs: 0 });
+    expect(calls[1].body).toMatchObject({ positionMs: 61_235 });
+  });
+
+  it("reports a rounded position and whether it is paused, answering the status", async () => {
+    const { api, calls } = fakeApi({
+      "POST /playback/sessions": json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: empty(),
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    expect(await pb.position(12_345.6)).toBe(204);
+    expect(await pb.position(-3, true)).toBe(204);
+    expect(calls.slice(1).map((c) => [c.key, c.body])).toEqual([
+      [`PUT /playback/sessions/${SESSION}/position`, { positionMs: 12_346, paused: false }],
+      [`PUT /playback/sessions/${SESSION}/position`, { positionMs: 0, paused: true }],
+    ]);
+  });
+
+  it("ends the session with its final position", async () => {
+    const { api, calls } = fakeApi({
+      "POST /playback/sessions": json(stream(), 201),
+      [`DELETE /playback/sessions/${SESSION}`]: empty(),
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    await pb.end(301_000.4);
+    expect(calls[1]).toMatchObject({
+      key: `DELETE /playback/sessions/${SESSION}`,
+      query: { positionMs: "301000" },
+    });
+  });
+
+  it("ends nothing when no session started", async () => {
+    const { api, calls } = fakeApi({});
+    await new Playback(api, options()).end(5000);
+    expect(calls).toEqual([]);
+  });
+
+  it("starts again where it was when the server ended the session during a long pause", async () => {
+    const { api, calls } = fakeApi({
+      "POST /playback/sessions": json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: json({ code: "not_found" }, 404),
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    const u = await pb.resume(700_000);
+    expect(u?.action).toBe("restart");
+    expect(calls.map((c) => c.key)).toEqual([
+      "POST /playback/sessions",
+      `PUT /playback/sessions/${SESSION}/position`,
+      "POST /playback/sessions",
+    ]);
+    expect(calls[2].body).toMatchObject({ positionMs: 700_000 });
+  });
+
+  it("plays on without starting again when the session is still open", async () => {
+    const { api, calls } = fakeApi({
+      "POST /playback/sessions": json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: empty(),
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    expect(await pb.resume(700_000)).toBeUndefined();
+    expect(calls).toHaveLength(2);
+  });
+
+  it("moves down the plan on a client failure and gives up when none is left", async () => {
+    const down = fakeApi({
+      "POST /playback/sessions": json(stream(), 201),
+      [`POST /playback/sessions/${SESSION}/events`]: json({
+        action: "restart",
+        stream: stream({ streamKind: "hls", streamUrl: "/api/v2/streams/k/1/master.m3u8" }),
+      }),
+    });
+    const pb = new Playback(down.api, options());
+    await pb.start();
+    expect((await pb.failed(5000.2, "decode error"))?.stream.streamKind).toBe("hls");
+    expect(pb.stream.streamKind).toBe("hls");
+    expect(down.calls[1].body).toEqual({
+      kind: "client_failure",
+      positionMs: 5000,
+      reason: "decode error",
+    });
+    const out = fakeApi({
+      "POST /playback/sessions": json(stream(), 201),
+      [`POST /playback/sessions/${SESSION}/events`]: json({ code: "conflict" }, 409),
+    });
+    const last = new Playback(out.api, options());
+    await last.start();
+    expect(await last.failed(0, "x")).toBeUndefined();
+  });
+
+  it("changes tracks with the whole selection and keeps it for a later start", async () => {
+    const { api, calls } = fakeApi({
+      "POST /playback/sessions": json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: empty(),
+      [`PUT /playback/sessions/${SESSION}/tracks`]: json({ action: "continue", stream: stream() }),
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    const sel = { audioTrackId: "a", subtitleTrackId: "s" };
+    expect((await pb.tracks(sel, 1000)).action).toBe("continue");
+    expect(calls.map((c) => c.key).slice(1)).toEqual([
+      `PUT /playback/sessions/${SESSION}/position`,
+      `PUT /playback/sessions/${SESSION}/tracks`,
+    ]);
+    expect(calls[2].body).toEqual(sel);
+    await pb.start();
+    expect(calls[3].body).toMatchObject(sel);
+  });
+});
+
+describe("srtToVtt", () => {
+  it("adds the header and turns comma milliseconds into dots", () => {
+    expect(srtToVtt("1\r\n00:00:01,500 --> 00:00:02,000\r\nHi")).toBe(
+      "WEBVTT\n\n1\n00:00:01.500 --> 00:00:02.000\nHi",
+    );
+  });
+});

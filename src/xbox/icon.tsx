@@ -13,6 +13,9 @@ import {
   Tv,
   UserRound,
 } from "lucide-static";
+import { ArrowUpDown, Check, ChevronDown } from "lucide-static";
+import { Captions } from "lucide-static";
+import { Monitor, Sun, Volume2 } from "lucide-static";
 import { titleStep, type WatchStep } from "@rabbit-ears/core/watched";
 
 const ICONS = {
@@ -27,6 +30,13 @@ const ICONS = {
   server: Server,
   tv: Tv,
   "user-round": UserRound,
+  "arrow-up-down": ArrowUpDown,
+  check: Check,
+  "chevron-down": ChevronDown,
+  captions: Captions,
+  monitor: Monitor,
+  sun: Sun,
+  "volume-2": Volume2,
 };
 
 export type IconName = keyof typeof ICONS;
