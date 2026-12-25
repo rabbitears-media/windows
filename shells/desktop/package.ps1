@@ -175,7 +175,7 @@ try {
                 -p:AppxBundle=Never `
                 -p:AppxPackageSigningEnabled=false `
                 -p:AppxSymbolPackageEnabled=false `
-                "-p:AppxPackageDir=$($packageDir -replace '\\', '/')"
+                "-p:AppxPackageDir=$($packageDir -replace '\\', '/')/"
             $msix = @(Get-ChildItem $packageDir -Recurse -Filter "${Name}_${Version}_$($target.Arch).msix")
             if ($msix.Count -ne 1) { throw "Expected one $($target.Arch) package in $packageDir, found $($msix.Count)." }
             Copy-Item $msix[0].FullName $bundleDir

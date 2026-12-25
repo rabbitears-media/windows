@@ -13,6 +13,9 @@
     <WindowsPackageType>MSIX</WindowsPackageType>
     <!-- A packaged app carries its own .NET; the Windows App SDK stays a framework package. -->
     <SelfContained>true</SelfContained>
+    <!-- The app uses nothing from the runtime's Main and Singleton packages, so it starts with
+         the framework package alone, as a sideloading machine may have it. -->
+    <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <DefaultLanguage>en-US</DefaultLanguage>
