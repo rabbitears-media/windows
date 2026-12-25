@@ -1,0 +1,147 @@
+// Linking with a code an adult approves elsewhere, as every TV client signs
+// in; a password is the way out where no other device is at hand.
+import { useEffect, useState } from "react";
+import { codeParts, linkAddress, linkStatus, runLink, type LinkState } from "../../shared/app/link";
+import type { Found } from "../../shared/app/server";
+import { DEVICE_MODEL } from "../../shared/platform/host";
+import { serverImage } from "../../shared/ui/image";
+import { Button, Field, FocusGroup } from "../focus";
+import { useModel } from "../model-context";
+import { useReady } from "../ready";
+import { Page } from "./page";
+
+export function SignInScreen({ found }: { found: Found }) {
+  const [password, setPassword] = useState(false);
+  return password ? (
+    <PasswordView found={found} back={() => setPassword(false)} />
+  ) : (
+    <LinkView found={found} password={() => setPassword(true)} />
+  );
+}
+
+function LinkView({ found, password }: { found: Found; password: () => void }) {
+  const model = useModel();
+  const [state, setState] = useState<LinkState>({ kind: "starting" });
+  const [attempt, setAttempt] = useState(0);
+  const [qr, setQr] = useState<string>();
+  useEffect(
+    () =>
+      runLink({
+        api: model.anonymous(found),
+        base: found.base,
+        deviceName: DEVICE_MODEL,
+        onState: (s) => {
+          setState(s);
+          if (s.kind === "waiting")
+            serverImage(s.qr, model.fetch)
+              .then(setQr)
+              .catch(() => setQr(undefined));
+          if (s.kind === "approved")
+            model.signedIn(found, s.signIn).catch((e) => model.fail("sign-in.link", e, String(e)));
+        },
+      }),
+    [model, found, attempt],
+  );
+  useReady(state.kind === "waiting" && `link ${state.link.code}`);
+  const expires = state.kind === "waiting" ? new Date(state.link.expiresAt).getTime() : undefined;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (expires === undefined) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [expires]);
+  const code = state.kind === "waiting" ? codeParts(state.link.code) : undefined;
+  return (
+    <div className="page">
+      <div className="brand">{found.health.serverName}</div>
+      <div className="link">
+        <div>
+          <h1>Link this Xbox</h1>
+          <div className="step">
+            <span className="step-number">1</span>
+            <span>
+              Scan the code, or open <b>{linkAddress(found.base, found.health.publicUrl)}</b>
+            </span>
+          </div>
+          <div className="step">
+            <span className="step-number">2</span>
+            <span>Sign in as an adult in your household</span>
+          </div>
+          <div className="step">
+            <span className="step-number">3</span>
+            <span>Enter this code</span>
+          </div>
+          <div className="code" aria-label={code && `Code ${code.join("")}`}>
+            {code && <span data-testid="link-code">{code[0]}</span>}
+            {code?.[1] && (
+              <>
+                <span className="code-dash" />
+                <span>{code[1]}</span>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="qr" style={{ opacity: state.kind === "waiting" ? 1 : 0.2 }}>
+          {state.kind === "waiting" && qr && <img src={qr} alt="Code to scan" />}
+        </div>
+      </div>
+      <div className="status">
+        {linkStatus(state, expires === undefined ? undefined : (expires - now) / 1000)}
+      </div>
+      <FocusGroup className="row" autoFocus>
+        <Button title="Get a new code" onPress={() => setAttempt((n) => n + 1)} />
+        <Button title="Sign in with a password instead" autoFocus onPress={password} />
+        <Button title="Choose another server" onPress={() => model.signOut()} />
+      </FocusGroup>
+    </div>
+  );
+}
+
+function PasswordView({ found, back }: { found: Found; back: () => void }) {
+  const model = useModel();
+  const [email, setEmail] = useState("");
+  const [secret, setSecret] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const name = found.health.serverName || "Rabbit Ears";
+  useReady("password");
+  const signIn = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await model.signInWithPassword(found, email.trim(), secret);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <Page title={`Sign in to ${name}`} name={name} error={error}>
+      <p>Server {found.base.replace(/^https?:\/\//, "")}</p>
+      <FocusGroup autoFocus>
+        <div className="field-label">Email</div>
+        <Field label="Email" value={email} onChange={setEmail} placeholder="Email" type="email" />
+        <div className="field-label">Password</div>
+        <Field
+          label="Password"
+          value={secret}
+          onChange={setSecret}
+          onSubmit={signIn}
+          placeholder="Password"
+          secret
+        />
+        <div className="row">
+          <Button
+            title={busy ? "Signing in…" : "Sign in"}
+            primary
+            onPress={signIn}
+            disabled={busy || !email || !secret}
+          />
+        </div>
+        <div className="row">
+          <Button title="Link with a code instead" onPress={back} />
+        </div>
+      </FocusGroup>
+    </Page>
+  );
+}

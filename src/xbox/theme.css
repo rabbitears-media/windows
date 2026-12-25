@@ -1,0 +1,375 @@
+/* The TV's look at 1920x1080, every client's dark palette: light text, a lift
+   and a light fill on focus. The outer 5% (96px at the sides, 54px top and
+   bottom) is the TV-safe area, where nothing essential sits. */
+:root {
+  --ground: #1c1c1e;
+  --raised: #2a2a2d;
+  --tonal: rgba(255, 255, 255, 0.12);
+  --bar: rgba(72, 72, 76, 0.7);
+  --tab-current: rgba(255, 255, 255, 0.26);
+  --tab-text: #d1d1d6;
+  --focus: #f2f2f7;
+  --text: #f2f2f7;
+  --secondary: #c7c7cc;
+  --dim: #98989d;
+  --accent: #f2b33d;
+  --ok: #5bd47a;
+  --error: #ff6b6b;
+  --title: 72px;
+  --heading: 40px;
+  --body: 28px;
+  --small: 22px;
+  --gutter: 96px;
+  --safe-y: 54px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--text);
+  font-family: "Segoe UI", "Segoe UI Variable", system-ui, sans-serif;
+  font-size: var(--body);
+  -webkit-font-smoothing: antialiased;
+  cursor: none;
+  user-select: none;
+}
+
+.icon {
+  display: inline-flex;
+  line-height: 0;
+}
+
+.page {
+  position: absolute;
+  inset: 0;
+  padding: calc(var(--safe-y) + 40px) var(--gutter) var(--safe-y);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.page h1 {
+  font-size: var(--title);
+  margin: 0 0 32px;
+  font-weight: 700;
+}
+
+.page p {
+  color: var(--secondary);
+  max-width: 1300px;
+  margin: 0 0 32px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--secondary);
+  font-size: var(--small);
+  margin-bottom: 24px;
+}
+
+.error {
+  color: var(--error);
+  margin: 24px 0;
+}
+
+.row {
+  display: flex;
+  gap: 24px;
+  margin-top: 32px;
+  align-items: center;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 36px;
+  border-radius: 14px;
+  background: var(--tonal);
+  color: var(--text);
+  font-size: var(--body);
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    transform 120ms ease,
+    background 120ms ease;
+}
+
+.btn.focused {
+  background: var(--focus);
+  color: #000;
+  transform: scale(1.06);
+}
+
+.btn-primary .icon {
+  color: inherit;
+}
+
+.btn-disabled {
+  opacity: 0.4;
+}
+
+.field {
+  width: 900px;
+  border-radius: 14px;
+  border: 3px solid transparent;
+  background: var(--tonal);
+}
+
+.field.focused {
+  border-color: var(--focus);
+}
+
+.field input {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  font: inherit;
+  padding: 20px 24px;
+}
+
+.field-label {
+  color: var(--dim);
+  font-size: var(--small);
+  margin: 24px 0 10px;
+}
+
+/* Link this Xbox */
+.link {
+  display: flex;
+  justify-content: space-between;
+  gap: 64px;
+}
+
+.link h1 {
+  font-size: 80px;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 28px;
+  color: var(--secondary);
+}
+
+.step b {
+  color: var(--text);
+}
+
+.step-number {
+  width: 52px;
+  height: 52px;
+  border-radius: 26px;
+  background: var(--tonal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--text);
+  flex: none;
+}
+
+.code {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-left: 76px;
+  min-height: 150px;
+  font-size: 128px;
+  font-weight: 700;
+  letter-spacing: 12px;
+}
+
+.code-dash {
+  width: 42px;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--accent);
+}
+
+.qr {
+  width: 440px;
+  height: 440px;
+  padding: 26px;
+  border-radius: 24px;
+  background: #fff;
+  flex: none;
+}
+
+.qr img {
+  width: 388px;
+  height: 388px;
+}
+
+.status {
+  color: var(--secondary);
+  margin-top: 40px;
+}
+
+/* Who's watching */
+.who {
+  text-align: center;
+}
+
+.who h1 {
+  margin-top: 120px;
+}
+
+.profiles {
+  display: flex;
+  justify-content: center;
+  gap: 48px;
+  margin-top: 80px;
+  flex-wrap: wrap;
+}
+
+.profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  color: var(--secondary);
+  transition: transform 120ms ease;
+}
+
+.profile.focused {
+  transform: scale(1.1);
+  color: var(--text);
+}
+
+.avatar {
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 96px;
+  font-weight: 700;
+  color: #fff;
+  border: 6px solid transparent;
+  overflow: hidden;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile.focused .avatar {
+  border-color: var(--focus);
+}
+
+.pin {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin: 48px 0;
+}
+
+.pin-digit {
+  width: 96px;
+  height: 120px;
+  border-radius: 16px;
+  background: var(--tonal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 64px;
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 120px);
+  gap: 20px;
+  justify-content: center;
+}
+
+.keypad .btn {
+  justify-content: center;
+  font-size: var(--heading);
+}
+
+/* The shell */
+.top-bar {
+  position: absolute;
+  top: var(--safe-y);
+  left: var(--gutter);
+  right: var(--gutter);
+  height: 80px;
+  display: flex;
+  justify-content: center;
+  z-index: 2;
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 40px;
+  background: var(--bar);
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 28px;
+  border-radius: 32px;
+  color: var(--tab-text);
+  font-weight: 600;
+}
+
+.tab.current {
+  background: var(--tab-current);
+  color: var(--text);
+}
+
+.tab.focused {
+  background: var(--focus);
+  color: #000;
+}
+
+.profile-button {
+  position: absolute;
+  right: 0;
+  top: 0;
+  border-radius: 50%;
+  border: 4px solid transparent;
+}
+
+.profile-button.focused {
+  border-color: var(--focus);
+}
+
+.tab-content .page {
+  padding-top: calc(var(--safe-y) + 140px);
+}
+
+.notice {
+  position: absolute;
+  left: 50%;
+  bottom: var(--safe-y);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 24px 32px;
+  border-radius: 20px;
+  background: var(--raised);
+  z-index: 10;
+}

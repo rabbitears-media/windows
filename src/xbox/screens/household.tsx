@@ -1,0 +1,31 @@
+import type { Schemas } from "@rabbit-ears/core";
+import { useState } from "react";
+import { Button, FocusGroup } from "../focus";
+import { useModel } from "../model-context";
+import { useReady } from "../ready";
+import { Page } from "./page";
+
+/** An adult in several households: which one this Xbox joins. */
+export function HouseholdScreen({ households }: { households: Schemas["HouseholdChoice"][] }) {
+  const model = useModel();
+  const [error, setError] = useState<string>();
+  useReady("household");
+  return (
+    <Page title="Which household is this Xbox in?" error={error}>
+      <p>Its profiles show on Who’s watching.</p>
+      <FocusGroup className="row" autoFocus>
+        {households.map((h) => (
+          <Button
+            key={h.id}
+            title={h.name}
+            onPress={() =>
+              model
+                .chooseHousehold(h)
+                .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+            }
+          />
+        ))}
+      </FocusGroup>
+    </Page>
+  );
+}

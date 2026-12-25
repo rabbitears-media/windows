@@ -1,0 +1,256 @@
+// The app from launch to sign-out: which server, the device's sign-in, the
+// household's profiles and the active profile. Screens read its state and call
+// its methods; it knows no screen. Every read goes to the server's API, as the
+// web and Roku clients do; nothing is kept but the sign-in.
+import {
+  API_BASE,
+  ApiError,
+  createApi,
+  ok,
+  serverUrl,
+  type Api,
+  type Schemas,
+  type ServerUrl,
+} from "@rabbit-ears/core";
+import type { ViewerCtx } from "@rabbit-ears/core/data";
+import type { Reporter } from "@rabbit-ears/core/report";
+import { PLATFORM } from "./link";
+import type { Found } from "./server";
+
+/** Strings kept across launches. */
+export interface Storage {
+  get(key: string): string | undefined;
+  /** Forgets key when value is undefined. */
+  set(key: string, value?: string): void;
+}
+
+export type Phase =
+  | { kind: "starting" }
+  | { kind: "server" }
+  /** The server answered only plain http, which the person must accept. */
+  | { kind: "unencrypted"; found: Found }
+  | { kind: "sign-in"; found: Found }
+  /** A password sign-in of an adult in several households: which one this device is in. */
+  | { kind: "household"; households: Schemas["HouseholdChoice"][] }
+  | { kind: "who" }
+  | { kind: "browsing" };
+
+export type Profile = Schemas["Account"];
+
+export interface ModelOptions {
+  storage: Storage;
+  reporter: Reporter;
+  fetch?: (req: Request) => Promise<Response>;
+  deviceModel: string;
+}
+
+const KEYS = { base: "server", token: "token", me: "me", lastProfile: "last-profile" };
+
+export class AppModel {
+  phase: Phase = { kind: "starting" };
+  base: string | undefined;
+  me: Schemas["Me"] | undefined;
+  profile: Profile | undefined;
+  /** The last line the person should read, until shown. */
+  notice: string | undefined;
+  private token: string | undefined;
+  private client: Api | undefined;
+  private listeners = new Set<() => void>();
+
+  constructor(private o: ModelOptions) {}
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** The signed-in client. */
+  get api(): Api {
+    if (!this.client) throw new Error("Not signed in.");
+    return this.client;
+  }
+
+  /** What the core package's reads as the active profile take. */
+  get viewer(): ViewerCtx {
+    if (!this.profile) throw new Error("No profile is active.");
+    return { api: this.api, profile: this.profile };
+  }
+
+  /** The household's profiles Who's watching offers. */
+  get profiles(): Profile[] {
+    return (this.me?.profiles ?? []).filter((p) => !p.pending && !p.revokedAt);
+  }
+
+  get reporter(): Reporter {
+    return this.o.reporter;
+  }
+
+  /** A stream or image path the server gives, on the server's origin; none for one off it. */
+  url(path: string | undefined | null): ServerUrl | undefined {
+    return serverUrl(this.base, path);
+  }
+
+  /** The device's fetch, which images are read through with the device's token. */
+  get fetch(): (req: Request) => Promise<Response> {
+    return (req) => this.send(req);
+  }
+
+  /** The device's token, for the image reads the API client does not make. */
+  get bearer(): string | undefined {
+    return this.token;
+  }
+
+  /** Picks up the kept sign-in: Who's watching when there is one, else the server. */
+  async start() {
+    const base = this.o.storage.get(KEYS.base);
+    const token = this.o.storage.get(KEYS.token);
+    const me = this.o.storage.get(KEYS.me);
+    if (!base || !token) return this.go({ kind: "server" });
+    this.connect(base, token);
+    if (me) this.me = JSON.parse(me);
+    await this.refreshMe();
+    if (this.client) this.go({ kind: "who" });
+  }
+
+  /** A server found: plain http waits for the person to accept it. */
+  chose(found: Found) {
+    this.go(found.encrypted ? { kind: "sign-in", found } : { kind: "unencrypted", found });
+  }
+
+  accept(found: Found) {
+    this.go({ kind: "sign-in", found });
+  }
+
+  /** The anonymous client for sign-in at found. */
+  anonymous(found: Found): Api {
+    return createApi({
+      baseUrl: found.base + API_BASE,
+      fetch: this.o.reporter.wrap(this.fetch),
+      identity: this.identity,
+    });
+  }
+
+  async signInWithPassword(found: Found, email: string, password: string) {
+    const result = await ok(
+      this.anonymous(found).POST("/auth/sign-in", {
+        body: { email, password, deviceName: this.o.deviceModel, platform: PLATFORM },
+      }),
+    );
+    await this.signedIn(found, result);
+  }
+
+  /** Keeps the device's token and household, and opens Who's watching. */
+  async signedIn(found: Found, result: Schemas["SignInResult"]) {
+    this.o.storage.set(KEYS.base, found.base);
+    this.o.storage.set(KEYS.token, result.token);
+    this.o.reporter.version = found.health.version;
+    this.connect(found.base, result.token);
+    this.keepMe(result.me);
+    const households = result.households ?? [];
+    if (households.length > 1) return this.go({ kind: "household", households });
+    this.go({ kind: "who" });
+  }
+
+  /** Puts the device in the household picked; a refusal leaves the choice showing. */
+  async chooseHousehold(choice: Schemas["HouseholdChoice"]) {
+    if (this.phase.kind !== "household") return;
+    if (choice.id !== this.phase.households[0]?.id) {
+      await ok(this.api.PUT("/me/household", { body: { householdId: choice.id } }));
+      this.keepMe(await ok(this.api.GET("/me")));
+    }
+    this.go({ kind: "who" });
+  }
+
+  /** The profile Who's watching offers first: the last one chosen here. */
+  get lastProfile(): string | undefined {
+    return this.o.storage.get(KEYS.lastProfile);
+  }
+
+  /** Makes profile the server's active one; the server checks the PIN. */
+  async choose(profile: Profile, pin?: string) {
+    await ok(
+      this.api.POST("/profiles/{profileId}/unlock", {
+        params: { path: { profileId: profile.id } },
+        body: pin ? { pin } : {},
+      }),
+    );
+    this.o.storage.set(KEYS.lastProfile, profile.id);
+    this.profile = profile;
+    this.go({ kind: "browsing" });
+  }
+
+  /** Back to Who's watching, the device locked there. */
+  async switchProfile() {
+    this.profile = undefined;
+    this.go({ kind: "who" });
+    await ok(this.api.POST("/me/lock")).catch(() => {});
+  }
+
+  /** Signs out here and on the server. */
+  async signOut() {
+    const api = this.client;
+    if (api) await ok(api.POST("/auth/sign-out")).catch(() => {});
+    for (const key of Object.values(KEYS)) this.o.storage.set(key);
+    this.client = undefined;
+    this.token = undefined;
+    this.me = undefined;
+    this.profile = undefined;
+    this.go({ kind: "server" });
+  }
+
+  /** Reports e, and shows message when given. */
+  fail(context: string, e: unknown, message?: string) {
+    this.o.reporter.report(context, e);
+    if (message) this.tell(message);
+  }
+
+  tell(message: string | undefined) {
+    this.notice = message;
+    this.changed();
+  }
+
+  private connect(base: string, token: string) {
+    this.base = base;
+    this.token = token;
+    this.client = createApi({
+      baseUrl: base + API_BASE,
+      fetch: this.o.reporter.wrap(this.fetch),
+      tokens: { get: () => this.token },
+      identity: this.identity,
+    });
+  }
+
+  private identity = () => ({ clientVersion: __APP_VERSION__, deviceModel: this.o.deviceModel });
+
+  private send(req: Request): Promise<Response> {
+    return this.o.fetch ? this.o.fetch(req) : globalThis.fetch(req);
+  }
+
+  /** The household as the server has it now; out of reach, as kept; signed out, the server again. */
+  private async refreshMe() {
+    try {
+      this.keepMe(await ok(this.api.GET("/me")));
+      const health = await ok(this.api.GET("/health"));
+      this.o.reporter.version = health.version;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) await this.signOut();
+    }
+  }
+
+  private keepMe(me: Schemas["Me"]) {
+    this.me = me;
+    const active = me.profiles?.find((p) => p.id === this.profile?.id);
+    if (active) this.profile = active;
+    this.o.storage.set(KEYS.me, JSON.stringify(me));
+    this.changed();
+  }
+
+  private go(phase: Phase) {
+    this.phase = phase;
+    this.changed();
+  }
+
+  private changed() {
+    this.listeners.forEach((l) => l());
+  }
+}

@@ -1,0 +1,102 @@
+// What the page asks of the device it runs on. On an Xbox the page runs in the
+// shell's WebView2 (shell/), which carries its requests to the server: the
+// server's API answers no other origin, and the bundled page has its own. In a
+// browser, as in development and the screenshot run, the page fetches itself.
+
+type Fetch = (req: Request) => Promise<Response>;
+
+/** The shell's WebView2 messaging, absent in a plain browser. */
+export interface WebView {
+  postMessage(message: unknown): void;
+  addEventListener(type: "message", listener: (e: { data: unknown }) => void): void;
+}
+
+/** A request the page hands the shell; the body is base64. */
+export interface FetchMessage {
+  type: "fetch";
+  id: number;
+  method: string;
+  url: string;
+  headers: [string, string][];
+  body?: string;
+}
+
+/** The shell's answer to a FetchMessage: the response, or why none came. */
+export type FetchReply =
+  | { type: "fetch"; id: number; status: number; headers: [string, string][]; body: string }
+  | { type: "fetch"; id: number; error: string };
+
+export const webView = (): WebView | undefined =>
+  (globalThis as { chrome?: { webview?: WebView } }).chrome?.webview;
+
+export function toBase64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+  const s = atob(text);
+  const bytes = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+  return bytes;
+}
+
+/** fetch through the shell: each request is sent whole and answered whole, so it suits API calls and images, not streams. */
+export function bridgeFetch(view: WebView): Fetch {
+  let next = 1;
+  const waiting = new Map<number, (reply: FetchReply) => void>();
+  view.addEventListener("message", (e) => {
+    const reply = e.data as FetchReply;
+    if (reply?.type !== "fetch") return;
+    waiting.get(reply.id)?.(reply);
+    waiting.delete(reply.id);
+  });
+  return async (req) => {
+    const id = next++;
+    const body = ["GET", "HEAD"].includes(req.method)
+      ? undefined
+      : toBase64(new Uint8Array(await req.arrayBuffer()));
+    const message: FetchMessage = {
+      type: "fetch",
+      id,
+      method: req.method,
+      url: req.url,
+      headers: [...req.headers],
+      ...(body ? { body } : {}),
+    };
+    const reply = await new Promise<FetchReply>((resolve) => {
+      waiting.set(id, resolve);
+      view.postMessage(message);
+    });
+    // A failure reads as fetch's own: a TypeError, as when the network is down.
+    if ("error" in reply) throw new TypeError(reply.error);
+    const nobody = reply.status === 204 || reply.status === 304 || req.method === "HEAD";
+    return new Response(nobody ? null : fromBase64(reply.body), {
+      status: reply.status,
+      headers: reply.headers,
+    });
+  };
+}
+
+/** How this page reaches the network. */
+export function hostFetch(): Fetch {
+  const view = webView();
+  return view ? bridgeFetch(view) : (req) => globalThis.fetch(req);
+}
+
+/** Leaves the app, as Back does on the first screen; a browser has nowhere to go. */
+export function exitApp() {
+  webView()?.postMessage({ type: "exit" });
+}
+
+/** Calls back on each Back the shell passes on, as the system's Back request comes to it. */
+export function onShellBack(back: () => void) {
+  webView()?.addEventListener("message", (e) => {
+    if ((e.data as { type?: string })?.type === "back") back();
+  });
+}
+
+/** The model the server records for this device. */
+export const DEVICE_MODEL = "Xbox";

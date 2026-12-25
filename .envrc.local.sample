@@ -1,0 +1,4 @@
+# make screenshots: the demo server and the account it shoots with.
+export SCREENSHOTS_SERVER=https://replace-me.example
+export SCREENSHOTS_EMAIL=replace-me@example.com
+export SCREENSHOTS_PASSWORD=replace-me

@@ -1,0 +1,173 @@
+// Moving between controls with the D-pad: every control is a focusable node of
+// the spatial navigation library, which picks the nearest one in the direction
+// pressed. A text field takes the key events only after A opens it, so the
+// D-pad keeps moving between controls until then.
+import {
+  FocusContext,
+  init,
+  pause,
+  resume,
+  setKeyMap,
+  useFocusable,
+  type UseFocusableConfig,
+} from "@noriginmedia/norigin-spatial-navigation";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { Icon, type IconName } from "./icon";
+import { KEY_MAP } from "./keys";
+
+let started = false;
+
+/** Starts spatial navigation once, with the controller's keys. */
+export function startFocus() {
+  if (started) return;
+  started = true;
+  init({ throttle: 80, throttleKeypresses: true, shouldFocusDOMNode: false });
+  setKeyMap(KEY_MAP);
+}
+
+/** A group of controls; it remembers the one last focused, so returning lands there. */
+export function FocusGroup({
+  children,
+  className,
+  style,
+  focusKey,
+  autoFocus,
+  boundary,
+}: {
+  children: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+  focusKey?: string;
+  /** Takes focus when it appears. */
+  autoFocus?: boolean;
+  /** Focus never leaves it by the D-pad. */
+  boundary?: boolean;
+}) {
+  const {
+    ref,
+    focusKey: key,
+    focusSelf,
+  } = useFocusable({
+    focusKey,
+    trackChildren: true,
+    saveLastFocusedChild: true,
+    isFocusBoundary: boundary,
+  });
+  useEffect(() => {
+    if (autoFocus) focusSelf();
+  }, [autoFocus, focusSelf]);
+  return (
+    <FocusContext.Provider value={key}>
+      <div ref={ref} className={className} style={style}>
+        {children}
+      </div>
+    </FocusContext.Provider>
+  );
+}
+
+type ButtonProps = {
+  title?: string;
+  icon?: IconName;
+  onPress?: () => void;
+  onFocus?: () => void;
+  primary?: boolean;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  focusKey?: string;
+  className?: string;
+  label?: string;
+  children?: ReactNode;
+};
+
+/** A control the D-pad focuses and A presses; children replace its title. */
+export function Button(p: ButtonProps) {
+  const { ref: fref, focused } = useFocusRef(p);
+  const cls = ["btn", p.primary && "btn-primary", p.disabled && "btn-disabled", p.className];
+  return (
+    <div
+      ref={fref}
+      role="button"
+      aria-label={p.label ?? p.title}
+      aria-disabled={p.disabled || undefined}
+      className={cls.filter(Boolean).join(" ") + (focused ? " focused" : "")}
+      onClick={() => !p.disabled && p.onPress?.()}
+    >
+      {p.children ?? (
+        <>
+          {p.icon && <Icon name={p.icon} />}
+          {p.title && <span>{p.title}</span>}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The focus state of a control, scrolled into view as it takes focus. */
+export function useFocusRef(p: {
+  onPress?: () => void;
+  onFocus?: () => void;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  focusKey?: string;
+}) {
+  const config: UseFocusableConfig = {
+    focusKey: p.focusKey,
+    focusable: !p.disabled,
+    onEnterPress: () => p.onPress?.(),
+    onFocus: (layout) => {
+      (layout.node as HTMLElement | undefined)?.scrollIntoView?.({
+        block: "nearest",
+        inline: "nearest",
+      });
+      p.onFocus?.();
+    },
+  };
+  const f = useFocusable<object, HTMLDivElement>(config);
+  const { focusSelf } = f;
+  useEffect(() => {
+    if (p.autoFocus) focusSelf();
+  }, [p.autoFocus, focusSelf]);
+  return f;
+}
+
+/** A text field: A opens it for typing, which the console's keyboard does; Enter or B closes it. */
+export function Field(p: {
+  value: string;
+  onChange(value: string): void;
+  onSubmit?: () => void;
+  placeholder?: string;
+  label: string;
+  secret?: boolean;
+  type?: "email" | "url" | "text";
+  autoFocus?: boolean;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const { ref: fref, focused } = useFocusRef({
+    onPress: () => input.current?.focus(),
+    autoFocus: p.autoFocus,
+  });
+  return (
+    <div ref={fref} className={"field" + (focused ? " focused" : "")}>
+      <input
+        ref={input}
+        aria-label={p.label}
+        value={p.value}
+        placeholder={p.placeholder}
+        type={p.secret ? "password" : (p.type ?? "text")}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        onChange={(e) => p.onChange(e.target.value)}
+        onFocus={() => pause()}
+        onBlur={() => resume()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") {
+            input.current?.blur();
+            p.onSubmit?.();
+          } else if (e.key === "Escape" || e.key === "GamepadB") input.current?.blur();
+        }}
+      />
+    </div>
+  );
+}

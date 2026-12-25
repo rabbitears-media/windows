@@ -1,0 +1,66 @@
+import { useState } from "react";
+import { findServer } from "../../shared/app/server";
+import { Button, Field, FocusGroup } from "../focus";
+import { useModel } from "../model-context";
+import { useReady } from "../ready";
+import { Page } from "./page";
+
+export function ServerScreen() {
+  const model = useModel();
+  const [address, setAddress] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string>();
+  useReady("server");
+  const check = async () => {
+    if (!address.trim()) return;
+    setChecking(true);
+    setError(undefined);
+    try {
+      model.chose(await findServer(address, model.fetch));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <Page title="Choose your server" error={error}>
+      <p>This Xbox can’t search the network. Enter your server’s address.</p>
+      <FocusGroup autoFocus>
+        <Field
+          label="Server address"
+          value={address}
+          onChange={setAddress}
+          onSubmit={check}
+          placeholder="media.example.com"
+          type="url"
+        />
+        <div className="row">
+          <Button
+            title={checking ? `Checking ${address}…` : "Check address"}
+            onPress={check}
+            disabled={checking || !address.trim()}
+          />
+        </div>
+      </FocusGroup>
+    </Page>
+  );
+}
+
+export function UnencryptedScreen() {
+  const model = useModel();
+  const phase = model.phase;
+  useReady(phase.kind === "unencrypted" && "unencrypted");
+  if (phase.kind !== "unencrypted") return null;
+  return (
+    <Page title="This connection isn’t encrypted" name={phase.found.health.serverName}>
+      <p>
+        {`${phase.found.base} answers only without encryption. Anyone on this network could read what this TV sends, your password among it.`}
+      </p>
+      <FocusGroup className="row">
+        <Button title="Use it anyway" onPress={() => model.accept(phase.found)} />
+        <Button title="Choose another server" autoFocus onPress={() => model.signOut()} />
+      </FocusGroup>
+    </Page>
+  );
+}

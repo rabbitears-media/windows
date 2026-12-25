@@ -1,0 +1,34 @@
+// The app from launch: onboarding by the model's phase, then the shell.
+import { useEffect } from "react";
+import { useModel } from "./model-context";
+import { useCommands } from "./nav";
+import { SignInScreen } from "./screens/sign-in";
+import { HouseholdScreen } from "./screens/household";
+import { ServerScreen, UnencryptedScreen } from "./screens/server";
+import { WhoScreen } from "./screens/who";
+import { Shell } from "./shell";
+
+export function App() {
+  const model = useModel();
+  useCommands();
+  useEffect(() => {
+    model.start().catch((e) => model.fail("launch", e));
+  }, [model]);
+  const phase = model.phase;
+  switch (phase.kind) {
+    case "starting":
+      return null;
+    case "server":
+      return <ServerScreen />;
+    case "unencrypted":
+      return <UnencryptedScreen />;
+    case "sign-in":
+      return <SignInScreen key={phase.found.base} found={phase.found} />;
+    case "household":
+      return <HouseholdScreen households={phase.households} />;
+    case "who":
+      return <WhoScreen />;
+    case "browsing":
+      return <Shell key={model.profile?.id} />;
+  }
+}

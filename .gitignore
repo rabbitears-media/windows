@@ -1,0 +1,19 @@
+build/
+dist/
+node_modules/
+test-results/
+playwright-report/
+.envrc.local
+.DS_Store
+shell/bin/
+shell/obj/
+shell/AppPackages/
+shell/BundleArtifacts/
+shell/web/
+*.user
+.vs/
+
+# Working notes, never committed.
+notes.md
+plan.md
+memory.md
