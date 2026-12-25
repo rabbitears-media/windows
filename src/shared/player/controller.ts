@@ -2,12 +2,14 @@
 // <video> element (hls.js for HLS, the element itself for a file), reports the
 // position as the web client does and the throughput and stalls as the spec
 // asks, walks the plan on failure, at the end offers what plays next, and ends
-// the session on close. The screen draws its state and calls its methods.
+// the session on close, skipping intros and credits by the profile's modes.
+// The screen draws its state and calls its methods.
 import type Hls from "hls.js";
 import { ok, serverUrl, type Api, type Schemas } from "@rabbit-ears/core";
 import { epTitle, title as itemTitle, upNext } from "@rabbit-ears/core/data";
 import { join, language } from "@rabbit-ears/core/format";
 import { levelIndex, type Stream } from "@rabbit-ears/core/quality";
+import { Skips, skipMode, skipTo, type Segment, type SkipMode } from "@rabbit-ears/core/segments";
 import type { Snapshot } from "./capabilities";
 import {
   LONG_PAUSE_MS,
@@ -56,6 +58,8 @@ export interface ControllerOptions {
   xbox: boolean;
   /** At the end, asks the server what plays next and offers it; otherwise the end sets ended. */
   askNext?: boolean;
+  /** The playing profile's intro and credits modes; each absent one is button. */
+  skipModes?: () => { introSkip?: SkipMode; creditsSkip?: SkipMode };
 }
 
 export const NO_WAY = "No way to play this on this device.";
@@ -76,6 +80,8 @@ export class PlayerController {
   subtitle: SubtitleChoice = "forced";
   /** The full subtitle tracks of the file in play, for the menu. */
   subtitleTracks: Schemas["Track"][] = [];
+  /** The intro or credits whose Skip control shows. */
+  segment: Segment | undefined;
 
   private pb: Playback;
   private cur: Start;
@@ -97,6 +103,9 @@ export class PlayerController {
   private off = new AbortController();
   private runtimeMs: number | undefined;
   private listeners = new Set<() => void>();
+  // The file in play's segments, once it has been read.
+  private skips: Skips | undefined;
+  private fileMs: number | undefined;
 
   constructor(private o: ControllerOptions) {
     this.cur = {
@@ -170,15 +179,46 @@ export class PlayerController {
     else v.pause();
   }
 
-  /** Moves to ms, within the video, and plays on unless it stays paused. */
+  /**
+   * The viewer's move to ms, within the video, playing on unless it stays paused. A segment it
+   * lands in shows its Skip control, and auto leaves it.
+   */
   seek(ms: number, stayPaused = false) {
+    if (!this.video || this.phase !== "playing") return;
+    this.skips?.seeked(this.clamp(ms));
+    this.moveTo(ms, stayPaused);
+  }
+
+  /** Skips the segment whose Skip control shows: credits near the end end the video. */
+  skipSegment() {
+    if (this.segment) this.moveTo(skipTo(this.segment, this.lengthMs ?? Infinity), true);
+  }
+
+  private clamp(ms: number) {
+    return Math.max(0, Math.min(ms, this.durationMs ?? ms));
+  }
+
+  private moveTo(ms: number, stayPaused = false) {
     const v = this.video;
     if (!v || this.phase !== "playing") return;
-    const end = this.durationMs ?? ms;
-    v.currentTime = Math.max(0, Math.min(ms, end)) / 1000;
+    v.currentTime = this.clamp(ms) / 1000;
     this.startMs = undefined;
     if (v.paused && !stayPaused) void v.play()?.catch(() => {});
     this.changed();
+  }
+
+  /** The element's length, else the file's. */
+  private get lengthMs() {
+    const d = this.video?.duration;
+    return d && Number.isFinite(d) ? d * 1000 : this.fileMs;
+  }
+
+  /** Shows the Skip control of the segment at the playhead, or skips it in auto. */
+  private atSegment() {
+    if (!this.skips || this.phase !== "playing" || this.startMs !== undefined) return;
+    const { show, skip } = this.skips.at(this.video!.currentTime * 1000, this.lengthMs);
+    this.segment = show;
+    if (skip) this.moveTo(skipTo(skip, this.lengthMs ?? Infinity), true);
   }
 
   /** Plays what upNext names from its start, in place of the video that ended. */
@@ -195,6 +235,9 @@ export class PlayerController {
     this.line = "";
     this.runtimeMs = undefined;
     this.subtitleTracks = [];
+    this.skips = undefined;
+    this.segment = undefined;
+    this.fileMs = undefined;
     this.rolling = false;
     this.stalls = 0;
     this.gen++;
@@ -243,7 +286,7 @@ export class PlayerController {
     const moved = () => {
       if (video.currentTime > 0) this.startMs = undefined;
     };
-    on("timeupdate", () => (moved(), this.changed()));
+    on("timeupdate", () => (moved(), this.atSegment(), this.changed()));
     for (const e of ["durationchange", "loadedmetadata"]) on(e, () => this.changed());
     on("waiting", () => {
       this.changed();
@@ -273,7 +316,10 @@ export class PlayerController {
       if (this.adjusting || this.phase !== "playing") return;
       void this.pb.position(this.positionMs, video.paused).catch(() => {});
     });
-    on("ended", () => void this.over());
+    on("ended", () => {
+      this.segment = undefined;
+      void this.over();
+    });
     on("error", () => {
       if (video.error) void this.fail(video.error.message || `media error ${video.error.code}`);
     });
@@ -496,6 +542,13 @@ export class PlayerController {
     ).catch((e) => this.o.report("player.tracks", e));
     if (!file || this.stream?.mediaFileId !== mediaFileId) return;
     this.subtitleTracks = file.tracks.filter((t) => t.kind === "subtitle" && !t.forced);
+    this.fileMs = file.durationMs;
+    // A Watch together is not played here, so auto always skips.
+    this.skips = new Skips(
+      file.segments ?? [],
+      (kind) => skipMode(this.o.skipModes?.() ?? {}, kind),
+      () => false,
+    );
     this.changed();
   }
 

@@ -2,11 +2,17 @@
 // controller is in use, the title, seek bar and Subtitles. Left and right skip
 // by the profile's amounts, pausing on a pending position A or Play plays from;
 // Back closes what is open, then the player, ending the session where it is.
-// At the end, unless it plays alone, a card offers what plays next.
-import { setFocus, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
+// In an intro or credits, Skip Intro or Skip Credits shows and takes focus, so
+// A skips it. At the end, unless it plays alone, a card offers what plays next.
+import {
+  getCurrentFocusKey,
+  setFocus,
+  useFocusable,
+} from "@noriginmedia/norigin-spatial-navigation";
 import { NEXT_UP } from "@rabbit-ears/core/copy";
 import { setAutoplay as saveAutoplay } from "@rabbit-ears/core/data";
 import { clock, language } from "@rabbit-ears/core/format";
+import { SKIP_LABEL, type Segment } from "@rabbit-ears/core/segments";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { deviceSnapshot, hlsLibrarySupported } from "../../shared/player/capabilities";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
@@ -22,6 +28,7 @@ import "../player.css";
 const IDLE_MS = 5000;
 const BAR = "player-bar";
 const SUBTITLES = "player-subtitles";
+const SKIP = "player-skip";
 /** How long Up next counts down before it plays, with the profile's autoplay on. */
 const COUNTDOWN_S = 10;
 
@@ -58,6 +65,7 @@ export function PlayerScreen({ params }: { params: Params }) {
         hlsViaLibrary: hlsLibrarySupported,
         xbox: /Xbox/i.test(navigator.userAgent),
         askNext: !params.alone,
+        skipModes: () => model.profile ?? {},
       }),
   );
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -174,10 +182,18 @@ export function PlayerScreen({ params }: { params: Params }) {
   };
 
   const controls = shown || menu || target !== undefined || c.paused;
+  // Out of the way of a pending position and the subtitle menu.
+  const segment = playing && target === undefined && !menu ? c.segment : undefined;
+  const segmentId = segment?.id;
+  // A Skip control takes focus as it shows; gone, focus goes back to the bar.
+  useEffect(() => {
+    if (segmentId) setFocus(SKIP);
+    else if (getCurrentFocusKey() === SKIP) setFocus(BAR);
+  }, [segmentId]);
   // Hidden, Left and Right skip again.
   useEffect(() => {
-    if (!controls) setFocus(BAR);
-  }, [controls]);
+    if (!controls && !segmentId) setFocus(BAR);
+  }, [controls, segmentId]);
   useReady(playing && rolling && "player");
   const stream = c.stream;
   // The bar takes focus as the controls first appear, so Left and Right skip at once.
@@ -238,9 +254,17 @@ export function PlayerScreen({ params }: { params: Params }) {
               onSkip={(dir) => scrub(dir < 0 ? -behind : ahead)}
               onPress={commit}
               canLeave={!menu && target === undefined}
+              onDown={segment ? () => setFocus(SKIP) : undefined}
             />
           </FocusGroup>
         </div>
+      ) : null}
+      {segment ? (
+        <SkipButton
+          segment={segment}
+          onPress={() => c.skipSegment()}
+          onSkip={(dir) => scrub(dir < 0 ? -behind : ahead)}
+        />
       ) : null}
       {upNext ? (
         <UpNextCard
@@ -273,6 +297,8 @@ function SeekBar(p: {
   onPress(): void;
   /** Up may move to the buttons. */
   canLeave: boolean;
+  /** Down moves to the Skip control while one shows. */
+  onDown?: () => void;
 }) {
   const { ref, focused } = useFocusable<object, HTMLDivElement>({
     focusKey: BAR,
@@ -282,6 +308,7 @@ function SeekBar(p: {
         p.onSkip(direction === "left" ? -1 : 1);
         return false;
       }
+      if (direction === "down") p.onDown?.();
       return direction === "up" && p.canLeave;
     },
   });
@@ -312,6 +339,29 @@ function SeekBar(p: {
         <Icon name={p.paused ? "play" : "pause"} size={40} />
         <span>{`-${clock(Math.max(0, length - at) / 1000)}`}</span>
       </div>
+    </div>
+  );
+}
+
+/** Skip Intro or Skip Credits: A skips it, Left and Right skip as on the bar, Up and Down go to it. */
+function SkipButton(p: { segment: Segment; onPress(): void; onSkip(dir: number): void }) {
+  const { ref, focused } = useFocusable<object, HTMLDivElement>({
+    focusKey: SKIP,
+    onEnterPress: () => p.onPress(),
+    onArrowPress: (direction) => {
+      if (direction === "left" || direction === "right") p.onSkip(direction === "left" ? -1 : 1);
+      else setFocus(BAR);
+      return false;
+    },
+  });
+  return (
+    <div
+      ref={ref}
+      role="button"
+      className={"btn player-skip" + (focused ? " focused" : "")}
+      onClick={p.onPress}
+    >
+      <span>{SKIP_LABEL[p.segment.kind]}</span>
     </div>
   );
 }

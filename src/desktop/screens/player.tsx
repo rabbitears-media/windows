@@ -1,13 +1,15 @@
 // The video player, filling the window as the Mac's: the picture, and over
 // it while the mouse moves, a key is pressed or it is paused, Back and the
 // title, skip back, play and skip forward, the scrub bar, volume, the stream's
-// quality, Subtitles and full screen. The keys are the Mac's; the media keys
+// quality, Subtitles and full screen. In an intro or credits, Skip Intro or
+// Skip Credits shows whether or not the rest does. The keys are the Mac's; the media keys
 // and Windows' media controls drive it through the Media Session API. At the
 // end, unless it plays alone, a card offers what plays next.
 import { NEXT_UP } from "@rabbit-ears/core/copy";
 import { setAutoplay as saveAutoplay } from "@rabbit-ears/core/data";
 import { clock, join, language } from "@rabbit-ears/core/format";
 import { pillText } from "@rabbit-ears/core/quality";
+import { SKIP_LABEL } from "@rabbit-ears/core/segments";
 import {
   Captions,
   Check,
@@ -70,6 +72,7 @@ export function PlayerPage({ params }: { params: Params }) {
         hlsViaLibrary: hlsLibrarySupported,
         xbox: false,
         askNext: !params.alone,
+        skipModes: () => model.profile ?? {},
       }),
   );
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -192,6 +195,7 @@ export function PlayerPage({ params }: { params: Params }) {
         quieter: () => nudge(-0.1),
         fullscreen: toggleFull,
         mute: toggleMute,
+        segment: () => c.skipSegment(),
         subtitles: () =>
           void c.selectSubtitles(
             nextSubtitle(
@@ -411,6 +415,11 @@ export function PlayerPage({ params }: { params: Params }) {
           </button>
         </div>
       )}
+      {playing && c.segment ? (
+        <button className="player-skip" onClick={() => c.skipSegment()}>
+          {SKIP_LABEL[c.segment.kind]}
+        </button>
+      ) : null}
       {upNext ? (
         <UpNextCard
           title={upNext.title}

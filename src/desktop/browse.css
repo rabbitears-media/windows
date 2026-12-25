@@ -974,6 +974,16 @@ option {
   text-align: center;
 }
 
+.player-skip {
+  position: absolute;
+  right: 28px;
+  bottom: 140px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  background: var(--raised);
+  font-weight: 600;
+}
+
 .player-next {
   position: absolute;
   right: 28px;

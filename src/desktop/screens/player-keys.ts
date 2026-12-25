@@ -9,6 +9,7 @@ export type PlayerAction =
   | "fullscreen"
   | "mute"
   | "subtitles"
+  | "segment"
   | "escape";
 
 const KEYS: Record<string, PlayerAction> = {
@@ -23,6 +24,7 @@ const KEYS: Record<string, PlayerAction> = {
   f: "fullscreen",
   m: "mute",
   c: "subtitles",
+  s: "segment",
   escape: "escape",
 };
 

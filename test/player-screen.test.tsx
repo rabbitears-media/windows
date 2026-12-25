@@ -322,3 +322,81 @@ describe("PlayerScreen", () => {
     });
   });
 });
+
+describe("PlayerScreen's Skip Intro and Skip Credits", () => {
+  const FILE = "GET /media-files/0190a000-0000-7000-8000-000000000009";
+  const INTRO = { id: "i", kind: "intro", startMs: 70_000, endMs: 120_000, source: "audio" };
+  const CREDITS = { id: "c", kind: "credits", startMs: 570_000, endMs: 598_000, source: "chapter" };
+  const withSegments = (profile: Record<string, unknown> = {}) =>
+    world({ id: ITEM }, { [FILE]: json({ tracks: [], segments: [INTRO, CREDITS] }) }, profile);
+  const playTo = (video: HTMLVideoElement, st: { currentTime: number }, s: number) =>
+    act(async () => {
+      st.currentTime = s;
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+  const press = async (keyCode: number) => {
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode })));
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keyup", { keyCode })));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+  };
+  const focused = (view: ReturnType<typeof world>["view"]) =>
+    view.container.querySelector(".focused");
+
+  it("focuses Skip Intro as it shows, so A skips the intro; focus then returns to the bar", async () => {
+    const { view, video, st } = withSegments();
+    await flush();
+    await playTo(video, st, 65);
+    expect(view.queryByRole("button", { name: "Skip Intro" })).toBeNull();
+    await playTo(video, st, 71);
+    const skip = view.getByRole("button", { name: "Skip Intro" });
+    expect(focused(view)).toBe(skip);
+    await press(195);
+    expect(st.currentTime).toBe(120);
+    expect(st.paused).toBe(false);
+    await playTo(video, st, 120);
+    expect(view.queryByRole("button", { name: "Skip Intro" })).toBeNull();
+    expect(focused(view)?.getAttribute("aria-label")).toBe("Position");
+  });
+
+  it("keeps Skip focused once the controls hide, and Left still skips back from it", async () => {
+    const { view, video, st } = withSegments();
+    await flush();
+    await playTo(video, st, 80);
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(focused(view)).toBe(view.getByRole("button", { name: "Skip Intro" }));
+    await press(205);
+    expect(st.paused).toBe(true);
+    expect(view.queryByRole("button", { name: "Skip Intro" })).toBeNull();
+    expect(focused(view)?.getAttribute("aria-label")).toBe("Position");
+    await press(195);
+    expect(st.currentTime).toBe(65);
+  });
+
+  it("moves between Skip and the bar with Up and Down", async () => {
+    const { view, video, st } = withSegments();
+    await flush();
+    await playTo(video, st, 80);
+    await press(203);
+    expect(focused(view)?.getAttribute("aria-label")).toBe("Position");
+    await press(204);
+    expect(focused(view)).toBe(view.getByRole("button", { name: "Skip Intro" }));
+  });
+
+  it("skips credits that run to the end to the end with A", async () => {
+    const { view, video, st } = withSegments();
+    await flush();
+    await playTo(video, st, 575);
+    expect(focused(view)).toBe(view.getByRole("button", { name: "Skip Credits" }));
+    await press(13);
+    expect(st.currentTime).toBe(600);
+  });
+
+  it("skips by itself under the profile's auto, and shows nothing under off", async () => {
+    const { view, video, st } = withSegments({ introSkip: "auto", creditsSkip: "off" });
+    await flush();
+    await playTo(video, st, 71);
+    expect(st.currentTime).toBe(120);
+    await playTo(video, st, 575);
+    expect(view.queryByRole("button", { name: "Skip Credits" })).toBeNull();
+  });
+});

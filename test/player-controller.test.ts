@@ -783,6 +783,179 @@ describe("up next", () => {
   });
 });
 
+describe("skipping intros and credits", () => {
+  const FILE = "GET /media-files/0190a000-0000-7000-8000-000000000009";
+  const INTRO = { id: "i", kind: "intro", startMs: 60_000, endMs: 150_000, source: "audio" };
+  const CREDITS = {
+    id: "c",
+    kind: "credits",
+    startMs: 2_400_000,
+    endMs: 2_517_000,
+    source: "chapter",
+  };
+  const MIDDLE = {
+    id: "m",
+    kind: "credits",
+    startMs: 2_000_000,
+    endMs: 2_100_000,
+    source: "chapter",
+  };
+  type Modes = { introSkip?: "button" | "auto" | "off"; creditsSkip?: "button" | "auto" | "off" };
+
+  /** Playing from 0 a 2520 s file with the segments given, under the profile's modes. */
+  async function playing(
+    segments: unknown[] | undefined,
+    modes: Modes = {},
+    over: Partial<ControllerOptions> = {},
+    answers: Record<string, Answer> = {},
+  ) {
+    const s = setup(
+      stream({ positionMs: 0 }),
+      { skipModes: () => modes, ...over },
+      {
+        [FILE]: json({ tracks: [], durationMs: 2_520_000, ...(segments && { segments }) }),
+        ...answers,
+      },
+    );
+    await s.c.open(s.video.v);
+    await settle();
+    s.video.st.duration = 2520;
+    s.video.st.paused = false;
+    /** The playhead plays on to ms. */
+    const at = (ms: number) => {
+      s.video.st.currentTime = ms / 1000;
+      s.video.fire("timeupdate");
+    };
+    return { ...s, at };
+  }
+
+  it("shows Skip Intro while the playhead is in the intro, by default, and skips to its end", async () => {
+    const { c, video, at } = await playing([INTRO]);
+    at(59_999);
+    expect(c.segment).toBeUndefined();
+    at(60_000);
+    expect(c.segment?.kind).toBe("intro");
+    expect(video.st.currentTime).toBe(60);
+    c.skipSegment();
+    expect(video.st.currentTime).toBe(150);
+    at(150_000);
+    expect(c.segment).toBeUndefined();
+  });
+
+  it("leaves a paused video paused as it skips", async () => {
+    const { c, video, at } = await playing([INTRO]);
+    at(70_000);
+    video.v.pause();
+    c.skipSegment();
+    expect(video.st.currentTime).toBe(150);
+    expect(video.st.paused).toBe(true);
+  });
+
+  it("skips by itself once in auto, and a seek back into it shows the button instead", async () => {
+    const { c, video, at } = await playing([INTRO], { introSkip: "auto" });
+    at(61_000);
+    expect(video.st.currentTime).toBe(150);
+    expect(c.segment).toBeUndefined();
+    c.seek(70_000);
+    at(70_000);
+    expect(video.st.currentTime).toBe(70);
+    expect(c.segment?.kind).toBe("intro");
+  });
+
+  it("skips a segment play starts in, in auto, once the element has moved there", async () => {
+    const s = setup(
+      stream({ positionMs: 90_000 }),
+      { skipModes: () => ({ introSkip: "auto" }) },
+      {
+        [FILE]: json({ tracks: [], segments: [INTRO] }),
+      },
+    );
+    await s.c.open(s.video.v);
+    await settle();
+    // The element reads 0 until it has moved to the start: no segment is judged from that 0.
+    s.video.st.currentTime = 0;
+    s.video.fire("timeupdate");
+    expect(s.video.st.currentTime).toBe(0);
+    s.video.fire("loadedmetadata");
+    s.video.fire("timeupdate");
+    expect(s.video.st.currentTime).toBe(150);
+  });
+
+  it("a viewer's seek into an auto segment not yet reached leaves it to the button", async () => {
+    const { c, video, at } = await playing([INTRO], { introSkip: "auto" });
+    c.seek(100_000);
+    at(100_000);
+    expect(video.st.currentTime).toBe(100);
+    expect(c.segment?.kind).toBe("intro");
+  });
+
+  it("does nothing in a segment whose mode is off", async () => {
+    const { c, video, at } = await playing([INTRO, CREDITS], {
+      introSkip: "off",
+      creditsSkip: "auto",
+    });
+    at(70_000);
+    expect(c.segment).toBeUndefined();
+    expect(video.st.currentTime).toBe(70);
+  });
+
+  it("shows nothing for a file without segments, as while the server's setting is off", async () => {
+    const { c, at } = await playing(undefined, { introSkip: "auto" });
+    at(70_000);
+    expect(c.segment).toBeUndefined();
+  });
+
+  it("skips credits that end within 5 s of the end to the end, where Up next follows", async () => {
+    const { c, video, at } = await playing([CREDITS]);
+    at(2_450_000);
+    expect(c.segment).toMatchObject({ kind: "credits" });
+    c.skipSegment();
+    expect(video.st.currentTime).toBe(2520);
+  });
+
+  it("skips credits that end earlier to their end", async () => {
+    const { c, video, at } = await playing([MIDDLE], { creditsSkip: "auto" });
+    at(2_000_000);
+    expect(video.st.currentTime).toBe(2100);
+    expect(c.segment).toBeUndefined();
+  });
+
+  it("hides the button once the video has ended", async () => {
+    const { c, video, at } = await playing([CREDITS]);
+    at(2_510_000);
+    expect(c.segment).toBeDefined();
+    video.st.ended = true;
+    video.fire("ended");
+    await settle();
+    expect(c.segment).toBeUndefined();
+  });
+
+  it("skips again in what plays next", async () => {
+    const NEXT = "0190a000-0000-7000-8000-00000000000a";
+    const UP_NEXT = `GET /profiles/0190a000-0000-7000-8000-000000000002/up-next/${ITEM}`;
+    const { c, video, at } = await playing(
+      [INTRO],
+      { introSkip: "auto" },
+      { askNext: true },
+      {
+        [UP_NEXT]: json({ itemId: NEXT, kind: "episode", title: "Next" }),
+        [`GET /items/${NEXT}`]: json({ id: NEXT, kind: "movie", parsedTitle: "Next" }),
+      },
+    );
+    at(60_000);
+    expect(video.st.currentTime).toBe(150);
+    video.st.ended = true;
+    video.fire("ended");
+    await settle();
+    expect(c.phase).toBe("up-next");
+    await c.playNext();
+    await settle();
+    video.st.ended = false;
+    at(60_000);
+    expect(video.st.currentTime).toBe(150);
+  });
+});
+
 describe("throughput", () => {
   const THROUGHPUT = `PUT /playback/sessions/${SESSION}/throughput`;
   const EVENTS = `POST /playback/sessions/${SESSION}/events`;

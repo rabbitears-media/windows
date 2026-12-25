@@ -384,3 +384,50 @@ describe("PlayerPage", () => {
     });
   });
 });
+
+describe("PlayerPage's Skip Intro and Skip Credits", () => {
+  const FILE = "GET /media-files/0190a000-0000-7000-8000-000000000009";
+  const INTRO = { id: "i", kind: "intro", startMs: 10_000, endMs: 60_000, source: "audio" };
+  const CREDITS = { id: "c", kind: "credits", startMs: 570_000, endMs: 598_000, source: "chapter" };
+  const withSegments = (profile: Record<string, unknown> = {}) =>
+    world({ id: ITEM }, { [FILE]: json({ tracks: [], segments: [INTRO, CREDITS] }) }, profile);
+  const playTo = (video: HTMLVideoElement, st: { currentTime: number }, s: number) =>
+    act(async () => {
+      st.currentTime = s;
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+
+  it("shows Skip Intro in the intro, over hidden controls too, and skips it on a click", async () => {
+    const { view, video, st } = withSegments();
+    await flush();
+    await playTo(video, st, 5);
+    expect(view.queryByRole("button", { name: "Skip Intro" })).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    await playTo(video, st, 12);
+    expect(view.container.querySelector(".player-overlay")!.classList).toContain("hidden");
+    fireEvent.click(view.getByRole("button", { name: "Skip Intro" }));
+    expect(st.currentTime).toBe(60);
+    await playTo(video, st, 60);
+    expect(view.queryByRole("button", { name: "Skip Intro" })).toBeNull();
+  });
+
+  it("skips with S, credits near the end to the end", async () => {
+    const { view, video, st } = withSegments();
+    await flush();
+    await playTo(video, st, 580);
+    view.getByRole("button", { name: "Skip Credits" });
+    await press("s");
+    expect(st.currentTime).toBe(600);
+  });
+
+  it("skips by itself under the profile's auto, and shows nothing under off", async () => {
+    const { view, video, st } = withSegments({ introSkip: "auto", creditsSkip: "off" });
+    await flush();
+    await playTo(video, st, 12);
+    expect(st.currentTime).toBe(60);
+    await playTo(video, st, 580);
+    expect(view.queryByRole("button", { name: "Skip Credits" })).toBeNull();
+    await press("s");
+    expect(st.currentTime).toBe(580);
+  });
+});
