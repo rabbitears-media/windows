@@ -61,7 +61,7 @@ export async function browsing(routes: Record<string, Answer>) {
     deviceModel: "Xbox",
   });
   await model.signedIn(
-    { base: "http://s", encrypted: true, health: { version: "0.59.1", status: "ok" } } as never,
+    { base: "http://s", encrypted: true, health: { version: "0.60.0", status: "ok" } } as never,
     { token: "t", me: { activeProfileId: PROFILE, profiles: [profile] } } as never,
   );
   await model.choose(profile as never);

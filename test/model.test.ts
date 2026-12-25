@@ -8,7 +8,7 @@ const BASE = "http://media.lan:8477";
 const avery = { id: "0190a000-0000-7000-8000-000000000001", name: "Avery", hasPin: false };
 const kit = { id: "0190a000-0000-7000-8000-000000000002", name: "Kit", hasPin: true };
 const me = { activeProfileId: avery.id, profiles: [avery, kit], household: { name: "Avery" } };
-const found = { base: BASE, encrypted: true, health: { version: "0.59.1", status: "ok" } } as never;
+const found = { base: BASE, encrypted: true, health: { version: "0.60.0", status: "ok" } } as never;
 
 let kept: Map<string, string>;
 let sent: { method: string; path: string; auth: string | null; body: string }[];
@@ -40,7 +40,7 @@ beforeEach(() => {
   sent = [];
   routes = {
     "GET /me": () => json(me),
-    "GET /health": () => json({ status: "ok", version: "0.59.1" }),
+    "GET /health": () => json({ status: "ok", version: "0.60.0" }),
     "POST /auth/sign-in": () => json({ token: "device-token", me }),
     [`POST /profiles/${avery.id}/unlock`]: () => new Response(null, { status: 204 }),
     [`POST /profiles/${kit.id}/unlock`]: () => new Response(null, { status: 204 }),

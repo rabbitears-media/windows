@@ -7,8 +7,9 @@
 - Comments explain intent, invariants and side effects of non-obvious code.
   Never what the code does, never history or rationale.
 - No Markdown beyond `README.md` and `AGENTS.md`. No ADRs, no decision logs.
-- Never edit `openapi.yaml` or `test/resources/watch-step.json`; `make core`
-  and `make spec` replace them whole from a server release.
+- Never edit `openapi.yaml`, `test/resources/watch-step.json` or
+  `test/resources/possessive.json`; `make core` and `make spec` replace them
+  whole from a server release.
 - The apps may assume the API of the core package's version and nothing
   newer.
 - The page and the shell speak only the messages `src/shared/platform/host.ts`
