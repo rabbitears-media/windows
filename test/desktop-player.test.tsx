@@ -329,6 +329,17 @@ describe("PlayerPage", () => {
       expect(starts(sent)).toHaveLength(1);
     });
 
+    it("closes on Escape even when the subtitle menu was open as the video ended", async () => {
+      const { video, view, nav } = world({ id: ITEM }, next);
+      await flush();
+      await act(async () => fireEvent.click(view.getByRole("button", { name: "Subtitles" })));
+      expect(view.getByRole("menu", { name: "Subtitles" })).toBeTruthy();
+      await end(video);
+      await press("Escape");
+      await flush();
+      expect(nav.back).toHaveBeenCalledOnce();
+    });
+
     it("closes the player on a tap of Cancel", async () => {
       const { video, sent, view, nav } = world({ id: ITEM }, next);
       await end(video);

@@ -126,6 +126,8 @@ export function PlayerPage({ params }: { params: Params }) {
   const behind = (profile?.skipBackSeconds ?? 10) * 1000;
   const ahead = (profile?.skipForwardSeconds ?? 10) * 1000;
   const playing = c.phase === "playing";
+  // The menu shows only while playing; one left open would hold the controls and Escape after.
+  if (menu && !playing) setMenu(false);
 
   /** Moves by ms, playing or paused as it was. */
   const skip = useCallback(
