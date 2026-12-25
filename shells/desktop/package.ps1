@@ -132,6 +132,7 @@ if ($Mode -eq 'SideloadOnly') {
         $loaded = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
             $pfxBytes, [string]$env:WINDOWS_SIGNING_PFX_PASSWORD, 'EphemeralKeySet')
         $publisher = $loaded.Subject
+        $thumbprint = $loaded.Thumbprint
         $cer = $loaded.Export('Cert')
         $loaded.Dispose()
     }
@@ -193,34 +194,39 @@ finally {
 
 $bundle = Join-Path $Out "${Name}_$Version.msixbundle"
 if ($Mode -eq 'SideloadOnly') {
-    # Neither the PFX's copy on disk nor the throwaway certificate outlives the signing.
-    $pfx = $null
-    $created = $null
+    # signtool signs from the user's store, which holds the certificate and its key only while it
+    # signs unless the user keeps them there; given the PFX file instead, signtool would leave a
+    # copy of the key behind on every call.
+    $added = $null
     try {
         if ($env:WINDOWS_SIGNING_PFX_BASE64) {
             Write-Host 'Signing with the PFX in WINDOWS_SIGNING_PFX_BASE64'
-            $pfx = Join-Path ([IO.Path]::GetTempPath()) "$Name-signing.pfx"
-            [IO.File]::WriteAllBytes($pfx, $pfxBytes)
-            $key = @('/f', $pfx, '/p', $env:WINDOWS_SIGNING_PFX_PASSWORD)
+            if (-not (Test-Path "Cert:\CurrentUser\My\$thumbprint")) {
+                $added = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+                    $pfxBytes, [string]$env:WINDOWS_SIGNING_PFX_PASSWORD, 'PersistKeySet, UserKeySet')
+                $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
+                $store.Open('ReadWrite')
+                $store.Add($added)
+                $store.Close()
+            }
         }
         else {
-            $created = New-SelfSignedCertificate -Type Custom -Subject $publisher `
+            $added = New-SelfSignedCertificate -Type Custom -Subject $publisher `
                 -KeyUsage DigitalSignature -FriendlyName "$Name sideload (throwaway)" `
                 -CertStoreLocation 'Cert:\CurrentUser\My' `
                 -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-            Write-Host "Signing with a throwaway self-signed certificate, $($created.Thumbprint)"
-            $cer = $created.Export('Cert')
-            $key = @('/sha1', $created.Thumbprint)
+            Write-Host "Signing with a throwaway self-signed certificate, $($added.Thumbprint)"
+            $thumbprint = $added.Thumbprint
+            $cer = $added.Export('Cert')
         }
         # The RFC 3161 timestamp keeps the signatures valid after the certificate expires.
-        $sign = @('sign', '/v', '/fd', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256') + $key
+        $sign = @('sign', '/v', '/fd', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256', '/sha1', $thumbprint)
         Get-ChildItem $bundleDir -Filter *.msix | ForEach-Object { & $signTool @sign $_.FullName }
         & $makeAppx bundle /o /bv $Version /d $bundleDir /p $bundle
         & $signTool @sign $bundle
     }
     finally {
-        if ($pfx) { Remove-Item $pfx -Force -Verbose }
-        if ($created) { Remove-Item "Cert:\CurrentUser\My\$($created.Thumbprint)" -DeleteKey -Verbose }
+        if ($added) { Remove-Item "Cert:\CurrentUser\My\$($added.Thumbprint)" -DeleteKey -Verbose }
     }
     [IO.File]::WriteAllBytes((Join-Path $Out "$Name.cer"), $cer)
 
