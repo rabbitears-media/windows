@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { queryOf, search } from "../src/shared/app/search";
@@ -103,9 +103,10 @@ describe("SearchScreen", () => {
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "spr" } });
     await screen.findByText("Sprite Fright", undefined, { timeout: 2000 });
     expect(screen.getByText("Movies")).toBeTruthy();
+    // The marker is set in an effect, which may run after the results are drawn.
+    await waitFor(() => expect(document.documentElement.dataset.ready).toBe("search spr"));
     fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
     expect(pushes).toEqual([{ route: "detail", params: { id: movie.id } }]);
-    expect(document.documentElement.dataset.ready).toBe("search spr");
   });
 
   it("says when nothing matches", async () => {
