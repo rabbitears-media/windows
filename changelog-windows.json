@@ -2,7 +2,10 @@
   {
     "date": "2026-12-25",
     "changes": [
-      "Rabbit Ears comes to Windows: choose your server, sign in, pick who’s watching, and browse Home, TV and Movies from the sidebar."
+      "Rabbit Ears comes to Windows: choose your server, sign in, pick who’s watching, and browse Home, TV and Movies from the sidebar.",
+      "Detail pages resume or start over, mark a title watched, and show seasons, episodes, audio, video and file; Search finds movies and shows as you type.",
+      "The player fills the window, with a scrub bar, skipping by your profile’s amounts, volume, subtitles and full screen; the keyboard, media keys and the Windows media controls work it too, and your progress is saved as you watch.",
+      "Press ? for the keyboard shortcuts."
     ]
   }
 ]
