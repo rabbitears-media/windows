@@ -7,6 +7,7 @@ import { useImage } from "../../shared/ui/image";
 import { Button, FocusGroup, useFocusRef } from "../focus";
 import { useModel } from "../model-context";
 import { useReady } from "../ready";
+import { Brand } from "./page";
 
 /** The server's name, read once; absent until it answers, and when the server has none. */
 function useServerName(): string | undefined {
@@ -58,7 +59,7 @@ export function WhoScreen() {
   const last = model.lastProfile;
   return (
     <div className="page who">
-      <div className="brand">{serverName}</div>
+      <Brand name={serverName} />
       <h1>Who’s watching?</h1>
       <FocusGroup className="profiles" autoFocus>
         {model.profiles.map((p, i) => (
@@ -71,10 +72,8 @@ export function WhoScreen() {
         ))}
       </FocusGroup>
       {error && <div className="error">{error}</div>}
-      <p style={{ margin: "80px auto 24px" }}>
-        {`This Xbox is in ${household ? `${household}’s` : "your"} household.`}
-      </p>
-      <FocusGroup>
+      <FocusGroup className="household">
+        <span>{`This Xbox is in ${household ? `${household}’s` : "your"} household.`}</span>
         <Button title="Sign in as someone else" onPress={() => model.signOut()} />
       </FocusGroup>
     </div>

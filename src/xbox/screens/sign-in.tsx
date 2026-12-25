@@ -8,7 +8,7 @@ import { serverImage } from "../../shared/ui/image";
 import { Button, Field, FocusGroup } from "../focus";
 import { useModel } from "../model-context";
 import { useReady } from "../ready";
-import { Page } from "./page";
+import { Brand, Page } from "./page";
 
 export function SignInScreen({ found }: { found: Found }) {
   const [password, setPassword] = useState(false);
@@ -53,7 +53,7 @@ function LinkView({ found, password }: { found: Found; password: () => void }) {
   const code = state.kind === "waiting" ? codeParts(state.link.code) : undefined;
   return (
     <div className="page">
-      <div className="brand">{found.health.serverName}</div>
+      <Brand name={found.health.serverName} />
       <div className="link">
         <div>
           <h1>Link this Xbox</h1>

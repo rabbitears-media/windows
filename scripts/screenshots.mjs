@@ -95,7 +95,11 @@ function serveDist() {
     );
     try {
       const body = await readFile(join(dist, path || "xbox.html"));
-      res.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream" });
+      res.writeHead(200, {
+        "Content-Type": TYPES[extname(path)] ?? "application/octet-stream",
+        // The kept browser profile must load each build afresh.
+        "Cache-Control": "no-store",
+      });
       res.end(body);
     } catch {
       res.writeHead(404).end();

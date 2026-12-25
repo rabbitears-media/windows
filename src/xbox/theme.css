@@ -51,7 +51,7 @@ body,
 .page {
   position: absolute;
   inset: 0;
-  padding: calc(var(--safe-y) + 40px) var(--gutter) var(--safe-y);
+  padding: 60px var(--gutter) var(--safe-y);
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -72,9 +72,8 @@ body,
   display: flex;
   align-items: center;
   gap: 16px;
-  color: var(--secondary);
-  font-size: var(--small);
-  margin-bottom: 24px;
+  font-weight: 700;
+  margin-bottom: 40px;
 }
 
 .error {
@@ -245,8 +244,12 @@ body,
   transition: transform 120ms ease;
 }
 
+.profile span {
+  font-weight: 700;
+}
+
 .profile.focused {
-  transform: scale(1.1);
+  transform: scale(1.14);
   color: var(--text);
 }
 
@@ -260,7 +263,6 @@ body,
   font-size: 96px;
   font-weight: 700;
   color: #fff;
-  border: 6px solid transparent;
   overflow: hidden;
 }
 
@@ -271,7 +273,16 @@ body,
 }
 
 .profile.focused .avatar {
-  border-color: var(--focus);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+}
+
+.household {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 28px;
+  margin-top: 100px;
+  color: var(--secondary);
 }
 
 .pin {
