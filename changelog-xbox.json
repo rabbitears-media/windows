@@ -2,7 +2,10 @@
   {
     "date": "2026-12-25",
     "changes": [
-      "Rabbit Ears comes to Xbox: choose your server, link the console with a code or sign in with a password, and pick who’s watching."
+      "Rabbit Ears comes to Xbox: choose your server, link the console with a code or sign in with a password, and pick who’s watching.",
+      "Home shows what you’re watching, what’s next and what’s new; TV and Movies list the library with a sort and an Unwatched filter; Search finds movies and shows.",
+      "Detail pages resume or start over, mark a title watched, and show its seasons, episodes, audio, video and file.",
+      "Playback resumes where you left off, with subtitles, skipping by your profile’s amounts, and your progress saved to the server as you watch."
     ]
   }
 ]
