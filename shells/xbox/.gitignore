@@ -1,0 +1,8 @@
+# Copied from dist/ and drawn by package.ps1 at build time.
+web/
+Assets/
+bin/
+obj/
+AppPackages/
+BundleArtifacts/
+*.user

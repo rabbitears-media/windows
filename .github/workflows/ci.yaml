@@ -76,9 +76,14 @@ jobs:
         with:
           name: dist
           path: dist
+      # Without the secrets, package.ps1 signs with a throwaway certificate.
       - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode SideloadOnly
+        env:
+          XBOX_SIGNING_PFX_BASE64: ${{ secrets.XBOX_SIGNING_PFX_BASE64 }}
+          XBOX_SIGNING_PFX_PASSWORD: ${{ secrets.XBOX_SIGNING_PFX_PASSWORD }}
       - uses: actions/upload-artifact@v7
         with:
           name: xbox-sideload
           path: build/xbox
+          if-no-files-found: error
           retention-days: 7
