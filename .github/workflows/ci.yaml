@@ -1,0 +1,84 @@
+name: ci
+
+# The Linux jobs run `make` targets on every push; `checks` runs style and
+# lint together, so one run reports both. The Xbox package needs Windows and
+# runs only on main and on `shell*` branches, once per push.
+#
+# `branches` is spelled out: a bare `push:` also matches tags.
+on:
+  push:
+    branches: ['**']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: make deps
+      - run: make -k style lint
+
+  test-unit:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: make deps
+      - run: make test-unit
+
+  # The web app every shell bundles; the build number counts every commit.
+  build:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: make deps
+      - run: make build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  package-xbox:
+    needs: [test-unit, build]
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/shell')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode SideloadOnly
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xbox-sideload
+          path: build/xbox
+          retention-days: 7
