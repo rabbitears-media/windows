@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@noriginmedia/norigin-spatial-navigation": "3.4.0",
-    "@rabbit-ears/core": "https://github.com/rabbitears-media/server/releases/download/v0.59.1/rabbit-ears-core-0.59.1.tgz",
+    "@rabbit-ears/core": "https://github.com/rabbitears-media/server/releases/download/v0.60.0/rabbit-ears-core-0.60.0.tgz",
     "hls.js": "1.7.5",
     "lucide-static": "1.95.0",
     "react": "19.3.1",

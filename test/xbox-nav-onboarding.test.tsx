@@ -14,7 +14,7 @@ import { fakeServer, json, renderScreen, type Answer } from "./support";
 const FOUND = {
   base: "http://s",
   encrypted: true,
-  health: { version: "0.59.1", status: "ok", serverName: "Den" },
+  health: { version: "0.60.0", status: "ok", serverName: "Den" },
 } as unknown as Found;
 
 const AVERY = { id: "0190a000-0000-7000-8000-00000000000a", name: "Avery", hasPin: true };

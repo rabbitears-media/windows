@@ -18,10 +18,10 @@ is invited to one.
   client shares. Every read goes to the API, as in the web and Roku clients;
   nothing is kept on the device but the sign-in.
 - The apps are built against one server release: the core package's version,
-  whose spec `openapi.yaml` is, with its watch step cases in
-  `test/resources/watch-step.json`. A test fails when they disagree, or when
-  the app calls an operation the spec lacks. `make core VERSION=<v>` moves all
-  three to another release.
+  whose spec `openapi.yaml` is, with its watch step and possessive cases in
+  `test/resources/`. A test fails when they disagree, or when the app calls
+  an operation the spec lacks. `make core VERSION=<v>` moves them all to
+  another release.
 - The server's API answers only its own origin, and the bundled page has
   another, so the page hands each API and image request to the shell, which
   makes it natively (`src/shared/platform/host.ts`). Video

@@ -13,12 +13,12 @@ help: ## Print this target list
 deps: ## Install npm packages from the lockfile, the core package among them
 	$(NPM) ci --no-audit --no-fund
 
-core: ## Build against server release VERSION: its core package, spec and watch step cases (make core VERSION=0.59.1)
+core: ## Build against server release VERSION: its core package, spec and shared test cases (make core VERSION=0.60.0)
 	@[ -n "$(VERSION)" ] || { echo "usage: make core VERSION=<server version>" >&2; exit 64; }
 	$(NPM) install --no-audit --no-fund --save-exact "@rabbit-ears/core@$(CORE_URL)"
 	$(MAKE) --no-print-directory spec VERSION=$(VERSION)
 
-spec: ## Replace openapi.yaml and test/resources/watch-step.json with server release VERSION's
+spec: ## Replace openapi.yaml and the test/resources/ cases with server release VERSION's
 	@[ -n "$(VERSION)" ] || { echo "usage: make spec VERSION=<server version>" >&2; exit 64; }
 	scripts/spec.sh $(VERSION)
 
