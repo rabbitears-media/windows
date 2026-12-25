@@ -1,8 +1,11 @@
 // The video player, filling the window as the Mac's: the picture, and over
-// it while the mouse moves or it is paused, Back and the title, skip back,
-// play and skip forward, the scrub bar, volume, the stream's quality,
-// Subtitles and full screen. The keys are the Mac's; the media keys and
-// Windows' media controls drive it through the Media Session API.
+// it while the mouse moves, a key is pressed or it is paused, Back and the
+// title, skip back, play and skip forward, the scrub bar, volume, the stream's
+// quality, Subtitles and full screen. The keys are the Mac's; the media keys
+// and Windows' media controls drive it through the Media Session API. At the
+// end, unless it plays alone, a card offers what plays next.
+import { NEXT_UP } from "@rabbit-ears/core/copy";
+import { setAutoplay as saveAutoplay } from "@rabbit-ears/core/data";
 import { clock, join, language } from "@rabbit-ears/core/format";
 import { pillText } from "@rabbit-ears/core/quality";
 import {
@@ -31,6 +34,8 @@ import { nextSubtitle, playerAction, wireMediaSession } from "./player-keys";
 
 /** The controls hide this long after the mouse last moved, while playing. */
 const IDLE_MS = 3000;
+/** How long Up next counts down before it plays, with the profile's autoplay on. */
+const COUNTDOWN_S = 10;
 
 const startAt = (p: string | undefined) => {
   const n = p === undefined ? NaN : Number(p);
@@ -50,6 +55,10 @@ export function PlayerPage({ params }: { params: Params }) {
         profileId: model.profile!.id,
         itemId: params.id,
         positionMs: startAt(params.positionMs),
+        editionId: params.edition,
+        playlistId: params.playlist,
+        index: startAt(params.index),
+        collectionId: params.collection,
         snapshot: () => deviceSnapshot(model.base!),
         fetchText: async (url) => {
           const r = await model.fetch(new Request(url));
@@ -60,6 +69,7 @@ export function PlayerPage({ params }: { params: Params }) {
         loadHls: () => import("hls.js").then((m) => m.default),
         hlsViaLibrary: hlsLibrarySupported,
         xbox: false,
+        askNext: !params.alone,
       }),
   );
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -68,6 +78,7 @@ export function PlayerPage({ params }: { params: Params }) {
   const [full, setFull] = useState(false);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
+  const [autoplay, setAutoplay] = useState(model.profile?.autoplay !== false);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
   // A tap on the picture while the controls are hidden only brings them back.
   const revealOnly = useRef(false);
@@ -120,9 +131,7 @@ export function PlayerPage({ params }: { params: Params }) {
   const skip = useCallback(
     (by: number) => {
       if (c.phase !== "playing") return;
-      const paused = c.paused;
-      c.seek(c.positionMs + by);
-      if (paused) c.togglePlay();
+      c.seek(c.positionMs + by, c.paused);
       wake();
     },
     [c, wake],
@@ -157,8 +166,11 @@ export function PlayerPage({ params }: { params: Params }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Any key shows the controls, and does what it does as well.
+      wake();
       const action = playerAction(e);
-      if (!action) return;
+      // Up next leaves every key but Escape to its controls.
+      if (!action || (c.phase === "up-next" && action !== "escape")) return;
       // A focused slider keeps its own arrows, as the volume's.
       const t = e.target as HTMLElement | null;
       if (t instanceof HTMLInputElement && e.key.startsWith("Arrow")) return;
@@ -170,7 +182,6 @@ export function PlayerPage({ params }: { params: Params }) {
         else leave();
         return;
       }
-      wake();
       ({
         toggle,
         back: () => skip(-behind),
@@ -220,7 +231,26 @@ export function PlayerPage({ params }: { params: Params }) {
     void c.selectSubtitles(choice);
   };
 
+  const upNext = c.phase === "up-next" ? c.upNext : undefined;
+  const playNext = useCallback(() => void c.playNext(), [c]);
+  const autoplayOn = (on: boolean) => {
+    setAutoplay(on);
+    saveAutoplay(model.viewer, on)
+      .then((saved) => {
+        // The next player reads the profile's.
+        if (model.profile) model.profile.autoplay = saved;
+      })
+      .catch((e) => model.fail("player.autoplay", e, "Couldn’t save Autoplay."));
+  };
+
   const shown = active || menu || paused;
+  const overlay = useRef<HTMLDivElement>(null);
+  // Hidden, the controls are inert, and the one with focus lets go of it, so no key presses a
+  // control it cannot see.
+  useEffect(() => {
+    const el = document.activeElement;
+    if (!shown && el instanceof HTMLElement && overlay.current?.contains(el)) el.blur();
+  }, [shown]);
   useReady(playing && rolling && "player");
   const stream = c.stream;
   const pill = stream && pillText(stream);
@@ -251,7 +281,7 @@ export function PlayerPage({ params }: { params: Params }) {
         </div>
       ) : null}
       {c.phase !== "failed" ? (
-        <div className={"player-overlay" + (shown ? "" : " hidden")}>
+        <div ref={overlay} className={"player-overlay" + (shown ? "" : " hidden")} inert={!shown}>
           <div className="player-top">
             <button className="player-icon" aria-label="Back" onClick={leave}>
               <Svg svg={ChevronLeft} size={22} />
@@ -379,6 +409,60 @@ export function PlayerPage({ params }: { params: Params }) {
           </button>
         </div>
       )}
+      {upNext ? (
+        <UpNextCard
+          title={upNext.title}
+          autoplay={autoplay}
+          onAutoplay={autoplayOn}
+          play={playNext}
+          cancel={leave}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** What plays next, counting down while autoplay is on; Play now, Cancel and the Autoplay switch. */
+function UpNextCard(p: {
+  title: string;
+  autoplay: boolean;
+  onAutoplay(on: boolean): void;
+  play(): void;
+  cancel(): void;
+}) {
+  const { autoplay, play } = p;
+  const [left, setLeft] = useState(COUNTDOWN_S);
+  useEffect(() => {
+    if (!autoplay) return;
+    const t = setInterval(() => setLeft((n) => n - 1), 1000);
+    return () => clearInterval(t);
+  }, [autoplay]);
+  useEffect(() => {
+    if (autoplay && left <= 0) play();
+  }, [autoplay, left, play]);
+  return (
+    <div className="player-next" role="dialog" aria-label={NEXT_UP}>
+      <div className="player-next-title">{`${NEXT_UP}: ${p.title}`}</div>
+      {autoplay ? <div className="player-next-line">{`Plays in ${Math.max(0, left)}s`}</div> : null}
+      <div className="player-next-row">
+        <button className="primary" autoFocus onClick={play}>
+          Play now
+        </button>
+        <button className="secondary" onClick={p.cancel}>
+          Cancel
+        </button>
+        <label className="player-next-autoplay">
+          <input
+            type="checkbox"
+            checked={autoplay}
+            onChange={(e) => {
+              setLeft(COUNTDOWN_S);
+              p.onAutoplay(e.target.checked);
+            }}
+          />
+          Autoplay
+        </label>
+      </div>
     </div>
   );
 }

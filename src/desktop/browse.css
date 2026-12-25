@@ -974,6 +974,51 @@ option {
   text-align: center;
 }
 
+.player-next {
+  position: absolute;
+  right: 28px;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 420px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+.player-next-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.player-next-line {
+  font-size: 13px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.player-next-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.player-next-autoplay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.player-next-autoplay input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 /* A touch screen: no hover to reveal the play buttons, and fingers for pointers. */
 @media (hover: none) {
   .tile-play {
@@ -986,7 +1031,8 @@ option {
   select,
   .toolbar .back,
   .section,
-  .list-bar .icon-button {
+  .list-bar .icon-button,
+  .player-next-autoplay {
     min-height: 44px;
   }
 

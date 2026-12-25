@@ -170,14 +170,14 @@ export class PlayerController {
     else v.pause();
   }
 
-  /** Moves to ms, within the video, and plays on. */
-  seek(ms: number) {
+  /** Moves to ms, within the video, and plays on unless it stays paused. */
+  seek(ms: number, stayPaused = false) {
     const v = this.video;
     if (!v || this.phase !== "playing") return;
     const end = this.durationMs ?? ms;
     v.currentTime = Math.max(0, Math.min(ms, end)) / 1000;
     this.startMs = undefined;
-    if (v.paused) void v.play()?.catch(() => {});
+    if (v.paused && !stayPaused) void v.play()?.catch(() => {});
     this.changed();
   }
 

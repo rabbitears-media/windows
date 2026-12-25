@@ -441,6 +441,27 @@ describe("reporting", () => {
     expect(keys(calls.slice(before))).toEqual([POSITION]);
     expect(video.st.paused).toBe(false);
   });
+
+  it("moves without playing on a seek that stays paused, checking the session at the next play", async () => {
+    const { c, calls, video } = await playing();
+    video.v.pause();
+    await settle();
+    vi.setSystemTime(Date.now() + LONG_PAUSE_MS);
+    c.seek(300_000, true);
+    video.fire("seeked");
+    await settle();
+    expect(video.st.currentTime).toBe(300);
+    expect(video.st.paused).toBe(true);
+    expect(calls.at(-1)).toMatchObject({
+      key: POSITION,
+      body: { positionMs: 300_000, paused: true },
+    });
+    const before = calls.length;
+    await video.v.play();
+    await settle();
+    expect(keys(calls.slice(before))).toEqual([POSITION]);
+    expect(video.st.paused).toBe(false);
+  });
 });
 
 describe("going out of sight", () => {

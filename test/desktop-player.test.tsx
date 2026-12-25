@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NavContext, type Nav } from "../src/desktop/nav";
 import { PlayerPage } from "../src/desktop/screens/player";
 import type { AppModel } from "../src/shared/app/model";
+import { LONG_PAUSE_MS } from "../src/shared/player/playback";
 import { ModelProvider } from "../src/shared/ui/model-context";
 
 const BASE = "http://192.168.1.20:8477";
@@ -16,8 +17,13 @@ const json =
   () =>
     new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
 
-function world() {
+function world(
+  params: Record<string, string> = { id: ITEM },
+  more: Record<string, () => Response> = {},
+  profile: Record<string, unknown> = {},
+) {
   const calls: string[] = [];
+  const sent: { key: string; body: unknown }[] = [];
   const answers: Record<string, () => Response> = {
     "POST /playback/sessions": json(
       {
@@ -43,19 +49,24 @@ function world() {
     [`GET /items/${ITEM}`]: json({ id: ITEM, kind: "movie", parsedTitle: "Sprite Fright" }),
     [`PUT /playback/sessions/${SESSION}/position`]: () => new Response(null, { status: 204 }),
     [`DELETE /playback/sessions/${SESSION}`]: () => new Response(null, { status: 204 }),
+    ...more,
   };
   const api = createApi({
     baseUrl: BASE + "/api/v2",
     fetch: async (req) => {
       const key = `${req.method} ${new URL(req.url).pathname.replace("/api/v2", "")}`;
       calls.push(key);
+      const text = req.method === "GET" || req.method === "DELETE" ? "" : await req.text();
+      sent.push({ key, body: text ? JSON.parse(text) : undefined });
       return answers[key]?.() ?? json({ message: "Not found" }, 404)();
     },
   });
+  const active = { id: PROFILE, skipBackSeconds: 15, skipForwardSeconds: 30, ...profile };
   const model = {
     api,
     base: BASE,
-    profile: { id: PROFILE, skipBackSeconds: 15, skipForwardSeconds: 30 },
+    profile: active,
+    viewer: { api, profile: active },
     phase: { kind: "browsing" },
     me: undefined,
     subscribe: () => () => {},
@@ -67,7 +78,7 @@ function world() {
   const view = render(
     <ModelProvider model={model}>
       <NavContext.Provider value={nav}>
-        <PlayerPage params={{ id: ITEM }} />
+        <PlayerPage params={params} />
       </NavContext.Provider>
     </ModelProvider>,
   );
@@ -77,6 +88,8 @@ function world() {
     paused: { get: () => st.paused },
     currentTime: { get: () => st.currentTime, set: (x: number) => (st.currentTime = x) },
     duration: { get: () => st.duration },
+    // A frame has loaded, so the start window never runs out.
+    readyState: { get: () => HTMLMediaElement.HAVE_ENOUGH_DATA },
   });
   video.play = vi.fn(async () => {
     if (!st.paused) return;
@@ -89,7 +102,7 @@ function world() {
     st.paused = true;
     video.dispatchEvent(new Event("pause"));
   });
-  return { calls, nav, video, st, view };
+  return { calls, sent, nav, video, st, view, model };
 }
 
 const flush = () => act(() => vi.advanceTimersByTimeAsync(10));
@@ -132,6 +145,18 @@ describe("PlayerPage", () => {
     expect(st.paused).toBe(true);
   });
 
+  it("stays paused on a skip after a long pause", async () => {
+    const { st } = world();
+    await flush();
+    await press(" ");
+    expect(st.paused).toBe(true);
+    vi.setSystemTime(Date.now() + LONG_PAUSE_MS);
+    await press("l");
+    await flush();
+    expect(st.currentTime).toBe(30);
+    expect(st.paused).toBe(true);
+  });
+
   it("hides the controls 3 s after the mouse last moved while playing", async () => {
     const { view } = world();
     await flush();
@@ -147,6 +172,22 @@ describe("PlayerPage", () => {
         ),
     );
     expect(overlay().classList.contains("hidden")).toBe(false);
+  });
+
+  it("keeps hidden controls from the keyboard, and shows them again on any key", async () => {
+    const { view } = world();
+    await flush();
+    const overlay = view.container.querySelector(".player-overlay")!;
+    const back = view.getByRole("button", { name: "Back" });
+    back.focus();
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    expect(overlay.classList.contains("hidden")).toBe(true);
+    expect(overlay.hasAttribute("inert")).toBe(true);
+    // Enter can press no control it cannot see.
+    expect(document.activeElement).not.toBe(back);
+    await press("Tab");
+    expect(overlay.classList.contains("hidden")).toBe(false);
+    expect(overlay.hasAttribute("inert")).toBe(false);
   });
 
   it("brings hidden controls back on a tap, without pausing; a tap with them shown pauses", async () => {
@@ -218,5 +259,117 @@ describe("PlayerPage", () => {
     expect(st.paused).toBe(true);
     cleanup();
     expect(handlers.get("play")).toBeNull();
+  });
+
+  it("starts a playlist's row in the playlist, and a collection's movie in the collection", async () => {
+    const start = (sent: { key: string; body: unknown }[]) =>
+      sent.find((c) => c.key === "POST /playback/sessions")!.body;
+    const inPlaylist = world({ id: ITEM, playlist: "p", index: "3" });
+    await flush();
+    expect(start(inPlaylist.sent)).toMatchObject({ itemId: ITEM, playlistId: "p", index: 3 });
+    cleanup();
+    const inCollection = world({ id: ITEM, collection: "c", edition: "e", positionMs: "0" });
+    await flush();
+    const body = start(inCollection.sent);
+    expect(body).toMatchObject({ itemId: ITEM, collectionId: "c", editionId: "e", positionMs: 0 });
+    expect(body).not.toHaveProperty("index");
+  });
+
+  describe("at the end", () => {
+    const NEXT = "0190a000-0000-7000-8000-00000000000a";
+    const UP_NEXT = `GET /profiles/${PROFILE}/up-next/${ITEM}`;
+    const next = {
+      [UP_NEXT]: json({ itemId: NEXT, kind: "episode", title: "The Show · S2 E6 · Next" }),
+      [`GET /items/${NEXT}`]: json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
+    };
+    const starts = (sent: { key: string; body: unknown }[]) =>
+      sent.filter((c) => c.key === "POST /playback/sessions").map((c) => c.body);
+    const end = async (video: HTMLVideoElement) => {
+      await flush();
+      await act(async () => void video.dispatchEvent(new Event("ended")));
+      await flush();
+    };
+
+    it("offers what plays next and plays it once the countdown runs out", async () => {
+      const { video, sent, view, nav } = world({ id: ITEM }, next);
+      await end(video);
+      expect(view.getByText("Next up: The Show · S2 E6 · Next")).toBeTruthy();
+      expect(view.getByText("Plays in 10s")).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(9000));
+      expect(view.getByText("Plays in 1s")).toBeTruthy();
+      expect(starts(sent)).toHaveLength(1);
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      await flush();
+      expect(starts(sent).at(-1)).toMatchObject({ itemId: NEXT, positionMs: 0 });
+      expect(view.queryByText(/Next up/)).toBeNull();
+      expect(nav.back).not.toHaveBeenCalled();
+    });
+
+    it("plays the next at once on a click of Play now", async () => {
+      const { video, sent, view } = world({ id: ITEM }, next);
+      await end(video);
+      await act(async () => fireEvent.click(view.getByRole("button", { name: "Play now" })));
+      await flush();
+      expect(starts(sent).at(-1)).toMatchObject({ itemId: NEXT });
+    });
+
+    it("takes focus on Play now and leaves its keys to it; Escape closes the player", async () => {
+      const { video, sent, view, nav } = world({ id: ITEM }, next);
+      await end(video);
+      const play = view.getByRole("button", { name: "Play now" });
+      expect(document.activeElement).toBe(play);
+      for (const key of [" ", "Enter", "ArrowLeft", "k"]) {
+        const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+        await act(async () => void play.dispatchEvent(e));
+        expect(e.defaultPrevented).toBe(false);
+      }
+      await press("Escape");
+      await flush();
+      expect(nav.back).toHaveBeenCalledOnce();
+      expect(starts(sent)).toHaveLength(1);
+    });
+
+    it("closes the player on a tap of Cancel", async () => {
+      const { video, sent, view, nav } = world({ id: ITEM }, next);
+      await end(video);
+      const cancel = view.getByRole("button", { name: "Cancel" });
+      await act(async () => {
+        fireEvent.pointerDown(cancel, { pointerType: "touch" });
+        fireEvent.click(cancel);
+      });
+      await flush();
+      expect(nav.back).toHaveBeenCalledOnce();
+      expect(starts(sent)).toHaveLength(1);
+    });
+
+    it("waits with the profile's autoplay off, and saves it turned on", async () => {
+      const { video, sent, view, model } = world(
+        { id: ITEM },
+        { ...next, [`PUT /profiles/${PROFILE}/preferences`]: json({ autoplay: true }) },
+        { autoplay: false },
+      );
+      await end(video);
+      expect(view.queryByText(/Plays in/)).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(starts(sent)).toHaveLength(1);
+      const autoplay = view.getByRole("checkbox", { name: "Autoplay" }) as HTMLInputElement;
+      expect(autoplay.checked).toBe(false);
+      await act(async () => fireEvent.click(autoplay));
+      await flush();
+      expect(sent.find((c) => c.key.endsWith("/preferences"))?.body).toEqual({ autoplay: true });
+      expect(model.profile?.autoplay).toBe(true);
+      expect(autoplay.checked).toBe(true);
+      expect(view.getByText("Plays in 10s")).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await flush();
+      expect(starts(sent).at(-1)).toMatchObject({ itemId: NEXT });
+    });
+
+    it("asks nothing for a play alone, and closes", async () => {
+      const { video, calls, nav } = world({ id: ITEM, alone: "1" }, next);
+      await end(video);
+      expect(nav.back).toHaveBeenCalledOnce();
+      expect(calls).not.toContain(UP_NEXT);
+    });
   });
 });
