@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Windows.ApplicationModel;
 using Windows.Data.Json;
+using Windows.System.Display;
 using Windows.UI;
 using Windows.UI.Core;
 using Windows.UI.ViewManagement;
@@ -25,6 +26,8 @@ namespace RabbitEars.Xbox
         private const string StartUri = Origin + "/xbox.html";
 
         private readonly FetchBridge bridge = new FetchBridge();
+        private readonly DisplayRequest display = new DisplayRequest();
+        private bool awake;
         private WebView2 view;
 
         public MainPage()
@@ -96,6 +99,14 @@ namespace RabbitEars.Xbox
                         break;
                     case "exit":
                         Application.Current.Exit();
+                        break;
+                    // Video plays in the page, where the system cannot see it; without this the TV dims.
+                    case "awake":
+                        var on = message.GetNamedBoolean("on", false);
+                        if (on == awake) break;
+                        if (on) display.RequestActive();
+                        else display.RequestRelease();
+                        awake = on;
                         break;
                 }
             }

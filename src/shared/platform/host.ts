@@ -91,6 +91,11 @@ export function exitApp() {
   webView()?.postMessage({ type: "exit" });
 }
 
+/** While on, the shell keeps the screen from dimming, which it cannot tell video playing from idle. */
+export function keepAwake(on: boolean) {
+  webView()?.postMessage({ type: "awake", on });
+}
+
 /** Calls back on each Back the shell passes on, as the system's Back request comes to it. */
 export function onShellBack(back: () => void) {
   webView()?.addEventListener("message", (e) => {

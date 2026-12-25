@@ -7,6 +7,7 @@ import { clock, language } from "@rabbit-ears/core/format";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { deviceSnapshot, hlsLibrarySupported } from "../../shared/player/capabilities";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
+import { keepAwake } from "../../shared/platform/host";
 import { Button, FocusGroup } from "../focus";
 import { Icon } from "../icon";
 import { useModel } from "../model-context";
@@ -101,6 +102,11 @@ export function PlayerScreen({ params }: { params: Params }) {
   const behind = (profile?.skipBackSeconds ?? 10) * 1000;
   const ahead = (profile?.skipForwardSeconds ?? 10) * 1000;
   const playing = c.phase === "playing";
+  const awake = playing && !c.paused;
+  useEffect(() => {
+    keepAwake(awake);
+    return () => keepAwake(false);
+  }, [awake]);
 
   /** A skip pauses on a pending position, which further skips move on from. */
   const scrub = (by: number) => {

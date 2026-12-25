@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   bridgeFetch,
   fromBase64,
+  keepAwake,
   toBase64,
   type FetchMessage,
   type FetchReply,
@@ -82,5 +83,25 @@ describe("fetch through the shell", () => {
     const { view } = shell(() => ({ status: 200, headers: [], body: toBase64(bytes) }));
     const res = await bridgeFetch(view)(new Request("http://s/i.png"));
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+  });
+});
+
+describe("keeping the TV awake", () => {
+  const global = globalThis as { chrome?: { webview?: WebView } };
+  afterEach(() => delete global.chrome);
+
+  it("tells the shell when video starts and stops playing", () => {
+    const sent: unknown[] = [];
+    global.chrome = { webview: { addEventListener: () => {}, postMessage: (m) => sent.push(m) } };
+    keepAwake(true);
+    keepAwake(false);
+    expect(sent).toEqual([
+      { type: "awake", on: true },
+      { type: "awake", on: false },
+    ]);
+  });
+
+  it("does nothing outside the shell", () => {
+    expect(() => keepAwake(true)).not.toThrow();
   });
 });
