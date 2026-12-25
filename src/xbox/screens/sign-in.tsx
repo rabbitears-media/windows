@@ -7,6 +7,7 @@ import { DEVICE_MODEL } from "../../shared/platform/host";
 import { serverImage } from "../../shared/ui/image";
 import { Button, Field, FocusGroup } from "../focus";
 import { useModel } from "../model-context";
+import { useCommand } from "../nav";
 import { useReady } from "../ready";
 import { Brand, Page } from "./page";
 
@@ -42,6 +43,9 @@ function LinkView({ found, password }: { found: Found; password: () => void }) {
       }),
     [model, found, attempt],
   );
+  useCommand("back", () => {
+    model.signOut();
+  });
   useReady(state.kind === "waiting" && `link ${state.link.code}`);
   const expires = state.kind === "waiting" ? new Date(state.link.expiresAt).getTime() : undefined;
   const [now, setNow] = useState(() => Date.now());
@@ -105,6 +109,7 @@ function PasswordView({ found, back }: { found: Found; back: () => void }) {
   const [busy, setBusy] = useState(false);
   const name = found.health.serverName || "Rabbit Ears";
   useReady("password");
+  useCommand("back", back);
   const signIn = async () => {
     setBusy(true);
     setError(undefined);

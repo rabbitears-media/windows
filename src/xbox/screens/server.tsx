@@ -2,6 +2,7 @@ import { useState } from "react";
 import { findServer } from "../../shared/app/server";
 import { Button, Field, FocusGroup } from "../focus";
 import { useModel } from "../model-context";
+import { useCommand } from "../nav";
 import { useReady } from "../ready";
 import { Page } from "./page";
 
@@ -51,6 +52,9 @@ export function UnencryptedScreen() {
   const model = useModel();
   const phase = model.phase;
   useReady(phase.kind === "unencrypted" && "unencrypted");
+  useCommand("back", () => {
+    model.signOut();
+  });
   if (phase.kind !== "unencrypted") return null;
   return (
     <Page title="This connection isn’t encrypted" name={phase.found.health.serverName}>

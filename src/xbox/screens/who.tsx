@@ -6,6 +6,7 @@ import type { Profile } from "../../shared/app/model";
 import { useImage } from "../../shared/ui/image";
 import { Button, FocusGroup, useFocusRef } from "../focus";
 import { useModel } from "../model-context";
+import { useCommand } from "../nav";
 import { useReady } from "../ready";
 import { Brand } from "./page";
 
@@ -38,9 +39,13 @@ export function WhoScreen() {
       await model.choose(profile, pin);
     } catch (e) {
       if (e instanceof ApiError && e.code === "pin_required") return setPinFor(profile);
-      setError(e instanceof ApiError && e.status === 403 ? "That PIN isn’t right." : String(e));
+      setError(pinError(e));
     }
   };
+  useCommand("back", () => {
+    if (!pinFor) return false;
+    setPinFor(undefined);
+  });
   if (pinFor)
     return (
       <div className="page who">
@@ -95,6 +100,13 @@ function ProfileTile(p: { profile: Profile; preferred: boolean; onPress(): void 
       <span>{p.profile.name}</span>
     </div>
   );
+}
+
+function pinError(e: unknown): string {
+  if (e instanceof ApiError && e.code === "pin_locked")
+    return "Too many wrong PINs. Try again later.";
+  if (e instanceof ApiError && e.status === 403) return "That PIN isn’t right.";
+  return String(e);
 }
 
 /** A profile's avatar, or its initial on its color. */

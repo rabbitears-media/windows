@@ -38,11 +38,16 @@ export function dispatch(command: Command): boolean {
  * is the same press.
  */
 const SAME_PRESS_MS = 300;
+let lastBack = 0;
+
+/** Records a Back press a control took for itself, as a text field closing, so its second arrival is the same press. */
+export function swallowBack() {
+  lastBack = performance.now();
+}
 
 /** Listens for the keys and the shell's Back for as long as the app runs. */
 export function useCommands() {
   useEffect(() => {
-    let lastBack = 0;
     const give = (command: Command) => {
       if (command === "back") {
         const now = performance.now();

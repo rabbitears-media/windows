@@ -1,9 +1,13 @@
 // Browsing: the top bar of tabs over the tab's screen, and screens pushed over
 // both. Focusing a tab shows it. Back closes the top pushed screen, then
 // returns to Home, then leaves the app; Y opens Search.
-import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
+import {
+  doesFocusableExist,
+  getCurrentFocusKey,
+  setFocus,
+} from "@noriginmedia/norigin-spatial-navigation";
 import { ok } from "@rabbit-ears/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button, FocusGroup, useFocusRef } from "./focus";
 import { Icon } from "./icon";
 import { useModel } from "./model-context";
@@ -18,12 +22,20 @@ interface Pushed {
 }
 
 let pushes = 0;
+const TAB_AREA = "shell-tabs";
+const PUSHED = "shell-pushed";
+/** A key no control has: focused, the D-pad moves nothing. */
+const NOWHERE = "shell-nowhere";
 
 export function Shell() {
   const model = useModel();
   const [tab, setTab] = useState("home");
   const [stack, setStack] = useState<Pushed[]>([]);
   const [kinds, setKinds] = useState<Set<string>>();
+  const notice = useSyncExternalStore(
+    (l) => model.subscribe(l),
+    () => model.notice,
+  );
   useEffect(() => {
     let live = true;
     ok(model.api.GET("/libraries"))
@@ -37,7 +49,11 @@ export function Shell() {
   const shown = tabs.find((t) => t.key === tab) ?? tabs[0];
   const nav: Nav = useMemo(
     () => ({
-      push: (route, params = {}) => setStack((s) => [...s, { route, params, key: ++pushes }]),
+      push: (route, params = {}) => {
+        // The control that opened the screen hides under it, until the screen focuses its own.
+        setFocus(NOWHERE);
+        setStack((s) => [...s, { route, params, key: ++pushes }]);
+      },
       pop: () => setStack((s) => s.slice(0, -1)),
       tab: (key) => {
         setStack([]);
@@ -63,18 +79,29 @@ export function Shell() {
   const Pushed = top && ROUTES[top.route];
   return (
     <NavProvider nav={nav}>
-      <div style={{ display: top ? "none" : undefined }}>
+      {/* The D-pad would reach hidden controls too: under a pushed screen the tabs are out of its reach. */}
+      <FocusGroup
+        focusKey={TAB_AREA}
+        focusable={!top}
+        style={{ display: top ? "none" : undefined }}
+      >
         <TabBar tabs={tabs} current={shown.key} onTab={setTab} />
         <div className="tab-content" key={shown.key}>
           <shown.screen params={{ library: shown.library ?? "" }} />
         </div>
-      </div>
+      </FocusGroup>
       {Pushed && (
-        <div className="pushed" key={top.key}>
+        <FocusGroup className="pushed" key={top.key} focusKey={PUSHED} boundary>
           <Pushed params={top.params} />
-        </div>
+        </FocusGroup>
       )}
-      {model.notice && <Notice text={model.notice} onDone={() => model.tell(undefined)} />}
+      {notice && (
+        <Notice
+          text={notice}
+          shown={top ? PUSHED : TAB_AREA}
+          onDone={() => model.tell(undefined)}
+        />
+      )}
     </NavProvider>
   );
 }
@@ -129,12 +156,16 @@ function ProfileButton() {
   );
 }
 
-function Notice({ text, onDone }: { text: string; onDone(): void }) {
+/** A line to read until OK, which gives focus back where it was, or to the screen shown when that control is gone. */
+function Notice({ text, shown, onDone }: { text: string; shown: string; onDone(): void }) {
+  const [before] = useState(() => getCurrentFocusKey());
+  // Focus moves before the notice goes, so its OK is not focused as it unmounts.
+  const done = () => setFocus(before && doesFocusableExist(before) ? before : shown).then(onDone);
   return (
     <div className="notice" role="alert">
       <span>{text}</span>
       <FocusGroup autoFocus boundary>
-        <Button title="OK" onPress={onDone} />
+        <Button title="OK" onPress={done} />
       </FocusGroup>
     </div>
   );

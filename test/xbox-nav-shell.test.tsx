@@ -1,0 +1,123 @@
+import { getCurrentFocusKey, setFocus } from "@noriginmedia/norigin-spatial-navigation";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { startFocus } from "../src/xbox/focus";
+import { ModelProvider } from "../src/xbox/model-context";
+import { dispatch } from "../src/xbox/nav";
+import { Shell } from "../src/xbox/shell";
+import { browsing, page } from "./support";
+
+const loading = vi.hoisted(() => ({ finish: () => {} }));
+
+// Two tabs with two controls each, and pushed screens with one, at once or once loaded: what is
+// reachable stays plain.
+vi.mock("../src/xbox/routes", async () => {
+  const { useEffect, useState } = await import("react");
+  const { Button, FocusGroup } = await import("../src/xbox/focus");
+  const { useNav } = await import("../src/xbox/nav");
+  function Tab() {
+    const nav = useNav();
+    return (
+      <FocusGroup>
+        <Button title="Open" focusKey="open" autoFocus onPress={() => nav.push("detail")} />
+        <Button title="Open slowly" focusKey="open-slowly" onPress={() => nav.push("slow")} />
+      </FocusGroup>
+    );
+  }
+  function Detail() {
+    return (
+      <FocusGroup>
+        <Button title="Play" focusKey="play" autoFocus />
+      </FocusGroup>
+    );
+  }
+  function Slow() {
+    const [loaded, setLoaded] = useState(false);
+    useEffect(() => {
+      loading.finish = () => setLoaded(true);
+    }, []);
+    return loaded ? <Detail /> : <div>Loading…</div>;
+  }
+  return {
+    TABS: [
+      { key: "home", title: "Home", screen: Tab },
+      { key: "search", title: "Search", screen: Tab },
+    ],
+    ROUTES: { detail: Detail, slow: Slow },
+  };
+});
+
+const KEY = { enter: 13, left: 37, up: 38, right: 39, down: 40 };
+
+/** A controller press, past the navigation's key throttle, and the moves it settles into. */
+async function press(keyCode: number) {
+  await new Promise((r) => setTimeout(r, 100));
+  fireEvent.keyDown(window, { keyCode });
+  fireEvent.keyUp(window, { keyCode });
+  await act(() => new Promise((r) => setTimeout(r, 30)));
+}
+
+async function shell() {
+  startFocus();
+  const { model } = await browsing({ "GET /libraries": page([]) });
+  render(
+    <ModelProvider model={model}>
+      <Shell />
+    </ModelProvider>,
+  );
+  await waitFor(() => expect(getCurrentFocusKey()).toBe("open"));
+  return model;
+}
+
+afterEach(cleanup);
+
+describe("a pushed screen", () => {
+  it("keeps the D-pad in it, away from the tabs it hides", async () => {
+    await shell();
+    await press(KEY.enter);
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
+    for (const key of [KEY.up, KEY.left, KEY.right, KEY.down]) {
+      await press(key);
+      expect(getCurrentFocusKey()).toBe("play");
+    }
+    expect(screen.getByRole("tab", { name: "Home", hidden: true }).ariaSelected).toBe("true");
+  });
+
+  it("takes the D-pad from the control that opened it while it loads", async () => {
+    await shell();
+    await act(() => setFocus("open-slowly"));
+    await press(KEY.enter);
+    screen.getByText("Loading…");
+    const hidden = ["open", "open-slowly", "tab-home", "tab-search"];
+    for (const key of [KEY.up, KEY.left, KEY.right, KEY.down]) {
+      await press(key);
+      expect(hidden).not.toContain(getCurrentFocusKey());
+    }
+    expect(screen.getByRole("tab", { name: "Home", hidden: true }).ariaSelected).toBe("true");
+    act(() => loading.finish());
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
+  });
+});
+
+describe("the notice", () => {
+  it("gives focus back to where it was when dismissed", async () => {
+    const model = await shell();
+    act(() => model.tell("That didn’t play."));
+    await waitFor(() => expect(getCurrentFocusKey()).not.toBe("open"));
+    await press(KEY.enter);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("open"));
+  });
+
+  it("gives focus to the screen shown when the control it had is gone", async () => {
+    const model = await shell();
+    await press(KEY.enter);
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
+    act(() => model.tell("Couldn’t save that."));
+    await waitFor(() => expect(getCurrentFocusKey()).not.toBe("play"));
+    act(() => void dispatch("back"));
+    expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+    await press(KEY.enter);
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("open"));
+  });
+});

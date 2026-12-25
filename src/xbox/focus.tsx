@@ -14,6 +14,7 @@ import {
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "./icon";
 import { KEY_MAP } from "./keys";
+import { swallowBack } from "./nav";
 
 let started = false;
 
@@ -33,6 +34,7 @@ export function FocusGroup({
   focusKey,
   autoFocus,
   boundary,
+  focusable,
 }: {
   children: ReactNode;
   className?: string;
@@ -42,6 +44,8 @@ export function FocusGroup({
   autoFocus?: boolean;
   /** Focus never leaves it by the D-pad. */
   boundary?: boolean;
+  /** False keeps the D-pad from entering it from outside; its controls can still be focused by key. */
+  focusable?: boolean;
 }) {
   const {
     ref,
@@ -49,6 +53,7 @@ export function FocusGroup({
     focusSelf,
   } = useFocusable({
     focusKey,
+    focusable,
     trackChildren: true,
     saveLastFocusedChild: true,
     isFocusBoundary: boundary,
@@ -165,7 +170,10 @@ export function Field(p: {
           if (e.key === "Enter") {
             input.current?.blur();
             p.onSubmit?.();
-          } else if (e.key === "Escape" || e.key === "GamepadB") input.current?.blur();
+          } else if (e.key === "Escape" || e.key === "GamepadB") {
+            swallowBack();
+            input.current?.blur();
+          }
         }}
       />
     </div>

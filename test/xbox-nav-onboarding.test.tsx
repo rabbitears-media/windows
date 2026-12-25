@@ -1,0 +1,159 @@
+import { Reporter } from "@rabbit-ears/core/report";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AppModel } from "../src/shared/app/model";
+import type { Found } from "../src/shared/app/server";
+import type { WebView } from "../src/shared/platform/host";
+import { dispatch } from "../src/xbox/nav";
+import { HouseholdScreen } from "../src/xbox/screens/household";
+import { ServerScreen, UnencryptedScreen } from "../src/xbox/screens/server";
+import { SignInScreen } from "../src/xbox/screens/sign-in";
+import { WhoScreen } from "../src/xbox/screens/who";
+import { fakeServer, json, renderScreen, type Answer } from "./support";
+
+const FOUND = {
+  base: "http://s",
+  encrypted: true,
+  health: { version: "0.59.1", status: "ok", serverName: "Den" },
+} as unknown as Found;
+
+const AVERY = { id: "0190a000-0000-7000-8000-00000000000a", name: "Avery", hasPin: true };
+const HOUSEHOLDS = [
+  { id: "0190a000-0000-7000-8000-0000000000b1", name: "Avery" },
+  { id: "0190a000-0000-7000-8000-0000000000b2", name: "Blake" },
+];
+
+function app(routes: Record<string, Answer> = {}) {
+  const server = fakeServer({
+    "POST /device-links": {
+      id: "l1",
+      code: "7KQ4-MNP2",
+      link: "/link?code=7KQ4-MNP2",
+      expiresAt: "2026-12-25T00:10:00Z",
+      pollToken: "t1",
+    },
+    "POST /auth/sign-out": null,
+    ...routes,
+  });
+  const kept = new Map<string, string>();
+  const model = new AppModel({
+    storage: { get: (k) => kept.get(k), set: (k, v) => (v ? kept.set(k, v) : kept.delete(k)) },
+    reporter: new Reporter(),
+    fetch: server.fetch,
+    deviceModel: "Xbox",
+  });
+  return { model, ...server };
+}
+
+/** Signs the device in with the PIN-locked Avery, and the households given, as a password sign-in does. */
+async function signedIn(routes: Record<string, Answer> = {}, households: unknown[] = []) {
+  const world = app(routes);
+  await world.model.signedIn(FOUND, {
+    token: "t",
+    me: { profiles: [AVERY] },
+    households,
+  } as never);
+  return world;
+}
+
+const global = globalThis as { chrome?: { webview?: WebView } };
+let sent: unknown[] = [];
+const exited = () => sent.some((m) => (m as { type?: string }).type === "exit");
+const back = () => act(() => void dispatch("back"));
+
+beforeEach(() => {
+  sent = [];
+  global.chrome = { webview: { addEventListener: () => {}, postMessage: (m) => sent.push(m) } };
+});
+
+afterEach(() => {
+  cleanup();
+  delete global.chrome;
+});
+
+describe("Back on the first screen of a flow", () => {
+  it("leaves the app from the server screen", () => {
+    const { model } = app();
+    renderScreen(model, <ServerScreen />);
+    back();
+    expect(exited()).toBe(true);
+  });
+
+  it("leaves the app from Who's watching", async () => {
+    const { model } = await signedIn();
+    renderScreen(model, <WhoScreen />);
+    back();
+    expect(exited()).toBe(true);
+  });
+});
+
+describe("Back on a later onboarding screen goes one step back", () => {
+  it("closes the PIN pad", async () => {
+    const { model } = await signedIn();
+    renderScreen(model, <WhoScreen />);
+    fireEvent.click(screen.getByTestId("profile-Avery"));
+    screen.getByText("Enter Avery’s PIN");
+    back();
+    expect(exited()).toBe(false);
+    expect(screen.queryByText("Enter Avery’s PIN")).toBeNull();
+    screen.getByText("Who’s watching?");
+  });
+
+  it("returns from the password to the code", () => {
+    const { model } = app();
+    renderScreen(model, <SignInScreen found={FOUND} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with a password instead" }));
+    screen.getByText("Sign in to Den");
+    back();
+    expect(exited()).toBe(false);
+    screen.getByText("Link this Xbox");
+  });
+
+  it("goes from the code to choosing another server", async () => {
+    const { model } = app();
+    renderScreen(model, <SignInScreen found={FOUND} />);
+    back();
+    expect(exited()).toBe(false);
+    await waitFor(() => expect(model.phase.kind).toBe("server"));
+  });
+
+  it("goes from an unencrypted server to choosing another", async () => {
+    const { model } = app();
+    model.chose({ ...FOUND, encrypted: false });
+    renderScreen(model, <UnencryptedScreen />);
+    back();
+    expect(exited()).toBe(false);
+    await waitFor(() => expect(model.phase.kind).toBe("server"));
+  });
+
+  it("signs out from choosing a household", async () => {
+    const { model, to } = await signedIn({}, HOUSEHOLDS);
+    expect(model.phase.kind).toBe("household");
+    renderScreen(model, <HouseholdScreen households={HOUSEHOLDS} />);
+    back();
+    expect(exited()).toBe(false);
+    await waitFor(() => expect(model.phase.kind).toBe("server"));
+    expect(to("/auth/sign-out")).toHaveLength(1);
+  });
+});
+
+describe("a wrong PIN", () => {
+  async function enter(answer: Answer) {
+    const { model } = await signedIn({ [`POST /profiles/${AVERY.id}/unlock`]: answer });
+    renderScreen(model, <WhoScreen />);
+    fireEvent.click(screen.getByTestId("profile-Avery"));
+    for (const k of ["1", "2", "3", "4"]) fireEvent.click(screen.getByRole("button", { name: k }));
+  }
+
+  it("says so", async () => {
+    await enter(() => json({ code: "forbidden", message: "wrong PIN" }, 403));
+    await screen.findByText("That PIN isn’t right.");
+  });
+
+  it("says the profile is locked after too many", async () => {
+    await enter(() =>
+      json({ code: "pin_locked", message: "too many wrong PINs; try again later" }, 403),
+    );
+    await screen.findByText("Too many wrong PINs. Try again later.");
+  });
+});
