@@ -6,7 +6,8 @@
       "Detail pages resume or start over, mark a title watched, and show seasons, episodes, audio, video and file; Search finds movies and shows as you type.",
       "The player fills the window, with a scrub bar, skipping by your profile’s amounts, volume, subtitles and full screen; the keyboard, media keys and the Windows media controls work it too, and your progress is saved as you watch.",
       "When an episode ends, Up next offers what follows and plays it after a countdown; Autoplay turns the countdown off.",
-      "Press ? for the keyboard shortcuts."
+      "Press ? for the keyboard shortcuts.",
+      "Skip Intro and Skip Credits show in a title’s intro and credits, or skip them by themselves, as your profile chooses, once the server finds them; S skips too, and skipping credits that run to the end goes on to Up next."
     ]
   }
 ]

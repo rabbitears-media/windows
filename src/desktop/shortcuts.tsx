@@ -23,6 +23,7 @@ const GROUPS: [string, [string, string][]][] = [
       ["F", "Full screen"],
       ["M", "Mute"],
       ["C", "Next subtitles"],
+      ["S", "Skip Intro or Skip Credits"],
       ["Esc", "Close the player"],
     ],
   ],

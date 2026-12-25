@@ -233,6 +233,12 @@
 }
 
 /* Up next, in the corner over the last frame, as on Fire TV. */
+.player-skip {
+  position: absolute;
+  right: var(--gutter);
+  bottom: calc(var(--safe-y) + 300px);
+}
+
 .player-next {
   position: absolute;
   right: var(--gutter);
