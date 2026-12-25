@@ -1,6 +1,7 @@
 // Who's watching: the household's profiles, and a PIN for one that has a PIN.
 import { ApiError } from "@rabbit-ears/core";
 import { color } from "@rabbit-ears/core/data";
+import { possessive } from "@rabbit-ears/core/format";
 import { useState, type FormEvent } from "react";
 import type { Profile } from "../../shared/app/model";
 import { useImage } from "../../shared/ui/image";
@@ -45,7 +46,6 @@ export function WhoView() {
     e.preventDefault();
     if (pinFor && pin.length === 4) void choose(pinFor, pin);
   };
-  const household = model.me?.household?.name;
   return (
     <div className="center who">
       <h1>Who’s watching?</h1>
@@ -64,7 +64,7 @@ export function WhoView() {
       </div>
       {pinFor && (
         <form className="card pin" onSubmit={submit}>
-          <h2>{`Enter ${pinFor.name}’s PIN`}</h2>
+          <h2>{`Enter ${possessive(pinFor.name)} PIN`}</h2>
           <input
             className="input"
             aria-label="PIN"
@@ -90,7 +90,7 @@ export function WhoView() {
       )}
       {!pinFor && error && <p className="error">{error}</p>}
       <p className="household">
-        {`This device is in ${household ? `${household}’s` : "your"} household.`}{" "}
+        {`This device is in ${model.householdLabel}.`}{" "}
         <button className="link" onClick={() => model.signOut()}>
           Not you? Sign in as someone else
         </button>

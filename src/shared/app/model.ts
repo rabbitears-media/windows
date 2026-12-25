@@ -13,6 +13,7 @@ import {
   type ServerUrl,
 } from "@rabbit-ears/core";
 import type { ViewerCtx } from "@rabbit-ears/core/data";
+import { householdLabel } from "@rabbit-ears/core/format";
 import type { Reporter } from "@rabbit-ears/core/report";
 import { PLATFORM } from "./link";
 import type { Found } from "./server";
@@ -79,6 +80,11 @@ export class AppModel {
   /** The household's profiles Who's watching offers. */
   get profiles(): Profile[] {
     return (this.me?.profiles ?? []).filter((p) => !p.pending && !p.revokedAt);
+  }
+
+  /** How a sentence names the device's household: its own name, else its owner's household. */
+  get householdLabel(): string {
+    return householdLabel(this.me?.household, this.me?.account.name ?? "");
   }
 
   get reporter(): Reporter {
