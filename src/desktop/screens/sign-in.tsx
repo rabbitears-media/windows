@@ -3,6 +3,7 @@
 // on a warning first.
 import type { Schemas } from "@rabbit-ears/core";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { mismatchDetail, mismatchTitle, type Mismatch } from "../../shared/app/mismatch";
 import { findServer, type Found } from "../../shared/app/server";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
@@ -102,6 +103,24 @@ export function SignInView({ found }: { found?: Found }) {
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
+    </Card>
+  );
+}
+
+/** The server answered the launch with what this build can't use: which side to update. */
+export function MismatchView({ mismatch }: { mismatch: Mismatch }) {
+  const model = useModel();
+  useReady("mismatched");
+  return (
+    <Card>
+      <h1>{mismatchTitle(mismatch)}</h1>
+      <p>{mismatchDetail(mismatch)}</p>
+      <div className="actions">
+        <button onClick={() => model.signOut()}>Sign out</button>
+        <button className="primary" autoFocus onClick={() => model.retry()}>
+          Try again
+        </button>
+      </div>
     </Card>
   );
 }

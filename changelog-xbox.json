@@ -1,5 +1,12 @@
 [
   {
+    "date": "2026-12-28",
+    "changes": [
+      "When the server and this app are on versions that don’t work together, the app says which one to update, and keeps you signed in, instead of going on with what it can’t read.",
+      "A sign-in page from something in front of your server, such as a proxy, no longer signs this device out."
+    ]
+  },
+  {
     "date": "2026-12-25",
     "changes": [
       "Rabbit Ears comes to Xbox: choose your server, link the console with a code or sign in with a password, and pick who’s watching.",

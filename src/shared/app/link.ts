@@ -1,6 +1,7 @@
 // Linking this TV: the server gives a code, the TV shows it with its QR
 // image, and polls until an adult approves it elsewhere, which signs it in.
 import { API_BASE, ApiError, ok, type Api, type Schemas } from "@rabbit-ears/core";
+import { MismatchError, checked, usableLink, usablePoll, type Mismatch } from "./mismatch";
 
 export type LinkState =
   | { kind: "starting" }
@@ -16,6 +17,8 @@ export interface LinkOptions {
   base: string;
   deviceName: string;
   onState(state: LinkState): void;
+  /** The mismatch the server names now, asked of an answer this build can't use. */
+  mismatch(): Promise<Mismatch | undefined>;
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -32,8 +35,15 @@ export function runLink(o: LinkOptions): () => void {
       tell({ kind: "starting" });
       let link: Schemas["DeviceLinkCreated"];
       try {
-        link = await ok(
-          o.api.POST("/device-links", { body: { deviceName: o.deviceName, platform: PLATFORM } }),
+        link = await checked(
+          () =>
+            ok(
+              o.api.POST("/device-links", {
+                body: { deviceName: o.deviceName, platform: PLATFORM },
+              }),
+            ),
+          usableLink,
+          o.mismatch,
         );
       } catch (e) {
         return tell({ kind: "failed", message: e instanceof Error ? e.message : String(e) });
@@ -47,12 +57,19 @@ export function runLink(o: LinkOptions): () => void {
         if (stopped) return;
         let poll: Schemas["DeviceLinkPoll"];
         try {
-          poll = await ok(
-            o.api.GET("/device-links/{linkId}", {
-              params: { path: { linkId: link.id }, query: { token: link.pollToken } },
-            }),
+          poll = await checked(
+            () =>
+              ok(
+                o.api.GET("/device-links/{linkId}", {
+                  params: { path: { linkId: link.id }, query: { token: link.pollToken } },
+                }),
+              ),
+            usablePoll,
+            o.mismatch,
           );
         } catch (e) {
+          // A server that answered with what this build can't use ends it, saying what to update.
+          if (e instanceof MismatchError) return tell({ kind: "failed", message: e.message });
           // The link handed its token to a poll whose answer was lost, or is gone; it never answers again.
           if (e instanceof ApiError && e.status === 404) continue links;
           // An unreachable server or a server error keeps waiting; the code may still be approved.

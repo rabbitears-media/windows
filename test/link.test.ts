@@ -34,6 +34,7 @@ async function run(server: ReturnType<typeof fakeServer>, sleeps: number) {
     api: server.api,
     base: "http://s",
     deviceName: "Xbox",
+    mismatch: async () => undefined,
     onState: (s) => states.push(s),
     sleep: () => {
       if (++slept <= sleeps) return Promise.resolve();

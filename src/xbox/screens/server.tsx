@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { mismatchDetail, mismatchTitle } from "../../shared/app/mismatch";
 import { findServer } from "../../shared/app/server";
 import { Button, Field, FocusGroup } from "../focus";
 import { useModel } from "../model-context";
@@ -43,6 +44,23 @@ export function ServerScreen() {
             disabled={checking || !address.trim()}
           />
         </div>
+      </FocusGroup>
+    </Page>
+  );
+}
+
+/** The server answered the launch with what this build can't use: which side to update. */
+export function MismatchScreen() {
+  const model = useModel();
+  const phase = model.phase;
+  useReady(phase.kind === "mismatched" && "mismatched");
+  if (phase.kind !== "mismatched") return null;
+  return (
+    <Page title={mismatchTitle(phase.mismatch)}>
+      <p>{mismatchDetail(phase.mismatch)}</p>
+      <FocusGroup className="row" autoFocus>
+        <Button title="Try again" autoFocus onPress={() => model.retry()} />
+        <Button title="Sign out" onPress={() => model.signOut()} />
       </FocusGroup>
     </Page>
   );
