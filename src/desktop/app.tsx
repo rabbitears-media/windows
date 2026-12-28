@@ -1,7 +1,7 @@
 // The desktop app from launch: the sign-in card by the model's phase, then the window's sidebar and pages.
 import { useEffect } from "react";
 import { useModel } from "../shared/ui/model-context";
-import { HouseholdView, SignInView, UnencryptedView } from "./screens/sign-in";
+import { HouseholdView, MismatchView, SignInView, UnencryptedView } from "./screens/sign-in";
 import { WhoView } from "./screens/who";
 import { Shell } from "./shell";
 
@@ -26,5 +26,7 @@ export function App() {
       return <WhoView />;
     case "browsing":
       return <Shell key={model.profile?.id} />;
+    case "mismatched":
+      return <MismatchView mismatch={phase.mismatch} />;
   }
 }

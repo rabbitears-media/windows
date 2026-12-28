@@ -4,7 +4,7 @@ import { useModel } from "./model-context";
 import { useCommands } from "./nav";
 import { SignInScreen } from "./screens/sign-in";
 import { HouseholdScreen } from "./screens/household";
-import { ServerScreen, UnencryptedScreen } from "./screens/server";
+import { MismatchScreen, ServerScreen, UnencryptedScreen } from "./screens/server";
 import { WhoScreen } from "./screens/who";
 import { Shell } from "./shell";
 
@@ -30,5 +30,7 @@ export function App() {
       return <WhoScreen />;
     case "browsing":
       return <Shell key={model.profile?.id} />;
+    case "mismatched":
+      return <MismatchScreen />;
   }
 }
