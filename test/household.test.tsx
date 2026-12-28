@@ -37,7 +37,7 @@ async function signedIn(me: Record<string, unknown>) {
     deviceModel: "Xbox",
   });
   await model.signedIn(
-    { base: "http://s", encrypted: true, health: { version: "0.60.0", status: "ok" } } as never,
+    { base: "http://s", encrypted: true, health: { version: "0.61.1", status: "ok" } } as never,
     { token: "t", me: { profiles: [ADA, CHRIS], account: { name: "Ada" }, ...me } } as never,
   );
   return model;
