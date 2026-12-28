@@ -2,19 +2,19 @@
   {
     "date": "2026-12-28",
     "changes": [
-      "When the server and this app are on versions that don’t work together, the app says which one to update, and keeps you signed in, instead of going on with what it can’t read.",
-      "A sign-in page from something in front of your server, such as a proxy, no longer signs this device out."
+      "When the app and server versions don’t work together, it says which to update.",
+      "A sign-in page from a proxy no longer signs this device out."
     ]
   },
   {
     "date": "2026-12-25",
     "changes": [
-      "Rabbit Ears comes to Windows: choose your server, sign in, pick who’s watching, and browse Home, TV and Movies from the sidebar.",
-      "Detail pages resume or start over, mark a title watched, and show seasons, episodes, audio, video and file; Search finds movies and shows as you type.",
-      "The player fills the window, with a scrub bar, skipping by your profile’s amounts, volume, subtitles and full screen; the keyboard, media keys and the Windows media controls work it too, and your progress is saved as you watch.",
-      "When an episode ends, Up next offers what follows and plays it after a countdown; Autoplay turns the countdown off.",
+      "Rabbit Ears comes to Windows: sign in, pick who’s watching, and browse.",
+      "Detail pages resume or start over; Search finds movies and shows as you type.",
+      "The player fills the window, works with media keys, and saves your progress.",
+      "When an episode ends, Up next plays what follows after a countdown.",
       "Press ? for the keyboard shortcuts.",
-      "Skip Intro and Skip Credits show in a title’s intro and credits, or skip them by themselves, as your profile chooses, once the server finds them; S skips too, and skipping credits that run to the end goes on to Up next."
+      "Skip Intro and Skip Credits show, or skip on their own, as your profile chooses."
     ]
   }
 ]

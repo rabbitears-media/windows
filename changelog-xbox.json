@@ -2,18 +2,18 @@
   {
     "date": "2026-12-28",
     "changes": [
-      "When the server and this app are on versions that don’t work together, the app says which one to update, and keeps you signed in, instead of going on with what it can’t read.",
-      "A sign-in page from something in front of your server, such as a proxy, no longer signs this device out."
+      "When the app and server versions don’t work together, it says which to update.",
+      "A sign-in page from a proxy no longer signs this device out."
     ]
   },
   {
     "date": "2026-12-25",
     "changes": [
-      "Rabbit Ears comes to Xbox: choose your server, link the console with a code or sign in with a password, and pick who’s watching.",
-      "Home shows what you’re watching, what’s next and what’s new; TV and Movies list the library with a sort and an Unwatched filter; Search finds movies and shows.",
-      "Detail pages resume or start over, mark a title watched, and show its seasons, episodes, audio, video and file.",
-      "Playback resumes where you left off, with subtitles, skipping by your profile’s amounts, and your progress saved to the server as you watch.",
-      "Skip Intro and Skip Credits show in a title’s intro and credits, or skip them by themselves, as your profile chooses, once the server finds them; the button takes focus so A skips, and skipping credits that run to the end goes on to Up next."
+      "Rabbit Ears comes to Xbox: link the console with a code and pick who’s watching.",
+      "Home shows what you’re watching and what’s new; Search finds movies and shows.",
+      "Detail pages resume or start over, and mark a title watched.",
+      "Playback resumes where you left off, with subtitles, and saves your progress.",
+      "Skip Intro and Skip Credits show, or skip on their own, as your profile chooses."
     ]
   }
 ]
