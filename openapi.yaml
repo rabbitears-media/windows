@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Rabbit Ears API
-  version: 0.60.0
+  version: 0.61.1
   description: |
     REST API of the Rabbit Ears media server. This document's version is the
     server's. A breaking change takes a new path; additive changes bump the
@@ -5025,6 +5025,34 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /diagnostics/report:
+    get:
+      operationId: downloadDiagnosticReport
+      tags: [admin]
+      security:
+        - device: [admin]
+      summary: A zip of the server's diagnostics, anonymized, to hand to whoever helps the admin.
+      description: |
+        Plain text and JSON files about the build, settings, host hardware,
+        ffmpeg and its hardware encoders, network, storage permissions,
+        libraries, profile access, file watching, database, tasks, recent
+        playback and devices, with the newest server and client log
+        entries. Every profile but the calling admin, every device,
+        library, household and host name, address, path and secret is
+        replaced by a token or left out; README.txt in the archive says
+        what. Generated on each request and never stored.
+      responses:
+        "200":
+          description: Zip file, named rabbit-ears-report-<UTC time>.zip.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /tasks:
     get:
       operationId: listTasks
@@ -8599,7 +8627,7 @@ components:
 
     Me:
       type: object
-      required: [device, account, activeProfileId, profiles, requests, gravatar, skipSegments]
+      required: [device, account, activeProfileId, profiles, requests, gravatar]
       properties:
         device: { $ref: "#/components/schemas/Device" }
         account: { $ref: "#/components/schemas/Account" }
@@ -8634,7 +8662,8 @@ components:
           description: >-
             The server's skipSegments setting is on. Clients offer the
             intro and credits preferences (Account.introSkip and
-            Account.creditsSkip) only while it is true.
+            Account.creditsSkip) only while it is true. On every Me from
+            0.60.0; absent means false.
 
     ServerKey:
       type: object
@@ -11272,7 +11301,7 @@ components:
         read-ahead, the transcode limit and cache cap, the metadata source
         and mode, the write-only TMDB key, requests, automatic approval,
         skip segments and email are editable.
-      required: [serverName, tasksPaused, dataDir, port, databasePath, storage, hardware, metadata, maxTranscodes, transcodeCacheCapBytes, readAheadSeconds, requestsEnabled, requestsAutoApprove, skipSegments, email]
+      required: [serverName, tasksPaused, dataDir, port, databasePath, storage, hardware, metadata, maxTranscodes, transcodeCacheCapBytes, readAheadSeconds, requestsEnabled, requestsAutoApprove, email]
       properties:
         serverName: { type: string }
         tasksPaused:
@@ -11342,7 +11371,8 @@ components:
             gives way to them and to video transcodes, and decodes audio at
             the lowest CPU priority, one file at a time. While off it
             analyzes nothing and files show no segments; those found are
-            kept for when it is on again.
+            kept for when it is on again. On every Settings from 0.60.0;
+            absent means false.
         email: { $ref: "#/components/schemas/EmailSettings" }
 
     SettingsInput:
