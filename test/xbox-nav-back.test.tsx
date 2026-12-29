@@ -41,6 +41,7 @@ describe("B in a text field", () => {
       reporter: new Reporter(),
       fetch: async () => new Response(null, { status: 404 }),
       deviceModel: "Xbox",
+      client: "xbox",
     });
     render(
       <ModelProvider model={model}>

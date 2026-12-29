@@ -12,6 +12,7 @@ const model = new AppModel({
   reporter: new Reporter(),
   fetch: hostFetch(),
   deviceModel: "Windows",
+  client: "windows",
 });
 createRoot(document.getElementById("root")!).render(
   <ModelProvider model={model}>

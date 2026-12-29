@@ -35,6 +35,7 @@ async function signedIn(me: Record<string, unknown>) {
     reporter: new Reporter(),
     fetch: server.fetch,
     deviceModel: "Xbox",
+    client: "xbox",
   });
   await model.signedIn(
     { base: "http://s", encrypted: true, health: { version: "0.61.1", status: "ok" } } as never,

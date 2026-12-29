@@ -61,7 +61,8 @@ async function fetch(req: Request): Promise<Response> {
   return route ? route() : json({ code: "not_found", message: "No route." }, 404);
 }
 
-const model = () => new AppModel({ storage, reporter: new Reporter(), fetch, deviceModel: "Xbox" });
+const model = () =>
+  new AppModel({ storage, reporter: new Reporter(), fetch, deviceModel: "Xbox", client: "xbox" });
 /** The mismatch the model's phase shows. */
 const shown = (m: AppModel) => {
   if (m.phase.kind !== "mismatched") throw new Error(`Showing ${m.phase.kind}.`);

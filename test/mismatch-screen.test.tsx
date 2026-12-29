@@ -31,6 +31,7 @@ async function launched(version: string) {
     reporter: new Reporter(),
     fetch: server.fetch,
     deviceModel: "Xbox",
+    client: "xbox",
   });
   await model.start();
   return { model, kept, usable: () => (answer = me) };

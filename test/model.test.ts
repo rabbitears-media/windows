@@ -2,7 +2,9 @@
 // what it asks the server, and which screen it moves to.
 import { Reporter } from "@rabbit-ears/core/report";
 import { beforeEach, describe, expect, it } from "vitest";
-import { AppModel, type Storage } from "../src/shared/app/model";
+import { API_VERSION } from "../src/shared/app/mismatch";
+import { AppModel, type ClientName, type Storage } from "../src/shared/app/model";
+import { findServer } from "../src/shared/app/server";
 
 const BASE = "http://media.lan:8477";
 const avery = { id: "0190a000-0000-7000-8000-000000000001", name: "Avery", hasPin: false };
@@ -16,7 +18,7 @@ const me = {
 const found = { base: BASE, encrypted: true, health: { version: "0.61.1", status: "ok" } } as never;
 
 let kept: Map<string, string>;
-let sent: { method: string; path: string; auth: string | null; body: string }[];
+let sent: { method: string; path: string; auth: string | null; body: string; headers: Headers }[];
 let routes: Record<string, () => Response>;
 
 const storage: Storage = {
@@ -33,12 +35,14 @@ async function fetch(req: Request): Promise<Response> {
     path,
     auth: req.headers.get("Authorization"),
     body: req.method === "GET" ? "" : await req.text(),
+    headers: req.headers,
   });
   const route = routes[`${req.method} ${path}`];
   return route ? route() : json({ error: "not found" }, 404);
 }
 
-const model = () => new AppModel({ storage, reporter: new Reporter(), fetch, deviceModel: "Xbox" });
+const model = (client: ClientName = "xbox") =>
+  new AppModel({ storage, reporter: new Reporter(), fetch, deviceModel: "Xbox", client });
 
 beforeEach(() => {
   kept = new Map();
@@ -170,4 +174,29 @@ describe("profiles", () => {
     expect([...kept.keys()]).toEqual([]);
     expect(m.phase.kind).toBe("server");
   });
+});
+
+describe("requests", () => {
+  it.each(["xbox", "windows"] as const)(
+    "name the %s client and the server release it is built for, and the API's the app's version",
+    async (client) => {
+      kept.set("server", BASE);
+      kept.set("token", "t");
+      const m = model(client);
+      await m.start();
+      await m.mismatch(BASE);
+      await findServer("media.lan:8477", m.fetch);
+      expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual([
+        "GET /me",
+        "GET /health",
+        "GET /health",
+        "GET /health",
+      ]);
+      for (const { headers } of sent) {
+        expect(headers.get("X-Client-Name")).toBe(client);
+        expect(headers.get("X-Client-Api-Version")).toBe(API_VERSION);
+      }
+      expect(sent[0].headers.get("X-Client-Version")).toBe(__APP_VERSION__);
+    },
+  );
 });

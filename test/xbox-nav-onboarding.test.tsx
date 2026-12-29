@@ -41,6 +41,7 @@ function app(routes: Record<string, Answer> = {}) {
     reporter: new Reporter(),
     fetch: server.fetch,
     deviceModel: "Xbox",
+    client: "xbox",
   });
   return { model, ...server };
 }

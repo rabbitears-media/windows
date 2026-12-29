@@ -16,6 +16,7 @@ const model = new AppModel({
   reporter: new Reporter(),
   fetch: hostFetch(),
   deviceModel: DEVICE_MODEL,
+  client: "xbox",
 });
 createRoot(document.getElementById("root")!).render(
   <ModelProvider model={model}>

@@ -16,6 +16,7 @@ import { householdLabel } from "@rabbit-ears/core/format";
 import type { Reporter } from "@rabbit-ears/core/report";
 import { PLATFORM } from "./link";
 import {
+  API_VERSION,
   checked,
   refusedOwn,
   serverMismatch,
@@ -48,11 +49,15 @@ export type Phase =
 
 export type Profile = Schemas["Account"];
 
+/** Which of the server's clients this app is, by the spec's `device` security scheme. */
+export type ClientName = "windows" | "xbox";
+
 export interface ModelOptions {
   storage: Storage;
   reporter: Reporter;
   fetch?: (req: Request) => Promise<Response>;
   deviceModel: string;
+  client: ClientName;
 }
 
 const KEYS = { base: "server", token: "token", me: "me", lastProfile: "last-profile" };
@@ -262,6 +267,8 @@ export class AppModel {
   private identity = () => ({ clientVersion: __APP_VERSION__, deviceModel: this.o.deviceModel });
 
   private send(req: Request): Promise<Response> {
+    req.headers.set("X-Client-Name", this.o.client);
+    req.headers.set("X-Client-Api-Version", API_VERSION);
     return this.o.fetch ? this.o.fetch(req) : globalThis.fetch(req);
   }
 

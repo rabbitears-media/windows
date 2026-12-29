@@ -59,6 +59,7 @@ export async function browsing(routes: Record<string, Answer>) {
     reporter: new Reporter(),
     fetch: server.fetch,
     deviceModel: "Xbox",
+    client: "xbox",
   });
   await model.signedIn(
     { base: "http://s", encrypted: true, health: { version: "0.61.1", status: "ok" } } as never,
