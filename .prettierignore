@@ -4,6 +4,7 @@ node_modules
 package-lock.json
 openapi.yaml
 test/resources
+test/contract
 screenshots
 shell
 *.md

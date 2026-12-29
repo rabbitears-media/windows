@@ -1,0 +1,160 @@
+{
+  "version": "0.61.1",
+  "future": true,
+  "files": [
+    {
+      "file": "getHealth.json",
+      "operationId": "getHealth",
+      "method": "GET",
+      "path": "/api/v2/health",
+      "status": 200
+    },
+    {
+      "file": "getMe.json",
+      "operationId": "getMe",
+      "method": "GET",
+      "path": "/api/v2/me",
+      "status": 200
+    },
+    {
+      "file": "getSettings.json",
+      "operationId": "getSettings",
+      "method": "GET",
+      "path": "/api/v2/settings",
+      "status": 200
+    },
+    {
+      "file": "listProfiles.json",
+      "operationId": "listProfiles",
+      "method": "GET",
+      "path": "/api/v2/profiles",
+      "status": 200
+    },
+    {
+      "file": "setProfilePreferences.json",
+      "operationId": "setProfilePreferences",
+      "method": "PUT",
+      "path": "/api/v2/profiles/01a2c383-6997-7572-b44b-97b41e932e43/preferences",
+      "status": 200
+    },
+    {
+      "file": "getHome.json",
+      "operationId": "getHome",
+      "method": "GET",
+      "path": "/api/v2/profiles/01a2c383-6997-7572-b44b-97b41e932e43/home?date=2026-12-20",
+      "status": 200
+    },
+    {
+      "file": "listLibraries.json",
+      "operationId": "listLibraries",
+      "method": "GET",
+      "path": "/api/v2/libraries",
+      "status": 200
+    },
+    {
+      "file": "listItems-library.json",
+      "operationId": "listItems",
+      "method": "GET",
+      "path": "/api/v2/items?libraryId=01a2c383-69be-79d3-b280-94f35c29f1c4",
+      "status": 200
+    },
+    {
+      "file": "getItem-movie.json",
+      "operationId": "getItem",
+      "method": "GET",
+      "path": "/api/v2/items/01a2c383-69c0-7334-b203-6708b6b81ee6",
+      "status": 200
+    },
+    {
+      "file": "getItem-show.json",
+      "operationId": "getItem",
+      "method": "GET",
+      "path": "/api/v2/items/01a2c383-69c2-7850-ba09-729e447464dc",
+      "status": 200
+    },
+    {
+      "file": "listItems-seasons.json",
+      "operationId": "listItems",
+      "method": "GET",
+      "path": "/api/v2/items?parentId=01a2c383-69c2-7850-ba09-729e447464dc",
+      "status": 200
+    },
+    {
+      "file": "listItems-episodes.json",
+      "operationId": "listItems",
+      "method": "GET",
+      "path": "/api/v2/items?parentId=01a2c383-69c2-7f2a-90a4-96b398c52f6a",
+      "status": 200
+    },
+    {
+      "file": "getShowProgress.json",
+      "operationId": "getShowProgress",
+      "method": "GET",
+      "path": "/api/v2/profiles/01a2c383-6997-7572-b44b-97b41e932e43/show-progress/01a2c383-69c2-7850-ba09-729e447464dc",
+      "status": 200
+    },
+    {
+      "file": "listWatchStates.json",
+      "operationId": "listWatchStates",
+      "method": "GET",
+      "path": "/api/v2/profiles/01a2c383-6997-7572-b44b-97b41e932e43/watch-state",
+      "status": 200
+    },
+    {
+      "file": "search.json",
+      "operationId": "search",
+      "method": "GET",
+      "path": "/api/v2/search?q=Lantern",
+      "status": 200
+    },
+    {
+      "file": "startPlayback.json",
+      "operationId": "startPlayback",
+      "method": "POST",
+      "path": "/api/v2/playback/sessions",
+      "status": 201
+    },
+    {
+      "file": "listDevices.json",
+      "operationId": "listDevices",
+      "method": "GET",
+      "path": "/api/v2/devices",
+      "status": 200
+    },
+    {
+      "file": "getSyncChanges.json",
+      "operationId": "getSyncChanges",
+      "method": "GET",
+      "path": "/api/v2/sync/changes?schema=1",
+      "status": 200
+    },
+    {
+      "file": "snapshot.sqlite",
+      "operationId": "getSyncSnapshot",
+      "method": "GET",
+      "path": "/api/v2/sync/snapshot?schema=1",
+      "status": 200
+    },
+    {
+      "file": "getSyncChanges-diff.json",
+      "operationId": "getSyncChanges",
+      "method": "GET",
+      "path": "/api/v2/sync/changes?schema=1\u0026afterVersion=42",
+      "status": 200
+    },
+    {
+      "file": "getItem-404.json",
+      "operationId": "getItem",
+      "method": "GET",
+      "path": "/api/v2/items/00000000-0000-7000-8000-0000000003e7",
+      "status": 404
+    },
+    {
+      "file": "getMe-401.json",
+      "operationId": "getMe",
+      "method": "GET",
+      "path": "/api/v2/me",
+      "status": 401
+    }
+  ]
+}
