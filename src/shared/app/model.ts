@@ -18,6 +18,7 @@ import { PLATFORM } from "./link";
 import {
   API_VERSION,
   checked,
+  leastMe,
   refusedOwn,
   serverMismatch,
   unauthorized,
@@ -99,7 +100,7 @@ export class AppModel {
 
   /** How a sentence names the device's household: its own name, else its owner's household. */
   get householdLabel(): string {
-    return householdLabel(this.me?.household, this.me?.account.name ?? "");
+    return householdLabel(this.me?.household, this.me?.account?.name ?? "");
   }
 
   get reporter(): Reporter {
@@ -306,7 +307,13 @@ export class AppModel {
     }
   }
 
-  private keepMe(me: Schemas["Me"]) {
+  /** Keeps what launch needs of me, reporting each part of it that can't be read. */
+  private keepMe(full: Schemas["Me"]) {
+    const me = leastMe(full) ?? full;
+    if (me.profiles.length < full.profiles.length)
+      this.o.reporter.report("me.profiles", new Error("A profile in Me could not be read."));
+    if (typeof full.account?.name !== "string")
+      this.o.reporter.report("me.account", new Error("The account in Me has no name."));
     this.me = me;
     const active = me.profiles?.find((p) => p.id === this.profile?.id);
     if (active) this.profile = active;

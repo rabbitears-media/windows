@@ -154,15 +154,20 @@ export async function checked<T>(
 const text = (v: unknown): v is string => typeof v === "string";
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-export function usableMe(me: unknown): me is Schemas["Me"] {
-  return (
-    object(me) &&
-    object(me.account) &&
-    text(me.account.name) &&
-    Array.isArray(me.profiles) &&
-    me.profiles.every((p) => object(p) && text(p.id) && text(p.name))
-  );
+const usableProfile = (p: unknown) => object(p) && text(p.id) && text(p.name);
+
+/**
+ * me as far as a launch or a sign-in needs it: its profiles that can be
+ * used, each other one left out; none when it has profiles and none can be.
+ */
+export function leastMe(me: unknown): Schemas["Me"] | undefined {
+  if (!object(me) || !Array.isArray(me.profiles)) return undefined;
+  const profiles = me.profiles.filter(usableProfile);
+  if (me.profiles.length && !profiles.length) return undefined;
+  return { ...me, profiles } as Schemas["Me"];
 }
+
+export const usableMe = (me: unknown): me is Schemas["Me"] => leastMe(me) !== undefined;
 
 export function usableSignIn(result: unknown): result is Schemas["SignInResult"] {
   return (

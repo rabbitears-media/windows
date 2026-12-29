@@ -61,8 +61,8 @@ async function fetch(req: Request): Promise<Response> {
   return route ? route() : json({ code: "not_found", message: "No route." }, 404);
 }
 
-const model = () =>
-  new AppModel({ storage, reporter: new Reporter(), fetch, deviceModel: "Xbox", client: "xbox" });
+let reporter: Reporter;
+const model = () => new AppModel({ storage, reporter, fetch, deviceModel: "Xbox", client: "xbox" });
 /** The mismatch the model's phase shows. */
 const shown = (m: AppModel) => {
   if (m.phase.kind !== "mismatched") throw new Error(`Showing ${m.phase.kind}.`);
@@ -83,6 +83,7 @@ async function launch() {
 beforeEach(() => {
   kept = new Map();
   asked = [];
+  reporter = new Reporter();
   instead = undefined;
   routes = {
     "GET /me": () => json(me()),
@@ -133,7 +134,6 @@ describe("a launch", () => {
 
   it.each([
     ["a Me whose profiles can’t be used", () => json(me({ profiles: [{ id: avery.id }] }))],
-    ["a Me whose account has no name", () => json(me({ account: { id: avery.id } }))],
     ["an empty Me", () => json({})],
     ["the server’s own refusal", own(400, "bad_request")],
     ["the server’s own forbidden", own(403, "forbidden")],
@@ -164,6 +164,25 @@ describe("a launch", () => {
     );
     expect(kept.get("token")).toBe("t");
     expect(asked).not.toContain("/auth/sign-out");
+  });
+
+  it("a Me with a profile or account name that can’t be read goes on without it, reporting it once", async () => {
+    const broken = me({
+      account: { id: avery.id },
+      profiles: [
+        { ...avery, hasPin: false, pending: false },
+        { id: "x", name: 7 },
+      ],
+    });
+    routes["GET /me"] = () => json(broken);
+    const m = await launch();
+    expect(m.phase).toEqual({ kind: "who" });
+    expect(m.profiles.map((p) => p.name)).toEqual(["Avery"]);
+    expect(m.householdLabel).toBeTypeOf("string");
+    await m.retry();
+    expect(reporter.recent.map((e) => e.context).sort()).toEqual(["me.account", "me.profiles"]);
+    expect(asked.filter((p) => p === "/client-errors")).toHaveLength(1);
+    expect(kept.get("token")).toBe("t");
   });
 
   it("a server at the floor whose Me can’t be used doesn’t match", async () => {
@@ -331,6 +350,15 @@ describe("a password sign-in", () => {
       `This app needs an update. ${HOST} no longer supports this version. Update Rabbit Ears to continue.`,
     );
     expect(kept.get("token")).toBeUndefined();
+  });
+
+  it("a result with a profile that can’t be read signs in without it", async () => {
+    routes["POST /auth/sign-in"] = () =>
+      json({ token: "new", me: me({ profiles: [avery, { id: "x" }] }) });
+    const m = model();
+    await signIn(m);
+    expect(kept.get("token")).toBe("new");
+    expect(m.profiles.map((p) => p.name)).toEqual(["Avery"]);
   });
 
   it("a wrong password says so in the server’s words, asking no Health", async () => {
