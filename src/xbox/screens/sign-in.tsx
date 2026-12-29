@@ -31,7 +31,7 @@ function LinkView({ found, password }: { found: Found; password: () => void }) {
         api: model.anonymous(found),
         base: found.base,
         deviceName: DEVICE_MODEL,
-        mismatch: () => model.mismatch(found.base),
+        mismatch: (refusal) => model.mismatch(found.base, refusal),
         onState: (s) => {
           setState(s);
           if (s.kind === "waiting")

@@ -17,8 +17,8 @@ export interface LinkOptions {
   base: string;
   deviceName: string;
   onState(state: LinkState): void;
-  /** The mismatch the server names now, asked of an answer this build can't use. */
-  mismatch(): Promise<Mismatch | undefined>;
+  /** The mismatch the server names now, asked of an answer this build can't use or a refusal of it. */
+  mismatch(refusal?: unknown): Promise<Mismatch | undefined>;
   sleep?: (ms: number) => Promise<void>;
 }
 

@@ -151,6 +151,21 @@ describe("a launch", () => {
     expect(kept.get("token")).toBe("t");
   });
 
+  it("the server’s refusal of this build as too old says the app needs an update, keeping the sign-in", async () => {
+    routes["GET /me"] = own(426, "client_too_old");
+    const m = await launch();
+    expect(m.phase).toEqual({
+      kind: "mismatched",
+      mismatch: { kind: "client-behind", host: HOST },
+    });
+    expect(mismatchTitle(shown(m))).toBe("This app needs an update");
+    expect(mismatchDetail(shown(m))).toBe(
+      `${HOST} no longer supports this version. Update Rabbit Ears to continue.`,
+    );
+    expect(kept.get("token")).toBe("t");
+    expect(asked).not.toContain("/auth/sign-out");
+  });
+
   it("a server at the floor whose Me can’t be used doesn’t match", async () => {
     routes["GET /me"] = () => json({});
     routes["GET /health"] = health(FLOOR_VERSION);
@@ -310,6 +325,14 @@ describe("a password sign-in", () => {
     );
   });
 
+  it("the server’s refusal of this build as too old says the app needs an update", async () => {
+    routes["POST /auth/sign-in"] = own(426, "client_too_old");
+    await expect(signIn(model())).rejects.toThrow(
+      `This app needs an update. ${HOST} no longer supports this version. Update Rabbit Ears to continue.`,
+    );
+    expect(kept.get("token")).toBeUndefined();
+  });
+
   it("a wrong password says so in the server’s words, asking no Health", async () => {
     routes["POST /auth/sign-in"] = () =>
       json({ code: "unauthorized", message: "The email or password is wrong." }, 401);
@@ -355,7 +378,7 @@ describe("a link", () => {
         base: BASE,
         deviceName: "Xbox",
         sleep: async () => {},
-        mismatch: () => m.mismatch(BASE),
+        mismatch: (refusal) => m.mismatch(BASE, refusal),
         onState: (s) => {
           seen.push(s);
           if (s.kind === "approved" || s.kind === "failed") {
@@ -373,6 +396,15 @@ describe("a link", () => {
     expect(seen.at(-1)).toEqual({
       kind: "failed",
       message: `This app and the server don’t match. ${HOST} runs Rabbit Ears 0.99.0; this app was built for ${API_VERSION}. Update whichever is older.`,
+    });
+  });
+
+  it("the server’s refusal of this build as too old says the app needs an update", async () => {
+    routes["POST /device-links"] = own(426, "client_too_old");
+    const seen = await states(model());
+    expect(seen.at(-1)).toEqual({
+      kind: "failed",
+      message: `This app needs an update. ${HOST} no longer supports this version. Update Rabbit Ears to continue.`,
     });
   });
 

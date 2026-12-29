@@ -140,9 +140,13 @@ export class AppModel {
     if (this.client && this.phase.kind === "starting") this.go({ kind: "who" });
   }
 
-  /** The mismatch the server at base names now, by its Health; none when Health gives no answer. */
-  mismatch(base: string): Promise<Mismatch | undefined> {
-    return serverMismatch(this.fetch, base);
+  /**
+   * The mismatch the server at base names now, by refusal when it refused
+   * this build as too old, else by its Health; none when Health gives no
+   * answer.
+   */
+  mismatch(base: string, refusal?: unknown): Promise<Mismatch | undefined> {
+    return serverMismatch(this.fetch, base, refusal);
   }
 
   /** A server found: plain http waits for the person to accept it. */
@@ -172,7 +176,7 @@ export class AppModel {
           }),
         ),
       usableSignIn,
-      () => this.mismatch(found.base),
+      (refusal) => this.mismatch(found.base, refusal),
     );
     await this.signedIn(found, result);
   }
@@ -198,7 +202,7 @@ export class AppModel {
         await checked(
           () => ok(this.api.GET("/me")),
           usableMe,
-          () => this.mismatch(this.base!),
+          (refusal) => this.mismatch(this.base!, refusal),
         ),
       );
     }
@@ -280,14 +284,16 @@ export class AppModel {
    */
   private async refreshMe() {
     let me: unknown;
+    let refusal: unknown;
     try {
       me = await ok(this.api.GET("/me"));
     } catch (e) {
       if (unauthorized(e)) return this.signOut();
       if (!refusedOwn(e) && !(e instanceof SyntaxError)) return;
+      refusal = e;
     }
     if (!usableMe(me)) {
-      const mismatch = await this.mismatch(this.base!);
+      const mismatch = await this.mismatch(this.base!, refusal);
       if (mismatch) this.go({ kind: "mismatched", mismatch });
       return;
     }

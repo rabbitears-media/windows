@@ -24,15 +24,20 @@ export type Mismatch =
   /** The server is older than FLOOR_VERSION. */
   | { kind: "server-behind"; host: string; server: string }
   /** The server is not too old, yet its answers don't read; no server is a Health that did not read either. */
-  | { kind: "differs"; host: string; server?: string };
+  | { kind: "differs"; host: string; server?: string }
+  /** The server refused this build as older than it supports. */
+  | { kind: "client-behind"; host: string };
 
 export function mismatchTitle(m: Mismatch): string {
+  if (m.kind === "client-behind") return "This app needs an update";
   return m.kind === "server-behind"
     ? "This server needs an update"
     : "This app and the server don’t match";
 }
 
 export function mismatchDetail(m: Mismatch): string {
+  if (m.kind === "client-behind")
+    return `${m.host} no longer supports this version. Update Rabbit Ears to continue.`;
   if (m.kind === "server-behind")
     return `${m.host} runs Rabbit Ears ${m.server}. This app needs ${FLOOR_VERSION} or later.`;
   const runs = m.server ? `runs Rabbit Ears ${m.server}` : "runs a Rabbit Ears this app can’t read";
@@ -65,14 +70,21 @@ export function precedes(version: string, floor: string): boolean {
 
 const numbers = (v: string) => v.split(".").map((p) => parseInt(p, 10) || 0);
 
+/** The server's refusal of this build as older than it supports. */
+export const clientTooOld = (e: unknown) =>
+  e instanceof ApiError && e.status === 426 && e.code === "client_too_old";
+
 /**
- * The mismatch the server at base names now, by the version its Health
- * gives; none when Health gets no answer, or answers an error status.
+ * The mismatch the server at base names now: client-behind for a refusal of
+ * this build as too old, else by the version its Health gives; none when
+ * Health gets no answer, or answers an error status.
  */
 export async function serverMismatch(
   fetch: (req: Request) => Promise<Response>,
   base: string,
+  refusal?: unknown,
 ): Promise<Mismatch | undefined> {
+  if (clientTooOld(refusal)) return { kind: "client-behind", host: host(base) };
   let version: unknown;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -114,18 +126,23 @@ export function refusedOwn(e: unknown): boolean {
 
 /**
  * call's answer when usable; else the mismatch the server names, else
- * Unreadable. A refusal, which says why in its own words, and no answer
- * throw as they came.
+ * Unreadable. A refusal of this build as too old throws its mismatch; any
+ * other refusal, which says why in its own words, and no answer throw as
+ * they came.
  */
 export async function checked<T>(
   call: () => Promise<unknown>,
   usable: (answer: unknown) => answer is T,
-  mismatch: () => Promise<Mismatch | undefined>,
+  mismatch: (refusal?: unknown) => Promise<Mismatch | undefined>,
 ): Promise<T> {
   let answer: unknown;
   try {
     answer = await call();
   } catch (e) {
+    if (clientTooOld(e)) {
+      const m = await mismatch(e);
+      throw m ? new MismatchError(m) : e;
+    }
     // A success whose body is not JSON.
     if (!(e instanceof SyntaxError)) throw e;
   }

@@ -9,14 +9,14 @@ import { API_VERSION } from "../src/shared/app/mismatch";
 import { AppModel } from "../src/shared/app/model";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { MismatchScreen } from "../src/xbox/screens/server";
-import { fakeServer, renderScreen, type Answer } from "./support";
+import { fakeServer, json, renderScreen, type Answer } from "./support";
 
 const avery = { id: "0190a000-0000-7000-8000-00000000000a", name: "Avery", hasPin: false };
 const me = { account: { name: "Avery" }, activeProfileId: avery.id, profiles: [avery] };
 
-/** A launch signed in to a server whose Me answers as me does, and whose Health gives version. */
-async function launched(version: string) {
-  let answer: Answer = {};
+/** A launch signed in to a server whose Me answers first, then as me does, and whose Health gives version. */
+async function launched(version: string, first: Answer = {}) {
+  let answer: Answer = first;
   const server = fakeServer({
     "GET /me": () => answer,
     "GET /health": { status: "ok", version },
@@ -48,6 +48,15 @@ describe("the Xbox mismatch screen", () => {
     usable();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
     await waitFor(() => expect(model.phase.kind).toBe("who"));
+    expect(kept.get("token")).toBe("t");
+  });
+
+  it("says the app needs an update when the server refuses this build as too old", async () => {
+    const tooOld = json({ code: "client_too_old", message: "Update the app." }, 426);
+    const { model, kept } = await launched("0.99.0", tooOld);
+    renderScreen(model, <MismatchScreen />);
+    screen.getByText("This app needs an update");
+    screen.getByText("media.lan no longer supports this version. Update Rabbit Ears to continue.");
     expect(kept.get("token")).toBe("t");
   });
 
