@@ -46,7 +46,13 @@ export const queryOf = (text: string) => text.trim().slice(0, QUERY_MAX);
 
 /** The matches of q with their marks; a section with none is left out. */
 export async function search(ctx: ViewerCtx, q: string): Promise<Hits> {
-  const found = await ok(ctx.api.GET("/search", { params: { query: { q, limit: LIMIT } } }));
+  const answer = await ok(ctx.api.GET("/search", { params: { query: { q, limit: LIMIT } } }));
+  // A match of a kind a newer server adds is left out.
+  const found = {
+    movies: answer.movies.filter((i) => i.kind === "movie"),
+    shows: answer.shows.filter((i) => i.kind === "show"),
+    episodes: answer.episodes.filter((i) => i.kind === "episode"),
+  };
   const titles = [...found.movies, ...found.episodes];
   const [states, progress] = await Promise.all([
     titles.length ? watchStates(ctx) : undefined,

@@ -29,6 +29,15 @@ describe("loadTitles", () => {
     expect(c).toMatchObject({ step: 0, unwatched: 1, sortTitle: "fresh" });
   });
 
+  it("leaves out an item of a kind a newer server adds", async () => {
+    const movie = item("movie");
+    const s = fakeServer({
+      "GET /items": page([movie, item("hologram" as "movie")]),
+      [`GET /profiles/${PROFILE}/watch-state`]: page([]),
+    });
+    expect((await loadTitles(s.ctx, "movie")).map((t) => t.id)).toEqual([movie.id]);
+  });
+
   it("lists shows by their progress, leaving one it omits unmarked", async () => {
     const begun = item("show");
     const hidden = item("show");

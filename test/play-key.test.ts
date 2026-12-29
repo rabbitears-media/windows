@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { playParams, titlePlay } from "../src/shared/app/play-key";
+import { playParams, showEpisodes, titlePlay } from "../src/shared/app/play-key";
 import { PROFILE, fakeServer, item, notFound, page, state } from "./support";
 
 describe("titlePlay", () => {
@@ -66,6 +66,22 @@ describe("titlePlay", () => {
       [`GET /profiles/${PROFILE}/watch-state`]: page([]),
     });
     expect(await titlePlay(s.ctx, show)).toBeUndefined();
+  });
+});
+
+describe("showEpisodes", () => {
+  it("leaves out a season or an episode of a kind a newer server adds", async () => {
+    const show = item("show");
+    const s1 = item("season", { seasonNumber: 1, parentId: show.id });
+    const e1 = item("episode", { seasonNumber: 1, episodeNumber: 1, parentId: s1.id });
+    const other = (kind: string) => item(kind as "season");
+    const s = fakeServer({
+      "GET /items": (c) =>
+        c.query.get("kind") === "season"
+          ? page([s1, other("hologram")])
+          : page([e1, other("hologram")]),
+    });
+    expect(await showEpisodes(s.ctx, show.id)).toEqual({ seasons: [s1], episodes: [e1] });
   });
 });
 

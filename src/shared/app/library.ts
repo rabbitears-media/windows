@@ -58,11 +58,13 @@ export const yearOf = (i: Schemas["Item"]) =>
 
 /** The movies or shows the profile sees, each with its watch state's or its show progress's step. */
 export async function loadTitles(ctx: ViewerCtx, kind: ItemKind): Promise<Title[]> {
-  const [all, states, progress] = await Promise.all([
+  const [listed, states, progress] = await Promise.all([
     items(ctx.api, { kind }),
     kind === "movie" ? watchStates(ctx) : undefined,
     kind === "show" ? showProgress(ctx) : undefined,
   ]);
+  // An item of a kind a newer server adds is left out.
+  const all = listed.filter((i) => i.kind === kind);
   return all.map((i): Title => {
     const name = itemTitle(i);
     const minutes = i.metadata?.runtimeMinutes;

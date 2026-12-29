@@ -67,6 +67,15 @@ describe("search", () => {
     expect(hits.tv?.[0].line).toBe("30m · The Show");
   });
 
+  it("leaves out a match of a kind a newer server adds", async () => {
+    const movie = item("movie");
+    const s = fakeServer({
+      "GET /search": { ...empty, movies: [movie, item("hologram" as "movie")] },
+      [`GET /profiles/${PROFILE}/watch-state`]: page([]),
+    });
+    expect((await search(s.ctx, "spr")).movies?.map((h) => h.id)).toEqual([movie.id]);
+  });
+
   it("leaves out sections with no match and reads no states it does not need", async () => {
     const show = item("show");
     const s = fakeServer({

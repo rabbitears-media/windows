@@ -44,9 +44,12 @@ export function playParams(r: PlayRequest, alone?: boolean): Record<string, stri
 
 const byNumber = (a: Item, b: Item) => (a.episodeNumber ?? 0) - (b.episodeNumber ?? 0);
 
+// A listing's items of a kind a newer server adds are left out.
+const isEpisode = (i: Item) => i.kind === "episode";
+
 /** A season's episodes in play order. */
 export async function seasonEpisodes(ctx: ViewerCtx, seasonId: string): Promise<Item[]> {
-  return (await episodesOf(ctx, seasonId)).sort(byNumber);
+  return (await episodesOf(ctx, seasonId)).filter(isEpisode).sort(byNumber);
 }
 
 /** A show's seasons, specials last, and every episode in play order, season by season. */
@@ -54,10 +57,11 @@ export async function showEpisodes(
   ctx: ViewerCtx,
   showId: string,
 ): Promise<{ seasons: Item[]; episodes: Item[] }> {
-  const { seasons, episodes } = await seasonsOf(ctx, showId);
+  const { seasons: all, episodes } = await seasonsOf(ctx, showId);
+  const seasons = all.filter((s) => s.kind === "season");
   return {
     seasons,
-    episodes: seasons.flatMap((s) => [...(episodes.get(s.id) ?? [])].sort(byNumber)),
+    episodes: seasons.flatMap((s) => (episodes.get(s.id) ?? []).filter(isEpisode).sort(byNumber)),
   };
 }
 
