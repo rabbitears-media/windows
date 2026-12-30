@@ -10,6 +10,7 @@ import {
   loadHome,
   progressing,
   rowName,
+  tileTitle,
 } from "../src/shared/app/home";
 import { dispatch } from "../src/xbox/nav";
 import { HomeScreen } from "../src/xbox/screens/home";
@@ -86,6 +87,15 @@ describe("entries", () => {
     expect(hero.hero).toBe("/art/still");
     // Resume: no position, so the player takes the server's.
     expect(hero.play).toEqual({ id: ep.id });
+  });
+
+  it("names an episode on a tile by its own title, a season by its show", () => {
+    expect(tileTitle({ item: ep })).toBe("The Pilot");
+    expect(entrySub({ item: ep })).toBe("30m · The Show");
+    const season = item("season", { showTitle: "The Show", seasonNumber: 2 });
+    expect(tileTitle({ item: season })).toBe("The Show");
+    const movie = item("movie", { parsedTitle: "Charge" });
+    expect(tileTitle({ item: movie })).toBe("Charge");
   });
 
   it("steps a show by its progress, and leaves one the progress omits unmarked", () => {

@@ -13,6 +13,7 @@ import {
   loadHome,
   progressing,
   rowName,
+  tileTitle,
   type HomeEntry,
   type HomeRow,
   type Progressing,
@@ -219,7 +220,7 @@ function EntryTile(p: {
   const item = p.entry.item!;
   return (
     <Tile
-      title={entryTitle(p.entry)}
+      title={p.progress ? entryTitle(p.entry) : tileTitle(p.entry)}
       line={p.progress && card ? join(card.line, card.place) : entrySub(p.entry)}
       art={artKey(item, p.shape === "wide")}
       shape={p.shape}

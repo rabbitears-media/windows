@@ -1,6 +1,7 @@
 // An episode shows its own still, which the server keeps as its poster; its
 // backdrop is the show's, inherited. Art is asked of the server by address, so
-// the requests say which image a page drew.
+// the requests say which image a page drew. Home's tiles name an episode by its
+// own title.
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -115,5 +116,24 @@ describe.each(["xbox", "desktop"] as const)("an episode's art on %s Home", (app)
     await screen.findByText("Continue watching");
     await waitFor(() => expect(drawn(s.calls)).toHaveLength(1));
     expect(drawn(s.calls)).toEqual(["/art/home-show-backdrop.jpg"]);
+  });
+});
+
+describe.each(["xbox", "desktop"] as const)("a Next up tile on %s Home", (app) => {
+  it("names the episode, with its show in the line", async () => {
+    const e = episode({
+      showTitle: "The Show",
+      seasonNumber: 1,
+      episodeNumber: 5,
+      metadata: { provider: "tmdb", status: "matched", title: "The Pilot", runtimeMinutes: 28 },
+    });
+    const s = await browsing({
+      [`GET /profiles/${PROFILE}/home`]: { rows: [{ kind: "next_up", entries: [{ item: e }] }] },
+    });
+    if (app === "xbox") renderScreen(s.model, <HomeScreen params={{}} />);
+    else desktop(s.model, <HomePage params={{}} />);
+    expect(await screen.findByText("The Pilot")).toBeTruthy();
+    expect(screen.getByText("28m · The Show")).toBeTruthy();
+    expect(screen.queryByText("The Show")).toBeNull();
   });
 });

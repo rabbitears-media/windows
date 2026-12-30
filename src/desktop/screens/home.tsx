@@ -9,10 +9,10 @@ import { useEffect } from "react";
 import {
   entryStep,
   entrySub,
-  entryTitle,
   loadHome,
   progressing,
   rowName,
+  tileTitle,
   type HomeEntry,
   type HomeRow,
   type Progressing,
@@ -144,7 +144,7 @@ function EntryCard(p: { entry: HomeEntry; shape?: "wide"; plays?: boolean }) {
   const wide = p.shape === "wide";
   return (
     <Card
-      title={entryTitle(p.entry)}
+      title={tileTitle(p.entry)}
       line={entrySub(p.entry)}
       art={artKey(item, wide)}
       shape={p.shape}

@@ -64,6 +64,10 @@ export const entryTitle = (e: HomeEntry): string =>
       title(e.item))
     : "";
 
+/** A tile's title: an episode's own, with its show in the line under it; else as entryTitle. */
+export const tileTitle = (e: HomeEntry): string =>
+  e.item?.kind === "episode" ? title(e.item) : entryTitle(e);
+
 /** The watch step of an entry's tile. A show the progress omits, as a kid's an adult hides, is 100, unmarked. */
 export function entryStep(e: HomeEntry): WatchStep | undefined {
   if (e.item?.kind === "show") {
