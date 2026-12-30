@@ -39,6 +39,7 @@ public sealed partial class MainWindow : Window
     private DateTime lastUnresponsive;
     private bool failed;
     private TaskCompletionSource browserExited = new();
+    private bool minimized;
 
     // The signed-in server and the device's token, as the page last named them; none after sign-out.
     private Uri? imageServer;
@@ -62,6 +63,7 @@ public sealed partial class MainWindow : Window
         if (!placement.Restore())
             CenterOnPrimaryDisplay(scale);
         AppWindow.Closing += (_, _) => placement.Save();
+        AppWindow.Changed += (_, _) => HideWhileMinimized();
 
         // Mica shows through until the page paints.
         WebView.DefaultBackgroundColor = Colors.Transparent;
@@ -80,6 +82,19 @@ public sealed partial class MainWindow : Window
             Failure.Text = $"Rabbit Ears could not start its web view.\n\n{e.Message}";
             Failure.Visibility = Visibility.Visible;
         }
+    }
+
+    // The WebView2 control leaves the WebView visible in a minimized window, so the page would never
+    // be hidden and its video would go on rendering. Collapsed, the control marks it hidden.
+    private void HideWhileMinimized()
+    {
+        var now = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized };
+        if (now == minimized || failed)
+            return;
+        minimized = now;
+        WebView.Visibility = now ? Visibility.Collapsed : Visibility.Visible;
+        if (!now)
+            WebView.Focus(FocusState.Programmatic);
     }
 
     private void CenterOnPrimaryDisplay(double scale)
