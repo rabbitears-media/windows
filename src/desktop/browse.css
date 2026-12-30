@@ -352,9 +352,10 @@ select:focus-visible,
   border: 0;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(6px);
   opacity: 0;
-  transition: opacity 0.15s;
+  transition:
+    opacity 0.15s,
+    backdrop-filter 0.15s;
 }
 
 .tile-play:hover:not(:disabled) {
@@ -362,12 +363,14 @@ select:focus-visible,
   color: #000;
 }
 
+/* Blurred only while shown, as a backdrop filter may be drawn even at opacity 0. */
 .tile:hover .tile-play,
 .tile:focus-within .tile-play,
 .tile.plays .tile-play,
 .episode:hover .tile-play,
 .episode:focus-within .tile-play {
   opacity: 1;
+  backdrop-filter: blur(6px);
 }
 
 .grid {
@@ -1033,6 +1036,7 @@ option {
 @media (hover: none) {
   .tile-play {
     opacity: 1;
+    backdrop-filter: blur(6px);
   }
 }
 
