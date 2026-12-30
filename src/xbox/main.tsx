@@ -1,7 +1,7 @@
-import { Reporter } from "@rabbit-ears/core/report";
 import { createRoot } from "react-dom/client";
 import { AppModel } from "../shared/app/model";
 import { DEVICE_MODEL, hostFetch, keepAwake } from "../shared/platform/host";
+import { appReporter } from "../shared/platform/report";
 import { localStore } from "../shared/platform/storage";
 import { App } from "./app";
 import { startFocus } from "./focus";
@@ -13,7 +13,7 @@ keepAwake(false);
 startFocus();
 const model = new AppModel({
   storage: localStore(),
-  reporter: new Reporter(),
+  reporter: appReporter(),
   fetch: hostFetch(),
   deviceModel: DEVICE_MODEL,
   client: "xbox",

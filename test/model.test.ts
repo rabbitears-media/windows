@@ -88,7 +88,6 @@ describe("launch", () => {
     answer(json({ status: "ok", version: "0.61.1", serverName: "Den" }));
     await started;
     await vi.waitFor(() => expect(m.health?.serverName).toBe("Den"));
-    expect(m.reporter.version).toBe("0.61.1");
     expect(sent.map((s) => s.path)).toEqual(["/me", "/health"]);
   });
 

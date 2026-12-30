@@ -199,7 +199,6 @@ export class AppModel {
     this.o.storage.set(KEYS.base, found.base);
     this.o.storage.set(KEYS.token, result.token);
     this.health = found.health;
-    this.o.reporter.version = found.health.version;
     this.connect(found.base, result.token);
     this.keepMe(result.me);
     const households = result.households ?? [];
@@ -318,7 +317,6 @@ export class AppModel {
     ok(this.api.GET("/health")).then(
       (health) => {
         this.health = health;
-        this.o.reporter.version = health.version;
         this.changed();
       },
       // Kept as it was.
