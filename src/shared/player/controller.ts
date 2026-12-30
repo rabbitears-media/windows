@@ -501,14 +501,17 @@ export class PlayerController {
   /** Replaces the subtitle tracks with the stream's sidecars; one that fails to load is left out. */
   private async sidecars(s: Stream, mine: number) {
     const video = this.video!;
+    const texts = await Promise.all(
+      s.sidecars.map((sc) => {
+        const url = serverUrl(this.o.base, sc.url);
+        return url
+          ? this.o.fetchText(url).catch((e) => void this.o.report("player.sidecar", e))
+          : undefined;
+      }),
+    );
     const tracks: HTMLTrackElement[] = [];
-    for (const sc of s.sidecars) {
-      const url = serverUrl(this.o.base, sc.url);
-      if (!url) continue;
-      const text = await this.o.fetchText(url).catch((e) => {
-        this.o.report("player.sidecar", e);
-        return undefined;
-      });
+    for (const [i, sc] of s.sidecars.entries()) {
+      const text = texts[i];
       if (text === undefined) continue;
       const vtt = sc.format === "srt" ? srtToVtt(text) : text;
       const tr = document.createElement("track");

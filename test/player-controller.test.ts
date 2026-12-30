@@ -360,6 +360,30 @@ describe("subtitles", () => {
     expect(video.v.querySelector("track")?.dataset.shown).toBe("false");
   });
 
+  it("reads every sidecar at once, keeping their order and leaving out one that fails", async () => {
+    const sidecar = (trackId: string) => ({
+      trackId,
+      format: "webvtt",
+      forced: false,
+      url: `/api/v2/streams/k/0/${trackId}.vtt`,
+    });
+    const { c, video, fetchText } = setup(
+      stream({ sidecars: [sidecar("a"), sidecar("b"), sidecar("c")] }),
+    );
+    let giveA!: (text: string) => void;
+    fetchText
+      .mockReturnValueOnce(new Promise((r) => (giveA = r)))
+      .mockRejectedValueOnce(new TypeError("down"))
+      .mockResolvedValueOnce("WEBVTT");
+    const opening = c.open(video.v);
+    await settle();
+    expect(fetchText).toHaveBeenCalledTimes(3);
+    giveA("WEBVTT");
+    await opening;
+    const ids = [...video.v.querySelectorAll("track")].map((t) => t.dataset.id);
+    expect(ids).toEqual(["a", "c"]);
+  });
+
   it("plays on without a sidecar that fails to load", async () => {
     const { c, video, fetchText } = setup(
       stream({
