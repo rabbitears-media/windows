@@ -85,4 +85,17 @@ describe("the link screen", () => {
     await code();
     screen.getByRole("button", { name: "Get a new code" });
   });
+
+  it("shows only the current code's QR, however late an older one's arrives", async () => {
+    const { image } = linkScreen(later(-1));
+    await screen.findByText("0001");
+    fireEvent.click(await screen.findByRole("button", { name: "Get a new code" }));
+    await screen.findByText("0002");
+    await image("l1");
+    expect(screen.queryByRole("img", { name: "Code to scan" })).toBeNull();
+    await image("l2");
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Code to scan" }).getAttribute("src")).toBe("blob:2"),
+    );
+  });
 });

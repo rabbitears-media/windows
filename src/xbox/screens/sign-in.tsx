@@ -18,7 +18,7 @@ export function SignInScreen({ found }: { found: Found }) {
   const [password, setPassword] = useState(false);
   const [state, setState] = useState<LinkState>({ kind: "starting" });
   const [attempt, setAttempt] = useState(0);
-  const [qr, setQr] = useState<string>();
+  const [qr, setQr] = useState<{ id: string; src: string }>();
   useEffect(
     () =>
       runLink({
@@ -30,8 +30,8 @@ export function SignInScreen({ found }: { found: Found }) {
           setState(s);
           if (s.kind === "waiting")
             serverImage(s.qr, model.fetch)
-              .then(setQr)
-              .catch(() => setQr(undefined));
+              .then((src) => setQr({ id: s.link.id, src }))
+              .catch(() => {});
           if (s.kind === "approved")
             model.signedIn(found, s.signIn).catch((e) => model.fail("sign-in.link", e, String(e)));
         },
@@ -44,7 +44,7 @@ export function SignInScreen({ found }: { found: Found }) {
     <LinkView
       found={found}
       state={state}
-      qr={qr}
+      qr={state.kind === "waiting" && qr?.id === state.link.id ? qr.src : undefined}
       renew={() => setAttempt((n) => n + 1)}
       password={() => setPassword(true)}
     />
@@ -54,6 +54,7 @@ export function SignInScreen({ found }: { found: Found }) {
 function LinkView(p: {
   found: Found;
   state: LinkState;
+  /** The QR image of the code shown, once it has come. */
   qr?: string;
   renew(): void;
   password(): void;
@@ -107,7 +108,7 @@ function LinkView(p: {
           </div>
         </div>
         <div className="qr" style={{ opacity: state.kind === "waiting" ? 1 : 0.2 }}>
-          {state.kind === "waiting" && qr && <img src={qr} alt="Code to scan" />}
+          {qr && <img src={qr} alt="Code to scan" />}
         </div>
       </div>
       <div className="status">
