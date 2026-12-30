@@ -133,9 +133,9 @@ async function draw(app: "xbox" | "desktop", show: string, routes: Record<string
     );
   }
   await screen.findByText("Specials");
-  // The Xbox focuses its Play once drawn.
+  // The Xbox focuses its Play once drawn; the focus class comes in a later render.
   if (app === "xbox")
-    await waitFor(() => expect(document.querySelector("[data-focused]")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector(".focused")).not.toBeNull());
   return { ...s, html: document.body.innerHTML, played };
 }
 
