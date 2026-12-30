@@ -2,11 +2,12 @@
 // and one for TV, each marked with how much of it the profile has watched.
 // The music, YouTube and people the server also finds this client does not
 // yet open, so they are left out.
-import { ok } from "@rabbit-ears/core";
+import { ApiError, ok, type Schemas } from "@rabbit-ears/core";
 import {
+  oneShowProgress,
   showProgress,
   title as itemTitle,
-  watchStates,
+  watchState,
   type Item,
   type ViewerCtx,
 } from "@rabbit-ears/core/data";
@@ -44,6 +45,10 @@ export const UNAVAILABLE = "Search isn’t available right now.";
 /** The query as the server takes it; empty asks for nothing. */
 export const queryOf = (text: string) => text.trim().slice(0, QUERY_MAX);
 
+/** What read answers for each of items, by id, all asked at once. */
+const byId = async <T>(items: Item[], read: (id: string) => Promise<T>) =>
+  new Map(await Promise.all(items.map(async (i) => [i.id, await read(i.id)] as const)));
+
 /** The matches of q with their marks; a section with none is left out. */
 export async function search(ctx: ViewerCtx, q: string): Promise<Hits> {
   const answer = await ok(ctx.api.GET("/search", { params: { query: { q, limit: LIMIT } } }));
@@ -53,16 +58,23 @@ export async function search(ctx: ViewerCtx, q: string): Promise<Hits> {
     shows: answer.shows.filter((i) => i.kind === "show"),
     episodes: answer.episodes.filter((i) => i.kind === "episode"),
   };
-  const titles = [...found.movies, ...found.episodes];
+  let every: Promise<Map<string, Schemas["ShowProgress"]>> | undefined;
+  // A show without progress of its own, as one the server omits or any before
+  // 0.59.0, is found among every show's.
+  const progressOf = (showId: string) =>
+    oneShowProgress(ctx, showId).catch((e) => {
+      if (!(e instanceof ApiError && e.status === 404)) throw e;
+      return (every ??= showProgress(ctx)).then((all) => all.get(showId));
+    });
   const [states, progress] = await Promise.all([
-    titles.length ? watchStates(ctx) : undefined,
-    found.shows.length ? showProgress(ctx) : undefined,
+    byId([...found.movies, ...found.episodes], (id) => watchState(ctx, id)),
+    byId(found.shows, progressOf),
   ]);
   const hit = (i: Item): Hit => {
     const base = { id: i.id, kind: i.kind, title: itemTitle(i), art: i.posterUrl };
     const minutes = i.metadata?.runtimeMinutes;
     if (i.kind === "show") {
-      const p = progress?.get(i.id);
+      const p = progress.get(i.id);
       return {
         ...base,
         line: showSub(i, p?.seasons),
@@ -76,7 +88,7 @@ export async function search(ctx: ViewerCtx, q: string): Promise<Hits> {
           : 100,
       };
     }
-    const w = states?.get(i.id);
+    const w = states.get(i.id);
     const watched = !!w?.watched;
     const position = w?.positionMs ?? 0;
     return {

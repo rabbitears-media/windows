@@ -161,7 +161,6 @@ describe("SearchPage", () => {
         channels: [],
         videos: [],
       },
-      [`GET ${STATES}`]: page([]),
       [`GET /profiles/${PROFILE}/show-progress`]: page([]),
       [`GET ${STATES}/${movie.id}`]: () => notFound(),
     });

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { createApi } from "@rabbit-ears/core";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { queryOf, search } from "../src/shared/app/search";
@@ -8,6 +9,7 @@ import {
   browsing,
   fakeServer,
   item,
+  json,
   notFound,
   page,
   renderScreen,
@@ -26,8 +28,25 @@ const empty = {
   videos: [],
 };
 
+const STATES = `/profiles/${PROFILE}/watch-state`;
+const PROGRESS = `/profiles/${PROFILE}/show-progress`;
+
+/** The ctx of s over a fetch that answers a turn late, and the most requests it had open at once. */
+function overlapping(s: ReturnType<typeof fakeServer>) {
+  let open = 0;
+  const seen = { most: 0 };
+  const fetch = async (req: Request) => {
+    seen.most = Math.max(seen.most, ++open);
+    await new Promise((r) => setTimeout(r, 0));
+    const res = await s.fetch(req);
+    open--;
+    return res;
+  };
+  return { ctx: { ...s.ctx, api: createApi({ baseUrl: "http://s/api/v2", fetch }) }, seen };
+}
+
 describe("search", () => {
-  it("asks the server for q and marks each title by the profile's states", async () => {
+  it("asks the server for q and marks each title by its own state, read at once", async () => {
     const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 100 };
     const movie = item("movie", { parsedYear: 2021, metadata: meta, posterUrl: "/p" });
     const ep = item("episode", {
@@ -37,17 +56,23 @@ describe("search", () => {
     const show = item("show");
     const s = fakeServer({
       "GET /search": { ...empty, movies: [movie], episodes: [ep], shows: [show] },
-      [`GET /profiles/${PROFILE}/watch-state`]: page([
-        state(movie.id, { positionMs: 50 * 60000, watchStep: 50 }),
-        state(ep.id, { watched: true }),
-      ]),
-      [`GET /profiles/${PROFILE}/show-progress`]: page([
-        { showId: show.id, seasons: 1, episodes: 4, unwatched: 4, inProgress: false },
-      ]),
+      [`GET ${STATES}/${movie.id}`]: state(movie.id, { positionMs: 50 * 60000, watchStep: 50 }),
+      [`GET ${STATES}/${ep.id}`]: state(ep.id, { watched: true }),
+      [`GET ${PROGRESS}/${show.id}`]: {
+        showId: show.id,
+        seasons: 1,
+        episodes: 4,
+        unwatched: 4,
+        inProgress: false,
+      },
     });
-    const hits = await search(s.ctx, "spr");
+    const { ctx, seen } = overlapping(s);
+    const hits = await search(ctx, "spr");
     expect(s.to("/search")[0].query.get("q")).toBe("spr");
     expect(s.to("/search")[0].query.get("limit")).toBe("20");
+    // Only the hits' own states, all asked for before any answers; never the profile's history.
+    expect(s.calls).toHaveLength(4);
+    expect(seen.most).toBe(3);
     expect(hits.movies).toEqual([
       {
         id: movie.id,
@@ -71,22 +96,42 @@ describe("search", () => {
     const movie = item("movie");
     const s = fakeServer({
       "GET /search": { ...empty, movies: [movie, item("hologram" as "movie")] },
-      [`GET /profiles/${PROFILE}/watch-state`]: page([]),
+      [`GET ${STATES}/${movie.id}`]: notFound,
     });
     expect((await search(s.ctx, "spr")).movies?.map((h) => h.id)).toEqual([movie.id]);
   });
 
-  it("leaves out sections with no match and reads no states it does not need", async () => {
+  it("leaves out sections with no match and leaves a show the progress omits unmarked", async () => {
     const show = item("show");
     const s = fakeServer({
       "GET /search": { ...empty, shows: [show] },
-      [`GET /profiles/${PROFILE}/show-progress`]: page([]),
+      [`GET ${PROGRESS}/${show.id}`]: notFound,
+      [`GET ${PROGRESS}`]: page([]),
     });
     const hits = await search(s.ctx, "x");
     expect(Object.keys(hits)).toEqual(["tv"]);
-    // A show the progress omits is left unmarked.
-    expect(hits.tv?.[0].step).toBe(100);
-    expect(s.to(`/profiles/${PROFILE}/watch-state`)).toHaveLength(0);
+    expect(hits.tv?.[0]).toMatchObject({ step: 100, line: "" });
+    expect(s.calls.filter((c) => c.path.startsWith(STATES))).toHaveLength(0);
+  });
+
+  it("marks a show from every show's progress on a server without one show's", async () => {
+    const show = item("show");
+    const s = fakeServer({
+      "GET /search": { ...empty, shows: [show] },
+      [`GET ${PROGRESS}`]: page([
+        { showId: show.id, seasons: 2, episodes: 4, unwatched: 2, inProgress: false },
+      ]),
+    });
+    expect((await search(s.ctx, "x")).tv?.[0]).toMatchObject({ step: 50, line: "2 seasons" });
+  });
+
+  it("fails as a whole when a hit's state can't be read", async () => {
+    const movie = item("movie");
+    const s = fakeServer({
+      "GET /search": { ...empty, movies: [movie] },
+      [`GET ${STATES}/${movie.id}`]: () => json({ message: "boom" }, 500),
+    });
+    await expect(search(s.ctx, "x")).rejects.toMatchObject({ status: 500 });
   });
 });
 
@@ -105,8 +150,7 @@ describe("SearchScreen", () => {
     const movie = item("movie", { parsedTitle: "Sprite Fright" });
     const s = await browsing({
       "GET /search": { ...empty, movies: [movie] },
-      [`GET /profiles/${PROFILE}/watch-state`]: page([]),
-      [`GET /profiles/${PROFILE}/watch-state/${movie.id}`]: notFound,
+      [`GET ${STATES}/${movie.id}`]: notFound,
     });
     const { pushes } = renderScreen(s.model, createElement(SearchScreen, { params: {} }));
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "spr" } });
