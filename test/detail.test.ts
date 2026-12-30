@@ -404,6 +404,32 @@ describe("DetailScreen", () => {
     expect(screen.queryByRole("button", { name: "Start over" })).toBeNull();
   });
 
+  it("says how this device would play the title on its Video row", async () => {
+    const movie = item("movie", { metadata: { ...meta, title: "Sprite Fright" } });
+    let asked: unknown;
+    const s = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([file("0190a000-0000-7000-8000-0000000000f1", 4_250_000_000, UHD)]),
+      [`POST /items/${movie.id}/playability`]: (c) => (
+        (asked = c.body),
+        {
+          verdict: "remux",
+          negotiated: { verdict: "remux", width: 1920, height: 1080, bitrate: 8e6 },
+        }
+      ),
+    });
+    renderScreen(s.model, createElement(DetailScreen, { params: { id: movie.id } }));
+    expect(await screen.findByText("4K HDR10 · HEVC · Remux on this device")).toBeTruthy();
+    expect(Object.keys(asked as object).sort()).toEqual([
+      "audioRoute",
+      "decoder",
+      "display",
+      "network",
+    ]);
+  });
+
   it("resumes and starts over a movie in the edition its position was saved in", async () => {
     const movie = item("movie", {
       metadata: { ...meta, title: "Sprite Fright" },

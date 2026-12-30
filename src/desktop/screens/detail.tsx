@@ -23,10 +23,10 @@ import {
   subtitles,
   VERDICT,
 } from "@rabbit-ears/core/format";
-import { ok, type Schemas } from "@rabbit-ears/core";
+import type { Schemas } from "@rabbit-ears/core";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import { Captions, CircleCheck, Monitor, Play, RotateCcw, Sun, Volume2, Zap } from "lucide-static";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import {
   audioLabel,
   detailStep,
@@ -46,8 +46,8 @@ import {
 import { stepOf } from "../../shared/app/home";
 import { yearOf } from "../../shared/app/library";
 import { resumeOrStart, savedEdition } from "../../shared/app/play-key";
-import { deviceSnapshot } from "../../shared/player/capabilities";
 import { useModel } from "../../shared/ui/model-context";
+import { usePlayability } from "../../shared/ui/playability";
 import { useReady } from "../../shared/ui/ready";
 import { useNav, usePageTitle } from "../nav";
 import type { Params } from "../routes";
@@ -149,25 +149,6 @@ function Header(p: {
       ) : null}
     </div>
   );
-}
-
-/** How this device would play the title now; none until the server says, or when it cannot. */
-function usePlayability(itemId: string) {
-  const model = useModel();
-  const [verdict, setVerdict] = useState<Schemas["Verdict"]>();
-  useEffect(() => {
-    let live = true;
-    deviceSnapshot(model.base!)
-      .then((body) =>
-        ok(model.api.POST("/items/{itemId}/playability", { params: { path: { itemId } }, body })),
-      )
-      .then((p) => live && setVerdict(p.verdict))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [model, itemId]);
-  return verdict;
 }
 
 function PlayabilityLine({ verdict }: { verdict: Schemas["Verdict"] }) {

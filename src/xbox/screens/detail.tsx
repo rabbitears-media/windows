@@ -21,7 +21,9 @@ import {
   runtime,
   seasonSub,
   subtitles,
+  VERDICT,
 } from "@rabbit-ears/core/format";
+import type { Schemas } from "@rabbit-ears/core";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import {
   createContext,
@@ -54,6 +56,7 @@ import { yearOf } from "../../shared/app/library";
 import { resumeOrStart, savedEdition, type PlayRequest } from "../../shared/app/play-key";
 import { Button, FocusGroup, useFocusRef } from "../focus";
 import { Icon, WatchMark } from "../icon";
+import { usePlayability } from "../../shared/ui/playability";
 import { useModel } from "../model-context";
 import { useNav, type Params } from "../nav";
 import { useReady } from "../ready";
@@ -185,15 +188,17 @@ function Header(p: {
 }
 
 /** The Audio, Subtitles, Video and File lines under a page's overview; File only where the page is not an episode's. */
-function Specs({ file, episode }: { file: MediaFile; episode: boolean }) {
+function Specs(p: { file: MediaFile; episode: boolean; verdict?: Schemas["Verdict"] }) {
+  const { file, episode } = p;
   const audio = file.tracks.filter((t) => t.kind === "audio");
   const main = audio.find((t) => t.isDefault) ?? audio[0];
   const subs = file.tracks.filter((t) => t.kind === "subtitle");
   const video = videoLine(file);
+  const how = p.verdict && VERDICT[p.verdict];
   const rows: [string, string | undefined][] = [
     ["Audio", main && audioLabel(main)],
     ["Subtitles", subs.length ? subtitles(subs) : undefined],
-    ["Video", video],
+    ["Video", video && join(video, how && `${how} on this device`)],
     ["File", episode ? undefined : fileSize(file.sizeBytes)],
   ];
   return (
@@ -254,6 +259,7 @@ function PlayableDetail({ d, reload }: { d: Detail; reload: () => void }) {
       }
     : { title: withYear(item), facts: join(runtime(minutes), genres(item)) };
   const file = playFile(d);
+  const verdict = usePlayability(item.id);
   const { page, toTop } = usePageTop();
   return (
     <PlayKeyScope fallback={start}>
@@ -291,7 +297,7 @@ function PlayableDetail({ d, reload }: { d: Detail; reload: () => void }) {
               {item.metadata?.overview ? (
                 <p className="detail-overview">{item.metadata.overview}</p>
               ) : null}
-              {file ? <Specs file={file} episode={episode} /> : null}
+              {file ? <Specs file={file} episode={episode} verdict={verdict} /> : null}
             </div>
           </div>
           {!episode
