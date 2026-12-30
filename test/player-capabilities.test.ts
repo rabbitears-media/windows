@@ -91,6 +91,36 @@ describe("browserEnv", () => {
   });
 });
 
+describe("deviceSnapshot", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("opens the audio output and makes a video element once per launch, not per snapshot", async () => {
+    vi.resetModules();
+    const { deviceSnapshot } = await import("../src/shared/player/capabilities");
+    let opened = 0;
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        destination = { maxChannelCount: 6 };
+        constructor() {
+          opened++;
+        }
+        close = async () => {};
+      },
+    );
+    const make = vi.spyOn(document, "createElement");
+    const videos = () => make.mock.calls.filter(([tag]) => tag === "video").length;
+    expect((await deviceSnapshot("http://10.0.0.5")).audioRoute.channels).toBe(6);
+    const made = videos();
+    expect((await deviceSnapshot("http://10.0.0.5")).audioRoute.channels).toBe(6);
+    expect(opened).toBe(1);
+    expect(videos()).toBe(made);
+  });
+});
+
 const mse = (ok: (t: string) => boolean) => {
   const C = function () {} as unknown as { isTypeSupported: (t: string) => boolean };
   C.isTypeSupported = ok;

@@ -179,16 +179,34 @@ export async function snapshot(env: Env, q?: Quality): Promise<Snapshot> {
   };
 }
 
+/** Read once per launch: an AudioContext opens the audio output. */
+let channels: number | undefined;
+
+function outputChannels() {
+  try {
+    const ctx = new AudioContext();
+    const n = ctx.destination.maxChannelCount;
+    void ctx.close();
+    return n || 2;
+  } catch {
+    return 2;
+  }
+}
+
 /** The engine's Env, against the server at base. */
 export function browserEnv(hlsViaLibrary: boolean, base: string): Env {
-  const video = document.createElement("video");
+  let video: HTMLVideoElement | undefined;
   const conn = (navigator as unknown as { connection?: { type?: string; saveData?: boolean } })
     .connection;
   return {
     // async, so an engine without the API answers each probe unsupported rather than throwing.
     decodingInfo: async (cfg) =>
       navigator.mediaCapabilities.decodingInfo(cfg as MediaDecodingConfiguration),
-    canPlayType: (m) => (m.startsWith("audio/") ? new Audio() : video).canPlayType(m),
+    canPlayType: (m) =>
+      (m.startsWith("audio/")
+        ? new Audio()
+        : (video ??= document.createElement("video"))
+      ).canPlayType(m),
     hlsViaLibrary,
     screen: { width: screen.width, height: screen.height },
     pixelRatio: window.devicePixelRatio || 1,
@@ -196,16 +214,7 @@ export function browserEnv(hlsViaLibrary: boolean, base: string): Env {
     connection: conn,
     hostname: new URL(base).hostname,
     xbox: /Xbox/i.test(navigator.userAgent),
-    audioChannels: () => {
-      try {
-        const ctx = new AudioContext();
-        const n = ctx.destination.maxChannelCount;
-        void ctx.close();
-        return n || 2;
-      } catch {
-        return 2;
-      }
-    },
+    audioChannels: () => (channels ??= outputChannels()),
   };
 }
 
@@ -245,7 +254,7 @@ export async function hlsLibrarySupported(): Promise<boolean> {
   );
 }
 
-/** The decoder group is probed once per launch; the rest is read fresh on every call. */
+/** The decoder group and channel count are probed once per launch; the rest is read on every call. */
 let decoderProbe: Promise<Snapshot["decoder"]> | undefined;
 
 /** This device's snapshot against the server at base. */
