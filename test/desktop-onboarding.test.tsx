@@ -84,3 +84,15 @@ describe("a PIN", () => {
     expect(screen.getByLabelText("PIN")).toHaveProperty("value", "");
   });
 });
+
+describe("a notice", () => {
+  it("shows the model's notice over any screen until dismissed", async () => {
+    const { model } = app();
+    await screen.findByRole("textbox", { name: "Server" });
+    act(() => model.fail("play.title", new Error("offline"), "Couldn’t play it."));
+    expect(screen.getByRole("alert").textContent).toContain("Couldn’t play it.");
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(model.notice).toBeUndefined();
+  });
+});
