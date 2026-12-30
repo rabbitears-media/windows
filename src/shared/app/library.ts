@@ -45,8 +45,7 @@ export interface Filters {
   unwatched: boolean;
 }
 
-const natural = (a: string, b: string) =>
-  a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 const ms = (iso?: string) => (iso ? Date.parse(iso) : undefined);
 

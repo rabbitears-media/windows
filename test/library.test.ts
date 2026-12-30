@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { caption, grid, loadTitles, type Title } from "../src/shared/app/library";
 import { LibraryScreen } from "../src/xbox/screens/library";
 import { PROFILE, browsing, fakeServer, item, page, renderScreen, state } from "./support";
@@ -83,6 +83,19 @@ describe("grid", () => {
 
   it("orders titles naturally, ignoring case", () => {
     expect(ids(grid(titles, off, "title", false))).toEqual(["c", "b", "a"]);
+  });
+
+  it("orders titles by number and base letter, a tie by id, building no collator per comparison", () => {
+    const compare = vi.spyOn(String.prototype, "localeCompare");
+    const named = [
+      t("z", { sortTitle: "cafe" }),
+      t("y", { sortTitle: "Café" }),
+      t("x", { sortTitle: "Émile 10" }),
+      t("w", { sortTitle: "emile 9" }),
+    ];
+    expect(ids(grid(named, off, "title", false))).toEqual(["y", "z", "w", "x"]);
+    expect(compare).not.toHaveBeenCalled();
+    compare.mockRestore();
   });
 
   it("keeps a title without the sort's value last either way", () => {
