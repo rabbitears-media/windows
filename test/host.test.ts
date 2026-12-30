@@ -109,6 +109,18 @@ describe("fetch through the shell", () => {
     const res = await bridgeFetch(view)(new Request("http://s/i.png"));
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
   });
+
+  it("decodes bodies with the runtime's own Uint8Array.fromBase64 where it has one", () => {
+    const runtime = Uint8Array as { fromBase64?: (text: string) => Uint8Array };
+    const own = vi.fn(() => new Uint8Array([7]));
+    runtime.fromBase64 = own;
+    try {
+      expect(fromBase64("Bw==")).toEqual(new Uint8Array([7]));
+      expect(own).toHaveBeenCalledWith("Bw==");
+    } finally {
+      delete runtime.fromBase64;
+    }
+  });
 });
 
 describe("telling the shell whose images to read with the device's token", () => {
