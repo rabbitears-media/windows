@@ -4,7 +4,7 @@ import { color } from "@rabbit-ears/core/data";
 import { possessive } from "@rabbit-ears/core/format";
 import { useState, useSyncExternalStore } from "react";
 import type { Profile } from "../../shared/app/model";
-import { useImage } from "../../shared/ui/image";
+import { ImageOr } from "../../shared/ui/image";
 import { Button, FocusGroup, useFocusRef } from "../focus";
 import { useModel } from "../model-context";
 import { useCommand } from "../nav";
@@ -103,8 +103,6 @@ function pinError(e: unknown): string {
 
 /** A profile's avatar, or its initial on its color. */
 export function Face({ profile, size }: { profile: Profile; size: number }) {
-  const model = useModel();
-  const src = useImage(model, profile.avatarUrl);
   return (
     <div
       className="avatar"
@@ -116,7 +114,7 @@ export function Face({ profile, size }: { profile: Profile; size: number }) {
         background: profile.color ?? color(profile.id),
       }}
     >
-      {src ? <img src={src} alt="" /> : profile.name.slice(0, 1).toUpperCase()}
+      <ImageOr path={profile.avatarUrl} fallback={profile.name.slice(0, 1).toUpperCase()} />
     </div>
   );
 }

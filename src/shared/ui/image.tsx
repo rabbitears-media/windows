@@ -3,7 +3,7 @@
 // and the shell adds the token (shareSignIn in ../platform/host), so the
 // WebView caches and decodes it; in a plain browser each image is read through
 // the device's fetch, once, as an object URL.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppModel } from "../app/model";
 import { webView } from "../platform/host";
 import { useModel } from "./model-context";
@@ -41,7 +41,7 @@ export function serverImage(
 }
 
 /** The src of a server image path for an <img>; undefined without one, and in a browser until read. */
-export function useImage(model: AppModel, path: string | null | undefined): string | undefined {
+function useImage(model: AppModel, path: string | null | undefined): string | undefined {
   const url = model.url(path);
   const shell = webView() !== undefined;
   const [src, setSrc] = useState<{ url: string; src: string }>();
@@ -82,5 +82,25 @@ export function Art({ path }: { path?: string }) {
     <div ref={box} className="art">
       {src && <img src={src} alt="" loading="lazy" draggable={false} />}
     </div>
+  );
+}
+
+/** A server image, with fallback in its place until the image has loaded, and for good if it fails. */
+export function ImageOr({ path, fallback }: { path?: string | null; fallback: ReactNode }) {
+  const src = useImage(useModel(), path);
+  const [loaded, setLoaded] = useState<string>();
+  const shown = src !== undefined && loaded === src;
+  return (
+    <>
+      {!shown && fallback}
+      {src && (
+        <img
+          src={src}
+          alt=""
+          style={shown ? undefined : { display: "none" }}
+          onLoad={() => setLoaded(src)}
+        />
+      )}
+    </>
   );
 }

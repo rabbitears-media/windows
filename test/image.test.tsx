@@ -1,14 +1,16 @@
 // Server images: in the shell an <img> reads the server's own address, the
 // shell adding the device's token; in a plain browser the page reads it with
-// the token.
+// the token. A profile shows its initial until its picture has loaded.
 import { Reporter } from "@rabbit-ears/core/report";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppModel } from "../src/shared/app/model";
+import { Avatar } from "../src/desktop/screens/who";
+import { AppModel, type Profile } from "../src/shared/app/model";
 import type { WebView } from "../src/shared/platform/host";
 import { Art } from "../src/shared/ui/image";
 import { ModelProvider } from "../src/shared/ui/model-context";
+import { Face } from "../src/xbox/screens/who";
 
 const global = globalThis as {
   chrome?: { webview?: WebView };
@@ -90,5 +92,39 @@ describe("server art", () => {
     near();
     await waitFor(() => expect(img()?.getAttribute("src")).toBe("blob:poster"));
     expect(requests.map((r) => r.url)).toEqual(["http://media.lan:8477/artwork/posters/c.jpg"]);
+  });
+});
+
+const avery = {
+  id: "0190a000-0000-7000-8000-00000000000a",
+  name: "Avery",
+  avatarUrl: "/api/v2/profiles/0190a000-0000-7000-8000-00000000000a/avatar",
+} as Profile;
+
+describe.each([
+  ["Xbox", <Face profile={avery} size={200} />],
+  ["desktop", <Avatar profile={avery} size={112} />],
+])("a profile's picture on %s", (_, face) => {
+  it("shows the initial in the shell until the picture has loaded", async () => {
+    inShell();
+    const { img } = await signedIn(face);
+    screen.getByText("A");
+    expect(img()?.style.display).toBe("none");
+    fireEvent.load(img()!);
+    expect(screen.queryByText("A")).toBeNull();
+    expect(img()?.style.display).toBe("");
+  });
+
+  it("keeps the initial when the picture fails to load", async () => {
+    inShell();
+    const { img } = await signedIn(face);
+    fireEvent.error(img()!);
+    screen.getByText("A");
+  });
+
+  it("shows the initial in a browser while the picture is read", async () => {
+    const { img } = await signedIn(face);
+    screen.getByText("A");
+    expect(img()).toBeNull();
   });
 });
