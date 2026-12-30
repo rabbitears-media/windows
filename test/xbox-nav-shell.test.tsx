@@ -99,6 +99,16 @@ describe("a pushed screen", () => {
   });
 });
 
+describe("closing a pushed screen", () => {
+  it("gives the focus back to the control that opened it", async () => {
+    await shell();
+    await press(KEY.enter);
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
+    act(() => void dispatch("back"));
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("open"));
+  });
+});
+
 describe("the notice", () => {
   it("gives focus back to where it was when dismissed", async () => {
     const model = await shell();

@@ -1,7 +1,6 @@
 // Home: the server's rows for the profile. The first title in progress is the
 // hero, with Resume and Details; the rest of Continue watching follows wide
 // under Also in progress, then the other rows.
-import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { artKey } from "@rabbit-ears/core/artwork";
 import { CONTINUE_WATCHING, TRY_AGAIN } from "@rabbit-ears/core/copy";
 import { join } from "@rabbit-ears/core/format";
@@ -18,6 +17,7 @@ import {
   type HomeRow,
   type Progressing,
 } from "../../shared/app/home";
+import { useChanges } from "../../shared/ui/shown";
 import { Button, FocusGroup } from "../focus";
 import { useModel } from "../model-context";
 import type { Params } from "../nav";
@@ -31,7 +31,6 @@ import {
   useOpen,
   usePlay,
   usePlayKey,
-  useShownAgain,
   type Shape,
 } from "../tiles";
 import "../browse.css";
@@ -58,14 +57,10 @@ export function HomeScreen(_: { params: Params }) {
   useEffect(() => {
     load();
   }, [load]);
-  const ready = rows && "home";
-  const anchor = useShownAgain(() => {
-    load();
-    setFocus(PAGE);
-  }, ready);
-  useReady(ready);
+  useChanges(load);
+  useReady(rows && "home");
   return (
-    <div className="page browse" ref={anchor}>
+    <div className="page browse">
       <PlayKeyScope>
         <FocusGroup focusKey={PAGE}>
           {!rows ? (

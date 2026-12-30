@@ -1,7 +1,6 @@
 // Search: a field and, under it, a row of tiles for each kind of match the
 // server finds, kept when a result is opened and the tab comes back. A opens
 // the field for the console's keyboard; the Play key plays a match alone.
-import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -19,7 +18,7 @@ import { Icon } from "../icon";
 import { useModel } from "../model-context";
 import type { Params } from "../nav";
 import { useReady } from "../ready";
-import { PlayKeyScope, Tile, useOpen, usePlay, useShownAgain } from "../tiles";
+import { PlayKeyScope, Tile, useOpen, usePlay } from "../tiles";
 import "../browse.css";
 
 const PAGE = "search-page";
@@ -63,11 +62,9 @@ export function SearchScreen(_: { params: Params }) {
   }, [q, model, profileId]);
   const shown = q && answer?.q === q ? answer : undefined;
   const sections = SECTIONS.filter((s) => shown?.hits?.[s.key]?.length);
-  const ready = q ? !!shown && `search ${q}` : "search";
-  const anchor = useShownAgain(() => setFocus(PAGE), ready);
-  useReady(ready);
+  useReady(q ? !!shown && `search ${q}` : "search");
   return (
-    <div className="page browse" ref={anchor}>
+    <div className="page browse">
       <PlayKeyScope>
         <FocusGroup focusKey={PAGE}>
           <div className="search-box">

@@ -45,6 +45,7 @@ import {
   playFile,
   seasonTile,
   seasonTitle,
+  shows,
   toggleWatched,
   videoLine,
   withYear,
@@ -54,6 +55,7 @@ import {
 import { stepOf } from "../../shared/app/home";
 import { yearOf } from "../../shared/app/library";
 import { resumeOrStart, savedEdition, type PlayRequest } from "../../shared/app/play-key";
+import { useChanges } from "../../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "../focus";
 import { Icon, WatchMark } from "../icon";
 import { usePlayability } from "../../shared/ui/playability";
@@ -63,7 +65,7 @@ import { useReady } from "../ready";
 import { Art, Bar, PlayKeyScope, Tile, WatchDot, useOpen, usePlay, usePlayKey } from "../tiles";
 import "../browse.css";
 
-/** One title's page for the active profile, and a reload after a change made on it. */
+/** One title's page for the active profile, read again after a change to what it shows. */
 function useDetail(id: string) {
   const model = useModel();
   const [d, setD] = useState<Detail>();
@@ -84,6 +86,9 @@ function useDetail(id: string) {
   useEffect(() => {
     load();
   }, [load]);
+  useChanges((changes) => {
+    if (d && changes.some((c) => shows(d, c))) load();
+  });
   return { d, failed, load };
 }
 
@@ -107,11 +112,11 @@ export function DetailScreen({ params }: { params: Params }) {
     );
   switch (d.item.kind) {
     case "show":
-      return <ShowDetail d={d} reload={load} />;
+      return <ShowDetail d={d} />;
     case "season":
-      return <SeasonDetail d={d} reload={load} />;
+      return <SeasonDetail d={d} />;
     default:
-      return <PlayableDetail d={d} reload={load} />;
+      return <PlayableDetail d={d} />;
   }
 }
 
@@ -229,21 +234,21 @@ function WatchedButton(p: { step: WatchStep; onPress: () => void; autoFocus?: bo
   );
 }
 
-/** The writes a page makes: each reloads the page once the server has it. */
-function useMarks(d: Detail, reload: () => void) {
+/** The writes a page makes: each tells the screens what changed once the server has it. */
+function useMarks(d: Detail) {
   const model = useModel();
   return {
     watched: () =>
       toggleWatched(model.viewer, d)
-        .then(reload)
+        .then(() => model.announce({ id: d.item.id, showId: d.show?.id }))
         .catch((e) => model.fail("detail.watched", e, "Couldn’t save that.")),
   };
 }
 
 /** A movie or an episode: the things that play. */
-function PlayableDetail({ d, reload }: { d: Detail; reload: () => void }) {
+function PlayableDetail({ d }: { d: Detail }) {
   const play = usePlay();
-  const marks = useMarks(d, reload);
+  const marks = useMarks(d);
   const { item } = d;
   const episode = item.kind === "episode";
   const state = d.states.get(item.id);
@@ -392,13 +397,8 @@ function useContainerPlay(d: Detail) {
  * A show's or season's controls: Play or Resume with the episode it plays and
  * Watched. `stacked` gives Play a row of its own, with its episode beneath.
  */
-function ContainerControls(p: {
-  d: Detail;
-  reload: () => void;
-  autoFocus?: boolean;
-  stacked?: boolean;
-}) {
-  const marks = useMarks(p.d, p.reload);
+function ContainerControls(p: { d: Detail; autoFocus?: boolean; stacked?: boolean }) {
+  const marks = useMarks(p.d);
   const { target, run } = useContainerPlay(p.d);
   const step = detailStep(p.d);
   const span = target ? (
@@ -433,7 +433,7 @@ function resumeLeft(d: Detail): string | undefined {
 }
 
 /** A show: its seasons and a Resume for the right episode. */
-function ShowDetail({ d, reload }: { d: Detail; reload: () => void }) {
+function ShowDetail({ d }: { d: Detail }) {
   const { item } = d;
   const play = usePlay();
   const open = useOpen();
@@ -460,7 +460,7 @@ function ShowDetail({ d, reload }: { d: Detail; reload: () => void }) {
                 )}
                 left={resumeLeft(d)}
               />
-              <ContainerControls d={d} reload={reload} autoFocus />
+              <ContainerControls d={d} autoFocus />
               {item.metadata?.overview ? (
                 <p className="detail-overview">{item.metadata.overview}</p>
               ) : null}
@@ -494,7 +494,7 @@ function ShowDetail({ d, reload }: { d: Detail; reload: () => void }) {
 }
 
 /** A season: the poster and actions on the left, its episodes down the right. */
-function SeasonDetail({ d, reload }: { d: Detail; reload: () => void }) {
+function SeasonDetail({ d }: { d: Detail }) {
   const { item } = d;
   const play = usePlay();
   const open = useOpen();
@@ -522,7 +522,7 @@ function SeasonDetail({ d, reload }: { d: Detail; reload: () => void }) {
               d.episodes.length > 0 && plural(d.episodes.length, "episode"),
             )}
           />
-          <ContainerControls d={d} reload={reload} stacked autoFocus={!target} />
+          <ContainerControls d={d} stacked autoFocus={!target} />
           {item.metadata?.overview ? (
             <p className="detail-overview">{item.metadata.overview}</p>
           ) : null}

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { caption, grid, loadTitles, type Title } from "../src/shared/app/library";
+import { caption, grid, loadTitles, patch, reread, type Title } from "../src/shared/app/library";
 import { LibraryScreen } from "../src/xbox/screens/library";
 import { PROFILE, browsing, fakeServer, item, page, renderScreen, state } from "./support";
 
@@ -52,6 +52,53 @@ describe("loadTitles", () => {
     expect(s.to(`/profiles/${PROFILE}/watch-state`)).toHaveLength(0);
     expect(a).toMatchObject({ step: 30, unwatched: 7, line: "2 seasons" });
     expect(b).toMatchObject({ step: 100, unwatched: 0 });
+  });
+});
+
+describe("reread", () => {
+  const STATES = `/profiles/${PROFILE}/watch-state`;
+  const PROGRESS = `/profiles/${PROFILE}/show-progress`;
+
+  it("reads again only the watch state of a movie a change names", async () => {
+    const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 100 };
+    const begun = item("movie", { metadata: meta });
+    const other = item("movie", { metadata: meta });
+    const s = fakeServer({
+      "GET /items": page([begun, other]),
+      [`GET ${STATES}`]: page([]),
+      [`GET ${STATES}/${begun.id}`]: state(begun.id, { positionMs: 50 * 60000 }),
+    });
+    const titles = await loadTitles(s.ctx, "movie");
+    s.calls.length = 0;
+    const fresh = await reread(s.ctx, titles, [{ id: begun.id }, { id: "elsewhere" }]);
+    expect(s.calls.map((c) => c.path)).toEqual([`${STATES}/${begun.id}`]);
+    const [a, b] = patch(titles, fresh);
+    expect(a).toMatchObject({ id: begun.id, unwatched: 1, progress: 0.5 });
+    expect(b).toBe(titles[1]);
+  });
+
+  it("reads again one show's progress by its episode's show, or all of it from a server without one show's", async () => {
+    const watched = item("show");
+    const other = item("show");
+    const done = { showId: watched.id, seasons: 2, episodes: 10, unwatched: 0, inProgress: false };
+    const s = fakeServer({
+      "GET /items": page([watched, other]),
+      [`GET ${PROGRESS}`]: page([]),
+      [`GET ${PROGRESS}/${watched.id}`]: done,
+    });
+    const titles = await loadTitles(s.ctx, "show");
+    expect(titles[0]).toMatchObject({ step: 100, unwatched: 0 });
+    s.calls.length = 0;
+    const [fresh] = await reread(s.ctx, titles, [{ id: "an-episode", showId: watched.id }]);
+    expect(s.calls.map((c) => c.path)).toEqual([`${PROGRESS}/${watched.id}`]);
+    expect(fresh).toMatchObject({ id: watched.id, step: 100, unwatched: 0, line: titles[0].line });
+
+    const old = fakeServer({
+      [`GET ${PROGRESS}`]: page([{ ...done, showId: other.id, unwatched: 4 }]),
+    });
+    const [again] = await reread(old.ctx, titles, [{ id: other.id }]);
+    expect(old.calls.map((c) => c.path)).toEqual([`${PROGRESS}/${other.id}`, PROGRESS]);
+    expect(again).toMatchObject({ id: other.id, unwatched: 4, step: 60 });
   });
 });
 

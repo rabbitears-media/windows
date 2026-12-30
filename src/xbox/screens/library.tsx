@@ -9,16 +9,19 @@ import {
   choices,
   grid,
   loadTitles,
+  patch,
+  reread,
   type ItemKind,
   type Sort,
   type Title,
 } from "../../shared/app/library";
+import { useChanges } from "../../shared/ui/shown";
 import { Button, FocusGroup } from "../focus";
 import { Icon } from "../icon";
 import { useModel } from "../model-context";
 import { useCommand, type Params } from "../nav";
 import { useReady } from "../ready";
-import { PlayKeyScope, Tile, useOpen, usePlay, useShownAgain } from "../tiles";
+import { PlayKeyScope, Tile, useOpen, usePlay } from "../tiles";
 import "../browse.css";
 
 // Six to a line: six tiles and the gaps between them fill the width between the gutters.
@@ -54,11 +57,12 @@ export function LibraryScreen({ params }: { params: Params }) {
   useEffect(() => {
     load();
   }, [load]);
-  const ready = titles && `library ${params.library}`;
-  const anchor = useShownAgain(() => {
-    load();
-    setFocus(page);
-  }, ready);
+  useChanges((changes) => {
+    if (!titles) return;
+    reread(model.viewer, titles, changes)
+      .then((fresh) => setTitles((all) => all && patch(all, fresh)))
+      .catch((e) => model.fail("library.reread", e));
+  });
   useEffect(() => {
     Object.assign(kept, { sort, reversed, filters: { unwatched } });
   }, [kept, sort, reversed, unwatched]);
@@ -66,13 +70,13 @@ export function LibraryScreen({ params }: { params: Params }) {
     () => titles && grid(titles, { unwatched }, sort, reversed),
     [titles, unwatched, sort, reversed],
   );
-  useReady(ready);
+  useReady(titles && `library ${params.library}`);
   const closeMenu = () => {
     setMenu(false);
     setFocus(SORT_BUTTON);
   };
   return (
-    <div className="page browse" ref={anchor}>
+    <div className="page browse">
       <PlayKeyScope>
         <FocusGroup focusKey={page}>
           <FocusGroup className="library-bar">

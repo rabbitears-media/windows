@@ -149,38 +149,6 @@ export function useFirstFocus(key: string | undefined) {
   }, [key]);
 }
 
-/**
- * Runs fn each time the tab's screen shows again under the pushed screens,
- * which hide it while they are open, so what it shows is brought up to date
- * and the focus it held is given back.
- */
-export function useShownAgain(fn: () => void, ready?: string | false) {
-  const anchor = useRef<HTMLDivElement>(null);
-  const run = useRef(fn);
-  const marker = useRef(ready);
-  useEffect(() => {
-    run.current = fn;
-    marker.current = ready;
-  });
-  useEffect(() => {
-    const host = anchor.current?.closest(".tab-content")?.parentElement;
-    if (!host) return;
-    let hidden = host.style.display === "none";
-    const watch = new MutationObserver(() => {
-      const now = host.style.display === "none";
-      if (hidden && !now) {
-        // The closed screen took `data-ready` with it; the tab's own marker did not change.
-        if (marker.current) document.documentElement.dataset.ready = marker.current;
-        run.current();
-      }
-      hidden = now;
-    });
-    watch.observe(host, { attributes: true, attributeFilter: ["style"] });
-    return () => watch.disconnect();
-  }, []);
-  return anchor;
-}
-
 /** Plays a request, or what a title's Play plays; `alone`, as Search plays, lets nothing follow it. */
 export function usePlay(alone?: boolean) {
   const model = useModel();

@@ -1,7 +1,7 @@
 import type { Schemas } from "@rabbit-ears/core";
 import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   entryStep,
@@ -12,6 +12,7 @@ import {
   rowName,
   tileTitle,
 } from "../src/shared/app/home";
+import { ShownContext } from "../src/shared/ui/shown";
 import { dispatch } from "../src/xbox/nav";
 import { HomeScreen } from "../src/xbox/screens/home";
 import { PROFILE, browsing, fakeServer, item, renderScreen, state } from "./support";
@@ -228,7 +229,7 @@ describe("HomeScreen", () => {
     });
   });
 
-  it("reloads and marks itself ready again when a pushed screen closes over it", async () => {
+  it("marks itself ready again when shown again, reading its rows again only after a change", async () => {
     let rows = 0;
     const s = await browsing({
       [`GET /profiles/${PROFILE}/home`]: () => {
@@ -237,27 +238,31 @@ describe("HomeScreen", () => {
       },
     });
     // The shell hides a tab's content under the screens pushed over it.
-    renderScreen(
-      s.model,
-      createElement(
-        "div",
-        { "data-testid": "host" },
-        createElement(
-          "div",
-          { className: "tab-content" },
-          createElement(HomeScreen, { params: {} }),
-        ),
-      ),
-    );
+    let show!: (shown: boolean) => void;
+    function Host() {
+      const [shown, setShown] = useState(true);
+      show = setShown;
+      return createElement(
+        ShownContext.Provider,
+        { value: shown },
+        createElement(HomeScreen, { params: {} }),
+      );
+    }
+    renderScreen(s.model, createElement(Host));
     await screen.findByText("Nothing here yet.");
-    const host = screen.getByTestId("host");
-    host.style.display = "none";
-    document.documentElement.dataset.ready = "detail Sprite Fright";
-    await Promise.resolve();
-    // The closed screen's cleanup takes its marker.
-    delete document.documentElement.dataset.ready;
-    host.style.display = "";
-    await waitFor(() => expect(document.documentElement.dataset.ready).toBe("home"));
+    const ready = () => document.documentElement.dataset.ready;
+    expect(ready()).toBe("home");
+    act(() => show(false));
+    expect(ready()).toBeUndefined();
+    act(() => show(true));
+    expect(ready()).toBe("home");
+    expect(rows).toBe(1);
+
+    act(() => show(false));
+    act(() => s.model.announce({ id: "a-title" }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(rows).toBe(1);
+    act(() => show(true));
     await waitFor(() => expect(rows).toBe(2));
   });
 

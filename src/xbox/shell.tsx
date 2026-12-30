@@ -1,13 +1,15 @@
 // Browsing: the top bar of tabs over the tab's screen, and screens pushed over
-// both. Focusing a tab shows it. Back closes the top pushed screen, then
-// returns to Home, then leaves the app; Y opens Search.
+// both, each kept, hidden, under the one over it. Focusing a tab shows it.
+// Back closes the top pushed screen, then returns to Home, then leaves the
+// app; Y opens Search.
 import {
   doesFocusableExist,
   getCurrentFocusKey,
   setFocus,
 } from "@noriginmedia/norigin-spatial-navigation";
 import { ok } from "@rabbit-ears/core";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ShownContext } from "../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "./focus";
 import { Icon } from "./icon";
 import { useModel } from "./model-context";
@@ -23,6 +25,7 @@ interface Pushed {
 
 let pushes = 0;
 const TAB_AREA = "shell-tabs";
+const TAB_CONTENT = "shell-tab-content";
 const PUSHED = "shell-pushed";
 /** A key no control has: focused, the D-pad moves nothing. */
 const NOWHERE = "shell-nowhere";
@@ -76,33 +79,70 @@ export function Shell() {
     setFocus("tab-search");
   });
   const top = stack[stack.length - 1];
-  const Pushed = top && ROUTES[top.route];
   return (
     <NavProvider nav={nav}>
-      {/* The D-pad would reach hidden controls too: under a pushed screen the tabs are out of its reach. */}
-      <FocusGroup
-        focusKey={TAB_AREA}
-        focusable={!top}
-        style={{ display: top ? "none" : undefined }}
-      >
+      <Layer focusKey={TAB_AREA} refocus={TAB_CONTENT} shown={!top}>
         <TabBar tabs={tabs} current={shown.key} onTab={setTab} />
-        <div className="tab-content" key={shown.key}>
-          <shown.screen params={{ library: shown.library ?? "" }} />
-        </div>
-      </FocusGroup>
-      {Pushed && (
-        <FocusGroup className="pushed" key={top.key} focusKey={PUSHED} boundary>
-          <Pushed params={top.params} />
+        <FocusGroup className="tab-content" focusKey={TAB_CONTENT}>
+          <shown.screen key={shown.key} params={{ library: shown.library ?? "" }} />
         </FocusGroup>
-      )}
+      </Layer>
+      {stack.map((p) => {
+        const Pushed = ROUTES[p.route];
+        return (
+          <Layer key={p.key} className="pushed" focusKey={pushed(p)} shown={p === top} boundary>
+            <Pushed params={p.params} />
+          </Layer>
+        );
+      })}
       {notice && (
         <Notice
           text={notice}
-          shown={top ? PUSHED : TAB_AREA}
+          shown={top ? pushed(top) : TAB_AREA}
           onDone={() => model.tell(undefined)}
         />
       )}
     </NavProvider>
+  );
+}
+
+const pushed = (p: Pushed) => `${PUSHED}-${p.key}`;
+
+/**
+ * A screen of the stack, hidden under a screen pushed over it, and out of the
+ * D-pad's reach, which would find hidden controls too. Shown again with the
+ * control that had focus gone, it gives focus back to the one it last had in
+ * refocus, else in itself.
+ */
+function Layer(p: {
+  focusKey: string;
+  refocus?: string;
+  shown: boolean;
+  className?: string;
+  boundary?: boolean;
+  children: ReactNode;
+}) {
+  const covered = useRef(false);
+  const { shown, focusKey, refocus } = p;
+  useEffect(() => {
+    if (!shown) covered.current = true;
+    else if (covered.current) {
+      covered.current = false;
+      if (!doesFocusableExist(getCurrentFocusKey())) setFocus(refocus ?? focusKey);
+    }
+  }, [shown, focusKey, refocus]);
+  return (
+    <ShownContext.Provider value={shown}>
+      <FocusGroup
+        className={p.className}
+        focusKey={focusKey}
+        focusable={shown}
+        boundary={p.boundary}
+        style={shown ? undefined : { display: "none" }}
+      >
+        {p.children}
+      </FocusGroup>
+    </ShownContext.Provider>
   );
 }
 

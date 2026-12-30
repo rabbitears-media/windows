@@ -9,9 +9,11 @@ import {
   playFile,
   seasonTile,
   seasonTitle,
+  shows,
   toggleWatched,
   videoLine,
   withYear,
+  type Detail,
   type MediaFile,
   type Track,
 } from "../src/shared/app/detail";
@@ -275,6 +277,43 @@ describe("toggleWatched", () => {
     const s = fakeServer(routes);
     await toggleWatched(s.ctx, d(state(movie.id, { watched: true, watchStep: 100 })));
     expect(s.calls[0].body).toEqual({ itemIds: [movie.id], watched: false });
+  });
+});
+
+describe("shows", () => {
+  const show = item("show");
+  const season = item("season", { parentId: show.id });
+  const other = item("season", { parentId: show.id });
+  const episode = item("episode", { parentId: season.id, showId: show.id });
+  const sibling = item("episode", { parentId: season.id, showId: show.id });
+  const later = item("episode", { parentId: other.id, showId: show.id });
+  const movie = item("movie");
+  const page = (o: Partial<Detail>): Detail => ({
+    item: movie,
+    seasons: [],
+    episodes: [],
+    files: [],
+    states: new Map(),
+    ...o,
+  });
+  const played = (e: typeof episode) => ({ id: e.id, showId: show.id });
+
+  it("names the page's own title, the episodes it lists and the show and season it is in", () => {
+    expect(shows(page({}), { id: movie.id })).toBe(true);
+    expect(shows(page({ item: show }), played(later))).toBe(true);
+    expect(shows(page({ item: season, show, episodes: [episode, sibling] }), played(sibling))).toBe(
+      true,
+    );
+    expect(shows(page({ item: episode, show, season }), { id: season.id, showId: show.id })).toBe(
+      true,
+    );
+    expect(shows(page({ item: episode, show, season }), { id: show.id })).toBe(true);
+  });
+
+  it("leaves out titles the page does not show", () => {
+    expect(shows(page({}), { id: item("movie").id })).toBe(false);
+    expect(shows(page({ item: season, show, episodes: [episode] }), played(later))).toBe(false);
+    expect(shows(page({ item: episode, show, season }), played(sibling))).toBe(false);
   });
 });
 

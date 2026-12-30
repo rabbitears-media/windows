@@ -4,13 +4,17 @@
 import type { Schemas } from "@rabbit-ears/core";
 import {
   items,
+  oneShowProgress,
   showProgress,
   title as itemTitle,
+  watchState,
   watchStates,
   type ViewerCtx,
+  type WatchState,
 } from "@rabbit-ears/core/data";
 import { join, plural, runtime, showSub } from "@rabbit-ears/core/format";
 import { containerStep, titleStep, type WatchStep } from "@rabbit-ears/core/watched";
+import type { Change } from "./model";
 
 export type ItemKind = "movie" | "show";
 
@@ -31,6 +35,8 @@ export interface Title {
   /** How far into a movie a play resumes; none for a show. */
   progress?: number;
   lastPlayedAt?: number;
+  /** A movie's runtime, which its step and progress are of. */
+  minutes?: number;
 }
 
 export type Sort = "added" | "title" | "released" | "watched";
@@ -79,36 +85,72 @@ export async function loadTitles(ctx: ViewerCtx, kind: ItemKind): Promise<Title[
     };
     if (kind === "show") {
       const p = progress?.get(i.id);
-      return {
-        ...base,
-        line: showSub(i, p?.seasons),
-        unwatched: p?.unwatched ?? 0,
-        // A show the progress omits, as a kid's an adult hides, is left unmarked.
-        step: p
-          ? (p.watchStep ??
-            containerStep({
-              total: p.episodes,
-              watched: p.episodes - p.unwatched,
-              started: p.inProgress,
-            }))
-          : 100,
-        lastPlayedAt: ms(p?.lastPlayedAt),
-      };
+      return { ...base, line: showSub(i, p?.seasons), ...showWatch(p) };
     }
-    const w = states?.get(i.id);
-    const watched = !!w?.watched;
-    const position = w?.positionMs ?? 0;
     return {
       ...base,
       line: join(runtime(minutes), year),
-      unwatched: watched ? 0 : 1,
-      step: w ? (w.watchStep ?? titleStep(watched, position, minutes && minutes * 60000)) : 0,
-      progress:
-        !watched && position > 0 && minutes ? Math.min(1, position / (minutes * 60000)) : undefined,
-      lastPlayedAt: ms(w?.lastPlayedAt),
+      minutes,
+      ...movieWatch(states?.get(i.id), minutes),
     };
   });
 }
+
+/** What a show's tile shows of its progress; a show the progress omits, as a kid's an adult hides, is left unmarked. */
+const showWatch = (p: Schemas["ShowProgress"] | undefined) => ({
+  unwatched: p?.unwatched ?? 0,
+  step: p
+    ? (p.watchStep ??
+      containerStep({
+        total: p.episodes,
+        watched: p.episodes - p.unwatched,
+        started: p.inProgress,
+      }))
+    : 100,
+  lastPlayedAt: ms(p?.lastPlayedAt),
+});
+
+/** What a movie's tile shows of its watch state. */
+function movieWatch(w: WatchState | undefined, minutes: number | undefined) {
+  const watched = !!w?.watched;
+  const position = w?.positionMs ?? 0;
+  return {
+    unwatched: watched ? 0 : 1,
+    step: w ? (w.watchStep ?? titleStep(watched, position, minutes && minutes * 60000)) : 0,
+    progress:
+      !watched && position > 0 && minutes ? Math.min(1, position / (minutes * 60000)) : undefined,
+    lastPlayedAt: ms(w?.lastPlayedAt),
+  };
+}
+
+/**
+ * Each of titles a change names, read again: a movie's watch state, a show's
+ * progress, named by the show or by its episode's or season's.
+ */
+export function reread(ctx: ViewerCtx, titles: Title[], changes: Change[]): Promise<Title[]> {
+  const named = new Set(changes.flatMap((c) => [c.id, c.showId]));
+  return Promise.all(
+    titles
+      .filter((t) => named.has(t.id))
+      .map(async (t) =>
+        t.kind === "show"
+          ? {
+              ...t,
+              // A server before one show's progress lists every show's.
+              ...showWatch(
+                await oneShowProgress(ctx, t.id).catch(() =>
+                  showProgress(ctx).then((all) => all.get(t.id)),
+                ),
+              ),
+            }
+          : { ...t, ...movieWatch(await watchState(ctx, t.id), t.minutes) },
+      ),
+  );
+}
+
+/** titles with each of fresh in place of the title of its id. */
+export const patch = (titles: Title[], fresh: Title[]) =>
+  titles.map((t) => fresh.find((f) => f.id === t.id) ?? t);
 
 /**
  * The titles that match, in the sort's order, its default direction or

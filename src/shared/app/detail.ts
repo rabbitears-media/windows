@@ -19,6 +19,7 @@ import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
 import { containerStep, countsOf, markWatched, type WatchStep } from "@rabbit-ears/core/watched";
 import { stepOf } from "./home";
 import { yearOf } from "./library";
+import type { Change } from "./model";
 import { episodeCount, episodesIn, seasonEpisodes, showProgressOf, showSeasons } from "./play-key";
 
 export interface Detail {
@@ -160,6 +161,11 @@ export function seasonTile(d: Detail, s: Item) {
     ? { count: episodeCount(d.progress, s.id), first: eps[0], step: seasonStep(d.progress, s.id) }
     : { count: eps.length, first: eps[0], step: containerStep(countsOf(eps, d.states)) };
 }
+
+/** Whether the page shows what change names: its title, an episode it lists, its show or season, or of a show any episode. */
+export const shows = (d: Detail, change: Change) =>
+  change.showId === d.item.id ||
+  [d.item, d.show, d.season, ...d.episodes].some((i) => i?.id === change.id);
 
 /** Marks the title watched when it is not all watched, else unwatched; a show or season marks its episodes. */
 export const toggleWatched = (ctx: ViewerCtx, d: Detail) =>
