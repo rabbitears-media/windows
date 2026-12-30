@@ -17,8 +17,19 @@ export const API_VERSION = "0.61.1";
  */
 export const FLOOR_VERSION = "0.52.0";
 
-/** How long Health is given to answer when asked of a mismatch. */
+/** How long a request whose answer the person waits on is given: a launch's, a server check's, a mismatch's. */
 const PATIENCE = 5_000;
+
+/** answer, or a rejection once PATIENCE has passed without it; the request itself goes on. */
+export function patiently<T>(answer: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    answer,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("No answer came in time.")), PATIENCE);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 export type Mismatch =
   /** The server is older than FLOOR_VERSION. */
@@ -86,20 +97,12 @@ export async function serverMismatch(
 ): Promise<Mismatch | undefined> {
   if (clientTooOld(refusal)) return { kind: "client-behind", host: host(base) };
   let version: unknown;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const api = createApi({ baseUrl: base + API_BASE, fetch });
-    const health = await Promise.race([
-      ok(api.GET("/health")),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Health gave no answer.")), PATIENCE);
-      }),
-    ]);
+    const health = await patiently(ok(api.GET("/health")));
     version = (health as { version?: unknown } | undefined)?.version;
   } catch (e) {
     return e instanceof SyntaxError ? { kind: "differs", host: host(base) } : undefined;
-  } finally {
-    clearTimeout(timer);
   }
   if (typeof version !== "string") return { kind: "differs", host: host(base) };
   return precedes(version, FLOOR_VERSION)

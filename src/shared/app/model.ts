@@ -21,6 +21,7 @@ import {
   API_VERSION,
   checked,
   leastMe,
+  patiently,
   refusedOwn,
   serverMismatch,
   unauthorized,
@@ -247,10 +248,10 @@ export class AppModel {
     await ok(this.api.POST("/me/lock")).catch(() => {});
   }
 
-  /** Signs out here and on the server. */
-  async signOut() {
+  /** Signs out here at once, then on the server, whose answer nothing waits on. */
+  signOut() {
     const api = this.client;
-    if (api) await ok(api.POST("/auth/sign-out")).catch(() => {});
+    const token = this.token;
     for (const key of Object.values(KEYS)) this.o.storage.set(key);
     this.client = undefined;
     this.token = undefined;
@@ -258,6 +259,11 @@ export class AppModel {
     this.me = undefined;
     this.profile = undefined;
     this.go({ kind: "server" });
+    // Its own Authorization: the client's token is already forgotten.
+    if (api)
+      ok(api.POST("/auth/sign-out", { headers: { Authorization: `Bearer ${token}` } })).catch(
+        () => {},
+      );
   }
 
   /** Reports e, and shows message when given. */
@@ -292,7 +298,7 @@ export class AppModel {
   }
 
   /**
-   * The household as the server has it now; out of reach, as kept. Only the
+   * The household as the server has it now; out of reach or slow to answer, as kept. Only the
    * server's own unauthorized signs out; a proxy's 401 does not. A Me that
    * can't be used, or the server's own refusal, is a mismatch when the
    * server's Health names one, else as out of reach. Health is asked for
@@ -302,7 +308,7 @@ export class AppModel {
     let me: unknown;
     let refusal: unknown;
     try {
-      me = await ok(this.api.GET("/me"));
+      me = await patiently(ok(this.api.GET("/me")));
     } catch (e) {
       if (unauthorized(e)) return this.signOut();
       if (!refusedOwn(e) && !(e instanceof SyntaxError)) return;

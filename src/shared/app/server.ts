@@ -1,6 +1,7 @@
 // Finding the server a person types: over TLS first, then plain http at the
 // server's own port, which the person must accept before it is used.
 import { API_BASE, createApi, ok, type Schemas } from "@rabbit-ears/core";
+import { patiently } from "./mismatch";
 
 /** The port a server listens on for plain http unless told otherwise. */
 export const DEFAULT_PORT = 8477;
@@ -52,7 +53,7 @@ export async function findServer(
   for (const c of candidates(address)) {
     try {
       const api = createApi({ baseUrl: c.base + API_BASE, fetch });
-      const health = await ok(api.GET("/health"));
+      const health = await patiently(ok(api.GET("/health")));
       if (health.status === "ok") return { ...c, health };
     } catch {
       // The next candidate, or none.

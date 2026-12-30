@@ -1,7 +1,7 @@
 // The app model from launch to a profile, against a fake server: what it keeps,
 // what it asks the server, and which screen it moves to.
 import { Reporter } from "@rabbit-ears/core/report";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_VERSION } from "../src/shared/app/mismatch";
 import { AppModel, type ClientName, type Storage } from "../src/shared/app/model";
 import { findServer } from "../src/shared/app/server";
@@ -43,6 +43,11 @@ async function fetch(req: Request): Promise<Response> {
 
 const model = (client: ClientName = "xbox") =>
   new AppModel({ storage, reporter: new Reporter(), fetch, deviceModel: "Xbox", client });
+
+/** An answer that never comes, as from a server that took the request and hung. */
+const never = (() => new Promise(() => {})) as unknown as () => Response;
+
+afterEach(() => vi.useRealTimers());
 
 beforeEach(() => {
   kept = new Map();
@@ -101,6 +106,22 @@ describe("launch", () => {
     expect(m.health).toBeUndefined();
   });
 
+  it("goes to Who's watching with the kept Me when the server doesn't answer within 5 seconds", async () => {
+    vi.useFakeTimers();
+    kept.set("server", BASE);
+    kept.set("token", "t");
+    kept.set("me", JSON.stringify(me));
+    routes["GET /me"] = never;
+    const m = model();
+    const started = m.start();
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(m.phase.kind).toBe("starting");
+    await vi.advanceTimersByTimeAsync(1);
+    await started;
+    expect(m.phase.kind).toBe("who");
+    expect(m.profiles.map((p) => p.name)).toEqual(["Avery", "Kit"]);
+  });
+
   it("asks for a server again, forgetting the sign-in, when the server no longer takes the token", async () => {
     kept.set("server", BASE);
     kept.set("token", "revoked");
@@ -109,6 +130,20 @@ describe("launch", () => {
     await m.start();
     expect(m.phase.kind).toBe("server");
     expect(kept.has("token")).toBe(false);
+  });
+});
+
+describe("finding a server", () => {
+  it("asks over plain http once TLS hasn't answered within 5 seconds", async () => {
+    vi.useFakeTimers();
+    const asked: string[] = [];
+    const found = findServer("media.lan", async (req) => {
+      asked.push(new URL(req.url).origin);
+      return req.url.startsWith("https:") ? never() : json({ status: "ok", version: "0.61.1" });
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await found).toMatchObject({ base: "http://media.lan:8477", encrypted: false });
+    expect(asked).toEqual(["https://media.lan", "http://media.lan:8477"]);
   });
 });
 
@@ -198,9 +233,24 @@ describe("profiles", () => {
     const m = await signedIn();
     await m.choose(avery as never);
     await m.signOut();
-    expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/auth/sign-out", auth: "Bearer t" });
     expect([...kept.keys()]).toEqual([]);
     expect(m.phase.kind).toBe("server");
+    await vi.waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({
+        method: "POST",
+        path: "/auth/sign-out",
+        auth: "Bearer t",
+      }),
+    );
+  });
+
+  it("signs out here at once, without waiting on the server", async () => {
+    routes["POST /auth/sign-out"] = never;
+    const m = await signedIn();
+    m.signOut();
+    expect([...kept.keys()]).toEqual([]);
+    expect(m.phase.kind).toBe("server");
+    expect(m.me).toBeUndefined();
   });
 });
 
