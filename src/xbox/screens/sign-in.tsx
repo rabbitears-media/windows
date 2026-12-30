@@ -11,17 +11,11 @@ import { useCommand } from "../nav";
 import { useReady } from "../ready";
 import { Brand, Page } from "./page";
 
+// The link runs here, not in LinkView, so a look at the password sign-in keeps its code: a device
+// can't withdraw a link, and the server refuses more than a few pending at once.
 export function SignInScreen({ found }: { found: Found }) {
-  const [password, setPassword] = useState(false);
-  return password ? (
-    <PasswordView found={found} back={() => setPassword(false)} />
-  ) : (
-    <LinkView found={found} password={() => setPassword(true)} />
-  );
-}
-
-function LinkView({ found, password }: { found: Found; password: () => void }) {
   const model = useModel();
+  const [password, setPassword] = useState(false);
   const [state, setState] = useState<LinkState>({ kind: "starting" });
   const [attempt, setAttempt] = useState(0);
   const [qr, setQr] = useState<string>();
@@ -44,6 +38,28 @@ function LinkView({ found, password }: { found: Found; password: () => void }) {
       }),
     [model, found, attempt],
   );
+  return password ? (
+    <PasswordView found={found} back={() => setPassword(false)} />
+  ) : (
+    <LinkView
+      found={found}
+      state={state}
+      qr={qr}
+      renew={() => setAttempt((n) => n + 1)}
+      password={() => setPassword(true)}
+    />
+  );
+}
+
+function LinkView(p: {
+  found: Found;
+  state: LinkState;
+  qr?: string;
+  renew(): void;
+  password(): void;
+}) {
+  const { found, state, qr } = p;
+  const model = useModel();
   useCommand("back", () => {
     model.signOut();
   });
@@ -56,6 +72,10 @@ function LinkView({ found, password }: { found: Found; password: () => void }) {
     return () => clearInterval(timer);
   }, [expires]);
   const code = state.kind === "waiting" ? codeParts(state.link.code) : undefined;
+  const live =
+    state.kind === "starting" ||
+    state.kind === "approved" ||
+    (expires !== undefined && expires > now);
   return (
     <div className="page">
       <Brand name={found.health.serverName} />
@@ -94,8 +114,8 @@ function LinkView({ found, password }: { found: Found; password: () => void }) {
         {linkStatus(state, expires === undefined ? undefined : (expires - now) / 1000)}
       </div>
       <FocusGroup className="row" autoFocus>
-        <Button title="Get a new code" onPress={() => setAttempt((n) => n + 1)} />
-        <Button title="Sign in with a password instead" autoFocus onPress={password} />
+        {!live && <Button title="Get a new code" onPress={p.renew} />}
+        <Button title="Sign in with a password instead" autoFocus onPress={p.password} />
         <Button title="Choose another server" onPress={() => model.signOut()} />
       </FocusGroup>
     </div>
