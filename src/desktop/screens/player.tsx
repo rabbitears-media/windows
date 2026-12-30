@@ -260,7 +260,7 @@ export function PlayerPage({ params }: { params: Params }) {
   }, [shown]);
   useReady(playing && rolling && "player");
   const stream = c.stream;
-  const pill = stream && pillText(stream);
+  const pill = stream && pillText(stream, c.level);
   const length = c.durationMs ?? 0;
 
   return (

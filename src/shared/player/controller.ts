@@ -8,7 +8,7 @@ import type Hls from "hls.js";
 import { ok, serverUrl, type Api, type Schemas } from "@rabbit-ears/core";
 import { epTitle, title as itemTitle, upNext } from "@rabbit-ears/core/data";
 import { join, language } from "@rabbit-ears/core/format";
-import { levelIndex, type Stream } from "@rabbit-ears/core/quality";
+import { levelIndex, type Level, type Stream } from "@rabbit-ears/core/quality";
 import { Skips, skipMode, skipTo, type Segment, type SkipMode } from "@rabbit-ears/core/segments";
 import type { Snapshot } from "./capabilities";
 import {
@@ -83,6 +83,8 @@ export class PlayerController {
   subtitleTracks: Schemas["Track"][] = [];
   /** The intro or credits whose Skip control shows. */
   segment: Segment | undefined;
+  /** The variant hls.js has switched to in the stream in play, once it has. */
+  level: Level | undefined;
 
   private pb: Playback;
   private cur: Start;
@@ -444,6 +446,7 @@ export class PlayerController {
   private clearSource() {
     this.hls?.destroy();
     this.hls = undefined;
+    this.level = undefined;
     const v = this.video;
     if (!v) return;
     v.removeAttribute("src");
@@ -500,6 +503,10 @@ export class PlayerController {
         x.startLevel = i;
         if (!s.auto && i >= 0) x.loadLevel = i;
         x.startLoad(start);
+      });
+      x.on(H.Events.LEVEL_SWITCHED, (_e, d) => {
+        this.level = x.levels[d.level];
+        this.changed();
       });
       x.loadSource(url);
       x.attachMedia(video);

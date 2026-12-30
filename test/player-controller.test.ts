@@ -107,7 +107,11 @@ function fakeVideo() {
 }
 
 class FakeHls {
-  static Events = { ERROR: "hlsError", MANIFEST_PARSED: "hlsManifestParsed" };
+  static Events = {
+    ERROR: "hlsError",
+    MANIFEST_PARSED: "hlsManifestParsed",
+    LEVEL_SWITCHED: "hlsLevelSwitched",
+  };
   static made: FakeHls[] = [];
   handlers: Record<string, (e: string, d: unknown) => void> = {};
   levels: { height: number; bitrate: number; videoCodec?: string; audioCodec?: string }[] = [];
@@ -1123,6 +1127,26 @@ describe("throughput", () => {
     s.video.fire("waiting");
     await settle();
     expect(keys(s.calls)).not.toContain(EVENTS);
+  });
+
+  it("names the level hls.js switches to, until another stream plays", async () => {
+    const floor = hlsStream({ positionMs: 95_000, streamUrl: "/api/v2/streams/k/1/master.m3u8" });
+    const { c } = await rolling(hlsStream(), {
+      [THROUGHPUT]: json({ action: "restart", stream: floor }),
+    });
+    const h = FakeHls.made[0];
+    h.levels = [
+      { height: 720, bitrate: 3e6 },
+      { height: 1080, bitrate: 8e6 },
+    ];
+    const changed = vi.fn();
+    c.subscribe(changed);
+    h.handlers[FakeHls.Events.LEVEL_SWITCHED]("", { level: 0 });
+    expect(c.level).toEqual({ height: 720, bitrate: 3e6 });
+    expect(changed).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(FakeHls.made).toHaveLength(2);
+    expect(c.level).toBeUndefined();
   });
 
   it("plays the stream a throughput answer restarts with", async () => {

@@ -306,6 +306,63 @@ describe("PlayerPage", () => {
     expect(body).not.toHaveProperty("index");
   });
 
+  it("names the rung hls.js plays in Auto on the quality pill", async () => {
+    const handlers: Record<string, (e: string, d: unknown) => void> = {};
+    vi.doMock("hls.js", () => ({
+      default: class {
+        static Events = {
+          ERROR: "hlsError",
+          MANIFEST_PARSED: "hlsManifestParsed",
+          LEVEL_SWITCHED: "hlsLevelSwitched",
+        };
+        levels = [
+          { width: 1280, height: 720, bitrate: 3e6 },
+          { width: 1920, height: 1080, bitrate: 8e6 },
+        ];
+        on = (e: string, fn: (e: string, d: unknown) => void) => (handlers[e] = fn);
+        loadSource() {}
+        attachMedia() {}
+        destroy() {}
+      },
+    }));
+    vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
+    const { view } = world(
+      { id: ITEM },
+      {
+        "POST /playback/sessions": json(
+          {
+            sessionId: SESSION,
+            mediaFileId: "0190a000-0000-7000-8000-000000000009",
+            entry: {
+              position: 0,
+              verdict: "video_transcode",
+              videoAction: "convert",
+              audioAction: "copy",
+              subtitleAction: "none",
+              bad: false,
+            },
+            streamUrl: "/api/v2/streams/k/0/master.m3u8",
+            streamKind: "hls",
+            positionMs: 0,
+            auto: true,
+            negotiated: { verdict: "video_transcode", width: 1920, height: 1080, bitrate: 8e6 },
+            rungs: [],
+            sidecars: [],
+          },
+          201,
+        ),
+      },
+    );
+    await flush();
+    // hls.js comes by a dynamic import, which takes real time the fake timers do not move.
+    await act(() => vi.dynamicImportSettled());
+    const pill = () => view.container.querySelector(".player-pill")!.textContent;
+    expect(pill()).toBe("1080p · Auto · 8 Mb/s");
+    await act(async () => handlers.hlsLevelSwitched("", { level: 0 }));
+    expect(pill()).toBe("720p · Auto · 3 Mb/s");
+    vi.doUnmock("hls.js");
+  });
+
   describe("at the end", () => {
     const NEXT = "0190a000-0000-7000-8000-00000000000a";
     const UP_NEXT = `GET /profiles/${PROFILE}/up-next/${ITEM}`;
