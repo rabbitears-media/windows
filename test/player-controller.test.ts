@@ -593,6 +593,25 @@ describe("closing", () => {
     expect(calls.at(-1)).toMatchObject({ key: END, query: { positionMs: "2520000" } });
   });
 
+  it("names the title played, with its show, once the server has where its session ended", async () => {
+    const SHOW = "0190a000-0000-7000-8000-00000000000b";
+    const ended: boolean[] = [];
+    const played = vi.fn(() => void ended.push(keys(calls).includes(END)));
+    const { c, calls, video } = setup(
+      stream(),
+      { played },
+      {
+        [`GET /items/${ITEM}`]: json({ id: ITEM, kind: "episode", parsedTitle: "x", showId: SHOW }),
+      },
+    );
+    await c.open(video.v);
+    await settle();
+    expect(played).not.toHaveBeenCalled();
+    await c.close();
+    expect(played.mock.calls).toEqual([[{ id: ITEM, showId: SHOW }]]);
+    expect(ended).toEqual([true]);
+  });
+
   it("ends a session the server answers after the viewer has left, without playing it", async () => {
     let answer!: () => void;
     const { c, calls, video } = setup(stream(), {
@@ -825,6 +844,16 @@ describe("up next", () => {
     expect(c.upNext).toBeUndefined();
     expect(c.title).toBe("Next one");
     expect(video.v.play).toHaveBeenCalled();
+  });
+
+  it("names each title played: the one that ended, then the next once closed", async () => {
+    const played = vi.fn();
+    const { c } = await ends({ askNext: true, played }, { [UP_NEXT]: next() });
+    expect(played.mock.calls).toEqual([[{ id: ITEM }]]);
+    await c.playNext();
+    await settle();
+    await c.close();
+    expect(played.mock.calls).toEqual([[{ id: ITEM }], [{ id: NEXT }]]);
   });
 
   it("plays the next movie of the collection in it", async () => {

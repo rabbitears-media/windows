@@ -74,6 +74,7 @@ export function PlayerPage({ params }: { params: Params }) {
         xbox: false,
         askNext: !params.alone,
         skipModes: () => model.profile ?? {},
+        played: (title) => model.announce(title),
       }),
   );
   const [, redraw] = useReducer((n: number) => n + 1, 0);

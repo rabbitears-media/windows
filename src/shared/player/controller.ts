@@ -61,6 +61,8 @@ export interface ControllerOptions {
   askNext?: boolean;
   /** The playing profile's intro and credits modes; each absent one is button. */
   skipModes?: () => { introSkip?: SkipMode; creditsSkip?: SkipMode };
+  /** Each title played, with its show, once the server has where its session ended. */
+  played?: (title: { id: string; showId?: string }) => void;
 }
 
 export const NO_WAY = "No way to play this on this device.";
@@ -110,6 +112,8 @@ export class PlayerController {
   // The file in play's segments, once it has been read.
   private skips: Skips | undefined;
   private fileMs: number | undefined;
+  // The show of the item in play, once it is read.
+  private showId: string | undefined;
 
   constructor(private o: ControllerOptions) {
     this.cur = {
@@ -273,6 +277,7 @@ export class PlayerController {
     this.clearSource();
     this.changed();
     await this.pb.end(at).catch((e) => this.o.report("player.end", e));
+    if (at !== undefined) this.o.played?.({ id: this.cur.itemId, showId: this.showId });
   }
 
   private changed() {
@@ -363,6 +368,7 @@ export class PlayerController {
       const item = await ok(this.o.api.GET("/items/{itemId}", { params: { path: { itemId } } }));
       const edition = item.editions?.find((e) => (editionId ? e.id === editionId : e.isDefault));
       const minutes = item.metadata?.runtimeMinutes;
+      this.showId = item.showId;
       this.runtimeMs = edition?.runtimeMs ?? (minutes ? minutes * 60_000 : undefined);
       if (item.kind === "episode") {
         this.title = item.showTitle ?? itemTitle(item);
@@ -389,6 +395,7 @@ export class PlayerController {
     const pb = this.pb;
     const cur = this.cur;
     await pb.end(this.durationMs).catch((e) => this.o.report("player.end", e));
+    this.o.played?.({ id: cur.itemId, showId: this.showId });
     const ctx = { api: this.o.api, profile: { id: this.o.profileId } };
     const n = await upNext(ctx, cur.itemId, cur).catch((e) => this.o.report("player.next", e));
     if (this.phase !== "playing" || this.pb !== pb) return;

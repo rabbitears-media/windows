@@ -73,6 +73,7 @@ function world(
     url: () => undefined,
     fetch: vi.fn(async () => new Response("WEBVTT")),
     fail: vi.fn(),
+    announce: vi.fn(),
   } as unknown as AppModel;
   const nav: Nav = { push: vi.fn(), back: vi.fn(), section: vi.fn() };
   const view = render(
@@ -252,13 +253,14 @@ describe("PlayerPage", () => {
     expect(view.getByRole("button", { name: "Unmute" })).toBeTruthy();
   });
 
-  it("leaves on Escape, ending the session", async () => {
-    const { calls, nav } = world();
+  it("leaves on Escape, ending the session, and then names what played", async () => {
+    const { calls, nav, model } = world();
     await flush();
     await press("Escape");
     await flush();
     expect(nav.back).toHaveBeenCalled();
     expect(calls).toContain(`DELETE /playback/sessions/${SESSION}`);
+    expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
   });
 
   it("names the title on Windows' media controls, whose keys play, pause and skip", async () => {

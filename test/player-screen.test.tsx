@@ -82,6 +82,7 @@ function world(
     subscribe: () => () => {},
     fetch: vi.fn(async () => new Response("WEBVTT")),
     fail: vi.fn(),
+    announce: vi.fn(),
   } as unknown as AppModel;
   const nav: Nav = { push: vi.fn(), pop: vi.fn(), tab: vi.fn() };
   const view = render(
@@ -269,7 +270,7 @@ describe("PlayerScreen", () => {
   });
 
   it("Back cancels a pending position, then ends the session where it is and closes", async () => {
-    const { video, st, calls, nav } = world({ id: ITEM });
+    const { video, st, calls, nav, model } = world({ id: ITEM });
     await flush();
     st.currentTime = 200;
     await act(async () => void video.dispatchEvent(new Event("timeupdate")));
@@ -285,6 +286,7 @@ describe("PlayerScreen", () => {
       key: `DELETE /playback/sessions/${SESSION}`,
       query: { positionMs: "201000" },
     });
+    expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
   });
 
   describe("at the end", () => {

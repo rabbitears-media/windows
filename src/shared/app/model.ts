@@ -61,6 +61,15 @@ export function pinError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/**
+ * A title whose watch state this app changed: a movie or episode played, or a
+ * title marked watched or unwatched. showId is an episode's or season's show.
+ */
+export interface Change {
+  id: string;
+  showId?: string;
+}
+
 /** Which of the server's clients this app is, by the spec's `device` security scheme. */
 export type ClientName = "windows" | "xbox";
 
@@ -86,12 +95,24 @@ export class AppModel {
   private token: string | undefined;
   private client: Api | undefined;
   private listeners = new Set<() => void>();
+  private watchers = new Set<(change: Change) => void>();
 
   constructor(private o: ModelOptions) {}
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Calls listener with each change this app makes to a title's watch state. */
+  onChange(listener: (change: Change) => void): () => void {
+    this.watchers.add(listener);
+    return () => this.watchers.delete(listener);
+  }
+
+  /** Tells the screens of change, so each reads again only what it names. */
+  announce(change: Change) {
+    this.watchers.forEach((l) => l(change));
   }
 
   /** The signed-in client. */
