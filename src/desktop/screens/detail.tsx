@@ -1,6 +1,7 @@
 // A title's page, as the Mac's: the art beside the header, its controls and
 // overview, then a movie's or episode's Details and what it leads to, a
 // show's seasons or a season's episodes.
+import { artKey } from "@rabbit-ears/core/artwork";
 import { MARK_UNWATCHED, MARK_WATCHED } from "@rabbit-ears/core/copy";
 import {
   epCode,
@@ -249,7 +250,7 @@ function PlayableDetail({ d, reload }: { d: Detail; reload: () => void }) {
     <>
       <div className="detail-top">
         <div className={"detail-art" + (episode ? " still" : "")}>
-          <Art path={episode ? (item.backdropUrl ?? item.posterUrl) : item.posterUrl} />
+          <Art path={artKey(item, episode)} />
           {resuming ? <Bar value={playFraction(item, d.states)} /> : null}
         </div>
         <div className="detail-info">
@@ -319,7 +320,7 @@ function RelatedCard({ item, caption, wide }: { item: Item; caption?: string; wi
           ? episodeSub(item)
           : join(runtime(item.metadata?.runtimeMinutes), yearOf(item))
       }
-      art={wide ? (item.backdropUrl ?? item.posterUrl) : item.posterUrl}
+      art={artKey(item, wide)}
       shape={wide ? "wide" : "poster"}
       width={wide ? 224 : 120}
       onOpen={() => {
@@ -479,7 +480,7 @@ function EpisodeRow(p: {
     <div className={"episode" + (p.current ? " current" : "")}>
       <button className="episode-open" aria-label={heading} onClick={p.onOpen}>
         <div className="episode-still">
-          <Art path={item.backdropUrl ?? item.posterUrl} />
+          <Art path={artKey(item, true)} />
           <WatchDot step={stepOf(state)} />
           <Bar value={playFraction(item, d.states)} />
         </div>

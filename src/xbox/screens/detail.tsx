@@ -1,6 +1,7 @@
 // Movie, show, season or episode details, by the item's kind, as on Vega: the
 // poster and header with the controls beneath, then what the title leads to.
 // A season's page lists its episodes down the right. Back pops the page.
+import { artKey } from "@rabbit-ears/core/artwork";
 import { MARK_UNWATCHED, MARK_WATCHED, TRY_AGAIN } from "@rabbit-ears/core/copy";
 import {
   epCode,
@@ -260,7 +261,7 @@ function PlayableDetail({ d, reload }: { d: Detail; reload: () => void }) {
         <div className="page detail" ref={page}>
           <div className="detail-head">
             <div className={"detail-art" + (episode ? " still" : "")}>
-              <Art path={episode ? (item.backdropUrl ?? item.posterUrl) : item.posterUrl} />
+              <Art path={artKey(item, episode)} />
               {resuming ? <Bar value={playFraction(item, d.states)} /> : null}
             </div>
             <div className="detail-info">
@@ -563,7 +564,7 @@ function EpisodeRow(p: {
       onClick={p.onPress}
     >
       <div className="episode-still">
-        <Art path={item.backdropUrl ?? item.posterUrl} />
+        <Art path={artKey(item, true)} />
         <WatchDot step={stepOf(state)} />
         <Bar value={playFraction(item, d.states)} />
       </div>
