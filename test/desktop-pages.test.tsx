@@ -94,6 +94,28 @@ describe("LibraryPage", () => {
     expect(names()).toEqual(["Alpha"]);
     expect(screen.getByText("1 of 2 movies")).toBeTruthy();
   });
+
+  it("starts another sort in its default direction", async () => {
+    const a = item("show", { parsedTitle: "Alpha", addedAt: "2026-01-01T00:00:00Z" });
+    const b = item("show", { parsedTitle: "Bravo", addedAt: "2026-02-01T00:00:00Z" });
+    const { model } = await browsing({
+      "GET /items": page([a, b]),
+      [`GET /profiles/${PROFILE}/show-progress`]: page([]),
+    });
+    show(model, <LibraryPage params={{ library: "tv" }} />);
+    const names = () =>
+      screen
+        .getAllByRole("button", { name: /^(Alpha|Bravo)$/ })
+        .map((e) => e.getAttribute("aria-label"));
+    await screen.findByText("2 shows");
+    fireEvent.click(screen.getByRole("button", { name: "Default order" }));
+    expect(names()).toEqual(["Alpha", "Bravo"]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
+      target: { value: "title" },
+    });
+    expect(names()).toEqual(["Alpha", "Bravo"]);
+    expect(screen.getByRole("button", { name: "Default order" })).toBeTruthy();
+  });
 });
 
 describe("DetailPage", () => {

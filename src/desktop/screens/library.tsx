@@ -57,7 +57,11 @@ export function LibraryPage({ params }: { params: Params }) {
           <select
             aria-label="Sort by"
             value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
+            onChange={(e) => {
+              // A new sort starts in its default direction.
+              setReversed(false);
+              setSort(e.target.value as Sort);
+            }}
           >
             {SORTS.map((s) => (
               <option key={s.key} value={s.key}>
