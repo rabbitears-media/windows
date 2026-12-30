@@ -1,7 +1,7 @@
 // A Movies or TV page, as the Mac's grid: the Unwatched filter, the count and
 // the sort over a grid of posters.
 import { ArrowDown, ArrowUp, Square, SquareCheck } from "lucide-static";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   SORTS,
   caption,
@@ -15,7 +15,7 @@ import {
 } from "../../shared/app/library";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
-import { useChanges } from "../../shared/ui/shown";
+import { useChanges, useShown } from "../../shared/ui/shown";
 import type { Params } from "../routes";
 import { Card, Message, Svg, useLoad, useOpen, usePlay } from "../ui";
 
@@ -45,7 +45,11 @@ export function LibraryPage({ params }: { params: Params }) {
   }, [kept, sort, reversed, unwatched]);
   const open = useOpen();
   const play = usePlay();
-  const shown = titles ? grid(titles, { unwatched }, sort, reversed) : [];
+  const shown = useMemo(
+    () => (titles ? grid(titles, { unwatched }, sort, reversed) : []),
+    [titles, unwatched, sort, reversed],
+  );
+  const { ref, span } = useRows(shown.length);
   useReady(titles && `library ${kind}`);
   return (
     <div className="page library">
@@ -97,12 +101,17 @@ export function LibraryPage({ params }: { params: Params }) {
       ) : !shown.length ? (
         <Message text={kind === "movie" ? "No movies match." : "No shows match."} />
       ) : (
-        <div className="grid">
-          {shown.map((t) => (
+        <div
+          className="grid"
+          ref={ref}
+          style={{ paddingTop: span.before, paddingBottom: span.after }}
+        >
+          {shown.slice(span.from, span.to).map((t) => (
             <Card
               key={t.id}
               title={t.title}
-              line={t.line}
+              // A line even when empty keeps every row as tall, as useRows counts on.
+              line={t.line || "\u00a0"}
               art={t.poster}
               step={t.step}
               progress={t.progress}
@@ -114,4 +123,64 @@ export function LibraryPage({ params }: { params: Params }) {
       )}
     </div>
   );
+}
+
+// Rows drawn past each edge of the window, so a scroll or Tab finds cards already drawn.
+const OVERSCAN = 3;
+// Cards drawn before the grid has been measured.
+const FIRST = 60;
+
+interface Span {
+  count: number;
+  from: number;
+  to: number;
+  before: number;
+  after: number;
+}
+
+const unmeasured = (count: number): Span => ({ count, from: 0, to: FIRST, before: 0, after: 0 });
+
+/**
+ * Which of a grid's count cards to draw: those of the rows near the window,
+ * with the rows above and below left as padding of their height.
+ */
+function useRows(count: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = useShown();
+  const [measured, setSpan] = useState(() => unmeasured(count));
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    if (!grid || !shown) return;
+    const measure = () => {
+      const card = grid.firstElementChild as HTMLElement | null;
+      if (!card?.offsetHeight) return;
+      const style = getComputedStyle(grid);
+      const columns = style.gridTemplateColumns.split(" ").length;
+      const stride = card.offsetHeight + parseFloat(style.rowGap);
+      const rows = Math.ceil(count / columns);
+      const top = -grid.getBoundingClientRect().top;
+      const first = Math.min(rows, Math.max(0, Math.floor(top / stride) - OVERSCAN));
+      const last = Math.min(
+        rows,
+        Math.max(first, Math.ceil((top + innerHeight) / stride) + OVERSCAN),
+      );
+      const next = {
+        count,
+        from: first * columns,
+        to: last * columns,
+        before: first * stride,
+        after: (rows - last) * stride,
+      };
+      setSpan((s) => (JSON.stringify(s) === JSON.stringify(next) ? s : next));
+    };
+    measure();
+    document.addEventListener("scroll", measure, { capture: true, passive: true });
+    addEventListener("resize", measure);
+    return () => {
+      document.removeEventListener("scroll", measure, { capture: true });
+      removeEventListener("resize", measure);
+    };
+  }, [count, shown]);
+  // A span measured for another count may hold no card to measure by.
+  return { ref, span: measured.count === count ? measured : unmeasured(count) };
 }

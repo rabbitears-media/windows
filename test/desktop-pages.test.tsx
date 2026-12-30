@@ -118,6 +118,80 @@ describe("LibraryPage", () => {
   });
 });
 
+describe("LibraryPage's grid", () => {
+  it("draws only the rows near the window, the rest left as their height", async () => {
+    // In this order by title or by when added, the two sorts the other tests leave.
+    const all = Array.from({ length: 100 }, (_, i) =>
+      item("movie", {
+        parsedTitle: `M${String(i).padStart(3, "0")}`,
+        addedAt: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
+      }),
+    );
+    const { model } = await browsing({
+      "GET /items": page(all),
+      [`GET ${STATES}`]: page(all.slice(50).map((m) => state(m.id, { watched: true }))),
+    });
+    let top = 0;
+    const style = window.getComputedStyle;
+    const stubs = [
+      vi.spyOn(window, "getComputedStyle").mockImplementation((e, p) =>
+        e.classList.contains("grid")
+          ? ({
+              gridTemplateColumns: "120px 120px 120px 120px",
+              rowGap: "16px",
+            } as CSSStyleDeclaration)
+          : style(e, p),
+      ),
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.classList.contains("tile") ? 200 : 0;
+      }),
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return { top: this.classList.contains("grid") ? top : 0 } as DOMRect;
+      }),
+    ];
+    try {
+      show(model, <LibraryPage params={{ library: "movies" }} />);
+      const filter = await screen.findByRole("button", { name: "Unwatched" });
+      await screen.findByText(/^(50 of )?100 movies$/);
+      if (filter.getAttribute("aria-pressed") === "true") fireEvent.click(filter);
+      const grid = document.querySelector<HTMLElement>(".grid")!;
+      const cards = () =>
+        [...grid.querySelectorAll(".tile-open")].map((c) => c.getAttribute("aria-label"));
+      // 216 px a row, 768 px of window and 3 rows past it: rows 0 to 7 of 25.
+      expect(cards()).toHaveLength(28);
+      expect(cards()[0]).toBe("M000");
+      expect(grid.style.paddingTop).toBe("0px");
+      expect(grid.style.paddingBottom).toBe(`${18 * 216}px`);
+
+      top = -10 * 216;
+      act(() => void fireEvent.scroll(grid));
+      // Rows 7 to 17.
+      expect(cards()).toHaveLength(40);
+      expect(cards()[0]).toBe("M028");
+      expect(grid.style.paddingTop).toBe(`${7 * 216}px`);
+      expect(grid.style.paddingBottom).toBe(`${8 * 216}px`);
+
+      // Scrolled to the end, the window is past every card the filter leaves.
+      top = -20 * 216;
+      act(() => void fireEvent.scroll(grid));
+      expect(cards()[0]).toBe("M068");
+      top = -5 * 216;
+      fireEvent.click(filter);
+      // Rows 2 to 12 of 13.
+      expect(cards()).toHaveLength(40);
+      expect(cards()[0]).toBe("M008");
+      expect(grid.style.paddingTop).toBe(`${2 * 216}px`);
+      expect(grid.style.paddingBottom).toBe(`${1 * 216}px`);
+    } finally {
+      stubs.forEach((s) => s.mockRestore());
+    }
+  });
+});
+
 describe("DetailPage", () => {
   it("plays from the start a movie not begun, and marks it watched", async () => {
     const movie = item("movie", {
