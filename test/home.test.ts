@@ -234,7 +234,7 @@ describe("HomeScreen", () => {
         ),
       ),
     );
-    await screen.findByText("Nothing here yet. Add some media on your server.");
+    await screen.findByText("Nothing here yet.");
     const host = screen.getByTestId("host");
     host.style.display = "none";
     document.documentElement.dataset.ready = "detail Sprite Fright";
@@ -249,6 +249,6 @@ describe("HomeScreen", () => {
   it("says when there is nothing to show", async () => {
     const s = await browsing({ [`GET /profiles/${PROFILE}/home`]: { rows: [] } });
     renderScreen(s.model, createElement(HomeScreen, { params: {} }));
-    await screen.findByText("Nothing here yet. Add some media on your server.");
+    await screen.findByText("Nothing here yet.");
   });
 });

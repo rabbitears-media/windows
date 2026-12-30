@@ -74,7 +74,7 @@ export function HomeScreen(_: { params: Params }) {
               <div className="message">Loading…</div>
             )
           ) : !rows.length ? (
-            <div className="message">Nothing here yet. Add some media on your server.</div>
+            <div className="message">Nothing here yet.</div>
           ) : (
             rows.map((row, i) => (
               <Row key={`${row.kind}-${row.occasion?.id ?? i}`} row={row} first={i === 0} />
