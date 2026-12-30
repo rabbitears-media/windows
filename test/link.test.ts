@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runLink, type LinkState } from "../src/shared/app/link";
 import { fakeServer, json, notFound } from "./support";
 
@@ -24,7 +24,7 @@ function linking(poll: (n: number) => Response) {
   return server;
 }
 
-/** Runs a link through `sleeps` polls, then stops polling, and gives the states it told. */
+/** Runs a link through `sleeps` polls, or until it ends, then stops it, and gives the states it told. */
 async function run(server: ReturnType<typeof fakeServer>, sleeps: number) {
   const states: LinkState[] = [];
   let slept = 0;
@@ -35,7 +35,10 @@ async function run(server: ReturnType<typeof fakeServer>, sleeps: number) {
     base: "http://s",
     deviceName: "Xbox",
     mismatch: async () => undefined,
-    onState: (s) => states.push(s),
+    onState: (s) => {
+      states.push(s);
+      if (s.kind !== "starting" && s.kind !== "waiting") done();
+    },
     sleep: () => {
       if (++slept <= sleeps) return Promise.resolve();
       done();
@@ -49,6 +52,13 @@ async function run(server: ReturnType<typeof fakeServer>, sleeps: number) {
 
 const codes = (states: LinkState[]) =>
   states.flatMap((s) => (s.kind === "waiting" ? [s.link.code] : []));
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime("2026-12-25T00:00:00Z");
+});
+
+afterEach(() => vi.useRealTimers());
 
 describe("linking with a code", () => {
   it("asks for a new link when the old one answers 404, as after its hand-over was lost", async () => {
@@ -67,5 +77,13 @@ describe("linking with a code", () => {
     expect(server.to("/device-links")).toHaveLength(1);
     expect(server.to("/device-links/l1")).toHaveLength(3);
     expect(codes(states)).toEqual(["CODE-0001"]);
+  });
+
+  it("stops waiting once the code has expired, while the server can't be reached", async () => {
+    const server = linking(() => json({ code: "internal", message: "internal error" }, 500));
+    vi.setSystemTime("2026-12-25T00:10:06Z");
+    const states = await run(server, 3);
+    expect(server.to("/device-links/l1")).toHaveLength(1);
+    expect(states.at(-1)).toEqual({ kind: "expired" });
   });
 });

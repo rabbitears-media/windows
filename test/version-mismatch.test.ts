@@ -394,7 +394,8 @@ describe("a link", () => {
     id: LINK,
     code: "ABCD-EFGH",
     link: "/link?code=ABCD-EFGH",
-    expiresAt: "2026-12-14T00:10:00Z",
+    // A code that may still be approved: one past its expiry is no longer polled through no answer.
+    expiresAt: new Date(Date.now() + 600_000).toISOString(),
     pollToken: "p",
   };
   /** The states a link goes through until it ends. */

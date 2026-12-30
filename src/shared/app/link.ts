@@ -72,8 +72,9 @@ export function runLink(o: LinkOptions): () => void {
           if (e instanceof MismatchError) return tell({ kind: "failed", message: e.message });
           // The link handed its token to a poll whose answer was lost, or is gone; it never answers again.
           if (e instanceof ApiError && e.status === 404) continue links;
-          // An unreachable server or a server error keeps waiting; the code may still be approved.
-          continue;
+          // An unreachable server or a server error keeps waiting while the code may still be approved.
+          if (Date.now() < Date.parse(link.expiresAt) + INTERVAL) continue;
+          return tell({ kind: "expired" });
         }
         if (poll.status === "pending") continue;
         if (poll.status === "approved" && poll.signIn)
