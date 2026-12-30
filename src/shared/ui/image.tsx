@@ -3,7 +3,7 @@
 // and the shell adds the token (shareSignIn in ../platform/host), so the
 // WebView caches and decodes it; in a plain browser each image is read through
 // the device's fetch, once, as an object URL.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AppModel } from "../app/model";
 import { webView } from "../platform/host";
 import { useModel } from "./model-context";
@@ -59,10 +59,28 @@ export function useImage(model: AppModel, path: string | null | undefined): stri
   return src && src.url === url ? src.src : undefined;
 }
 
-/** A server image filling its box; in the shell the WebView loads it as the box nears the screen. */
+/** A server image filling its box, loaded as the box nears the screen. */
 export function Art({ path }: { path?: string }) {
-  const src = useImage(useModel(), path);
+  const box = useRef<HTMLDivElement>(null);
+  // The shell's WebView defers each image itself. A browser without IntersectionObserver, as the
+  // unit tests' DOM, reads every image at once.
+  const [near, setNear] = useState(
+    () => webView() !== undefined || typeof IntersectionObserver === "undefined",
+  );
+  useEffect(() => {
+    const node = box.current;
+    if (!node || near) return;
+    const watch = new IntersectionObserver(
+      (seen) => seen.some((s) => s.isIntersecting) && setNear(true),
+      { rootMargin: "600px" },
+    );
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [near]);
+  const src = useImage(useModel(), near ? path : undefined);
   return (
-    <div className="art">{src && <img src={src} alt="" loading="lazy" draggable={false} />}</div>
+    <div ref={box} className="art">
+      {src && <img src={src} alt="" loading="lazy" draggable={false} />}
+    </div>
   );
 }

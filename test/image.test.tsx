@@ -1,23 +1,48 @@
-// Server art: in the shell an <img> reads the server's own address, the shell
-// adding the device's token; in a plain browser the page reads it with the token.
+// Server images: in the shell an <img> reads the server's own address, the
+// shell adding the device's token; in a plain browser the page reads it with
+// the token.
 import { Reporter } from "@rabbit-ears/core/report";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppModel } from "../src/shared/app/model";
 import type { WebView } from "../src/shared/platform/host";
 import { Art } from "../src/shared/ui/image";
 import { ModelProvider } from "../src/shared/ui/model-context";
 
-const global = globalThis as { chrome?: { webview?: WebView } };
+const global = globalThis as {
+  chrome?: { webview?: WebView };
+  IntersectionObserver?: unknown;
+};
 const createObjectURL = URL.createObjectURL;
 
 afterEach(() => {
   cleanup();
   delete global.chrome;
+  delete global.IntersectionObserver;
   URL.createObjectURL = createObjectURL;
 });
 
-async function signedIn() {
+const inShell = () =>
+  (global.chrome = { webview: { addEventListener: () => {}, postMessage: () => {} } });
+
+/** An IntersectionObserver whose boxes come near the screen when the test says. */
+function observer() {
+  const watching: ((seen: { isIntersecting: boolean }[]) => void)[] = [];
+  global.IntersectionObserver = class {
+    constructor(private seen: (seen: { isIntersecting: boolean }[]) => void) {}
+    observe() {
+      watching.push(this.seen);
+    }
+    disconnect() {}
+  };
+  return {
+    watching,
+    near: () => act(() => watching.forEach((seen) => seen([{ isIntersecting: true }]))),
+  };
+}
+
+async function signedIn(ui: ReactElement) {
   const requests: Request[] = [];
   const model = new AppModel({
     storage: { get: () => undefined, set: () => {} },
@@ -33,29 +58,37 @@ async function signedIn() {
     { base: "http://media.lan:8477", encrypted: false, health: { version: "0.61.1" } } as never,
     { token: "t", me: { profiles: [], account: { name: "Avery" } } } as never,
   );
-  render(
-    <ModelProvider model={model}>
-      <Art path="/artwork/posters/a.jpg" />
-    </ModelProvider>,
-  );
-  return { requests, img: () => document.querySelector(".art img") };
+  render(<ModelProvider model={model}>{ui}</ModelProvider>);
+  return { requests, img: () => document.querySelector("img") };
 }
 
 describe("server art", () => {
   it("in the shell is the server's own address, which the WebView loads as it nears the screen", async () => {
-    global.chrome = { webview: { addEventListener: () => {}, postMessage: () => {} } };
-    const { requests, img } = await signedIn();
+    inShell();
+    const { watching } = observer();
+    const { requests, img } = await signedIn(<Art path="/artwork/posters/a.jpg" />);
     expect(img()?.getAttribute("src")).toBe("http://media.lan:8477/artwork/posters/a.jpg");
     expect(img()?.getAttribute("loading")).toBe("lazy");
+    expect(watching).toEqual([]);
     expect(requests).toEqual([]);
   });
 
   it("in a browser is read with the device's token", async () => {
     URL.createObjectURL = vi.fn(() => "blob:poster");
-    const { requests, img } = await signedIn();
+    const { requests, img } = await signedIn(<Art path="/artwork/posters/b.jpg" />);
     await waitFor(() => expect(img()?.getAttribute("src")).toBe("blob:poster"));
     expect(requests.map((r) => [r.url, r.headers.get("Authorization")])).toEqual([
-      ["http://media.lan:8477/artwork/posters/a.jpg", "Bearer t"],
+      ["http://media.lan:8477/artwork/posters/b.jpg", "Bearer t"],
     ]);
+  });
+
+  it("in a browser is read only once its box nears the screen", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:poster");
+    const { near } = observer();
+    const { requests, img } = await signedIn(<Art path="/artwork/posters/c.jpg" />);
+    expect(requests).toEqual([]);
+    near();
+    await waitFor(() => expect(img()?.getAttribute("src")).toBe("blob:poster"));
+    expect(requests.map((r) => r.url)).toEqual(["http://media.lan:8477/artwork/posters/c.jpg"]);
   });
 });
