@@ -50,7 +50,29 @@ namespace RabbitEars.Xbox
             // The page keeps its own TV-safe margins.
             ApplicationView.GetForCurrentView().SetDesiredBoundsMode(ApplicationViewBoundsMode.UseCoreWindow);
             SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
+            Application.Current.Suspending += OnSuspending;
             Start();
+        }
+
+        // Stops the page's timers and its renderer's work while the app is suspended. The WebView
+        // resumes by itself once it shows again.
+        private async void OnSuspending(object sender, SuspendingEventArgs e)
+        {
+            var deferral = e.SuspendingOperation.GetDeferral();
+            try
+            {
+                var core = view?.CoreWebView2;
+                if (core != null && !failed) await core.TrySuspendAsync();
+            }
+            catch (Exception ex)
+            {
+                // ERROR_INVALID_STATE while the WebView still counts as visible: it then runs on.
+                Debug.WriteLine("WebView2 did not suspend: " + ex);
+            }
+            finally
+            {
+                deferral.Complete();
+            }
         }
 
         private async void Start()
