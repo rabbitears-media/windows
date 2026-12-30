@@ -40,6 +40,10 @@ public sealed partial class MainWindow : Window
     private bool failed;
     private TaskCompletionSource browserExited = new();
 
+    // The signed-in server and the device's token, as the page last named them; none after sign-out.
+    private Uri? imageServer;
+    private string? imageToken;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -130,6 +134,13 @@ public sealed partial class MainWindow : Window
         core.ContainsFullScreenElementChanged += (_, _) => SetFullScreen(core.ContainsFullScreenElement);
         core.WebMessageReceived += OnWebMessage;
         core.ProcessFailed += OnProcessFailed;
+        // The server is not known yet, and a filter added once the page has loaded may not apply to it.
+        core.AddWebResourceRequestedFilter(
+            "*",
+            CoreWebView2WebResourceContext.Image,
+            CoreWebView2WebResourceRequestSourceKinds.Document
+        );
+        core.WebResourceRequested += OnImageRequested;
 
         // A replacement after a crash gets no activation to give it the keyboard.
         WebView.Focus(FocusState.Programmatic);
@@ -215,6 +226,17 @@ public sealed partial class MainWindow : Window
                 Close();
                 return;
             }
+            if (type == "server")
+            {
+                // Cleared first, so a message that fails to parse leaves no token behind.
+                imageToken = null;
+                if (message.RootElement.TryGetProperty("token", out var token))
+                {
+                    imageServer = new Uri(message.RootElement.GetProperty("origin").GetString()!);
+                    imageToken = token.GetString();
+                }
+                return;
+            }
             if (type != "fetch")
                 return;
             request = Bridge.ParseFetch(message.RootElement);
@@ -233,6 +255,25 @@ public sealed partial class MainWindow : Window
         {
             // The page closed while the request was out; no one is left to answer.
         }
+    }
+
+    // The server answers its images only to the device's token, which an <img> cannot send. Setting
+    // no Response keeps the request on the WebView's own network stack and HTTP cache.
+    private void OnImageRequested(CoreWebView2 core, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        if (
+            imageToken is null
+            || !Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var uri)
+            || Uri.Compare(
+                uri,
+                imageServer,
+                UriComponents.SchemeAndServer,
+                UriFormat.Unescaped,
+                StringComparison.OrdinalIgnoreCase
+            ) != 0
+        )
+            return;
+        e.Request.Headers.SetHeader("Authorization", "Bearer " + imageToken);
     }
 
     private void SetFullScreen(bool fullScreen)

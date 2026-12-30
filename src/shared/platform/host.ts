@@ -1,7 +1,8 @@
-// What the page asks of the device it runs on. On an Xbox the page runs in the
-// shell's WebView2 (shell/), which carries its requests to the server: the
-// server's API answers no other origin, and the bundled page has its own. In a
-// browser, as in development and the screenshot run, the page fetches itself.
+// What the page asks of the device it runs on. In the shell's WebView2
+// (shells/) the shell carries the page's API requests to the server, whose API
+// answers no other origin, and adds the device's token to the page's requests
+// for the server's images. In a browser, as in development and the screenshot
+// run, the page fetches both itself.
 
 type Fetch = (req: Request) => Promise<Response>;
 
@@ -87,6 +88,20 @@ export function bridgeFetch(view: WebView): Fetch {
 export function hostFetch(): Fetch {
   const view = webView();
   return view ? bridgeFetch(view) : (req) => globalThis.fetch(req);
+}
+
+/**
+ * The server whose images the shell lets the page's <img> read, by adding the
+ * device's token to image requests on exactly that origin and to nothing else;
+ * neither field after sign-out.
+ */
+export type ServerMessage = { type: "server"; origin: string; token: string } | { type: "server" };
+
+/** Tells the shell the signed-in server and the device's token, or with neither that there is none. */
+export function shareSignIn(base?: string, token?: string) {
+  const message: ServerMessage =
+    base && token ? { type: "server", origin: new URL(base).origin, token } : { type: "server" };
+  webView()?.postMessage(message);
 }
 
 /** Leaves the app, as Back does on the first screen; a browser has nowhere to go. */

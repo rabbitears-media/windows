@@ -14,6 +14,7 @@ import {
 import type { ViewerCtx } from "@rabbit-ears/core/data";
 import { householdLabel } from "@rabbit-ears/core/format";
 import type { Reporter } from "@rabbit-ears/core/report";
+import { shareSignIn } from "../platform/host";
 import { PLATFORM } from "./link";
 import {
   API_VERSION,
@@ -245,6 +246,7 @@ export class AppModel {
     for (const key of Object.values(KEYS)) this.o.storage.set(key);
     this.client = undefined;
     this.token = undefined;
+    shareSignIn();
     this.me = undefined;
     this.profile = undefined;
     this.go({ kind: "server" });
@@ -264,6 +266,7 @@ export class AppModel {
   private connect(base: string, token: string) {
     this.base = base;
     this.token = token;
+    shareSignIn(base, token);
     this.client = createApi({
       baseUrl: base + API_BASE,
       fetch: this.o.reporter.wrap(this.fetch),

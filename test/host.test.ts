@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { Reporter } from "@rabbit-ears/core/report";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppModel } from "../src/shared/app/model";
 import {
   bridgeFetch,
   fromBase64,
@@ -8,6 +10,7 @@ import {
   type FetchReply,
   type WebView,
 } from "../src/shared/platform/host";
+import { fakeServer } from "./support";
 
 /** A shell that answers each request with what answer returns. */
 function shell(answer: (m: FetchMessage) => Omit<FetchReply, "type" | "id">) {
@@ -105,6 +108,55 @@ describe("fetch through the shell", () => {
     const { view } = shell(() => ({ status: 200, headers: [], body: toBase64(bytes) }));
     const res = await bridgeFetch(view)(new Request("http://s/i.png"));
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+  });
+});
+
+describe("telling the shell whose images to read with the device's token", () => {
+  const global = globalThis as { chrome?: { webview?: WebView } };
+  let sent: unknown[];
+  const told = () => sent.filter((m) => (m as { type?: string }).type === "server");
+  const me = { profiles: [{ id: "p", name: "Avery" }], account: { name: "Avery" } };
+  const found = (base: string) =>
+    ({ base, encrypted: true, health: { version: "0.61.1", status: "ok" } }) as never;
+
+  function app(kept = new Map<string, string>()) {
+    const server = fakeServer({ "GET /me": me, "POST /auth/sign-out": null });
+    return new AppModel({
+      storage: { get: (k) => kept.get(k), set: (k, v) => (v ? kept.set(k, v) : kept.delete(k)) },
+      reporter: new Reporter(),
+      fetch: server.fetch,
+      deviceModel: "Xbox",
+      client: "xbox",
+    });
+  }
+
+  beforeEach(() => {
+    sent = [];
+    global.chrome = { webview: { addEventListener: () => {}, postMessage: (m) => sent.push(m) } };
+  });
+  afterEach(() => delete global.chrome);
+
+  it("names the server's origin and token at each sign-in, and none at sign-out", async () => {
+    const model = app();
+    await model.signedIn(found("http://media.lan:8477"), { token: "t1", me } as never);
+    await model.signOut();
+    await model.signedIn(found("https://media.example.com"), { token: "t2", me } as never);
+    expect(told()).toEqual([
+      { type: "server", origin: "http://media.lan:8477", token: "t1" },
+      { type: "server" },
+      { type: "server", origin: "https://media.example.com", token: "t2" },
+    ]);
+  });
+
+  it("names them at launch, from the kept sign-in", async () => {
+    const kept = new Map([
+      ["server", "https://media.example.com:8443"],
+      ["token", "t3"],
+    ]);
+    await app(kept).start();
+    expect(told()).toEqual([
+      { type: "server", origin: "https://media.example.com:8443", token: "t3" },
+    ]);
   });
 });
 

@@ -5,7 +5,7 @@ import type { WatchStep } from "@rabbit-ears/core/watched";
 import { Play } from "lucide-static";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { playParams, titlePlay, type PlayRequest } from "../shared/app/play-key";
-import { useImage } from "../shared/ui/image";
+import { Art } from "../shared/ui/image";
 import { useModel } from "../shared/ui/model-context";
 import { useNav } from "./nav";
 
@@ -70,28 +70,7 @@ export function Bar({ value }: { value?: number }) {
   );
 }
 
-/** A server image filling its box, read once the box comes near the screen. */
-export function Art({ path }: { path?: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  // Without IntersectionObserver, as in the unit tests' DOM, every image is read at once.
-  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    const node = box.current;
-    if (!node || near) return;
-    const watch = new IntersectionObserver(
-      (seen) => seen.some((s) => s.isIntersecting) && setNear(true),
-      { rootMargin: "600px" },
-    );
-    watch.observe(node);
-    return () => watch.disconnect();
-  }, [near]);
-  const src = useImage(useModel(), near ? path : undefined);
-  return (
-    <div ref={box} className="art">
-      {src && <img src={src} alt="" draggable={false} />}
-    </div>
-  );
-}
+export { Art };
 
 export type Shape = "poster" | "wide";
 

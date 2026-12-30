@@ -1,8 +1,12 @@
-// Server images as object URLs. The server answers an image only to a device's
-// token, which an <img> cannot send, and on an Xbox only the shell reaches the
-// server's API; so each image is read through the device's fetch, once.
+// Server images. The server answers an image only to a device's token, which
+// an <img> cannot send. In the shell an <img> reads the server's own address
+// and the shell adds the token (shareSignIn in ../platform/host), so the
+// WebView caches and decodes it; in a plain browser each image is read through
+// the device's fetch, once, as an object URL.
 import { useEffect, useState } from "react";
 import type { AppModel } from "../app/model";
+import { webView } from "../platform/host";
+import { useModel } from "./model-context";
 
 /** How many images stay in memory; the oldest is let go past it. */
 const KEEP = 300;
@@ -36,12 +40,13 @@ export function serverImage(
   return loading;
 }
 
-/** The src of a server image path for an <img>, once read; undefined until then or without one. */
+/** The src of a server image path for an <img>; undefined without one, and in a browser until read. */
 export function useImage(model: AppModel, path: string | null | undefined): string | undefined {
   const url = model.url(path);
+  const shell = webView() !== undefined;
   const [src, setSrc] = useState<{ url: string; src: string }>();
   useEffect(() => {
-    if (!url) return;
+    if (!url || shell) return;
     let live = true;
     serverImage(url, model.fetch, model.bearer)
       .then((s) => live && setSrc({ url, src: s }))
@@ -49,6 +54,15 @@ export function useImage(model: AppModel, path: string | null | undefined): stri
     return () => {
       live = false;
     };
-  }, [url, model]);
+  }, [url, model, shell]);
+  if (shell) return url;
   return src && src.url === url ? src.src : undefined;
+}
+
+/** A server image filling its box; in the shell the WebView loads it as the box nears the screen. */
+export function Art({ path }: { path?: string }) {
+  const src = useImage(useModel(), path);
+  return (
+    <div className="art">{src && <img src={src} alt="" loading="lazy" draggable={false} />}</div>
+  );
 }

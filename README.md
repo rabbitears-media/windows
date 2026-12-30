@@ -23,10 +23,11 @@ is invited to one.
   an operation the spec lacks. `make core VERSION=<v>` moves them all to
   another release.
 - The server's API answers only its own origin, and the bundled page has
-  another, so the page hands each API and image request to the shell, which
-  makes it natively (`src/shared/platform/host.ts`). Video
-  streams, which the server opens to every origin under a stream key, load
-  in the page directly. The shells serve the page from
+  another, so the page hands each API request to the shell, which makes it
+  natively (`src/shared/platform/host.ts`). The page loads the server's
+  images itself, and the shell adds the device's token to those requests
+  alone. Video streams, which the server opens to every origin under a
+  stream key, load in the page directly. The shells serve the page from
   `http://app.rabbit-ears.internal/`: an https page could not load the
   server's plain-http media on the LAN. Page and shells change their messages
   together.

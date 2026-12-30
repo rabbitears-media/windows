@@ -19,7 +19,7 @@ namespace RabbitEars.Xbox
 {
     /// <summary>
     /// One full-screen WebView2 showing the bundled page, which reaches the
-    /// network through the shell (contract: src/shared/platform/host.ts).
+    /// server's API through the shell (contract: src/shared/platform/host.ts).
     /// </summary>
     public sealed partial class MainPage : Page
     {
@@ -38,6 +38,10 @@ namespace RabbitEars.Xbox
         private DateTime lastUnresponsive;
         private bool failed;
         private TaskCompletionSource<bool> browserExited = new TaskCompletionSource<bool>();
+
+        // The signed-in server and the device's token, as the page last named them; none after sign-out.
+        private Uri imageServer;
+        private string imageToken;
 
         public MainPage()
         {
@@ -96,6 +100,10 @@ namespace RabbitEars.Xbox
             core.PermissionRequested += (s, e) => e.State = CoreWebView2PermissionState.Deny;
             core.WebMessageReceived += OnWebMessageReceived;
             core.ProcessFailed += OnProcessFailed;
+            // The server is not known yet, and a filter added once the page has loaded may not apply to it.
+            core.AddWebResourceRequestedFilter(
+                "*", CoreWebView2WebResourceContext.Image, CoreWebView2WebResourceRequestSourceKinds.Document);
+            core.WebResourceRequested += OnImageRequested;
 
             // Focusable only once its core exists.
             Content = view;
@@ -185,6 +193,15 @@ namespace RabbitEars.Xbox
                         var reply = await bridge.Fetch(message);
                         sender.PostWebMessageAsJson(reply.Stringify());
                         break;
+                    case "server":
+                        // Cleared first, so a message that fails to parse leaves no token behind.
+                        imageToken = null;
+                        if (message.ContainsKey("token"))
+                        {
+                            imageServer = new Uri(message.GetNamedString("origin"));
+                            imageToken = message.GetNamedString("token");
+                        }
+                        break;
                     case "exit":
                         Application.Current.Exit();
                         break;
@@ -203,6 +220,18 @@ namespace RabbitEars.Xbox
                 // A message the contract does not describe, or a page already gone.
                 Debug.WriteLine("Web message failed: " + e);
             }
+        }
+
+        // The server answers its images only to the device's token, which an <img> cannot send. Setting
+        // no Response keeps the request on the WebView's own network stack and HTTP cache.
+        private void OnImageRequested(CoreWebView2 sender, CoreWebView2WebResourceRequestedEventArgs args)
+        {
+            if (imageToken == null
+                || !Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri)
+                || Uri.Compare(uri, imageServer, UriComponents.SchemeAndServer, UriFormat.Unescaped,
+                    StringComparison.OrdinalIgnoreCase) != 0)
+                return;
+            args.Request.Headers.SetHeader("Authorization", "Bearer " + imageToken);
         }
 
         // B on the controller; the page dedupes it against the Escape key it also sees.

@@ -9,9 +9,9 @@ using Windows.Web.Http.Filters;
 namespace RabbitEars.Xbox
 {
     /// <summary>
-    /// Performs the page's requests: the server's API answers no origin but its
-    /// own, so the page cannot fetch it directly. Each request and response is
-    /// carried whole, its body base64 (contract: src/shared/platform/host.ts).
+    /// Performs the page's API requests: the server's API answers no origin but
+    /// its own, so the page cannot fetch it directly. Each request and response
+    /// is carried whole, its body base64 (contract: src/shared/platform/host.ts).
     /// </summary>
     internal sealed class FetchBridge
     {
@@ -33,6 +33,8 @@ namespace RabbitEars.Xbox
                 // As the page's own cross-origin fetch would: the token travels in headers.
                 CookieUsageBehavior = HttpCookieUsageBehavior.NoCookies,
             };
+            // The API's answers carry no Cache-Control or validators; a cache answering a read by its
+            // own heuristics could show watch states and lists that have since changed.
             filter.CacheControl.ReadBehavior = HttpCacheReadBehavior.MostRecent;
             client = new HttpClient(filter);
         }

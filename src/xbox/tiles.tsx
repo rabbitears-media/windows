@@ -14,12 +14,11 @@ import {
   useEffect,
   useId,
   useRef,
-  useState,
   type ReactNode,
   type RefObject,
 } from "react";
 import { playParams, titlePlay, type PlayRequest } from "../shared/app/play-key";
-import { useImage } from "../shared/ui/image";
+import { Art } from "../shared/ui/image";
 import { isGroup, useFocusRef } from "./focus";
 import { WatchMark } from "./icon";
 import { useModel } from "./model-context";
@@ -82,28 +81,7 @@ export function Bar({ value }: { value?: number }) {
   );
 }
 
-/** A server image filling its box, read once the box comes near the screen. */
-export function Art({ path, className }: { path?: string; className?: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  // Without IntersectionObserver, as in the unit tests' DOM, every image is read at once.
-  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    const node = box.current;
-    if (!node || near) return;
-    const watch = new IntersectionObserver(
-      (seen) => seen.some((s) => s.isIntersecting) && setNear(true),
-      { rootMargin: "600px" },
-    );
-    watch.observe(node);
-    return () => watch.disconnect();
-  }, [near]);
-  const src = useImage(useModel(), near ? path : undefined);
-  return (
-    <div ref={box} className={"art" + (className ? ` ${className}` : "")}>
-      {src && <img src={src} alt="" />}
-    </div>
-  );
-}
+export { Art };
 
 export interface TileProps {
   title: string;
