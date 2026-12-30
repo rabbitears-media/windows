@@ -22,6 +22,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot '../sign.ps1')
 
 $shell = $PSScriptRoot
 $repo = (Resolve-Path (Join-Path $shell '../..')).Path
@@ -105,23 +106,11 @@ $properties = @(
     '/p:AppxPackageSigningEnabled=false'
 )
 
-# A sideload package's Publisher must be its signing certificate's subject: the PFX's, else the
-# committed manifest's, which the throwaway certificate takes.
-$publisher = $null
+$certificate = $null
 if ($Mode -eq 'SideloadOnly') {
     $properties += '/p:GenerateTestArtifacts=true'
-    if ($env:WINDOWS_SIGNING_PFX_BASE64) {
-        $pfxBytes = [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64)
-        $loaded = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
-            $pfxBytes, [string]$env:WINDOWS_SIGNING_PFX_PASSWORD, 'EphemeralKeySet')
-        $publisher = $loaded.Subject
-        $thumbprint = $loaded.Thumbprint
-        $cer = $loaded.Export('Cert')
-        $loaded.Dispose()
-    } else {
-        $publisher = ([xml](Get-Content $manifest -Raw)).Package.Identity.Publisher
-    }
-    Write-Host "Publisher $publisher"
+    $certificate = Get-SigningCertificate $manifest
+    Write-Host "Publisher $($certificate.Publisher)"
 }
 
 # Stamped for this build only, so the committed manifest stays as written.
@@ -129,7 +118,7 @@ $original = Get-Content $manifest -Raw
 try {
     [xml]$xml = $original
     $xml.Package.Identity.Version = $version
-    if ($publisher) { $xml.Package.Identity.Publisher = $publisher }
+    if ($certificate) { $xml.Package.Identity.Publisher = $certificate.Publisher }
     $xml.Save($manifest)
     if (Test-Path $out) { Remove-Item $out -Recurse -Force }
     & $msbuild $project /restore /nologo /verbosity:minimal @properties
@@ -151,37 +140,13 @@ if ($Mode -eq 'SideloadOnly') {
     $signTool = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin\10.*\x64\signtool.exe') |
         Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1 -ExpandProperty FullName
     if (-not $signTool) { throw 'signtool.exe is missing: install the Windows SDK' }
-    # signtool signs from the user's store, which holds the certificate and its key only while it
-    # signs unless the user keeps them there; given the PFX file instead, signtool would leave a
-    # copy of the key behind on every call.
-    $added = $null
-    try {
-        if ($env:WINDOWS_SIGNING_PFX_BASE64) {
-            Write-Host 'Signing with the PFX in WINDOWS_SIGNING_PFX_BASE64'
-            if (-not (Test-Path "Cert:\CurrentUser\My\$thumbprint")) {
-                $added = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
-                    $pfxBytes, [string]$env:WINDOWS_SIGNING_PFX_PASSWORD, 'PersistKeySet, UserKeySet')
-                $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
-                $store.Open('ReadWrite')
-                $store.Add($added)
-                $store.Close()
-            }
-        } else {
-            $added = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature `
-                -FriendlyName 'Rabbit Ears Xbox sideload' -CertStoreLocation Cert:\CurrentUser\My `
-                -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-            Write-Host "Signing with a throwaway self-signed certificate, $($added.Thumbprint)"
-            $thumbprint = $added.Thumbprint
-            $cer = $added.Export('Cert')
-        }
-        # The RFC 3161 timestamp keeps the signature valid after the certificate expires.
-        & $signTool sign /v /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /sha1 $thumbprint $package.FullName
-    } finally {
-        if ($added) { Remove-Item "Cert:\CurrentUser\My\$($added.Thumbprint)" -DeleteKey -Verbose }
+    Invoke-Signing $certificate 'Rabbit Ears Xbox sideload' {
+        param($sign)
+        & $signTool @sign $package.FullName
     }
     # Device Portal installs the package with this, to trust its signature.
     $path = Join-Path $package.Directory "$($package.BaseName).cer"
-    [System.IO.File]::WriteAllBytes($path, $cer)
+    [System.IO.File]::WriteAllBytes($path, $certificate.Cer)
     Write-Host "Wrote $path"
 } elseif (-not (Get-ChildItem $out -Recurse -Filter *.msixupload)) {
     throw "No .msixupload in $out"

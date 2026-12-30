@@ -27,6 +27,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot '../sign.ps1')
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $Shell = $PSScriptRoot
@@ -123,23 +124,10 @@ Write-Host "PowerShell $($PSVersionTable.PSVersion)"
 Write-Host "MakeAppx $makeAppx"
 Write-Host "SignTool $signTool"
 
-# In a sideload package, Publisher must be the signing certificate's subject: the PFX's, else
-# the committed manifest's, which the throwaway certificate takes.
-$publisher = $null
+$certificate = $null
 if ($Mode -eq 'SideloadOnly') {
-    if ($env:WINDOWS_SIGNING_PFX_BASE64) {
-        $pfxBytes = [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64)
-        $loaded = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
-            $pfxBytes, [string]$env:WINDOWS_SIGNING_PFX_PASSWORD, 'EphemeralKeySet')
-        $publisher = $loaded.Subject
-        $thumbprint = $loaded.Thumbprint
-        $cer = $loaded.Export('Cert')
-        $loaded.Dispose()
-    }
-    else {
-        $publisher = ([xml](Get-Content $Manifest -Raw)).Package.Identity.Publisher
-    }
-    Write-Host "Publisher $publisher"
+    $certificate = Get-SigningCertificate $Manifest
+    Write-Host "Publisher $($certificate.Publisher)"
 }
 
 Remove-Item $Out, $Stage -Recurse -Force -ErrorAction SilentlyContinue
@@ -155,7 +143,7 @@ $original = Get-Content $Manifest -Raw
 try {
     [xml]$xml = $original
     $xml.Package.Identity.Version = $Version
-    if ($publisher) { $xml.Package.Identity.Publisher = $publisher }
+    if ($certificate) { $xml.Package.Identity.Publisher = $certificate.Publisher }
     $xml.Save($Manifest)
 
     Push-Location $Shell
@@ -194,41 +182,13 @@ finally {
 
 $bundle = Join-Path $Out "${Name}_$Version.msixbundle"
 if ($Mode -eq 'SideloadOnly') {
-    # signtool signs from the user's store, which holds the certificate and its key only while it
-    # signs unless the user keeps them there; given the PFX file instead, signtool would leave a
-    # copy of the key behind on every call.
-    $added = $null
-    try {
-        if ($env:WINDOWS_SIGNING_PFX_BASE64) {
-            Write-Host 'Signing with the PFX in WINDOWS_SIGNING_PFX_BASE64'
-            if (-not (Test-Path "Cert:\CurrentUser\My\$thumbprint")) {
-                $added = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
-                    $pfxBytes, [string]$env:WINDOWS_SIGNING_PFX_PASSWORD, 'PersistKeySet, UserKeySet')
-                $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
-                $store.Open('ReadWrite')
-                $store.Add($added)
-                $store.Close()
-            }
-        }
-        else {
-            $added = New-SelfSignedCertificate -Type Custom -Subject $publisher `
-                -KeyUsage DigitalSignature -FriendlyName "$Name sideload (throwaway)" `
-                -CertStoreLocation 'Cert:\CurrentUser\My' `
-                -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-            Write-Host "Signing with a throwaway self-signed certificate, $($added.Thumbprint)"
-            $thumbprint = $added.Thumbprint
-            $cer = $added.Export('Cert')
-        }
-        # The RFC 3161 timestamp keeps the signatures valid after the certificate expires.
-        $sign = @('sign', '/v', '/fd', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256', '/sha1', $thumbprint)
+    Invoke-Signing $certificate "$Name sideload (throwaway)" {
+        param($sign)
         Get-ChildItem $bundleDir -Filter *.msix | ForEach-Object { & $signTool @sign $_.FullName }
         & $makeAppx bundle /o /bv $Version /d $bundleDir /p $bundle
         & $signTool @sign $bundle
     }
-    finally {
-        if ($added) { Remove-Item "Cert:\CurrentUser\My\$($added.Thumbprint)" -DeleteKey -Verbose }
-    }
-    [IO.File]::WriteAllBytes((Join-Path $Out "$Name.cer"), $cer)
+    [IO.File]::WriteAllBytes((Join-Path $Out "$Name.cer"), $certificate.Cer)
 
     # Framework-dependent: a machine without this Windows App Runtime installs it first.
     [xml]$project = Get-Content (Join-Path $Shell "$Name.csproj") -Raw

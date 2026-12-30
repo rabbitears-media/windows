@@ -23,8 +23,10 @@
 
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
-    <!-- dist/, copied in by package.ps1 and served to the WebView2 from the package. -->
-    <Content Include="web\**\*" />
+    <!-- dist/, copied in by package.ps1 and served to the WebView2 from the package: the desktop
+         app's page alone, not xbox.html, nor the script and stylesheet Vite names
+         xbox-<8-character hash>. -->
+    <Content Include="web\**\*" Exclude="web\xbox.html;web\assets\xbox-????????.*" />
   </ItemGroup>
 
   <ItemGroup>

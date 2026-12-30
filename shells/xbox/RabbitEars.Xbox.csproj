@@ -64,9 +64,10 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Properties\Default.rd.xml" />
-    <!-- Both drawn and copied by package.ps1 before the build. -->
+    <!-- Both drawn and copied by package.ps1 before the build; of the page, the Xbox app's alone:
+         not desktop.html, nor the script and stylesheet Vite names desktop-<8-character hash>. -->
     <Content Include="Assets\*.png" />
-    <Content Include="web\**\*" />
+    <Content Include="web\**\*" Exclude="web\desktop.html;web\assets\desktop-????????.*" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml">
