@@ -12,6 +12,7 @@ import {
   watchState,
   watchStates,
   type Item,
+  type WatchState,
   type ViewerCtx,
 } from "@rabbit-ears/core/data";
 
@@ -28,8 +29,11 @@ export interface PlayRequest {
   collectionId?: string;
 }
 
-export const resumeOrStart = (id: string, resumes: boolean): PlayRequest =>
-  resumes ? { id } : { id, positionMs: 0 };
+export const resumeOrStart = (id: string, resumes: boolean, editionId?: string): PlayRequest =>
+  resumes ? { id, editionId } : { id, positionMs: 0, editionId };
+
+/** The edition a saved position belongs to; a Resume or Start over plays that one. */
+export const savedEdition = (w?: WatchState) => (inProgress(w) ? w?.editionId : undefined);
 
 /** The player route's params; `alone`, as Search plays, lets nothing follow it. */
 export function playParams(r: PlayRequest, alone?: boolean): Record<string, string> {
@@ -106,5 +110,6 @@ export async function titlePlay(
     const target = playTarget(episodes, states);
     return target && resumeOrStart(target.episode.id, target.resume);
   }
-  return resumeOrStart(item.id, inProgress(await watchState(ctx, item.id)));
+  const w = await watchState(ctx, item.id);
+  return resumeOrStart(item.id, inProgress(w), savedEdition(w));
 }

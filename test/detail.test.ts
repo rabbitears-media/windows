@@ -294,12 +294,27 @@ describe("specs", () => {
         },
       ],
     });
-    expect(playFile({ item: movie, files: [large, small] })).toBe(small);
+    expect(playFile({ item: movie, files: [large, small], states: new Map() })).toBe(small);
+  });
+
+  it("plays the edition the saved position belongs to", () => {
+    const movie = item("movie", {
+      editions: [
+        { id: "e1", name: "Theatrical", isDefault: true, copies: [{ mediaFileId: small.id }] },
+        { id: "e2", name: "Extended", isDefault: false, copies: [{ mediaFileId: large.id }] },
+      ],
+    });
+    const at = (w?: ReturnType<typeof state>) =>
+      playFile({ item: movie, files: [small, large], states: new Map(w ? [[movie.id, w]] : []) });
+    expect(at(state(movie.id, { positionMs: 1000, editionId: "e2" }))).toBe(large);
+    // Not in progress, the default.
+    expect(at(state(movie.id, { editionId: "e2" }))).toBe(small);
+    expect(at()).toBe(small);
   });
 
   it("plays the largest file when the editions are not known", () => {
-    expect(playFile({ item: item("movie"), files: [small, large] })).toBe(large);
-    expect(playFile({ item: item("movie"), files: [] })).toBeUndefined();
+    expect(playFile({ item: item("movie"), files: [small, large], states: new Map() })).toBe(large);
+    expect(playFile({ item: item("movie"), files: [], states: new Map() })).toBeUndefined();
   });
 
   it("names audio by language and sound", () => {
@@ -387,6 +402,32 @@ describe("DetailScreen", () => {
     expect(s.to(`${STATES}/batch`)[0].body).toEqual({ itemIds: [movie.id], watched: true });
     expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start over" })).toBeNull();
+  });
+
+  it("resumes and starts over a movie in the edition its position was saved in", async () => {
+    const movie = item("movie", {
+      metadata: { ...meta, title: "Sprite Fright" },
+      editions: [
+        { id: "e1", name: "Theatrical", isDefault: true, copies: [] },
+        { id: "e2", name: "Extended", isDefault: false, copies: [] },
+      ],
+    });
+    const s = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: state(movie.id, { positionMs: 60000, editionId: "e2" }),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([]),
+    });
+    const { pushes } = renderScreen(
+      s.model,
+      createElement(DetailScreen, { params: { id: movie.id } }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    expect(pushes).toEqual([
+      { route: "player", params: { id: movie.id, edition: "e2" } },
+      { route: "player", params: { id: movie.id, positionMs: "0", edition: "e2" } },
+    ]);
   });
 
   it("lists a season's episodes, Play naming the episode it plays", async () => {

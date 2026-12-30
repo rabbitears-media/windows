@@ -14,6 +14,28 @@ describe("titlePlay", () => {
     expect(await titlePlay(s.ctx, movie)).toEqual({ id: movie.id });
   });
 
+  it("resumes a movie in the edition its position was saved in", async () => {
+    const movie = item("movie");
+    const s = fakeServer({
+      [`GET /profiles/${PROFILE}/watch-state/${movie.id}`]: state(movie.id, {
+        positionMs: 60000,
+        editionId: "extended",
+      }),
+    });
+    expect(await titlePlay(s.ctx, movie)).toEqual({ id: movie.id, editionId: "extended" });
+  });
+
+  it("plays a movie watched through, or begun in an edition and put back, from the start in the default", async () => {
+    const movie = item("movie");
+    const s = fakeServer({
+      [`GET /profiles/${PROFILE}/watch-state/${movie.id}`]: state(movie.id, {
+        watched: true,
+        editionId: "extended",
+      }),
+    });
+    expect(await titlePlay(s.ctx, movie)).toEqual({ id: movie.id, positionMs: 0 });
+  });
+
   it("plays a movie with no watch state from the start", async () => {
     const movie = item("movie");
     const s = fakeServer({ [`GET /profiles/${PROFILE}/watch-state/${movie.id}`]: notFound });

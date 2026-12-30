@@ -51,7 +51,7 @@ import {
 } from "../../shared/app/detail";
 import { stepOf } from "../../shared/app/home";
 import { yearOf } from "../../shared/app/library";
-import { resumeOrStart, type PlayRequest } from "../../shared/app/play-key";
+import { resumeOrStart, savedEdition, type PlayRequest } from "../../shared/app/play-key";
 import { Button, FocusGroup, useFocusRef } from "../focus";
 import { Icon, WatchMark } from "../icon";
 import { useModel } from "../model-context";
@@ -245,7 +245,7 @@ function PlayableDetail({ d, reload }: { d: Detail; reload: () => void }) {
   const resuming = inProgress(state);
   const minutes = item.metadata?.runtimeMinutes;
   // No position resumes from the server's watch state.
-  const start = () => play.request(resumeOrStart(item.id, resuming));
+  const start = () => play.request(resumeOrStart(item.id, resuming, savedEdition(state)));
   const heading = episode
     ? {
         eyebrow: [d.show, d.season].filter((x): x is Item => !!x),
@@ -283,7 +283,7 @@ function PlayableDetail({ d, reload }: { d: Detail; reload: () => void }) {
                   <HeaderButton
                     icon="rotate-ccw"
                     title="Start over"
-                    onPress={() => play.request({ id: item.id, positionMs: 0 })}
+                    onPress={() => play.request(resumeOrStart(item.id, false, savedEdition(state)))}
                   />
                 ) : null}
                 <WatchedButton step={stepOf(state)} onPress={marks.watched} />

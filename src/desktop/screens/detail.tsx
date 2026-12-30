@@ -45,7 +45,7 @@ import {
 } from "../../shared/app/detail";
 import { stepOf } from "../../shared/app/home";
 import { yearOf } from "../../shared/app/library";
-import { resumeOrStart } from "../../shared/app/play-key";
+import { resumeOrStart, savedEdition } from "../../shared/app/play-key";
 import { deviceSnapshot } from "../../shared/player/capabilities";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
@@ -264,7 +264,7 @@ function PlayableDetail({ d, reload }: { d: Detail; reload: () => void }) {
           <div className="detail-actions">
             <button
               className="primary"
-              onClick={() => play.request(resumeOrStart(item.id, resuming))}
+              onClick={() => play.request(resumeOrStart(item.id, resuming, savedEdition(state)))}
             >
               <Svg svg={Play} size={14} />
               {resuming ? "Resume" : "Play"}
@@ -274,7 +274,7 @@ function PlayableDetail({ d, reload }: { d: Detail; reload: () => void }) {
                 className="square"
                 aria-label="Start over"
                 title="Start over"
-                onClick={() => play.request({ id: item.id, positionMs: 0 })}
+                onClick={() => play.request(resumeOrStart(item.id, false, savedEdition(state)))}
               >
                 <Svg svg={RotateCcw} size={16} />
               </button>

@@ -140,6 +140,31 @@ describe("DetailPage", () => {
   });
 });
 
+describe("DetailPage editions", () => {
+  it("resumes and starts over a movie in the edition its position was saved in", async () => {
+    const movie = item("movie", {
+      parsedTitle: "Sprite Fright",
+      editions: [
+        { id: "e1", name: "Theatrical", isDefault: true, copies: [] },
+        { id: "e2", name: "Extended", isDefault: false, copies: [] },
+      ],
+    });
+    const { model } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: state(movie.id, { positionMs: 60_000, editionId: "e2" }),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([]),
+    });
+    const { pushes } = show(model, <DetailPage params={{ id: movie.id }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    expect(pushes).toEqual([
+      { route: "player", params: { id: movie.id, edition: "e2" } },
+      { route: "player", params: { id: movie.id, positionMs: "0", edition: "e2" } },
+    ]);
+  });
+});
+
 describe("DetailPage playability", () => {
   it("says how this device would play the title, as the Mac's detail page does", async () => {
     const movie = item("movie", { parsedTitle: "Sprite Fright" });

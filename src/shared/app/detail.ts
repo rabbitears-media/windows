@@ -13,7 +13,7 @@ import {
   type ViewerCtx,
   type WatchState,
 } from "@rabbit-ears/core/data";
-import { defaultEdition } from "@rabbit-ears/core/editions";
+import { preselect } from "@rabbit-ears/core/editions";
 import { formatParts, join, language } from "@rabbit-ears/core/format";
 import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
 import { containerStep, countsOf, markWatched, type WatchStep } from "@rabbit-ears/core/watched";
@@ -178,11 +178,11 @@ export const episodeHeading = (e: Item) =>
 
 export const genres = (i: Item) => i.genres?.map((g) => g.name).join(", ");
 
-/** The file Play uses: the default edition's first copy on disk, else the largest. */
-export function playFile(d: Pick<Detail, "item" | "files">): MediaFile | undefined {
+/** The file Play uses: the first copy on disk of the preselected edition, else the largest file. */
+export function playFile(d: Pick<Detail, "item" | "files" | "states">): MediaFile | undefined {
   const eds = d.item.editions ?? [];
   const copy = eds.length
-    ? defaultEdition(eds).copies.find((c) => !c.unavailable)?.mediaFileId
+    ? preselect(eds, d.states.get(d.item.id)).copies.find((c) => !c.unavailable)?.mediaFileId
     : undefined;
   return (
     d.files.find((f) => f.id === copy) ?? [...d.files].sort((a, b) => b.sizeBytes - a.sizeBytes)[0]
