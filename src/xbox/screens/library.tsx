@@ -1,8 +1,8 @@
 // A Movies or TV tab: the profile's titles as a grid of posters under the
 // Unwatched filter, the count and Sort.
-import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
+import { clearLastFocusedChild, setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { TRY_AGAIN } from "@rabbit-ears/core/copy";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   SORTS,
   caption,
@@ -39,8 +39,6 @@ export function LibraryScreen({ params }: { params: Params }) {
   const [reversed, setReversed] = useState(kept.reversed);
   const [unwatched, setUnwatched] = useState(kept.filters.unwatched);
   const [menu, setMenu] = useState(false);
-  const play = usePlay();
-  const open = useOpen();
   const load = useCallback(
     () =>
       loadTitles(model.viewer, kind)
@@ -66,6 +64,9 @@ export function LibraryScreen({ params }: { params: Params }) {
   useEffect(() => {
     Object.assign(kept, { sort, reversed, filters: { unwatched } });
   }, [kept, sort, reversed, unwatched]);
+  const gridKey = `${page}-grid`;
+  // The grid is entered at its first tile after a sort or filter, as when first shown.
+  useEffect(() => clearLastFocusedChild(gridKey), [gridKey, sort, reversed, unwatched]);
   const shown = useMemo(
     () => titles && grid(titles, { unwatched }, sort, reversed),
     [titles, unwatched, sort, reversed],
@@ -137,19 +138,9 @@ export function LibraryScreen({ params }: { params: Params }) {
               {kind === "movie" ? "No movies match." : "No shows match."}
             </div>
           ) : (
-            <FocusGroup className="grid" key={`${sort}${reversed}${unwatched}`}>
+            <FocusGroup className="grid" focusKey={gridKey}>
               {shown.map((t) => (
-                <Tile
-                  key={t.id}
-                  width={TILE}
-                  title={t.title}
-                  line={t.line}
-                  art={t.poster}
-                  step={t.step}
-                  progress={t.progress}
-                  onPlayKey={play.title(t)}
-                  onPress={() => open(t)}
-                />
+                <GridTile key={t.id} t={t} />
               ))}
             </FocusGroup>
           )}
@@ -158,6 +149,24 @@ export function LibraryScreen({ params }: { params: Params }) {
     </div>
   );
 }
+
+/** Drawn again only when its title changes, so a sort or the sort menu leaves the tiles be. */
+const GridTile = memo(function GridTile({ t }: { t: Title }) {
+  const play = usePlay();
+  const open = useOpen();
+  return (
+    <Tile
+      width={TILE}
+      title={t.title}
+      line={t.line}
+      art={t.poster}
+      step={t.step}
+      progress={t.progress}
+      onPlayKey={play.title(t)}
+      onPress={() => open(t)}
+    />
+  );
+});
 
 function SortMenu(p: {
   sort: Sort;

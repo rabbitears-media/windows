@@ -1,3 +1,4 @@
+import { SpatialNavigation } from "@noriginmedia/norigin-spatial-navigation";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -189,5 +190,34 @@ describe("LibraryScreen", () => {
     expect(screen.queryByRole("button", { name: "Zed" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Alpha" }));
     expect(pushes).toEqual([{ route: "detail", params: { id: alpha.id } }]);
+  });
+
+  async function movies(count: number) {
+    const all = Array.from({ length: count }, (_, i) => item("movie", { parsedTitle: `M${i}` }));
+    const s = await browsing({
+      "GET /items": page(all),
+      [`GET /profiles/${PROFILE}/watch-state`]: page([]),
+    });
+    renderScreen(s.model, createElement(LibraryScreen, { params: { library: "movies" } }));
+    await screen.findByRole("button", { name: "M0" });
+  }
+
+  it("keeps each tile as it was across the sort menu, a sort, a reversal and the filter", async () => {
+    await movies(2);
+    const first = screen.getByRole("button", { name: "M0" });
+    const updated = vi.spyOn(SpatialNavigation, "updateFocusable");
+    try {
+      fireEvent.click(screen.getByRole("button", { name: /^Sort: / }));
+      fireEvent.click(screen.getByRole("button", { name: "Released" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Sort: / }));
+      fireEvent.click(screen.getByRole("button", { name: "Reverse order" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Unwatched: / }));
+      fireEvent.click(screen.getByRole("button", { name: /^Unwatched: / }));
+      expect(screen.getByRole("button", { name: "M0" })).toBe(first);
+      const tiles = updated.mock.calls.filter(([, c]) => c.node?.classList.contains("tile"));
+      expect(tiles).toEqual([]);
+    } finally {
+      updated.mockRestore();
+    }
   });
 });
