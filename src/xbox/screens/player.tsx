@@ -16,6 +16,7 @@ import { SKIP_LABEL, type Segment } from "@rabbit-ears/core/segments";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { deviceSnapshot, hlsLibrarySupported } from "../../shared/player/capabilities";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
+import { usePosition } from "../../shared/player/position";
 import { keepAwake } from "../../shared/platform/host";
 import { Button, FocusGroup } from "../focus";
 import { Icon } from "../icon";
@@ -247,7 +248,8 @@ export function PlayerScreen({ params }: { params: Params }) {
               </div>
             ) : null}
             <SeekBar
-              positionMs={c.positionMs}
+              c={c}
+              on={controls}
               durationMs={c.durationMs}
               targetMs={target}
               paused={c.paused}
@@ -287,9 +289,13 @@ export function PlayerScreen({ params }: { params: Params }) {
   );
 }
 
-/** The position and length, the pending position marked; Left and Right skip, A plays. */
+/**
+ * The position and length, the pending position marked; Left and Right skip, A plays. It follows
+ * the video as it plays only while on.
+ */
 function SeekBar(p: {
-  positionMs: number;
+  c: PlayerController;
+  on: boolean;
   durationMs?: number;
   targetMs?: number;
   paused: boolean;
@@ -300,20 +306,30 @@ function SeekBar(p: {
   /** Down moves to the Skip control while one shows. */
   onDown?: () => void;
 }) {
+  const positionMs = usePosition(p.c, p.on);
+  // The handlers read the props at the press, so redrawing as the video plays hands the
+  // focusable no new ones, which would reset its layout.
+  const props = useRef(p);
+  useEffect(() => {
+    props.current = p;
+  });
+  const onEnterPress = useCallback(() => props.current.onPress(), []);
+  const onArrowPress = useCallback((direction: string) => {
+    const q = props.current;
+    if (direction === "left" || direction === "right") {
+      q.onSkip(direction === "left" ? -1 : 1);
+      return false;
+    }
+    if (direction === "down") q.onDown?.();
+    return direction === "up" && q.canLeave;
+  }, []);
   const { ref, focused } = useFocusable<object, HTMLDivElement>({
     focusKey: BAR,
-    onEnterPress: () => p.onPress(),
-    onArrowPress: (direction) => {
-      if (direction === "left" || direction === "right") {
-        p.onSkip(direction === "left" ? -1 : 1);
-        return false;
-      }
-      if (direction === "down") p.onDown?.();
-      return direction === "up" && p.canLeave;
-    },
+    onEnterPress,
+    onArrowPress,
   });
   const length = p.durationMs ?? 0;
-  const at = p.targetMs ?? p.positionMs;
+  const at = p.targetMs ?? positionMs;
   const pct = (ms: number) =>
     length > 0 ? `${Math.min(100, Math.max(0, (ms / length) * 100))}%` : "0%";
   return (
@@ -328,7 +344,7 @@ function SeekBar(p: {
       aria-valuetext={`${clock(at / 1000)} of ${clock(length / 1000)}`}
     >
       <div className="player-track">
-        <div className="player-fill" style={{ width: pct(p.positionMs) }} />
+        <div className="player-fill" style={{ width: pct(positionMs) }} />
         <div
           className={"player-thumb" + (p.targetMs === undefined ? "" : " pending")}
           style={{ left: pct(at) }}

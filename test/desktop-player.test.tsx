@@ -174,6 +174,37 @@ describe("PlayerPage", () => {
     expect(overlay().classList.contains("hidden")).toBe(false);
   });
 
+  it("redraws the time as the video plays, not the rest of the page", async () => {
+    const { view, video, st, model } = world();
+    await flush();
+    // The page reads the profile each time it draws.
+    let draws = 0;
+    const profile = model.profile;
+    Object.defineProperty(model, "profile", { get: () => (draws++, profile) });
+    st.currentTime = 100;
+    await act(async () => void video.dispatchEvent(new Event("timeupdate")));
+    expect(view.getByText("1:40")).toBeTruthy();
+    expect(view.getByText("-8:20")).toBeTruthy();
+    expect(draws).toBe(0);
+  });
+
+  it("leaves the time undrawn while the controls are hidden, showing the time reached as they come back", async () => {
+    const { view, video, st } = world();
+    await flush();
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    const played = view.container.querySelector(".player-scrub .time")!;
+    st.currentTime = 100;
+    await act(async () => void video.dispatchEvent(new Event("timeupdate")));
+    expect(played.textContent).toBe("0:00");
+    await act(
+      async () =>
+        void view.container.firstElementChild!.dispatchEvent(
+          new MouseEvent("mousemove", { bubbles: true }),
+        ),
+    );
+    expect(played.textContent).toBe("1:40");
+  });
+
   it("keeps hidden controls from the keyboard, and shows them again on any key", async () => {
     const { view } = world();
     await flush();

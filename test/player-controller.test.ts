@@ -489,6 +489,41 @@ describe("reporting", () => {
   });
 });
 
+describe("the position", () => {
+  it("moves on for position listeners alone as the video plays", async () => {
+    const { c, video } = setup(stream());
+    await c.open(video.v);
+    const state = vi.fn();
+    const position = vi.fn();
+    c.subscribe(state);
+    const off = c.onPosition(position);
+    video.st.currentTime = 95;
+    video.fire("timeupdate");
+    expect(position).toHaveBeenCalledOnce();
+    expect(state).not.toHaveBeenCalled();
+    off();
+    video.fire("timeupdate");
+    expect(position).toHaveBeenCalledOnce();
+  });
+
+  it("tells no position listener while the page is hidden, and one as it comes back", async () => {
+    const { c, video } = setup(stream());
+    await c.open(video.v);
+    const position = vi.fn();
+    c.onPosition(position);
+    const seen = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    video.st.currentTime = 95;
+    video.fire("timeupdate");
+    expect(position).not.toHaveBeenCalled();
+    seen.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(position).toHaveBeenCalledOnce();
+    seen.mockRestore();
+    await c.close();
+  });
+});
+
 describe("going out of sight", () => {
   it("reports the position as the app is hidden, and stops once closed", async () => {
     const { c, calls, video } = setup(stream());

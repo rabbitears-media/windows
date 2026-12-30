@@ -1,3 +1,4 @@
+import { SpatialNavigation } from "@noriginmedia/norigin-spatial-navigation";
 import { createApi } from "@rabbit-ears/core";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -168,6 +169,34 @@ describe("PlayerScreen", () => {
     expect(view.getByText("Sprite Fright")).toBeTruthy();
     expect(view.getByText("1:30")).toBeTruthy();
     expect(view.getByText("-8:30")).toBeTruthy();
+  });
+
+  it("redraws only the seek bar as the video plays, handing no control new handlers", async () => {
+    const { view, video, st } = world({ id: ITEM });
+    await flush();
+    const updates = vi.spyOn(SpatialNavigation, "updateFocusable");
+    for (const s of [90, 91, 92]) {
+      st.currentTime = s;
+      await act(async () => void video.dispatchEvent(new Event("timeupdate")));
+    }
+    expect(view.getByText("1:32")).toBeTruthy();
+    expect(updates).not.toHaveBeenCalled();
+    updates.mockRestore();
+  });
+
+  it("leaves the seek bar undrawn while the controls are hidden, showing the time reached as they come back", async () => {
+    const { view, video, st } = world({ id: ITEM });
+    await flush();
+    await act(async () => void video.dispatchEvent(new Event("playing")));
+    await act(() => vi.advanceTimersByTimeAsync(5100));
+    const overlay = view.container.querySelector(".player-overlay")!;
+    expect(overlay.classList).toContain("hidden");
+    st.currentTime = 90;
+    await act(async () => void video.dispatchEvent(new Event("timeupdate")));
+    expect(view.queryByText("1:30")).toBeNull();
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 38 })));
+    expect(overlay.classList).not.toContain("hidden");
+    expect(view.getByText("1:30")).toBeTruthy();
   });
 
   it("skips by the profile's amount to a pending position that Play seeks to", async () => {

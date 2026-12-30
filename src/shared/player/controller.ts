@@ -103,6 +103,7 @@ export class PlayerController {
   private off = new AbortController();
   private runtimeMs: number | undefined;
   private listeners = new Set<() => void>();
+  private ticks = new Set<() => void>();
   // The file in play's segments, once it has been read.
   private skips: Skips | undefined;
   private fileMs: number | undefined;
@@ -130,6 +131,15 @@ export class PlayerController {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /**
+   * Calls listener as the position moves on while the page is in sight, and once as it comes back
+   * into sight; subscribe's listeners are not called for that.
+   */
+  onPosition(listener: () => void): () => void {
+    this.ticks.add(listener);
+    return () => this.ticks.delete(listener);
   }
 
   get positionMs(): number {
@@ -286,7 +296,15 @@ export class PlayerController {
     const moved = () => {
       if (video.currentTime > 0) this.startMs = undefined;
     };
-    on("timeupdate", () => (moved(), this.atSegment(), this.changed()));
+    const hidden = () => document.visibilityState === "hidden";
+    const ticked = () => this.ticks.forEach((l) => l());
+    on("timeupdate", () => {
+      moved();
+      const shown = this.segment;
+      this.atSegment();
+      if (this.segment !== shown) this.changed();
+      if (!hidden()) ticked();
+    });
     for (const e of ["durationchange", "loadedmetadata"]) on(e, () => this.changed());
     on("waiting", () => {
       this.changed();
@@ -327,8 +345,8 @@ export class PlayerController {
     document.addEventListener(
       "visibilitychange",
       () => {
-        if (document.visibilityState !== "hidden" || this.adjusting || this.phase !== "playing")
-          return;
+        if (!hidden()) return ticked();
+        if (this.adjusting || this.phase !== "playing") return;
         void this.pb.position(this.positionMs, video.paused, true).catch(() => {});
       },
       { signal: this.off.signal },

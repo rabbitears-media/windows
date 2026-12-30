@@ -27,6 +27,7 @@ import {
 import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import { deviceSnapshot, hlsLibrarySupported } from "../../shared/player/capabilities";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
+import { usePosition } from "../../shared/player/position";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
 import { useNav } from "../nav";
@@ -261,7 +262,6 @@ export function PlayerPage({ params }: { params: Params }) {
   const stream = c.stream;
   const pill = stream && pillText(stream);
   const length = c.durationMs ?? 0;
-  const at = c.positionMs;
 
   return (
     <div
@@ -326,16 +326,15 @@ export function PlayerPage({ params }: { params: Params }) {
               </div>
               <div className="player-bottom">
                 <div className="player-scrub">
-                  <span className="time">{clock(at / 1000)}</span>
                   <ScrubBar
-                    positionMs={at}
+                    c={c}
+                    on={shown}
                     durationMs={length}
                     onSeek={(ms) => {
                       c.seek(ms);
                       wake();
                     }}
                   />
-                  <span className="time">{`-${clock(Math.max(0, length - at) / 1000)}`}</span>
                 </div>
                 <div className="player-row">
                   <div className="player-volume">
@@ -478,8 +477,17 @@ function UpNextCard(p: {
   );
 }
 
-/** The position along the video; a press or drag seeks where it lets go, a hover names the time there. */
-function ScrubBar(p: { positionMs: number; durationMs: number; onSeek: (ms: number) => void }) {
+/**
+ * The position along the video between the time played and the time left, following the video as
+ * it plays only while on; a press or drag seeks where it lets go, a hover names the time there.
+ */
+function ScrubBar(p: {
+  c: PlayerController;
+  on: boolean;
+  durationMs: number;
+  onSeek: (ms: number) => void;
+}) {
+  const positionMs = usePosition(p.c, p.on);
   const track = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number>();
   const [hover, setHover] = useState<number>();
@@ -489,45 +497,49 @@ function ScrubBar(p: { positionMs: number; durationMs: number; onSeek: (ms: numb
   };
   const pct = (ms: number) =>
     p.durationMs > 0 ? `${Math.min(100, Math.max(0, (ms / p.durationMs) * 100))}%` : "0%";
-  const shown = drag ?? p.positionMs;
+  const shown = drag ?? positionMs;
   return (
-    <div
-      ref={track}
-      className={"scrub" + (drag !== undefined ? " dragging" : "")}
-      role="slider"
-      tabIndex={0}
-      aria-label="Seek"
-      aria-valuemin={0}
-      aria-valuemax={Math.round(p.durationMs / 1000)}
-      aria-valuenow={Math.round(shown / 1000)}
-      aria-valuetext={clock(shown / 1000)}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        setDrag(msAt(e.clientX));
-      }}
-      onPointerMove={(e) => {
-        const ms = msAt(e.clientX);
-        setHover(ms);
-        if (drag !== undefined) setDrag(ms);
-      }}
-      onPointerUp={(e) => {
-        if (drag === undefined) return;
-        p.onSeek(msAt(e.clientX));
-        setDrag(undefined);
-      }}
-      onPointerCancel={() => setDrag(undefined)}
-      onPointerLeave={() => setHover(undefined)}
-    >
-      <div className="scrub-track">
-        <div className="scrub-fill" style={{ width: pct(shown) }} />
-        <div className="scrub-thumb" style={{ left: pct(shown) }} />
-      </div>
-      {hover !== undefined && p.durationMs > 0 ? (
-        <div className="scrub-time" style={{ left: pct(hover) }}>
-          {clock(hover / 1000)}
+    <>
+      <span className="time">{clock(positionMs / 1000)}</span>
+      <div
+        ref={track}
+        className={"scrub" + (drag !== undefined ? " dragging" : "")}
+        role="slider"
+        tabIndex={0}
+        aria-label="Seek"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(p.durationMs / 1000)}
+        aria-valuenow={Math.round(shown / 1000)}
+        aria-valuetext={clock(shown / 1000)}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          setDrag(msAt(e.clientX));
+        }}
+        onPointerMove={(e) => {
+          const ms = msAt(e.clientX);
+          setHover(ms);
+          if (drag !== undefined) setDrag(ms);
+        }}
+        onPointerUp={(e) => {
+          if (drag === undefined) return;
+          p.onSeek(msAt(e.clientX));
+          setDrag(undefined);
+        }}
+        onPointerCancel={() => setDrag(undefined)}
+        onPointerLeave={() => setHover(undefined)}
+      >
+        <div className="scrub-track">
+          <div className="scrub-fill" style={{ width: pct(shown) }} />
+          <div className="scrub-thumb" style={{ left: pct(shown) }} />
         </div>
-      ) : null}
-    </div>
+        {hover !== undefined && p.durationMs > 0 ? (
+          <div className="scrub-time" style={{ left: pct(hover) }}>
+            {clock(hover / 1000)}
+          </div>
+        ) : null}
+      </div>
+      <span className="time">{`-${clock(Math.max(0, p.durationMs - positionMs) / 1000)}`}</span>
+    </>
   );
 }
 
