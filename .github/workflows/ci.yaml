@@ -1,8 +1,8 @@
 name: ci
 
 # The Linux jobs run `make` targets on every push; `checks` runs style and
-# lint together, so one run reports both. The Xbox package needs Windows and
-# runs only on `shell*` branches, once per push.
+# lint together, so one run reports both. The packages need Windows and are
+# made only on `main` and `shell*` branches, once per push.
 #
 # `branches` is spelled out: a bare `push:` also matches tags.
 on:
