@@ -79,6 +79,11 @@ describe("entries", () => {
     expect(hero.fraction).toBeCloseTo(0.4);
     expect(hero.step).toBe(40);
     expect(hero.art).toBe("/art/still");
+    // The hero draws the show's backdrop, the show as the entry gives it; without one, the still.
+    const show = item("show", { backdropUrl: "/art/backdrop", posterUrl: "/art/poster" });
+    expect(progressing({ ...e, show }, true)!.hero).toBe("/art/backdrop");
+    expect(progressing({ ...e, show }, true)!.art).toBe("/art/still");
+    expect(hero.hero).toBe("/art/still");
     // Resume: no position, so the player takes the server's.
     expect(hero.play).toEqual({ id: ep.id });
   });

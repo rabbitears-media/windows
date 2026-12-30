@@ -141,7 +141,7 @@ function Hero({ card, first }: { card: Progressing; first: boolean }) {
   const toTop = () => hero.current?.closest(".page")?.scrollTo?.({ top: 0 });
   return (
     <div className="hero" ref={hero}>
-      <Art path={card.art} />
+      <Art path={card.hero} />
       <div className="hero-scrim" />
       <div className="hero-copy">
         <div className="eyebrow">{CONTINUE_WATCHING}</div>

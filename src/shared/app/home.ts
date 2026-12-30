@@ -112,6 +112,8 @@ export interface Progressing {
   place?: string;
   /** Wide art, server-relative. */
   art?: string;
+  /** The hero's art: an episode's show's backdrop. */
+  hero?: string;
   fraction?: number;
   step: WatchStep;
   /** Resume: the player takes the position from the server's watch state. */
@@ -143,6 +145,7 @@ export function progressing(e: HomeEntry, named: boolean): Progressing | undefin
     ),
     place: where && placeIn(where.progress, where.name),
     art: artKey(item, true),
+    hero: artKey(e.show ?? item, true),
     fraction: resumeFraction(w, (runtimeMin ?? 0) * 60000),
     step: stepOf(w),
     play,

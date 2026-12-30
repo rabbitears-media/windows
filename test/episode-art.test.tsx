@@ -6,9 +6,20 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { NavContext, type Nav } from "../src/desktop/nav";
 import { DetailPage } from "../src/desktop/screens/detail";
+import { HomePage } from "../src/desktop/screens/home";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { DetailScreen, SeasonScreen } from "../src/xbox/screens/detail";
-import { PROFILE, browsing, item, notFound, page, renderScreen, type Answer } from "./support";
+import { HomeScreen } from "../src/xbox/screens/home";
+import {
+  PROFILE,
+  browsing,
+  item,
+  notFound,
+  page,
+  renderScreen,
+  state,
+  type Answer,
+} from "./support";
 
 const STATES = `/profiles/${PROFILE}/watch-state`;
 
@@ -79,5 +90,30 @@ describe.each(["xbox", "desktop"] as const)("an episode's art on %s", (app) => {
     expect(art).toContain(e1.posterUrl);
     expect(art).toContain(e2.posterUrl);
     expect(art.filter((p) => p.includes("show-backdrop"))).toEqual([]);
+  });
+});
+
+describe.each(["xbox", "desktop"] as const)("an episode's art on %s Home", (app) => {
+  it("is the show's backdrop on the hero", async () => {
+    const show = item("show", {
+      backdropUrl: "/art/home-show-backdrop.jpg",
+      posterUrl: "/art/home-show-poster.jpg",
+    });
+    const e = episode({ showId: show.id, showTitle: "The Show" });
+    const s = await browsing({
+      [`GET /profiles/${PROFILE}/home`]: {
+        rows: [
+          {
+            kind: "continue_watching",
+            entries: [{ item: e, show, watchState: state(e.id, { positionMs: 60_000 }) }],
+          },
+        ],
+      },
+    });
+    if (app === "xbox") renderScreen(s.model, <HomeScreen params={{}} />);
+    else desktop(s.model, <HomePage params={{}} />);
+    await screen.findByText("Continue watching");
+    await waitFor(() => expect(drawn(s.calls)).toHaveLength(1));
+    expect(drawn(s.calls)).toEqual(["/art/home-show-backdrop.jpg"]);
   });
 });

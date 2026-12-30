@@ -77,7 +77,7 @@ function Hero({ card, wide }: { card: Progressing; wide: boolean }) {
   const open = useOpen();
   return (
     <div className={"hero" + (wide ? " wide" : "")}>
-      <Art path={card.art} />
+      <Art path={card.hero} />
       <div className="hero-scrim" />
       <div className="hero-copy">
         <div className="eyebrow">{CONTINUE_WATCHING}</div>
