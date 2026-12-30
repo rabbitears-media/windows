@@ -465,6 +465,8 @@ export class PlayerController {
         startPosition: start,
         autoStartLoad: false,
         testBandwidth: false,
+        // Kept back only as far as the longest skip back a profile can pick, so none refetches.
+        backBufferLength: 60,
         ...(goal ? { maxBufferLength: goal, maxBufferSize: 0 } : {}),
       });
       this.hls = x;

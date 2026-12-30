@@ -213,6 +213,7 @@ describe("starting", () => {
       testBandwidth: false,
       maxBufferLength: 120,
       maxBufferSize: 0,
+      backBufferLength: 60,
     });
     expect(h.loadSource).toHaveBeenCalledWith(`${BASE}/api/v2/streams/k/0/master.m3u8`);
     expect(h.attachMedia).toHaveBeenCalledWith(video.v);
