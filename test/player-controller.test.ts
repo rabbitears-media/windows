@@ -1094,11 +1094,18 @@ describe("throughput", () => {
     expect(sent(calls, THROUGHPUT)).toHaveLength(1);
   });
 
-  it("reports a file's buffer with no estimate or rung", async () => {
+  it("reports a file's buffer with no estimate, on the negotiated rung", async () => {
     const { calls } = await rolling(stream());
     await vi.advanceTimersByTimeAsync(10_000);
     expect(sent(calls, THROUGHPUT)).toEqual([
-      { measuredBitrate: 0, bufferMs: 10_000, stallCount: 0, positionMs: 90_000 },
+      {
+        measuredBitrate: 0,
+        bufferMs: 10_000,
+        stallCount: 0,
+        rungHeight: 1080,
+        rungBitrate: 8_000_000,
+        positionMs: 90_000,
+      },
     ]);
   });
 

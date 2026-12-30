@@ -8,7 +8,7 @@ import type Hls from "hls.js";
 import { ok, serverUrl, type Api, type Schemas } from "@rabbit-ears/core";
 import { epTitle, title as itemTitle, upNext } from "@rabbit-ears/core/data";
 import { join, language } from "@rabbit-ears/core/format";
-import { levelIndex, type Level, type Stream } from "@rabbit-ears/core/quality";
+import { levelIndex, rungTelemetry, type Level, type Stream } from "@rabbit-ears/core/quality";
 import { Skips, skipMode, skipTo, type Segment, type SkipMode } from "@rabbit-ears/core/segments";
 import type { Snapshot } from "./capabilities";
 import {
@@ -414,7 +414,6 @@ export class PlayerController {
     const v = this.video;
     if (!v || v.paused || this.adjusting || this.phase !== "playing") return;
     const b = v.buffered;
-    const level = this.hls?.levels[this.hls.currentLevel];
     const u = await this.pb
       .throughput({
         measuredBitrate: Math.round(this.hls?.bandwidthEstimate || 0),
@@ -422,8 +421,7 @@ export class PlayerController {
           ? Math.max(0, Math.round((b.end(b.length - 1) - v.currentTime) * 1000))
           : 0,
         stallCount: this.stalls,
-        ...(level?.height ? { rungHeight: level.height } : {}),
-        ...(level?.bitrate ? { rungBitrate: level.bitrate } : {}),
+        ...rungTelemetry(this.stream!, this.hls?.levels, this.hls?.currentLevel ?? -1),
         positionMs: Math.round(this.positionMs),
       })
       .catch((e) => this.o.report("player.throughput", e));
