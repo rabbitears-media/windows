@@ -53,7 +53,8 @@ export interface ControllerOptions {
   hlsViaLibrary: () => Promise<boolean>;
   /**
    * The Xbox's WebView2 fails SourceBuffer.changeType, so hls.js keeps only the variants of the
-   * start variant's codecs and never has to switch codec mid-stream.
+   * start variant's codecs and never has to switch codec mid-stream. The Xbox app may not play in
+   * the background (its hevcPlayback capability), so going out of sight pauses.
    */
   xbox: boolean;
   /** At the end, asks the server what plays next and offers it; otherwise the end sets ended. */
@@ -347,6 +348,7 @@ export class PlayerController {
       () => {
         if (!hidden()) return ticked();
         if (this.adjusting || this.phase !== "playing") return;
+        if (this.o.xbox) video.pause();
         void this.pb.position(this.positionMs, video.paused, true).catch(() => {});
       },
       { signal: this.off.signal },

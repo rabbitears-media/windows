@@ -534,12 +534,31 @@ describe("going out of sight", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await settle();
     expect(calls.at(-1)).toMatchObject({ key: POSITION, body: { positionMs: 70_000 } });
+    expect(video.st.paused).toBe(false);
     await c.close();
     const before = calls.length;
     document.dispatchEvent(new Event("visibilitychange"));
     await settle();
     expect(calls.length).toBe(before);
     hidden.mockRestore();
+  });
+
+  it("pauses on an Xbox, which may not play in the background, reporting the position paused", async () => {
+    const { c, calls, video } = setup(stream(), { xbox: true });
+    await c.open(video.v);
+    video.st.currentTime = 70;
+    video.fire("timeupdate");
+    expect(video.st.paused).toBe(false);
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(video.st.paused).toBe(true);
+    expect(calls.at(-1)).toMatchObject({
+      key: POSITION,
+      body: { positionMs: 70_000, paused: true },
+    });
+    hidden.mockRestore();
+    await c.close();
   });
 });
 
