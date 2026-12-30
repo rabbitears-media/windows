@@ -7,7 +7,6 @@ import {
   epTitle,
   inProgress,
   playFraction,
-  playTarget,
   title as itemTitle,
   type Item,
 } from "@rabbit-ears/core/data";
@@ -24,7 +23,7 @@ import {
   VERDICT,
 } from "@rabbit-ears/core/format";
 import { ok, type Schemas } from "@rabbit-ears/core";
-import { containerStep, countsOf, type WatchStep } from "@rabbit-ears/core/watched";
+import type { WatchStep } from "@rabbit-ears/core/watched";
 import { Captions, CircleCheck, Monitor, Play, RotateCcw, Sun, Volume2, Zap } from "lucide-static";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -35,6 +34,7 @@ import {
   genres,
   loadDetail,
   playFile,
+  seasonTile,
   seasonTitle,
   toggleWatched,
   videoLine,
@@ -366,7 +366,7 @@ function GroupDetail({ d, reload }: { d: Detail; reload: () => void }) {
   const markWatched = useMarkWatched(d, reload);
   const { item } = d;
   const show = item.kind === "show";
-  const target = playTarget(d.episodes, d.states);
+  const target = d.target;
   const targetState = target && d.states.get(target.episode.id);
   const targetMinutes = target?.episode.metadata?.runtimeMinutes;
   const first = d.episodes[0];
@@ -429,15 +429,15 @@ function GroupDetail({ d, reload }: { d: Detail; reload: () => void }) {
         d.seasons.length ? (
           <Shelf title="Seasons">
             {d.seasons.map((s) => {
-              const eps = d.episodes.filter((e) => e.parentId === s.id);
+              const tile = seasonTile(d, s);
               return (
                 <Card
                   key={s.id}
                   title={seasonTitle(s)}
-                  line={seasonSub(s, eps.length, minutes, eps[0])}
+                  line={seasonSub(s, tile.count, minutes, tile.first)}
                   art={s.posterUrl ?? item.posterUrl}
                   width={120}
-                  step={containerStep(countsOf(eps, d.states))}
+                  step={tile.step}
                   onOpen={() => open(s)}
                   onPlay={play.title(s)}
                 />

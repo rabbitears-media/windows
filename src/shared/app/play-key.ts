@@ -2,11 +2,13 @@
 // focused tile: the same as the title's detail page Play or Resume. A movie or
 // episode resumes where it has progress, else plays from the start; a show or
 // season plays the episode its Play picks.
+import type { Schemas } from "@rabbit-ears/core";
 import {
   episodesOf,
   inProgress,
+  items,
+  oneShowProgress,
   playTarget,
-  seasonsOf,
   watchState,
   watchStates,
   type Item,
@@ -44,6 +46,9 @@ export function playParams(r: PlayRequest, alone?: boolean): Record<string, stri
 
 const byNumber = (a: Item, b: Item) => (a.episodeNumber ?? 0) - (b.episodeNumber ?? 0);
 
+// As core's seasonsOf orders them: by number, specials (season 0 or none) last.
+const specialsLast = (a: Item, b: Item) => (a.seasonNumber || 99) - (b.seasonNumber || 99);
+
 // A listing's items of a kind a newer server adds are left out.
 const isEpisode = (i: Item) => i.kind === "episode";
 
@@ -52,28 +57,49 @@ export async function seasonEpisodes(ctx: ViewerCtx, seasonId: string): Promise<
   return (await episodesOf(ctx, seasonId)).filter(isEpisode).sort(byNumber);
 }
 
-/** A show's seasons, specials last, and every episode in play order, season by season. */
-export async function showEpisodes(
-  ctx: ViewerCtx,
-  showId: string,
-): Promise<{ seasons: Item[]; episodes: Item[] }> {
-  const { seasons: all, episodes } = await seasonsOf(ctx, showId);
-  const seasons = all.filter((s) => s.kind === "season");
-  return {
-    seasons,
-    episodes: seasons.flatMap((s) => (episodes.get(s.id) ?? []).filter(isEpisode).sort(byNumber)),
-  };
+/** A show's seasons, specials last. */
+export async function showSeasons(ctx: ViewerCtx, showId: string): Promise<Item[]> {
+  return (await items(ctx.api, { kind: "season", parentId: showId }))
+    .filter((s) => s.kind === "season")
+    .sort(specialsLast);
 }
 
-/** A movie or episode itself; a show or season the episode its Play picks; none with nothing to play. */
+/** Every episode of seasons in play order, season by season. */
+export const episodesIn = async (ctx: ViewerCtx, seasons: Item[]) =>
+  (await Promise.all(seasons.map((s) => seasonEpisodes(ctx, s.id)))).flat();
+
+/** A show's progress with each season's; none from a server without one show's (before 0.59.0). */
+export const showProgressOf = async (ctx: ViewerCtx, showId: string) => {
+  const p = await oneShowProgress(ctx, showId).catch(() => undefined);
+  return p?.seasonProgress ? p : undefined;
+};
+
+/** A season's episodes the profile may see, by its show's progress. */
+export const episodeCount = (p: Schemas["ShowProgress"], seasonId: string) =>
+  p.seasonProgress?.find((s) => s.seasonId === seasonId)?.episodes ?? 0;
+
+/**
+ * A movie or episode itself; a show or season the episode its Play picks,
+ * as core's playTarget picks over every episode; none with nothing to play.
+ */
 export async function titlePlay(
   ctx: ViewerCtx,
   item: Pick<Item, "id" | "kind">,
 ): Promise<PlayRequest | undefined> {
+  const progress = item.kind === "show" ? await showProgressOf(ctx, item.id) : undefined;
+  if (progress) {
+    const next = progress.nextEpisodeId;
+    if (next) return resumeOrStart(next, inProgress(await watchState(ctx, next)));
+    // No next one, as with every episode watched: the first plays from the start.
+    const seasons = await showSeasons(ctx, item.id);
+    const first = seasons.find((s) => episodeCount(progress, s.id) > 0);
+    const episode = first && (await seasonEpisodes(ctx, first.id))[0];
+    return episode && resumeOrStart(episode.id, false);
+  }
   if (item.kind === "show" || item.kind === "season") {
     const [episodes, states] = await Promise.all([
       item.kind === "show"
-        ? showEpisodes(ctx, item.id).then((x) => x.episodes)
+        ? showSeasons(ctx, item.id).then((seasons) => episodesIn(ctx, seasons))
         : seasonEpisodes(ctx, item.id),
       watchStates(ctx, item.id),
     ]);

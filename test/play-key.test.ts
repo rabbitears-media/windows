@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { playParams, showEpisodes, titlePlay } from "../src/shared/app/play-key";
-import { PROFILE, fakeServer, item, notFound, page, state } from "./support";
+import { episodesIn, playParams, showSeasons, titlePlay } from "../src/shared/app/play-key";
+import { PROFILE, fakeServer, item, notFound, page, state, type Call } from "./support";
+
+const STATES = `/profiles/${PROFILE}/watch-state`;
+const PROGRESS = `/profiles/${PROFILE}/show-progress`;
 
 describe("titlePlay", () => {
   it("resumes a movie in progress from the server's watch state", async () => {
@@ -25,7 +28,7 @@ describe("titlePlay", () => {
     expect(await titlePlay(s.ctx, ep)).toEqual({ id: ep.id, positionMs: 0 });
   });
 
-  it("resumes the show's episode in progress, reading only the show's states", async () => {
+  it("resumes the show's episode in progress from its every episode and state, from a server without one show's progress", async () => {
     const show = item("show");
     const s1 = item("season", { seasonNumber: 1, parentId: show.id });
     const e1 = item("episode", { seasonNumber: 1, episodeNumber: 1, parentId: s1.id });
@@ -67,10 +70,67 @@ describe("titlePlay", () => {
     });
     expect(await titlePlay(s.ctx, show)).toBeUndefined();
   });
+
+  describe("of a show from its progress", () => {
+    const show = item("show");
+    const s1 = item("season", { seasonNumber: 1, parentId: show.id });
+    const s2 = item("season", { seasonNumber: 2, parentId: show.id });
+    const e21 = item("episode", { seasonNumber: 2, episodeNumber: 1, parentId: s2.id });
+    const e22 = item("episode", { seasonNumber: 2, episodeNumber: 2, parentId: s2.id });
+    const progress = (o: object) => ({
+      showId: show.id,
+      seasons: 2,
+      episodes: 2,
+      unwatched: 0,
+      inProgress: false,
+      seasonProgress: [
+        { seasonId: s1.id, episodes: 0, unwatched: 0, inProgress: false, watchStep: 100 },
+        { seasonId: s2.id, episodes: 2, unwatched: 0, inProgress: false, watchStep: 100 },
+      ],
+      ...o,
+    });
+    const routes = (o: object) => ({
+      [`GET ${PROGRESS}/${show.id}`]: progress(o),
+      "GET /items": (c: Call) =>
+        c.query.get("kind") === "season"
+          ? page([s2, s1])
+          : page(c.query.get("parentId") === s2.id ? [e22, e21] : []),
+      [`GET ${STATES}/${e22.id}`]: state(e22.id, { positionMs: 60000 }),
+      [`GET ${STATES}/${e21.id}`]: notFound,
+    });
+    const asked = (s: ReturnType<typeof fakeServer>) =>
+      s.calls.map((c) => [c.path, c.query.get("parentId")].filter(Boolean).join("?"));
+
+    it("resumes its next episode in progress, reading that episode's state alone", async () => {
+      const s = fakeServer(routes({ nextEpisodeId: e22.id }));
+      expect(await titlePlay(s.ctx, show)).toEqual({ id: e22.id });
+      expect(asked(s)).toEqual([`${PROGRESS}/${show.id}`, `${STATES}/${e22.id}`]);
+    });
+
+    it("starts its next episode not begun from the start", async () => {
+      const s = fakeServer(routes({ nextEpisodeId: e21.id }));
+      expect(await titlePlay(s.ctx, show)).toEqual({ id: e21.id, positionMs: 0 });
+    });
+
+    it("starts its first episode with no next one, as with every one watched", async () => {
+      const s = fakeServer(routes({}));
+      expect(await titlePlay(s.ctx, show)).toEqual({ id: e21.id, positionMs: 0 });
+      expect(asked(s)).toEqual([`${PROGRESS}/${show.id}`, `/items?${show.id}`, `/items?${s2.id}`]);
+    });
+
+    it("has nothing to play without episodes", async () => {
+      const s = fakeServer({
+        [`GET ${PROGRESS}/${show.id}`]: { ...progress({ episodes: 0 }), seasonProgress: [] },
+        "GET /items": page([s1]),
+      });
+      expect(await titlePlay(s.ctx, show)).toBeUndefined();
+      expect(s.calls.filter((c) => c.query.get("kind") === "episode")).toEqual([]);
+    });
+  });
 });
 
-describe("showEpisodes", () => {
-  it("leaves out a season or an episode of a kind a newer server adds", async () => {
+describe("showSeasons and episodesIn", () => {
+  it("leave out a season or an episode of a kind a newer server adds", async () => {
     const show = item("show");
     const s1 = item("season", { seasonNumber: 1, parentId: show.id });
     const e1 = item("episode", { seasonNumber: 1, episodeNumber: 1, parentId: s1.id });
@@ -81,7 +141,9 @@ describe("showEpisodes", () => {
           ? page([s1, other("hologram")])
           : page([e1, other("hologram")]),
     });
-    expect(await showEpisodes(s.ctx, show.id)).toEqual({ seasons: [s1], episodes: [e1] });
+    const seasons = await showSeasons(s.ctx, show.id);
+    expect(seasons).toEqual([s1]);
+    expect(await episodesIn(s.ctx, seasons)).toEqual([e1]);
   });
 });
 

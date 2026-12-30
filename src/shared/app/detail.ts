@@ -1,9 +1,12 @@
 // One title's page, read from the server: the item, its parents, a show's
-// seasons or a season's episodes with their watch states, and a movie's or
-// episode's files, neighbors and collection.
+// seasons and progress or a season's episodes with their watch states, and a
+// movie's or episode's files, neighbors and collection.
 import { ok, type Schemas } from "@rabbit-ears/core";
 import {
+  inProgress,
   title as itemTitle,
+  playTarget,
+  seasonStep,
   watchState,
   watchStates,
   type Item,
@@ -16,7 +19,7 @@ import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
 import { containerStep, countsOf, markWatched, type WatchStep } from "@rabbit-ears/core/watched";
 import { stepOf } from "./home";
 import { yearOf } from "./library";
-import { seasonEpisodes, showEpisodes } from "./play-key";
+import { episodeCount, episodesIn, seasonEpisodes, showProgressOf, showSeasons } from "./play-key";
 
 export interface Detail {
   item: Item;
@@ -26,10 +29,17 @@ export interface Detail {
   season?: Item;
   /** A show's seasons, specials last. */
   seasons: Item[];
-  /** Every episode under a show or season, in play order. */
+  /**
+   * A season's episodes in play order; a show's, from its progress, only the
+   * first of each season whose tile, runtime or Play needs it, else every one.
+   */
   episodes: Item[];
-  /** The watch states of the item and every episode under it. */
+  /** The watch states of the item and its episodes; a show's, from its progress, only of what Play plays. */
   states: Map<string, WatchState>;
+  /** A show's progress, with each season's; none from a server without one show's. */
+  progress?: Schemas["ShowProgress"];
+  /** What a show's or season's Play plays: the episode core's playTarget picks over all of them. */
+  target?: { episode: Item; resume: boolean };
   /** A movie's collections and neighbors, an episode's neighbors; none when the server could not say. */
   related?: Schemas["ItemRelated"];
   /** A movie's or episode's files; none when the server could not say. */
@@ -68,11 +78,38 @@ export async function loadDetail(ctx: ViewerCtx, id: string): Promise<Detail> {
   };
   switch (item.kind) {
     case "show": {
-      const [{ seasons, episodes }, states] = await Promise.all([
-        showEpisodes(ctx, id),
-        watchStates(ctx, id),
+      const [seasons, progress] = await Promise.all([
+        showSeasons(ctx, id),
+        showProgressOf(ctx, id),
       ]);
-      return { ...base, seasons, episodes, states };
+      if (!progress) {
+        const [episodes, states] = await Promise.all([
+          episodesIn(ctx, seasons),
+          watchStates(ctx, id),
+        ]);
+        return { ...base, seasons, episodes, states, target: playTarget(episodes, states) };
+      }
+      const next = progress.nextEpisodeId;
+      const opening = seasons.find((s) => episodeCount(progress, s.id) > 0);
+      // A season's first episode dates its tile when it has no year; the first
+      // season's gives the show's runtime when it has none, and Play with no next.
+      const needed = seasons.filter(
+        (s) =>
+          episodeCount(progress, s.id) > 0 &&
+          (!/^\d{4}/.test(s.metadata?.releaseDate ?? "") ||
+            (s === opening && (!next || item.metadata?.runtimeMinutes == null))),
+      );
+      const [firsts, episode, state] = await Promise.all([
+        Promise.all(needed.map((s) => seasonEpisodes(ctx, s.id).then((e) => e[0]))),
+        next ? getItem(ctx, next) : undefined,
+        next ? watchState(ctx, next) : undefined,
+      ]);
+      const episodes = firsts.filter((e) => e !== undefined);
+      // No next one, as with every episode watched: the first plays from the start.
+      const target = episode
+        ? { episode, resume: inProgress(state) }
+        : episodes[0] && { episode: episodes[0], resume: false };
+      return { ...base, seasons, episodes, states: one(state), progress, target };
     }
     case "season": {
       const [episodes, states, show] = await Promise.all([
@@ -80,7 +117,7 @@ export async function loadDetail(ctx: ViewerCtx, id: string): Promise<Detail> {
         watchStates(ctx, id),
         item.parentId ? getItem(ctx, item.parentId) : undefined,
       ]);
-      return { ...base, episodes, states, show };
+      return { ...base, episodes, states, show, target: playTarget(episodes, states) };
     }
     case "episode": {
       const [state, season, show, rel, fs] = await Promise.all([
@@ -105,9 +142,23 @@ export async function loadDetail(ctx: ViewerCtx, id: string): Promise<Detail> {
 
 /** The page's watch step: a movie's or episode's own, a show's or season's over its episodes. */
 export function detailStep(d: Detail): WatchStep {
+  const p = d.progress;
+  if (p)
+    return (
+      p.watchStep ??
+      containerStep({ total: p.episodes, watched: p.episodes - p.unwatched, started: p.inProgress })
+    );
   return d.item.kind === "show" || d.item.kind === "season"
     ? containerStep(countsOf(d.episodes, d.states))
     : stepOf(d.states.get(d.item.id));
+}
+
+/** A show's season as its tile draws it: its episode count, its first episode when read, and its watch step. */
+export function seasonTile(d: Detail, s: Item) {
+  const eps = d.episodes.filter((e) => e.parentId === s.id);
+  return d.progress
+    ? { count: episodeCount(d.progress, s.id), first: eps[0], step: seasonStep(d.progress, s.id) }
+    : { count: eps.length, first: eps[0], step: containerStep(countsOf(eps, d.states)) };
 }
 
 /** Marks the title watched when it is not all watched, else unwatched; a show or season marks its episodes. */

@@ -7,6 +7,7 @@ import {
   fileSize,
   loadDetail,
   playFile,
+  seasonTile,
   seasonTitle,
   toggleWatched,
   videoLine,
@@ -26,9 +27,12 @@ import {
   page,
   renderScreen,
   state,
+  type Answer,
+  type Call,
 } from "./support";
 
 const STATES = `/profiles/${PROFILE}/watch-state`;
+const PROGRESS = `/profiles/${PROFILE}/show-progress`;
 
 let streams = 0;
 const track = (kind: Track["kind"], o: Partial<Track> = {}): Track => ({
@@ -108,7 +112,7 @@ describe("loadDetail", () => {
     expect(detailStep(d)).toBe(0);
   });
 
-  it("reads a show's seasons, specials last, its episodes in play order, and their states", async () => {
+  it("reads a show's every episode and state, from a server without one show's progress", async () => {
     const show = item("show");
     const specials = item("season", { seasonNumber: 0, parentId: show.id });
     const s1 = item("season", { seasonNumber: 1, parentId: show.id });
@@ -124,11 +128,112 @@ describe("loadDetail", () => {
       [`GET ${STATES}`]: page([state(e1.id, { watched: true })]),
     });
     const d = await loadDetail(s.ctx, show.id);
+    expect(s.to(`${PROGRESS}/${show.id}`)).toHaveLength(1);
     expect(d.seasons.map((x) => x.id)).toEqual([s1.id, specials.id]);
     expect(d.episodes.map((x) => x.id)).toEqual([e1.id, e2.id, sp.id]);
     expect(s.to(STATES)[0].query.get("parentId")).toBe(show.id);
+    expect(d.target).toEqual({ episode: e2, resume: false });
     // One of three watched.
     expect(detailStep(d)).toBe(35);
+    expect(seasonTile(d, s1)).toEqual({ count: 2, first: e1, step: 50 });
+  });
+
+  describe("a show from its progress", () => {
+    const show = item("show", {
+      metadata: { provider: "tmdb", status: "matched", runtimeMinutes: 30 },
+    });
+    const dated = {
+      provider: "tmdb" as const,
+      status: "matched" as const,
+      releaseDate: "2019-04-01",
+    };
+    const s1 = item("season", { seasonNumber: 1, parentId: show.id, metadata: dated });
+    const s2 = item("season", { seasonNumber: 2, parentId: show.id, metadata: dated });
+    const s3 = item("season", { seasonNumber: 3, parentId: show.id });
+    const sp = item("season", { seasonNumber: 0, parentId: show.id, metadata: dated });
+    const ep = (season: typeof s1, n: number) =>
+      item("episode", { seasonNumber: season.seasonNumber, episodeNumber: n, parentId: season.id });
+    const [e21, e22, e31, x1] = [ep(s2, 1), ep(s2, 2), ep(s3, 1), ep(sp, 1)];
+    const progress = (o: object) => ({
+      showId: show.id,
+      seasons: 4,
+      episodes: 4,
+      unwatched: 3,
+      inProgress: true,
+      watchStep: 25,
+      seasonProgress: [
+        { seasonId: s1.id, episodes: 0, unwatched: 0, inProgress: false, watchStep: 100 },
+        { seasonId: s2.id, episodes: 2, unwatched: 1, inProgress: true, watchStep: 50 },
+        { seasonId: s3.id, episodes: 1, unwatched: 1, inProgress: false, watchStep: 0 },
+        { seasonId: sp.id, episodes: 1, unwatched: 1, inProgress: false, watchStep: 0 },
+      ],
+      ...o,
+    });
+    const routes = (o: object, more: Record<string, Answer> = {}) => ({
+      [`GET /items/${show.id}`]: show,
+      "GET /items": (c: Call) =>
+        c.query.get("kind") === "season"
+          ? page([sp, s3, s2, s1])
+          : page([e22, e21, e31, x1].filter((e) => e.parentId === c.query.get("parentId"))),
+      [`GET ${PROGRESS}/${show.id}`]: progress(o),
+      [`GET ${STATES}`]: page([]),
+      [`PUT ${STATES}/batch`]: null,
+      ...more,
+    });
+    const listed = (s: ReturnType<typeof fakeServer>) =>
+      s.to("/items").map((c) => c.query.get("parentId") + ":" + c.query.get("kind"));
+
+    it("reads its seasons, the episode Play resumes and its state, and no other episode", async () => {
+      const s = fakeServer(
+        routes(
+          { nextEpisodeId: e22.id },
+          {
+            [`GET /items/${e22.id}`]: e22,
+            [`GET ${STATES}/${e22.id}`]: state(e22.id, { positionMs: 60000 }),
+          },
+        ),
+      );
+      const d = await loadDetail(s.ctx, show.id);
+      // Season 3 has no year of its own, so its first episode gives it.
+      expect(listed(s)).toEqual([`${show.id}:season`, `${s3.id}:episode`]);
+      expect(s.to(STATES)).toEqual([]);
+      expect(d.seasons.map((x) => x.id)).toEqual([s1.id, s2.id, s3.id, sp.id]);
+      expect(d.target).toEqual({ episode: e22, resume: true });
+      expect(d.states.get(e22.id)?.positionMs).toBe(60000);
+      expect(detailStep(d)).toBe(25);
+      expect(seasonTile(d, s1)).toEqual({ count: 0, first: undefined, step: 100 });
+      expect(seasonTile(d, s2)).toEqual({ count: 2, first: undefined, step: 50 });
+      expect(seasonTile(d, s3)).toEqual({ count: 1, first: e31, step: 0 });
+      await toggleWatched(s.ctx, d);
+      expect(s.calls.at(-1)?.body).toEqual({ itemIds: [show.id], watched: true });
+    });
+
+    it("plays the first episode from the start when it has no next one, as with every one watched", async () => {
+      const s = fakeServer(routes({ unwatched: 0, inProgress: false, watchStep: 100 }));
+      const d = await loadDetail(s.ctx, show.id);
+      // Season 2 is the first with an episode.
+      expect(listed(s)).toEqual([`${show.id}:season`, `${s2.id}:episode`, `${s3.id}:episode`]);
+      expect(d.target).toEqual({ episode: e21, resume: false });
+      expect(s.calls.filter((c) => c.path.startsWith(STATES))).toEqual([]);
+    });
+
+    it("reads the first episode of the first season when the show has no runtime", async () => {
+      const untimed = { ...show, metadata: undefined };
+      const s = fakeServer(
+        routes(
+          { nextEpisodeId: e22.id },
+          {
+            [`GET /items/${show.id}`]: untimed,
+            [`GET /items/${e22.id}`]: e22,
+            [`GET ${STATES}/${e22.id}`]: notFound,
+          },
+        ),
+      );
+      const d = await loadDetail(s.ctx, show.id);
+      expect(listed(s)).toEqual([`${show.id}:season`, `${s2.id}:episode`, `${s3.id}:episode`]);
+      expect(d.episodes[0]).toEqual(e21);
+      expect(d.target).toEqual({ episode: e22, resume: false });
+    });
   });
 
   it("reads an episode's season and show", async () => {

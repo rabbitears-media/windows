@@ -7,7 +7,6 @@ import {
   epTitle,
   inProgress,
   playFraction,
-  playTarget,
   title as itemTitle,
   type Item,
 } from "@rabbit-ears/core/data";
@@ -22,7 +21,7 @@ import {
   seasonSub,
   subtitles,
 } from "@rabbit-ears/core/format";
-import { containerStep, countsOf, type WatchStep } from "@rabbit-ears/core/watched";
+import type { WatchStep } from "@rabbit-ears/core/watched";
 import {
   createContext,
   useCallback,
@@ -41,6 +40,7 @@ import {
   genres,
   loadDetail,
   playFile,
+  seasonTile,
   seasonTitle,
   toggleWatched,
   videoLine,
@@ -375,7 +375,7 @@ function Neighbors({ d }: { d: Detail }) {
 /** Play or Resume of the episode a show's or season's Play picks. */
 function useContainerPlay(d: Detail) {
   const play = usePlay();
-  const target = playTarget(d.episodes, d.states);
+  const target = d.target;
   const request: PlayRequest | undefined =
     target && resumeOrStart(target.episode.id, target.resume);
   return { target, run: () => request && play.request(request) };
@@ -417,7 +417,7 @@ function ContainerControls(p: {
 
 /** The time left in the episode Play resumes, as `23m left in S1 E2`. */
 function resumeLeft(d: Detail): string | undefined {
-  const target = playTarget(d.episodes, d.states);
+  const target = d.target;
   const state = target && d.states.get(target.episode.id);
   const minutes = target?.episode.metadata?.runtimeMinutes;
   return target?.resume && state && minutes
@@ -462,14 +462,14 @@ function ShowDetail({ d, reload }: { d: Detail; reload: () => void }) {
                   <div className="strip-title">Seasons</div>
                   <div className="strip-list">
                     {d.seasons.map((s) => {
-                      const eps = d.episodes.filter((e) => e.parentId === s.id);
+                      const tile = seasonTile(d, s);
                       return (
                         <Tile
                           key={s.id}
                           title={seasonTitle(s)}
-                          line={seasonSub(s, eps.length, typical, eps[0])}
+                          line={seasonSub(s, tile.count, typical, tile.first)}
                           art={s.posterUrl ?? item.posterUrl}
-                          step={containerStep(countsOf(eps, d.states))}
+                          step={tile.step}
                           onPlayKey={play.title(s)}
                           onPress={() => open(s)}
                         />
