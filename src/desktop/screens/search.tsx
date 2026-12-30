@@ -1,6 +1,7 @@
 // Search, as the Mac's: the toolbar's text, asked a moment after typing
 // stops, and a grid of cards for each section that found anything. A result
 // plays alone, with nothing after it.
+import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { useEffect, useState } from "react";
 import { SECTIONS, UNAVAILABLE, queryOf, search, type Hits } from "../../shared/app/search";
 import { useModel } from "../../shared/ui/model-context";
@@ -8,8 +9,6 @@ import { useReady } from "../../shared/ui/ready";
 import { usePageTitle } from "../nav";
 import type { Params } from "../routes";
 import { Card, Message, useOpen, usePlay } from "../ui";
-
-const DEBOUNCE_MS = 250;
 
 export function SearchPage({ params }: { params: Params }) {
   const model = useModel();
@@ -26,7 +25,7 @@ export function SearchPage({ params }: { params: Params }) {
           model.fail("search", e);
           if (live) setFound({ q });
         });
-    }, DEBOUNCE_MS);
+    }, SEARCH_DEBOUNCE_MS);
     return () => {
       live = false;
       clearTimeout(wait);

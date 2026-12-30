@@ -1,6 +1,7 @@
+import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavContext, type Nav } from "../src/desktop/nav";
 import { DetailPage } from "../src/desktop/screens/detail";
 import { HomePage } from "../src/desktop/screens/home";
@@ -173,5 +174,31 @@ describe("SearchPage", () => {
         { route: "player", params: { id: movie.id, positionMs: "0", alone: "1" } },
       ]),
     );
+  });
+
+  it("asks the server only after the shared debounce", async () => {
+    const { model, to } = await browsing({
+      "GET /search": {
+        movies: [],
+        shows: [],
+        episodes: [],
+        people: [],
+        artists: [],
+        albums: [],
+        songs: [],
+        channels: [],
+        videos: [],
+      },
+    });
+    vi.useFakeTimers();
+    try {
+      show(model, <SearchPage params={{ q: "spr" }} />);
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS - 1);
+      expect(to("/search")).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(to("/search")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
