@@ -20,7 +20,11 @@ internal static class Bridge
             // The page sends its own credentials in its headers; the shell keeps no cookies.
             UseCookies = false,
         }
-    );
+    )
+    {
+        // As long as the Apple clients give an API request (apple/api/Sources/RabbitEarsAPI/Connection.swift:118).
+        Timeout = TimeSpan.FromSeconds(30),
+    };
 
     public sealed record FetchRequest(
         long Id,

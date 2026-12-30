@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.Data.Json;
 using Windows.Security.Cryptography;
@@ -21,6 +22,9 @@ namespace RabbitEars.Xbox
             "Content-Type", "Content-Encoding", "Content-Language", "Content-Location",
             "Content-MD5", "Content-Range", "Content-Disposition", "Expires", "Last-Modified",
         };
+
+        // As long as the Apple clients give an API request (apple/api/Sources/RabbitEarsAPI/Connection.swift:118).
+        private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
         private readonly HttpClient client;
 
@@ -47,8 +51,10 @@ namespace RabbitEars.Xbox
             reply.SetNamedValue("id", JsonValue.CreateNumberValue(message.GetNamedNumber("id")));
             try
             {
+                using (var timeout = new CancellationTokenSource(RequestTimeout))
                 using (var request = Request(message))
-                using (var response = await client.SendRequestAsync(request, HttpCompletionOption.ResponseContentRead))
+                using (var response = await client.SendRequestAsync(request, HttpCompletionOption.ResponseContentRead)
+                    .AsTask(timeout.Token))
                 {
                     var body = response.Content == null ? null : await response.Content.ReadAsBufferAsync();
                     reply.SetNamedValue("status", JsonValue.CreateNumberValue((int)response.StatusCode));
