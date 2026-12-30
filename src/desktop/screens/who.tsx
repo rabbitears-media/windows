@@ -3,7 +3,7 @@ import { ApiError } from "@rabbit-ears/core";
 import { color } from "@rabbit-ears/core/data";
 import { possessive } from "@rabbit-ears/core/format";
 import { useState, type FormEvent } from "react";
-import type { Profile } from "../../shared/app/model";
+import { pinError, type Profile } from "../../shared/app/model";
 import { ImageOr } from "../../shared/ui/image";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
@@ -36,9 +36,14 @@ export function WhoView() {
       await model.choose(profile, code);
     } catch (e) {
       if (e instanceof ApiError && e.code === "pin_required") return setPinFor(profile);
-      setError(e instanceof ApiError && e.status === 403 ? "That PIN isn’t right." : String(e));
+      setError(pinError(e));
       setPin("");
     }
+  };
+  const ask = (profile?: Profile) => {
+    setPinFor(profile);
+    setPin("");
+    setError(undefined);
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -53,7 +58,7 @@ export function WhoView() {
             key={p.id}
             className="profile"
             data-testid={`profile-${p.name}`}
-            onClick={() => (p.hasPin ? setPinFor(p) : choose(p))}
+            onClick={() => (p.hasPin ? ask(p) : choose(p))}
           >
             <Avatar profile={p} size={112} />
             <span>{p.name}</span>
@@ -77,7 +82,7 @@ export function WhoView() {
             {error ?? "Forgot it? An adult in your household can reset it."}
           </p>
           <div className="actions">
-            <button type="button" onClick={() => setPinFor(undefined)}>
+            <button type="button" onClick={() => ask()}>
               Cancel
             </button>
             <button className="primary" type="submit" disabled={pin.length !== 4}>

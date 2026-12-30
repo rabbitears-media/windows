@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../src/desktop/app";
 import { AppModel } from "../src/shared/app/model";
 import { ModelProvider } from "../src/shared/ui/model-context";
-import { fakeServer, type Answer } from "./support";
+import { fakeServer, json, type Answer } from "./support";
 
 /** The desktop app on the fake server routes make, each answer waiting for held. */
 function app(routes: Record<string, Answer> = {}, held: Promise<void> = Promise.resolve()) {
@@ -41,5 +41,46 @@ describe("signing in", () => {
     await waitFor(() => expect(model.phase.kind).toBe("sign-in"));
     expect(screen.getByLabelText("Email")).toHaveProperty("value", "avery@example.com");
     expect(screen.getByLabelText("Password")).toHaveProperty("value", "secret");
+  });
+});
+
+describe("a PIN", () => {
+  const KIT = { id: "0190a000-0000-7000-8000-00000000000b", name: "Kit", hasPin: true };
+  const LEE = { id: "0190a000-0000-7000-8000-00000000000c", name: "Lee", hasPin: true };
+
+  async function enter(answer: Answer) {
+    const world = app({ [`POST /profiles/${KIT.id}/unlock`]: answer });
+    await act(() =>
+      world.model.signedIn(
+        { base: "http://s", encrypted: true, health: { version: "0.61.1", status: "ok" } } as never,
+        { token: "t", me: { profiles: [KIT, LEE], account: { name: "Kit" } } } as never,
+      ),
+    );
+    fireEvent.click(screen.getByTestId("profile-Kit"));
+    fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    return world;
+  }
+
+  it("says the profile is locked after too many wrong ones", async () => {
+    await enter(() =>
+      json({ code: "pin_locked", message: "too many wrong PINs; try again later" }, 403),
+    );
+    await screen.findByText("Too many wrong PINs. Try again later.");
+  });
+
+  it("says what went wrong in the error's own words", async () => {
+    await enter(() => json({ code: "internal", message: "The server broke." }, 500));
+    await screen.findByText("The server broke.");
+  });
+
+  it("forgets the error and the digits when the prompt is cancelled", async () => {
+    await enter(() => json({ code: "forbidden", message: "wrong PIN" }, 403));
+    await screen.findByText("That PIN isn’t right.");
+    fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "99" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("That PIN isn’t right.")).toBeNull();
+    fireEvent.click(screen.getByTestId("profile-Lee"));
+    expect(screen.getByLabelText("PIN")).toHaveProperty("value", "");
   });
 });

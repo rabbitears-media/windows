@@ -3,7 +3,7 @@ import { ApiError } from "@rabbit-ears/core";
 import { color } from "@rabbit-ears/core/data";
 import { possessive } from "@rabbit-ears/core/format";
 import { useState, useSyncExternalStore } from "react";
-import type { Profile } from "../../shared/app/model";
+import { pinError, type Profile } from "../../shared/app/model";
 import { ImageOr } from "../../shared/ui/image";
 import { Button, FocusGroup, useFocusRef } from "../focus";
 import { useModel } from "../model-context";
@@ -35,9 +35,13 @@ export function WhoScreen() {
       setError(pinError(e));
     }
   };
+  const ask = (profile?: Profile) => {
+    setPinFor(profile);
+    setError(undefined);
+  };
   useCommand("back", () => {
     if (!pinFor) return false;
-    setPinFor(undefined);
+    ask();
   });
   if (pinFor)
     return (
@@ -49,7 +53,7 @@ export function WhoScreen() {
           <p style={{ margin: "32px auto", color: error ? "var(--accent)" : undefined }}>
             {error ?? "Forgot it? An adult in your household can reset it."}
           </p>
-          <Button title="Back" onPress={() => setPinFor(undefined)} />
+          <Button title="Back" onPress={() => ask()} />
         </FocusGroup>
       </div>
     );
@@ -64,7 +68,7 @@ export function WhoScreen() {
             key={p.id}
             profile={p}
             preferred={last ? p.id === last : i === 0}
-            onPress={() => (p.hasPin ? setPinFor(p) : choose(p))}
+            onPress={() => (p.hasPin ? ask(p) : choose(p))}
           />
         ))}
       </FocusGroup>
@@ -92,13 +96,6 @@ function ProfileTile(p: { profile: Profile; preferred: boolean; onPress(): void 
       <span>{p.profile.name}</span>
     </div>
   );
-}
-
-function pinError(e: unknown): string {
-  if (e instanceof ApiError && e.code === "pin_locked")
-    return "Too many wrong PINs. Try again later.";
-  if (e instanceof ApiError && e.status === 403) return "That PIN isn’t right.";
-  return String(e);
 }
 
 /** A profile's avatar, or its initial on its color. */

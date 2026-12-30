@@ -4,6 +4,7 @@
 // web and Roku clients do; nothing is kept but the sign-in.
 import {
   API_BASE,
+  ApiError,
   createApi,
   ok,
   serverUrl,
@@ -50,6 +51,14 @@ export type Phase =
   | { kind: "mismatched"; mismatch: Mismatch };
 
 export type Profile = Schemas["Account"];
+
+/** What the PIN prompt says of a refused choose. */
+export function pinError(e: unknown): string {
+  if (e instanceof ApiError && e.code === "pin_locked")
+    return "Too many wrong PINs. Try again later.";
+  if (e instanceof ApiError && e.status === 403) return "That PIN isn’t right.";
+  return e instanceof Error ? e.message : String(e);
+}
 
 /** Which of the server's clients this app is, by the spec's `device` security scheme. */
 export type ClientName = "windows" | "xbox";

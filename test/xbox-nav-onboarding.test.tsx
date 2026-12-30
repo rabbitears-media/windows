@@ -157,6 +157,14 @@ describe("a wrong PIN", () => {
     );
     await screen.findByText("Too many wrong PINs. Try again later.");
   });
+
+  it("is forgotten when the PIN pad closes", async () => {
+    await enter(() => json({ code: "forbidden", message: "wrong PIN" }, 403));
+    await screen.findByText("That PIN isn’t right.");
+    back();
+    screen.getByText("Who’s watching?");
+    expect(screen.queryByText("That PIN isn’t right.")).toBeNull();
+  });
 });
 
 describe("Who's watching", () => {
