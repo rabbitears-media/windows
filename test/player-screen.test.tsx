@@ -113,13 +113,19 @@ function world(
 
 const flush = () => act(() => vi.advanceTimersByTimeAsync(10));
 
+// The focus library keeps one key throttle for the file, timed by Date: each test's clock starts
+// past where the last one stopped, or its first press could be dropped as too soon after the
+// last test's.
+let stopped = 0;
 beforeEach(() => {
   vi.useFakeTimers({
     toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    now: Math.max(Date.now(), stopped + 1000),
   });
   startFocus();
 });
 afterEach(() => {
+  stopped = Date.now();
   cleanup();
   vi.useRealTimers();
 });
