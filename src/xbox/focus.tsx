@@ -6,6 +6,7 @@ import {
   FocusContext,
   init,
   pause,
+  type NextFocusResolver,
   resume,
   setKeyMap,
   useFocusable,
@@ -40,6 +41,7 @@ export function FocusGroup({
   autoFocus,
   boundary,
   focusable,
+  nextFocusResolver,
 }: {
   children: ReactNode;
   className?: string;
@@ -51,6 +53,8 @@ export function FocusGroup({
   boundary?: boolean;
   /** False keeps the D-pad from entering it from outside; its controls can still be focused by key. */
   focusable?: boolean;
+  /** Picks the control the D-pad moves to among its own, measuring none of them. */
+  nextFocusResolver?: NextFocusResolver;
 }) {
   const {
     ref,
@@ -62,6 +66,8 @@ export function FocusGroup({
     trackChildren: true,
     saveLastFocusedChild: true,
     isFocusBoundary: boundary,
+    nextFocusResolver,
+    measureChildrenLayout: !nextFocusResolver,
   });
   useEffect(() => {
     groups.add(key);

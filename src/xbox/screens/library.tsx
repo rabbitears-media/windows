@@ -1,6 +1,10 @@
 // A Movies or TV tab: the profile's titles as a grid of posters under the
 // Unwatched filter, the count and Sort.
-import { clearLastFocusedChild, setFocus } from "@noriginmedia/norigin-spatial-navigation";
+import {
+  clearLastFocusedChild,
+  setFocus,
+  type NextFocusResolver,
+} from "@noriginmedia/norigin-spatial-navigation";
 import { TRY_AGAIN } from "@rabbit-ears/core/copy";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -138,7 +142,7 @@ export function LibraryScreen({ params }: { params: Params }) {
               {kind === "movie" ? "No movies match." : "No shows match."}
             </div>
           ) : (
-            <FocusGroup className="grid" focusKey={gridKey}>
+            <FocusGroup className="grid" focusKey={gridKey} nextFocusResolver={byIndex}>
               {shown.map((t) => (
                 <GridTile key={t.id} t={t} />
               ))}
@@ -167,6 +171,26 @@ const GridTile = memo(function GridTile({ t }: { t: Title }) {
     />
   );
 });
+
+// As browse.css lays out .grid.
+const COLUMNS = 6;
+
+/** The D-pad's move through the grid by index, its tiles being in DOM order: a press measures no other tile. */
+const byIndex: NextFocusResolver = (direction, focusKey, siblings) => {
+  const from = siblings.find((s) => s.focusKey === focusKey)?.node;
+  const tiles = [...(from?.parentElement?.children ?? [])];
+  const i = tiles.indexOf(from!);
+  const row = (j: number) => Math.floor(j / COLUMNS);
+  const below = Math.min(i + COLUMNS, tiles.length - 1);
+  const to = {
+    left: i % COLUMNS ? i - 1 : -1,
+    right: (i + 1) % COLUMNS ? i + 1 : -1,
+    up: i - COLUMNS,
+    // The nearest tile in the row below, which may be short.
+    down: row(below) > row(i) ? below : -1,
+  }[direction];
+  return siblings.find((s) => s.node === tiles[to]) ?? null;
+};
 
 function SortMenu(p: {
   sort: Sort;

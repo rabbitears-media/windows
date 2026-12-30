@@ -1,5 +1,5 @@
-import { SpatialNavigation } from "@noriginmedia/norigin-spatial-navigation";
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { SpatialNavigation, setFocus } from "@noriginmedia/norigin-spatial-navigation";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { caption, grid, loadTitles, patch, reread, type Title } from "../src/shared/app/library";
@@ -218,6 +218,49 @@ describe("LibraryScreen", () => {
       expect(tiles).toEqual([]);
     } finally {
       updated.mockRestore();
+    }
+  });
+
+  it("moves through the grid's six columns, measuring only the tiles it leaves and focuses", async () => {
+    await movies(8);
+    const tiles = [...document.querySelectorAll(".grid > .tile")];
+    const focused = () => tiles.indexOf(document.querySelector(".tile.focused")!);
+    await act(() => setFocus("library-movie-grid"));
+    await waitFor(() => expect(focused()).toBe(0));
+    let measured: Element[] = [];
+    const width = vi
+      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains("tile")) measured.push(this);
+        return 0;
+      });
+    const [left, up, right, down] = [37, 38, 39, 40];
+    const steps = [
+      [right, 1],
+      [down, 7],
+      [up, 1],
+      [right, 2],
+      [right, 3],
+      [right, 4],
+      // The nearest in the short row below.
+      [down, 7],
+      [left, 6],
+      [up, 0],
+    ];
+    let at = 0;
+    try {
+      for (const [keyCode, to] of steps) {
+        measured = [];
+        // Past the keys' 80 ms throttle, and so past the 16 ms a measured layout lasts.
+        await new Promise((r) => setTimeout(r, 100));
+        await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode })));
+        await act(async () => void window.dispatchEvent(new KeyboardEvent("keyup", { keyCode })));
+        await waitFor(() => expect(focused()).toBe(to));
+        expect(measured.filter((m) => m !== tiles[at] && m !== tiles[to])).toEqual([]);
+        at = to;
+      }
+    } finally {
+      width.mockRestore();
     }
   });
 });
