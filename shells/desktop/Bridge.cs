@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Net;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace RabbitEars;
@@ -94,7 +95,10 @@ internal static class Bridge
     private static string Reply(long id, Action<Utf8JsonWriter> fill)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        using (var w = new Utf8JsonWriter(buffer))
+        // Unescaped HTML-sensitive characters, every base64 '+' among them, are safe only while this
+        // JSON goes to PostWebMessageAsJson alone, never into HTML.
+        var options = new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        using (var w = new Utf8JsonWriter(buffer, options))
         {
             w.WriteStartObject();
             w.WriteString("type", "fetch");
