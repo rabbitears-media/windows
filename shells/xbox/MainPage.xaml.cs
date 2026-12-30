@@ -190,8 +190,9 @@ namespace RabbitEars.Xbox
                 switch (message.GetNamedString("type", ""))
                 {
                     case "fetch":
-                        var reply = await bridge.Fetch(message);
-                        sender.PostWebMessageAsJson(reply.Stringify());
+                        // Off the UI thread, where Fetch's awaits would otherwise encode the whole answer.
+                        var reply = await Task.Run(async () => (await bridge.Fetch(message)).Stringify());
+                        sender.PostWebMessageAsJson(reply);
                         break;
                     case "server":
                         // Cleared first, so a message that fails to parse leaves no token behind.

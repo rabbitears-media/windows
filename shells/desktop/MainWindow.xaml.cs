@@ -246,7 +246,8 @@ public sealed partial class MainWindow : Window
             // A message host.ts does not define; nothing on the page awaits it.
             return;
         }
-        var reply = await Bridge.FetchAsync(request);
+        // Off the UI thread, where FetchAsync's awaits would otherwise encode the whole answer.
+        var reply = await Task.Run(() => Bridge.FetchAsync(request));
         try
         {
             core.PostWebMessageAsJson(reply);
