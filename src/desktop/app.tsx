@@ -19,7 +19,7 @@ export function App() {
     case "unencrypted":
       return <UnencryptedView found={phase.found} />;
     case "sign-in":
-      return <SignInView found={phase.found} key={phase.found.base} />;
+      return <SignInView found={phase.found} />;
     case "household":
       return <HouseholdView households={phase.households} />;
     case "who":
