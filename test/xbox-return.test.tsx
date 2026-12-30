@@ -121,3 +121,32 @@ describe("Home", () => {
     expect(to(home)).toHaveLength(2);
   });
 });
+
+describe("the Play key", () => {
+  it("is not taken by a page kept under one still loading", async () => {
+    const season = item("season", { parsedTitle: "Autumn", seasonNumber: 1, metadata: meta });
+    const episode = item("episode", {
+      parentId: season.id,
+      seasonNumber: 1,
+      episodeNumber: 1,
+      metadata: { ...meta, title: "Pilot" },
+    });
+    const { requests } = await shell({
+      [`GET /profiles/${PROFILE}/home`]: {
+        rows: [{ kind: "recently_added", entries: [{ item: season }] }],
+      },
+      [`GET /items/${season.id}`]: season,
+      "GET /items": page([episode]),
+      [`GET ${STATES}`]: page([]),
+      // The episode's page never loads.
+      [`GET /items/${episode.id}`]: () => new Promise(() => {}),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Autumn" }));
+    fireEvent.click(await screen.findByRole("button", { name: "1. Pilot" }));
+    let taken = true;
+    act(() => void (taken = dispatch("play")));
+    expect(taken).toBe(false);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(requests()).not.toContain("POST /playback/sessions");
+  });
+});

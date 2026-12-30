@@ -2,16 +2,22 @@
 // and on the first screen leaves the app; a screen may take a command first.
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { exitApp, onShellBack } from "../shared/platform/host";
+import { useShown } from "../shared/ui/shown";
 import { commandOf, type Command } from "./keys";
 
 type Handler = () => boolean | void;
 const handlers: { command: Command; run: React.RefObject<Handler> }[] = [];
 
-/** Runs fn on command while the calling screen is mounted; the newest screen's handler goes first, and returning false passes the command on. */
+/**
+ * Runs fn on command while the calling screen shows; the newest screen's
+ * handler goes first, and returning false passes the command on, as a screen
+ * kept hidden under another does.
+ */
 export function useCommand(command: Command, fn: Handler) {
+  const shown = useShown();
   const run = useRef(fn);
   useEffect(() => {
-    run.current = fn;
+    run.current = shown ? fn : () => false;
   });
   useEffect(() => {
     const entry = { command, run };
