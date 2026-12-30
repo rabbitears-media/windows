@@ -126,6 +126,8 @@ export function Button(p: ButtonProps) {
 export function useFocusRef(p: {
   onPress?: () => void;
   onFocus?: () => void;
+  /** Runs before the D-pad moves from the control; false keeps it where it is. */
+  onArrowPress?: (direction: string) => boolean;
   disabled?: boolean;
   autoFocus?: boolean;
   focusKey?: string;
@@ -134,6 +136,7 @@ export function useFocusRef(p: {
     focusKey: p.focusKey,
     focusable: !p.disabled,
     onEnterPress: () => p.onPress?.(),
+    onArrowPress: p.onArrowPress,
     onFocus: (layout) => {
       (layout.node as HTMLElement | undefined)?.scrollIntoView?.({
         block: "nearest",

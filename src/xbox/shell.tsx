@@ -1,5 +1,6 @@
 // Browsing: the top bar of tabs over the tab's screen, and screens pushed over
-// both, each kept, hidden, under the one over it. Focusing a tab shows it.
+// both, each kept, hidden, under the one over it. Focus resting on a tab, or
+// Down from it, shows it.
 // Back closes the top pushed screen, then returns to Home, then leaves the
 // app; Y opens Search.
 import {
@@ -8,7 +9,16 @@ import {
   setFocus,
 } from "@noriginmedia/norigin-spatial-navigation";
 import { ok } from "@rabbit-ears/core";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
 import { ShownContext } from "../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "./focus";
 import { Icon } from "./icon";
@@ -29,6 +39,8 @@ const TAB_CONTENT = "shell-tab-content";
 const PUSHED = "shell-pushed";
 /** A key no control has: focused, the D-pad moves nothing. */
 const NOWHERE = "shell-nowhere";
+/** How long focus rests on a tab before it shows, so the tabs passed over load nothing. */
+const SETTLE_MS = 300;
 
 export function Shell() {
   const model = useModel();
@@ -50,6 +62,14 @@ export function Shell() {
   }, [model]);
   const tabs = TABS.filter((t) => !t.library || kinds?.has(t.library));
   const shown = tabs.find((t) => t.key === tab) ?? tabs[0];
+  // The tab focus rests on, until it shows.
+  const resting = useRef<{ key: string; timer: ReturnType<typeof setTimeout> }>(undefined);
+  const show = useCallback((key: string) => {
+    clearTimeout(resting.current?.timer);
+    resting.current = undefined;
+    setTab(key);
+  }, []);
+  useEffect(() => () => clearTimeout(resting.current?.timer), []);
   const nav: Nav = useMemo(
     () => ({
       push: (route, params = {}) => {
@@ -60,14 +80,14 @@ export function Shell() {
       pop: () => setStack((s) => s.slice(0, -1)),
       tab: (key) => {
         setStack([]);
-        setTab(key);
+        show(key);
       },
     }),
-    [],
+    [show],
   );
   useCommand("back", () => {
     if (stack.length) return nav.pop();
-    if (shown.key !== "home") {
+    if ((resting.current?.key ?? shown.key) !== "home") {
       nav.tab("home");
       setFocus("tab-home");
       return;
@@ -82,7 +102,20 @@ export function Shell() {
   return (
     <NavProvider nav={nav}>
       <Layer focusKey={TAB_AREA} refocus={TAB_CONTENT} shown={!top}>
-        <TabBar tabs={tabs} current={shown.key} onTab={setTab} />
+        <TabBar
+          tabs={tabs}
+          current={shown.key}
+          onTab={show}
+          onRest={(key) => {
+            clearTimeout(resting.current?.timer);
+            resting.current = { key, timer: setTimeout(() => show(key), SETTLE_MS) };
+          }}
+          onLeave={() => {
+            const key = resting.current?.key;
+            // Drawn before the D-pad looks below the bar for where to go.
+            if (key) flushSync(() => show(key));
+          }}
+        />
         <FocusGroup className="tab-content" focusKey={TAB_CONTENT}>
           <shown.screen key={shown.key} params={{ library: shown.library ?? "" }} />
         </FocusGroup>
@@ -146,7 +179,14 @@ function Layer(p: {
   );
 }
 
-function TabBar(p: { tabs: Tab[]; current: string; onTab(key: string): void }) {
+/** Shows a tab clicked at once, one focused once focus rests on it, or on Down, which leaves the bar. */
+function TabBar(p: {
+  tabs: Tab[];
+  current: string;
+  onTab(key: string): void;
+  onRest(key: string): void;
+  onLeave(): void;
+}) {
   const model = useModel();
   return (
     <FocusGroup className="top-bar" focusKey="top-bar">
@@ -156,7 +196,9 @@ function TabBar(p: { tabs: Tab[]; current: string; onTab(key: string): void }) {
             key={t.key}
             tab={t}
             current={t.key === p.current}
-            onFocus={() => p.onTab(t.key)}
+            onFocus={() => p.onRest(t.key)}
+            onClick={() => p.onTab(t.key)}
+            onDown={p.onLeave}
           />
         ))}
       </div>
@@ -165,15 +207,28 @@ function TabBar(p: { tabs: Tab[]; current: string; onTab(key: string): void }) {
   );
 }
 
-function TabButton(p: { tab: Tab; current: boolean; onFocus(): void }) {
-  const { ref: fref, focused } = useFocusRef({ onFocus: p.onFocus, focusKey: `tab-${p.tab.key}` });
+function TabButton(p: {
+  tab: Tab;
+  current: boolean;
+  onFocus(): void;
+  onClick(): void;
+  onDown(): void;
+}) {
+  const { ref: fref, focused } = useFocusRef({
+    onFocus: p.onFocus,
+    onArrowPress: (direction) => {
+      if (direction === "down") p.onDown();
+      return true;
+    },
+    focusKey: `tab-${p.tab.key}`,
+  });
   return (
     <div
       ref={fref}
       role="tab"
       aria-selected={p.current}
       className={"tab" + (p.current ? " current" : "") + (focused ? " focused" : "")}
-      onClick={p.onFocus}
+      onClick={p.onClick}
     >
       {p.tab.key === "search" && <Icon name="search" size={30} />}
       {p.tab.title}
