@@ -2,12 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it } from "vitest";
 import { Shell } from "../src/desktop/shell";
 import { ModelProvider } from "../src/shared/ui/model-context";
-import { PROFILE, browsing, item, notFound } from "./support";
+import { PROFILE, browsing, item, notFound, state } from "./support";
 
 const movie = item("movie", { parsedTitle: "Sprite Fright" });
 
 async function shell() {
-  const { model } = await browsing({
+  const s = await browsing({
     "GET /libraries": { items: [{ id: "l1", kind: "movies", name: "Movies" }] },
     [`GET /profiles/${PROFILE}/home`]: {
       rows: [{ kind: "recently_added", entries: [{ item: movie }] }],
@@ -20,7 +20,7 @@ async function shell() {
     "POST /playback/sessions": () => new Promise(() => {}),
   });
   render(
-    <ModelProvider model={model}>
+    <ModelProvider model={s.model}>
       <Shell />
     </ModelProvider>,
   );
@@ -29,6 +29,7 @@ async function shell() {
   await waitFor(() =>
     expect(screen.getByRole("navigation", { name: "Sections" }).textContent).toContain("Movies"),
   );
+  return s;
 }
 
 const key = (k: string, o: KeyboardEventInit = {}) =>
@@ -118,5 +119,122 @@ describe("Shell", () => {
     expect(document.querySelector("video")).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Search" })).toBeNull();
+  });
+});
+
+describe("Shell's pages under a pushed page", () => {
+  const SESSION = "0190a000-0000-7000-8000-000000000d07";
+  const STATES = `/profiles/${PROFILE}/watch-state`;
+  const HOME = `/profiles/${PROFILE}/home`;
+  const stream = {
+    sessionId: SESSION,
+    mediaFileId: "0190a000-0000-7000-8000-000000000d09",
+    entry: {
+      position: 0,
+      verdict: "direct_play",
+      videoAction: "copy",
+      audioAction: "copy",
+      subtitleAction: "none",
+      bad: false,
+    },
+    streamUrl: "/api/v2/streams/k/0/file",
+    streamKind: "file",
+    positionMs: 60_000,
+    negotiated: { verdict: "direct_play", width: 1920, height: 1080, bitrate: 8e6 },
+    rungs: [],
+    sidecars: [],
+  };
+
+  it("are kept: Back shows them again, read again only for what played", async () => {
+    let w = state(movie.id, { positionMs: 60_000 });
+    const { model, calls, to } = await browsing({
+      "GET /libraries": { items: [{ id: "l1", kind: "movies", name: "Movies" }] },
+      [`GET ${HOME}`]: { rows: [{ kind: "recently_added", entries: [{ item: movie }] }] },
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => w,
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": { items: [] },
+      "POST /playback/sessions": () => new Response(JSON.stringify(stream), { status: 201 }),
+      [`DELETE /playback/sessions/${SESSION}`]: null,
+      [`PUT /playback/sessions/${SESSION}/position`]: null,
+    });
+    render(
+      <ModelProvider model={model}>
+        <Shell />
+      </ModelProvider>,
+    );
+    const requests = () => calls.map((c) => `${c.method} ${c.path}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Sprite Fright" }));
+    await screen.findByRole("button", { name: "Resume" });
+    let before = requests().length;
+    fireEvent.click(screen.getByRole("button", { name: "Back to Home" }));
+    expect(screen.getByRole("button", { name: "Sprite Fright" })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(requests().slice(before)).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    const resume = await screen.findByRole("button", { name: "Resume" });
+    fireEvent.click(resume);
+    await waitFor(() => expect(document.querySelector("video")?.getAttribute("src")).toBeTruthy());
+    before = requests().length;
+    w = state(movie.id, { watched: true });
+    await key("Escape");
+    await screen.findByRole("button", { name: "Play" });
+    expect(screen.getByRole("button", { name: "Play" })).toBe(resume);
+    expect(toolbarTitle()).toBe("Sprite Fright");
+    const afterPlayer = requests().slice(before);
+    expect(afterPlayer).toContain(`DELETE /playback/sessions/${SESSION}`);
+    expect(afterPlayer.filter((r) => r === `GET /items/${movie.id}`)).toHaveLength(1);
+    expect(to(HOME)).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to Home" }));
+    await waitFor(() => expect(to(HOME)).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(to(HOME)).toHaveLength(2);
+  });
+
+  it("are kept on Ctrl+R, which draws only the page shown anew", async () => {
+    const { to } = await shell();
+    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    await screen.findByRole("button", { name: "Play" });
+    await key("r", { ctrlKey: true });
+    await waitFor(() => expect(to(`/items/${movie.id}`)).toHaveLength(2));
+    await screen.findByRole("button", { name: "Play" });
+    expect(to(HOME)).toHaveLength(1);
+  });
+
+  it("leave a library reading again only the title marked watched", async () => {
+    const other = item("movie", { parsedTitle: "Charge" });
+    const { calls } = await browsing({
+      "GET /libraries": { items: [{ id: "l1", kind: "movies", name: "Movies" }] },
+      [`GET ${HOME}`]: { rows: [] },
+      "GET /items": { items: [movie, other] },
+      [`GET ${STATES}`]: { items: [] },
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}`]: movie,
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": { items: [] },
+      [`PUT ${STATES}/batch`]: null,
+    }).then((s) => {
+      render(
+        <ModelProvider model={s.model}>
+          <Shell />
+        </ModelProvider>,
+      );
+      return s;
+    });
+    const requests = () => calls.map((c) => `${c.method} ${c.path}`);
+    await waitFor(() =>
+      expect(screen.getByRole("navigation", { name: "Sections" }).textContent).toContain("Movies"),
+    );
+    await key("2", { ctrlKey: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mark as watched" }));
+    await waitFor(() => expect(requests()).toContain(`PUT ${STATES}/batch`));
+    const shown = requests().length;
+    fireEvent.click(screen.getByRole("button", { name: "Back to Movies" }));
+    await waitFor(() => expect(requests().slice(shown)).toEqual([`GET ${STATES}/${movie.id}`]));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(requests().slice(shown)).toEqual([`GET ${STATES}/${movie.id}`]);
   });
 });

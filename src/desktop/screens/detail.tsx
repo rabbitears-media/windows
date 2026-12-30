@@ -35,6 +35,7 @@ import {
   genres,
   loadDetail,
   playFile,
+  shows,
   seasonTile,
   seasonTitle,
   toggleWatched,
@@ -49,6 +50,7 @@ import { resumeOrStart, savedEdition } from "../../shared/app/play-key";
 import { useModel } from "../../shared/ui/model-context";
 import { usePlayability } from "../../shared/ui/playability";
 import { useReady } from "../../shared/ui/ready";
+import { useChanges } from "../../shared/ui/shown";
 import { useNav, usePageTitle } from "../nav";
 import type { Params } from "../routes";
 import {
@@ -80,6 +82,9 @@ export function DetailPage({ params }: { params: Params }) {
     reload,
   } = useLoad("detail.load", () => loadDetail(model.viewer, params.id));
   useEffect(() => reload(), [reload]);
+  useChanges((changes) => {
+    if (d && changes.some((c) => shows(d, c))) reload();
+  });
   usePageTitle(
     d &&
       (d.item.kind === "season" && d.show
@@ -94,9 +99,9 @@ export function DetailPage({ params }: { params: Params }) {
   return (
     <div className="page detail">
       {d.item.kind === "show" || d.item.kind === "season" ? (
-        <GroupDetail d={d} reload={reload} />
+        <GroupDetail d={d} />
       ) : (
-        <PlayableDetail d={d} reload={reload} />
+        <PlayableDetail d={d} />
       )}
     </div>
   );
@@ -172,11 +177,11 @@ function WatchedButton({ step, onPress }: { step: WatchStep; onPress: () => void
   );
 }
 
-function useMarkWatched(d: Detail, reload: () => void) {
+function useMarkWatched(d: Detail) {
   const model = useModel();
   return () =>
     toggleWatched(model.viewer, d)
-      .then(reload)
+      .then(() => model.announce({ id: d.item.id, showId: d.show?.id }))
       .catch((e) => model.fail("detail.watched", e, "Couldn’t save that."));
 }
 
@@ -210,9 +215,9 @@ function Specs({ file, episode }: { file: MediaFile; episode: boolean }) {
 }
 
 /** A movie or an episode: the things that play. */
-function PlayableDetail({ d, reload }: { d: Detail; reload: () => void }) {
+function PlayableDetail({ d }: { d: Detail }) {
   const play = usePlay();
-  const markWatched = useMarkWatched(d, reload);
+  const markWatched = useMarkWatched(d);
   const { item } = d;
   const episode = item.kind === "episode";
   const state = d.states.get(item.id);
@@ -342,10 +347,10 @@ function Neighbors({ d }: { d: Detail }) {
 }
 
 /** A show or a season: its Play or Resume for the right episode, then its seasons or episodes. */
-function GroupDetail({ d, reload }: { d: Detail; reload: () => void }) {
+function GroupDetail({ d }: { d: Detail }) {
   const play = usePlay();
   const open = useOpen();
-  const markWatched = useMarkWatched(d, reload);
+  const markWatched = useMarkWatched(d);
   const { item } = d;
   const show = item.kind === "show";
   const target = d.target;

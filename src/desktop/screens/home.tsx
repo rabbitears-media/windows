@@ -19,6 +19,7 @@ import {
 } from "../../shared/app/home";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
+import { useChanges } from "../../shared/ui/shown";
 import type { Params } from "../routes";
 import { Art, Bar, Card, Message, Svg, WatchDot, useLoad, useOpen, usePlay } from "../ui";
 
@@ -26,6 +27,7 @@ export function HomePage(_: { params: Params }) {
   const model = useModel();
   const { value: rows, failed, reload } = useLoad("home.load", () => loadHome(model.viewer));
   useEffect(() => reload(), [reload]);
+  useChanges(reload);
   useReady(rows && "home");
   return (
     <div className="page home">

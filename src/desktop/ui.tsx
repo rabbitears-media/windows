@@ -171,7 +171,7 @@ export function useLoad<T>(context: string, load: () => Promise<T>) {
       live = false;
     };
   }, [model, context]);
-  return { value, failed, reload };
+  return { value, failed, reload, set: setValue };
 }
 
 export function Message({ text, retry }: { text: string; retry?: () => void }) {

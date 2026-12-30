@@ -8,11 +8,14 @@ import {
   choices,
   grid,
   loadTitles,
+  patch,
+  reread,
   type ItemKind,
   type Sort,
 } from "../../shared/app/library";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
+import { useChanges } from "../../shared/ui/shown";
 import type { Params } from "../routes";
 import { Card, Message, Svg, useLoad, useOpen, usePlay } from "../ui";
 
@@ -23,8 +26,15 @@ export function LibraryPage({ params }: { params: Params }) {
     value: titles,
     failed,
     reload,
+    set,
   } = useLoad("library.load", () => loadTitles(model.viewer, kind));
   useEffect(() => reload(), [reload]);
+  useChanges((changes) => {
+    if (!titles) return;
+    reread(model.viewer, titles, changes)
+      .then((fresh) => set((all) => all && patch(all, fresh)))
+      .catch((e) => model.fail("library.reread", e));
+  });
   // Kept per profile and tab for as long as the app runs.
   const kept = choices(model.profile!.id, kind);
   const [sort, setSort] = useState<Sort>(kept.sort);

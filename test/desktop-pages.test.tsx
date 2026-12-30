@@ -1,5 +1,5 @@
 import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavContext, type Nav } from "../src/desktop/nav";
@@ -247,5 +247,28 @@ describe("SearchPage", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("asks again once a title is marked or played", async () => {
+    const movie = item("movie", { parsedTitle: "Sprite Fright" });
+    const { model, to } = await browsing({
+      "GET /search": {
+        movies: [movie],
+        shows: [],
+        episodes: [],
+        people: [],
+        artists: [],
+        albums: [],
+        songs: [],
+        channels: [],
+        videos: [],
+      },
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+    });
+    show(model, <SearchPage params={{ q: "spr" }} />);
+    await screen.findByText("Movies");
+    expect(to("/search")).toHaveLength(1);
+    act(() => model.announce({ id: movie.id }));
+    await waitFor(() => expect(to("/search")).toHaveLength(2));
   });
 });

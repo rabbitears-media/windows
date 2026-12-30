@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { SECTIONS, UNAVAILABLE, queryOf, search, type Hits } from "../../shared/app/search";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
+import { useChanges } from "../../shared/ui/shown";
 import { usePageTitle } from "../nav";
 import type { Params } from "../routes";
 import { Card, Message, useOpen, usePlay } from "../ui";
@@ -14,6 +15,9 @@ export function SearchPage({ params }: { params: Params }) {
   const model = useModel();
   const q = queryOf(params.q ?? "");
   const [found, setFound] = useState<{ q: string; hits?: Hits }>();
+  // Asked again once something it may show is marked or played.
+  const [round, setRound] = useState(0);
+  useChanges(() => setRound((r) => r + 1));
   usePageTitle("Search");
   useEffect(() => {
     if (!q) return;
@@ -30,7 +34,7 @@ export function SearchPage({ params }: { params: Params }) {
       live = false;
       clearTimeout(wait);
     };
-  }, [model, q]);
+  }, [model, q, round]);
   const open = useOpen();
   const play = usePlay(true);
   const hits = found?.hits;

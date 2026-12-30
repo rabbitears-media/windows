@@ -1,12 +1,22 @@
 // The window once a profile is chosen, as on the Mac: a sidebar of sections
 // with the profile at its foot, a toolbar with Back, the page's title and
-// Search, and the page. Pages pushed over a section go back with the
-// toolbar's Back, the mouse's back button, Alt+Left or Backspace outside a
-// text field; Ctrl+F goes to Search. The player fills the window.
+// Search, and the page. Pages pushed over a section, each kept, hidden, under
+// the one over it, go back with the toolbar's Back, the mouse's back button,
+// Alt+Left or Backspace outside a text field; Ctrl+F goes to Search. The
+// player fills the window.
 import { ok } from "@rabbit-ears/core";
 import { ChevronLeft, Film, House, Search, Tv } from "lucide-static";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useModel } from "../shared/ui/model-context";
+import { ShownContext } from "../shared/ui/shown";
 import { NavContext, TitleContext, type Nav } from "./nav";
 import { FULL_WINDOW, ROUTES, SECTIONS, type Params } from "./routes";
 import { Avatar } from "./screens/who";
@@ -20,7 +30,11 @@ const ICONS: Record<string, string> = { house: House, tv: Tv, film: Film };
 interface Pushed {
   route: string;
   params: Params;
+  key: number;
+  title?: string;
 }
+
+let pushes = 0;
 
 export function Shell() {
   const model = useModel();
@@ -28,7 +42,6 @@ export function Shell() {
   const [stack, setStack] = useState<Pushed[]>([]);
   const [kinds, setKinds] = useState<Set<string>>();
   const [query, setQuery] = useState("");
-  const [title, setTitle] = useState<{ depth: number; text: string }>();
   const [revision, setRevision] = useState(0);
   const [help, setHelp] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -45,7 +58,10 @@ export function Shell() {
   const shown = sections.find((s) => s.key === section) ?? sections[0];
   const nav: Nav = useMemo(
     () => ({
-      push: (route, params = {}) => setStack((s) => [...s, { route, params }]),
+      push: (route, params = {}) => {
+        const key = ++pushes;
+        setStack((s) => [...s, { route, params, key }]);
+      },
       back: () => setStack((s) => s.slice(0, -1)),
       section: (key) => {
         setStack([]);
@@ -59,14 +75,15 @@ export function Shell() {
   const offered = sections.map((s) => s.key).join(" ");
   // The keys are listened for once and read these as of the last commit, so a key pressed as soon
   // as a change is drawn, before its passive effects run, sees it.
-  const latest = useRef({ full, help, offered });
+  const depth = stack.length;
+  const latest = useRef({ full, help, offered, depth });
   useLayoutEffect(() => {
-    latest.current = { full, help, offered };
+    latest.current = { full, help, offered, depth };
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      const { full, help, offered } = latest.current;
+      const { full, help, offered, depth } = latest.current;
       if (help) {
         if (e.key === "Escape") setHelp(false);
         return;
@@ -81,8 +98,12 @@ export function Shell() {
         case "search":
           field.current?.focus();
           return field.current?.select();
-        case "refresh":
-          return setRevision((r) => r + 1);
+        case "refresh": {
+          // The page shown is drawn anew; those under it are kept.
+          if (!depth) return setRevision((r) => r + 1);
+          const key = ++pushes;
+          return setStack((s) => [...s.slice(0, -1), { ...s[s.length - 1], key }]);
+        }
         case "shortcuts":
           return setHelp(true);
         default:
@@ -99,30 +120,39 @@ export function Shell() {
       window.removeEventListener("mouseup", onMouse);
     };
   }, [nav]);
-  // A pushed page names itself once it knows its title; a page under it no longer does.
-  const depth = stack.length;
-  const nameTitle = useCallback((text: string) => setTitle({ depth, text }), [depth]);
-  const Page = top ? ROUTES[top.route] : shown.page;
-  const params = top ? top.params : { library: shown.library ?? "" };
+  const nameTitle = useCallback(
+    (key: number, title: string) =>
+      setStack((s) => s.map((p) => (p.key === key ? { ...p, title } : p))),
+    [],
+  );
   const search = (q: string) => {
     setQuery(q);
     if (!q.trim()) return;
+    const key = ++pushes;
     setStack((s) =>
       s.at(-1)?.route === "search"
-        ? [...s.slice(0, -1), { route: "search", params: { q } }]
-        : [...s, { route: "search", params: { q } }],
+        ? [...s.slice(0, -1), { ...s[s.length - 1], params: { q } }]
+        : [...s, { route: "search", params: { q }, key }],
     );
   };
-  if (full)
+  const page = (p: Pushed) => {
+    const Page = ROUTES[p.route];
     return (
-      <NavContext.Provider value={nav}>
-        <Page key={stack.length} params={params} />
-      </NavContext.Provider>
+      <Kept
+        key={p.key}
+        shown={p === top}
+        at={p.key}
+        name={nameTitle}
+        className={FULL_WINDOW.has(p.route) ? undefined : "content"}
+      >
+        <Page params={p.params} />
+      </Kept>
     );
+  };
   return (
     <NavContext.Provider value={nav}>
-      <TitleContext.Provider value={nameTitle}>
-        <div className="window">
+      <>
+        <div className="window" style={full ? { display: "none" } : undefined}>
           <nav className="sidebar" aria-label="Sections">
             {sections.map((s) => (
               <button
@@ -156,9 +186,7 @@ export function Shell() {
                   {shown.title}
                 </button>
               )}
-              <h1 className="page-title">
-                {top ? (title?.depth === depth ? title.text : "") : shown.title}
-              </h1>
+              <h1 className="page-title">{top ? (top.title ?? "") : shown.title}</h1>
               <label className="search">
                 <Svg svg={Search} size={16} />
                 <input
@@ -170,13 +198,54 @@ export function Shell() {
                 />
               </label>
             </header>
-            <div className="content" key={`${top ? stack.length : shown.key} ${revision}`}>
-              <Page params={params} />
-            </div>
+            <Kept
+              key={`${shown.key} ${revision}`}
+              shown={!top}
+              at={0}
+              name={nameTitle}
+              className="content"
+            >
+              <shown.page params={{ library: shown.library ?? "" }} />
+            </Kept>
+            {stack.map((p) => !FULL_WINDOW.has(p.route) && page(p))}
           </main>
         </div>
+        {stack.map((p) => FULL_WINDOW.has(p.route) && page(p))}
         {help ? <Shortcuts close={() => setHelp(false)} /> : null}
-      </TitleContext.Provider>
+      </>
     </NavContext.Provider>
+  );
+}
+
+/** A page of the stack, hidden under a page pushed over it; shown again, it is scrolled where it was. */
+function Kept(p: {
+  shown: boolean;
+  at: number;
+  name: (at: number, title: string) => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { shown, at, name } = p;
+  const named = useCallback((title: string) => name(at, title), [name, at]);
+  const box = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(0);
+  useLayoutEffect(() => {
+    if (shown && box.current) box.current.scrollTop = scrolled.current;
+  }, [shown]);
+  return (
+    <ShownContext.Provider value={shown}>
+      <TitleContext.Provider value={named}>
+        <div
+          ref={box}
+          className={p.className}
+          style={shown ? undefined : { display: "none" }}
+          onScroll={(e) => {
+            if (shown) scrolled.current = e.currentTarget.scrollTop;
+          }}
+        >
+          {p.children}
+        </div>
+      </TitleContext.Provider>
+    </ShownContext.Provider>
   );
 }
