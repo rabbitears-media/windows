@@ -5,11 +5,6 @@ test-results/
 playwright-report/
 .envrc.local
 .DS_Store
-shell/bin/
-shell/obj/
-shell/AppPackages/
-shell/BundleArtifacts/
-shell/web/
 *.user
 .vs/
 
