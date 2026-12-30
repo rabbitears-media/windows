@@ -158,3 +158,33 @@ describe("a wrong PIN", () => {
     await screen.findByText("Too many wrong PINs. Try again later.");
   });
 });
+
+describe("Who's watching", () => {
+  it("names the server once launch's Health answers, which launch does not wait on", async () => {
+    let answer = () => {};
+    const health = new Promise<void>((r) => (answer = r));
+    const server = fakeServer({
+      "GET /me": { profiles: [AVERY], account: { name: "Avery" } },
+      "GET /health": FOUND.health,
+    });
+    const kept = new Map([
+      ["server", "http://s"],
+      ["token", "t"],
+    ]);
+    const model = new AppModel({
+      storage: { get: (k) => kept.get(k), set: (k, v) => (v ? kept.set(k, v) : kept.delete(k)) },
+      reporter: new Reporter(),
+      fetch: (req) =>
+        (req.url.endsWith("/health") ? health : Promise.resolve()).then(() => server.fetch(req)),
+      deviceModel: "Xbox",
+      client: "xbox",
+    });
+    void model.start();
+    await waitFor(() => expect(model.phase.kind).toBe("who"));
+    renderScreen(model, <WhoScreen />);
+    screen.getByText("Rabbit Ears");
+    act(answer);
+    await screen.findByText("Den");
+    expect(server.to("/health")).toHaveLength(1);
+  });
+});

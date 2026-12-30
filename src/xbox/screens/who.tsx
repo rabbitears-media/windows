@@ -1,8 +1,8 @@
 // Who's watching: the household's profiles, a PIN pad for one that has a PIN.
-import { ApiError, ok } from "@rabbit-ears/core";
+import { ApiError } from "@rabbit-ears/core";
 import { color } from "@rabbit-ears/core/data";
 import { possessive } from "@rabbit-ears/core/format";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { Profile } from "../../shared/app/model";
 import { useImage } from "../../shared/ui/image";
 import { Button, FocusGroup, useFocusRef } from "../focus";
@@ -11,21 +11,13 @@ import { useCommand } from "../nav";
 import { useReady } from "../ready";
 import { Brand } from "./page";
 
-/** The server's name, read once; absent until it answers, and when the server has none. */
+/** The server's name; absent until its Health answers, and when the server has none. */
 function useServerName(): string | undefined {
   const model = useModel();
-  const [name, setName] = useState<string>();
-  useEffect(() => {
-    let live = true;
-    Promise.resolve()
-      .then(() => ok(model.api.GET("/health")))
-      .then((h) => live && setName(h.serverName))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [model]);
-  return name;
+  return useSyncExternalStore(
+    (l) => model.subscribe(l),
+    () => model.health,
+  )?.serverName;
 }
 
 export function WhoScreen() {

@@ -1,7 +1,7 @@
 // The app model from launch to a profile, against a fake server: what it keeps,
 // what it asks the server, and which screen it moves to.
 import { Reporter } from "@rabbit-ears/core/report";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { API_VERSION } from "../src/shared/app/mismatch";
 import { AppModel, type ClientName, type Storage } from "../src/shared/app/model";
 import { findServer } from "../src/shared/app/server";
@@ -76,6 +76,32 @@ describe("launch", () => {
     expect(m.profiles.map((p) => p.name)).toEqual(["Avery", "Kit"]);
   });
 
+  it("goes to Who's watching on Me alone, keeping Health's answer when it comes", async () => {
+    kept.set("server", BASE);
+    kept.set("token", "t");
+    let answer = (_: Response) => {};
+    routes["GET /health"] = (() => new Promise<Response>((r) => (answer = r))) as never;
+    const m = model();
+    const started = m.start();
+    await vi.waitFor(() => expect(m.phase.kind).toBe("who"));
+    expect(m.health).toBeUndefined();
+    answer(json({ status: "ok", version: "0.61.1", serverName: "Den" }));
+    await started;
+    await vi.waitFor(() => expect(m.health?.serverName).toBe("Den"));
+    expect(m.reporter.version).toBe("0.61.1");
+    expect(sent.map((s) => s.path)).toEqual(["/me", "/health"]);
+  });
+
+  it("goes to Who's watching when Health can't be read", async () => {
+    kept.set("server", BASE);
+    kept.set("token", "t");
+    routes["GET /health"] = () => json({ message: "boom" }, 500);
+    const m = model();
+    await m.start();
+    expect(m.phase.kind).toBe("who");
+    expect(m.health).toBeUndefined();
+  });
+
   it("asks for a server again, forgetting the sign-in, when the server no longer takes the token", async () => {
     kept.set("server", BASE);
     kept.set("token", "revoked");
@@ -102,6 +128,9 @@ describe("sign-in", () => {
     expect(kept.get("server")).toBe(BASE);
     expect(kept.get("token")).toBe("device-token");
     expect(m.phase.kind).toBe("who");
+    // The Health the server was found by, which Who's watching names it from.
+    expect(m.health).toEqual({ version: "0.61.1", status: "ok" });
+    expect(sent.filter((s) => s.path === "/health")).toEqual([]);
   });
 
   it("asks which household when the adult is in several, and moves the device to the one picked", async () => {

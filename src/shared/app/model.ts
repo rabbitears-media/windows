@@ -67,6 +67,8 @@ export class AppModel {
   phase: Phase = { kind: "starting" };
   base: string | undefined;
   me: Schemas["Me"] | undefined;
+  /** The server's Health, from sign-in or once launch has it. */
+  health: Schemas["Health"] | undefined;
   profile: Profile | undefined;
   /** The last line the person should read, until shown. */
   notice: string | undefined;
@@ -186,6 +188,7 @@ export class AppModel {
   async signedIn(found: Found, result: Schemas["SignInResult"]) {
     this.o.storage.set(KEYS.base, found.base);
     this.o.storage.set(KEYS.token, result.token);
+    this.health = found.health;
     this.o.reporter.version = found.health.version;
     this.connect(found.base, result.token);
     this.keepMe(result.me);
@@ -281,7 +284,8 @@ export class AppModel {
    * The household as the server has it now; out of reach, as kept. Only the
    * server's own unauthorized signs out; a proxy's 401 does not. A Me that
    * can't be used, or the server's own refusal, is a mismatch when the
-   * server's Health names one, else as out of reach.
+   * server's Health names one, else as out of reach. Health is asked for
+   * after a usable Me, without waiting on it.
    */
   private async refreshMe() {
     let me: unknown;
@@ -299,12 +303,15 @@ export class AppModel {
       return;
     }
     this.keepMe(me);
-    try {
-      const health = await ok(this.api.GET("/health"));
-      this.o.reporter.version = health.version;
-    } catch {
+    ok(this.api.GET("/health")).then(
+      (health) => {
+        this.health = health;
+        this.o.reporter.version = health.version;
+        this.changed();
+      },
       // Kept as it was.
-    }
+      () => {},
+    );
   }
 
   /** Keeps what launch needs of me, reporting each part of it that can't be read. */
