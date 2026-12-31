@@ -90,10 +90,11 @@ public sealed partial class MainWindow : Window
     }
 
     // The WebView2 control leaves the WebView visible in a minimized window, so the page would never
-    // be hidden and its video would go on rendering. Collapsed, the control marks it hidden.
+    // be hidden and its video would go on rendering. Collapsed, the control marks it hidden. Minimized
+    // is the window's own state: a full-screen window's presenter has none.
     private void HideWhileMinimized()
     {
-        var now = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized };
+        var now = IsIconic(Win32Interop.GetWindowFromWindowId(AppWindow.Id));
         if (now == minimized || failed)
             return;
         minimized = now;
@@ -365,4 +366,8 @@ public sealed partial class MainWindow : Window
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr hwnd);
 }
