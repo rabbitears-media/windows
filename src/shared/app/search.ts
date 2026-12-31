@@ -2,9 +2,8 @@
 // and one for TV, each marked with how much of it the profile has watched.
 // The music, YouTube and people the server also finds this client does not
 // yet open, so they are left out.
-import { ApiError, ok, type Schemas } from "@rabbit-ears/core";
+import { ok, type Schemas } from "@rabbit-ears/core";
 import {
-  oneShowProgress,
   showProgress,
   title as itemTitle,
   watchState,
@@ -15,6 +14,7 @@ import { episodeSubOut, join, runtime, showSub } from "@rabbit-ears/core/format"
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import { showStep } from "./home";
 import { titleMarks, yearOf } from "./library";
+import { showProgressFor } from "./play-key";
 
 export type Section = "movies" | "tv";
 
@@ -60,13 +60,8 @@ export async function search(ctx: ViewerCtx, q: string): Promise<Hits> {
     episodes: answer.episodes.filter((i) => i.kind === "episode"),
   };
   let every: Promise<Map<string, Schemas["ShowProgress"]>> | undefined;
-  // A show without progress of its own, as one the server omits or any before
-  // 0.59.0, is found among every show's.
   const progressOf = (showId: string) =>
-    oneShowProgress(ctx, showId).catch((e) => {
-      if (!(e instanceof ApiError && e.status === 404)) throw e;
-      return (every ??= showProgress(ctx)).then((all) => all.get(showId));
-    });
+    showProgressFor(ctx, showId, () => (every ??= showProgress(ctx)));
   const [states, progress] = await Promise.all([
     byId([...found.movies, ...found.episodes], (id) => watchState(ctx, id)),
     byId(found.shows, progressOf),

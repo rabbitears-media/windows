@@ -1,10 +1,9 @@
 // A Movies or TV tab's titles as the server lists them for the profile, each
 // with how much of it is watched, and the sort and the Unwatched filter the
 // tab offers.
-import { ApiError, type Schemas } from "@rabbit-ears/core";
+import type { Schemas } from "@rabbit-ears/core";
 import {
   items,
-  oneShowProgress,
   showProgress,
   title as itemTitle,
   watchState,
@@ -16,6 +15,7 @@ import { join, plural, runtime, showSub } from "@rabbit-ears/core/format";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import { showStep, stepOf } from "./home";
 import type { Change } from "./model";
+import { showProgressFor } from "./play-key";
 
 export type ItemKind = "movie" | "show";
 
@@ -134,16 +134,7 @@ export function reread(ctx: ViewerCtx, titles: Title[], changes: Change[]): Prom
       .filter((t) => named.has(t.id))
       .map(async (t) =>
         t.kind === "show"
-          ? {
-              ...t,
-              // A server before one show's progress lists every show's.
-              ...showWatch(
-                await oneShowProgress(ctx, t.id).catch((e) => {
-                  if (!(e instanceof ApiError && e.status === 404)) throw e;
-                  return showProgress(ctx).then((all) => all.get(t.id));
-                }),
-              ),
-            }
+          ? { ...t, ...showWatch(await showProgressFor(ctx, t.id)) }
           : { ...t, ...movieWatch(await watchState(ctx, t.id), t.minutes) },
       ),
   );

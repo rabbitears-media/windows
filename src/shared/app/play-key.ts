@@ -9,6 +9,7 @@ import {
   items,
   oneShowProgress,
   playTarget,
+  showProgress,
   watchState,
   watchStates,
   type Item,
@@ -80,12 +81,21 @@ export async function showSeasons(ctx: ViewerCtx, showId: string): Promise<Item[
 export const episodesIn = async (ctx: ViewerCtx, seasons: Item[]) =>
   (await Promise.all(seasons.map((s) => seasonEpisodes(ctx, s.id)))).flat();
 
+/** One show's progress; from a server without it (before 0.59.0), the show's in all. */
+export const showProgressFor = (
+  ctx: ViewerCtx,
+  showId: string,
+  all: () => Promise<Map<string, Schemas["ShowProgress"]>> = () => showProgress(ctx),
+) =>
+  oneShowProgress(ctx, showId).catch(async (e) => {
+    if (!(e instanceof ApiError && e.status === 404)) throw e;
+    return (await all()).get(showId);
+  });
+
 /** A show's progress with each season's; none from a server without one show's (before 0.59.0). */
 export const showProgressOf = async (ctx: ViewerCtx, showId: string) => {
-  const p = await oneShowProgress(ctx, showId).catch((e) => {
-    if (!(e instanceof ApiError && e.status === 404)) throw e;
-    return undefined;
-  });
+  // Every show's progress lacks seasonProgress, so it is not read.
+  const p = await showProgressFor(ctx, showId, async () => new Map());
   return p?.seasonProgress ? p : undefined;
 };
 
