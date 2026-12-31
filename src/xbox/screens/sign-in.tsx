@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { codeParts, linkAddress, linkStatus, runLink, type LinkState } from "../../shared/app/link";
 import type { Found } from "../../shared/app/server";
-import { DEVICE_MODEL } from "../../shared/platform/host";
 import { serverImage } from "../../shared/ui/image";
 import { Button, Field, FocusGroup } from "../focus";
 import { useModel } from "../../shared/ui/model-context";
@@ -24,7 +23,7 @@ export function SignInScreen({ found }: { found: Found }) {
       runLink({
         api: model.anonymous(found),
         base: found.base,
-        deviceName: DEVICE_MODEL,
+        deviceName: model.deviceName,
         mismatch: (refusal) => model.mismatch(found.base, refusal),
         onState: (s) => {
           setState(s);

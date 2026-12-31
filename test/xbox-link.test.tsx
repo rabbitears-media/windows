@@ -76,6 +76,18 @@ describe("the link screen", () => {
     expect(to("/device-links")).toHaveLength(1);
   });
 
+  it("asks for a code under the machine's own name the shell gives", async () => {
+    const shell = globalThis as { rabbitEarsDeviceName?: string };
+    shell.rabbitEarsDeviceName = "Den Xbox";
+    try {
+      const { to } = linkScreen(later(10));
+      await code();
+      expect(to("/device-links")[0].body).toMatchObject({ deviceName: "Den Xbox" });
+    } finally {
+      delete shell.rabbitEarsDeviceName;
+    }
+  });
+
   it("offers a new code only once the code can no longer be used", async () => {
     linkScreen(later(10));
     await code();

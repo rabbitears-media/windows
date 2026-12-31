@@ -168,6 +168,25 @@ describe("sign-in", () => {
     expect(sent.filter((s) => s.path === "/health")).toEqual([]);
   });
 
+  it("names the device by the machine's own name the shell gives, keeping its model", async () => {
+    const shell = globalThis as { rabbitEarsDeviceName?: string };
+    try {
+      for (const [given, named] of [
+        [" Den Xbox ", "Den Xbox"],
+        ["  ", "Xbox"],
+      ]) {
+        shell.rabbitEarsDeviceName = given;
+        sent = [];
+        await model().signInWithPassword(found, "avery@example.com", "correct horse battery");
+        const signIn = sent.find((s) => s.path === "/auth/sign-in")!;
+        expect(JSON.parse(signIn.body).deviceName).toBe(named);
+        expect(signIn.headers.get("X-Device-Model")).toBe("Xbox");
+      }
+    } finally {
+      delete shell.rabbitEarsDeviceName;
+    }
+  });
+
   it("asks which household when the adult is in several, and moves the device to the one picked", async () => {
     routes["PUT /me/household"] = () => json({});
     const m = model();

@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Windows.ApplicationModel;
 using Windows.Data.Json;
+using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.System.Display;
 using Windows.UI;
 using Windows.UI.Core;
@@ -128,6 +129,10 @@ namespace RabbitEars.Xbox
             core.AddWebResourceRequestedFilter(
                 "*", CoreWebView2WebResourceContext.Image, CoreWebView2WebResourceRequestSourceKinds.Document);
             core.WebResourceRequested += OnImageRequested;
+            // The console's name, which the server shows for this device (contract: src/shared/platform/host.ts).
+            var name = JsonValue.CreateStringValue(new EasClientDeviceInformation().FriendlyName ?? "");
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                "globalThis.rabbitEarsDeviceName = " + name.Stringify() + ";");
 
             // Focusable only once its core exists.
             Content = view;

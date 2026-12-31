@@ -16,7 +16,7 @@ import {
 import type { ViewerCtx } from "@rabbit-ears/core/data";
 import { householdLabel } from "@rabbit-ears/core/format";
 import type { Reporter } from "@rabbit-ears/core/report";
-import { shareSignIn } from "../platform/host";
+import { shareSignIn, shellDeviceName } from "../platform/host";
 import { PLATFORM } from "./link";
 import {
   API_VERSION,
@@ -163,6 +163,11 @@ export class AppModel {
     return (req) => this.send(req);
   }
 
+  /** What the server names this device in its device list: the machine's own name, else its model. */
+  get deviceName(): string {
+    return shellDeviceName() ?? this.o.deviceModel;
+  }
+
   /** The device's token, for the image reads the API client does not make. */
   get bearer(): string | undefined {
     return this.token;
@@ -219,7 +224,7 @@ export class AppModel {
       () =>
         ok(
           this.anonymous(found).POST("/auth/sign-in", {
-            body: { email, password, deviceName: this.o.deviceModel, platform: PLATFORM },
+            body: { email, password, deviceName: this.deviceName, platform: PLATFORM },
           }),
         ),
       usableSignIn,

@@ -152,3 +152,12 @@ export function onShellBack(back: () => void) {
 
 /** The model the server records for this device. */
 export const DEVICE_MODEL = "Xbox";
+
+/**
+ * The machine's own name, as its settings name it, which the shell sets as the global
+ * `rabbitEarsDeviceName` before the page loads; none in a browser, or a blank one.
+ */
+export function shellDeviceName(): string | undefined {
+  const name = (globalThis as { rabbitEarsDeviceName?: unknown }).rabbitEarsDeviceName;
+  return typeof name === "string" ? name.trim() || undefined : undefined;
+}

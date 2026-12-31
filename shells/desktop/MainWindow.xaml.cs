@@ -1,3 +1,4 @@
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.UI;
@@ -200,6 +201,11 @@ public sealed partial class MainWindow : Window
             CoreWebView2WebResourceRequestSourceKinds.Document
         );
         core.WebResourceRequested += OnImageRequested;
+        // The name the server shows for this device, as Settings shows it (contract:
+        // src/shared/platform/host.ts).
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(
+            "globalThis.rabbitEarsDeviceName = " + JsonSerializer.Serialize(Dns.GetHostName()) + ";"
+        );
 
         // A replacement after a crash gets no activation to give it the keyboard.
         WebView.Focus(FocusState.Programmatic);
