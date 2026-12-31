@@ -1,4 +1,7 @@
+using System.Net;
 using System.Runtime.CompilerServices;
+using System.Text;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
 
@@ -36,6 +39,26 @@ public class RediscoveryTests
     /// <summary>A server that answers Health with another server's id.</summary>
     private static FakeServer Impostor() =>
         Kit.Server().Json("GET", "/health", """{"status":"ok","version":"0.63.0","serverName":"Media","serverId":"01a2cbfa-0000-7000-8000-00000000beef"}""");
+
+    /// <summary>A captive portal, which answers whatever is asked with its own page.</summary>
+    private static FakeServer Portal()
+    {
+        static HttpResponseMessage Page(Sent _) => new(HttpStatusCode.OK) { Content = new StringContent("<html>Sign in to the Wi-Fi</html>", Encoding.UTF8, "text/html") };
+        return new FakeServer().On("GET", "/me", Page).On("POST", "/me/lock", Page).On("GET", "/health", Page);
+    }
+
+    /// <summary>A session signed in at Old, launched, with the server then answering at Moved and what is given at Old.</summary>
+    private static async Task<(AppSession Session, MemoryStore Store, Found Discovery)> MovedAsync(Network network, FakeServer server, FakeServer? atOld)
+    {
+        var store = Store();
+        var discovery = new Found("192.168.1.9:8477");
+        var session = Session(network.Serve(Old, server), store, discovery);
+        await session.LaunchAsync(Kit.Cancel);
+        if (atOld is not null) network.Serve(Old, atOld).Serve(Moved, server);
+        return (session, store, discovery);
+    }
+
+    private const string Moved = "https://192.168.1.9:8477";
 
     private static AppSession Session(Network network, MemoryStore store, IServerDiscovery discovery, TimeProvider? time = null) =>
         new(Kit.Windows, store, network, time) { Discovery = discovery, Probe = (_, _, _) => Task.FromException<string>(new IOException("No handshake.")) };
@@ -179,6 +202,76 @@ public class RediscoveryTests
         await Kit.Until(() => network.Asked.Count > asked);
         await giveUp.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        Assert.Equal(0, discovery.Browses);
+    }
+
+    [Fact]
+    public async Task ACallACaptivePortalAnsweredIsSentAgainWhereTheServerIsFound()
+    {
+        var server = Kit.Server();
+        var portal = Portal();
+        var (session, _, _) = await MovedAsync(new Network(), server, portal);
+
+        Assert.NotNull(await Me(session));
+
+        Assert.Equal(new Uri(Moved + "/"), session.Connection!.Endpoint.BaseUri);
+        Assert.Equal(["/me", "/health"], portal.Requests.Select(r => r.Path));
+        Assert.Equal(Moved, server.Sent("GET", "/me")[^1].Request.RequestUri!.GetLeftPart(UriPartial.Authority));
+    }
+
+    [Fact]
+    public async Task APostSomethingElseAnsweredFailsAsUnansweredAndIsNotSentAgain()
+    {
+        var server = Kit.Server();
+        var (session, _, _) = await MovedAsync(new Network(), server, Portal());
+        var locks = server.Sent("POST", "/me/lock").Count;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => session.Connection!.Api.Me.Lock.PostAsync(cancellationToken: Kit.Cancel));
+
+        Assert.Equal(new Uri(Moved + "/"), session.Connection!.Endpoint.BaseUri);
+        Assert.Equal(locks, server.Sent("POST", "/me/lock").Count);
+    }
+
+    [Fact]
+    public async Task AnErrorAnswerWhereHealthProvesTheServerStands()
+    {
+        var server = Kit.Server();
+        var (session, _, discovery) = await MovedAsync(new Network(), server, null);
+        server.Json("GET", "/me", """{"code":"internal","message":"Broken."}""", 500);
+        var healths = server.Sent("GET", "/health").Count;
+
+        var failure = await Assert.ThrowsAsync<ApiFailure>(() => Me(session));
+
+        Assert.Equal(500, failure.Status);
+        Assert.Equal(healths + 1, server.Sent("GET", "/health").Count);
+        Assert.Equal(0, discovery.Browses);
+        Assert.Equal(new Uri(Old + "/"), session.Connection!.Endpoint.BaseUri);
+    }
+
+    [Fact]
+    public async Task AnErrorAnswerWhereHealthDoesNotProveTheServerIsSentAgainWhereItIsFound()
+    {
+        var server = Kit.Server();
+        var proxy = Impostor().Json("GET", "/me", Contract.Read("current", "getMe-401.json"), 401);
+        var (session, store, _) = await MovedAsync(new Network(), server, proxy);
+
+        Assert.NotNull(await Me(session));
+
+        Assert.Equal(new Uri(Moved + "/"), session.Connection!.Endpoint.BaseUri);
+        Assert.Equal(Phase.Who, session.Phase);
+        Assert.Equal("device-token", store.GetSecret("token"));
+    }
+
+    [Fact]
+    public async Task AnAnswerTheCallerCanUseAsksNothingMore()
+    {
+        var server = Kit.Server();
+        var (session, _, discovery) = await MovedAsync(new Network(), server, null);
+        var asked = server.Requests.Count;
+
+        Assert.NotNull(await Me(session));
+
+        Assert.Equal(["/me"], server.Requests.Skip(asked).Select(r => r.Path));
         Assert.Equal(0, discovery.Browses);
     }
 

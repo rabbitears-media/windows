@@ -22,6 +22,9 @@ public sealed partial class AppSession
     internal static readonly TimeSpan LongestRest = TimeSpan.FromMinutes(2);
 
     private readonly Dictionary<Uri, Health> healths = [];
+
+    /// <summary>By base: whether its Health proves the server, under way or as answered, and when it was asked.</summary>
+    private readonly Dictionary<Uri, (Task<bool> Check, DateTimeOffset At)> proofs = [];
     private Task<bool>? searching;
     private DateTimeOffset restUntil;
     private int fruitless;
@@ -229,6 +232,18 @@ public sealed partial class AppSession
     }
 
     /// <summary>
+    /// Whether Health at endpoint names the server id Me last gave; null, unasked, until that id and
+    /// the server's key are known. A verdict stands for <see cref="Rest"/>, and a check under way is joined.
+    /// </summary>
+    private async Task<bool?> ProvesAsync(ServerEndpoint endpoint, CancellationToken cancel)
+    {
+        if ((endpoint.Pin ?? Store.Get(KeySetting)) is null || !Guid.TryParse(Store.Get(IdSetting), out var id)) return null;
+        if (!proofs.TryGetValue(endpoint.BaseUri, out var proof) || proof.Check.IsCompleted && Time.GetUtcNow() - proof.At >= Rest)
+            proofs[endpoint.BaseUri] = proof = (ProvedAsync(endpoint, id, default), Time.GetUtcNow());
+        return await proof.Check.WaitAsync(cancel);
+    }
+
+    /// <summary>
     /// Moves signedIn where the server answers now: a public server reached on its own network back
     /// to its public address, else the first address on the local network that proves the server.
     /// A server signed in on its own network keeps the address found for the next launch; a public
@@ -274,13 +289,19 @@ public sealed partial class AppSession
     private async Task<ServerEndpoint?> PublicAsync(ServerEndpoint at)
     {
         if (StoredEndpoint() is not { Encrypted: true, Pin: null } home || home == at || !Guid.TryParse(Store.Get(IdSetting), out var id)) return null;
+        return await ProvedAsync(home, id, default) ? home : null;
+    }
+
+    /// <summary>Whether endpoint's Health names id.</summary>
+    private async Task<bool> ProvedAsync(ServerEndpoint endpoint, Guid id, CancellationToken cancel)
+    {
         try
         {
-            return (await HealthAsync(home, default)).ServerId == id ? home : null;
+            return (await HealthAsync(endpoint, cancel)).ServerId == id;
         }
         catch (Shown)
         {
-            return null;
+            return false;
         }
     }
 
@@ -300,14 +321,7 @@ public sealed partial class AppSession
             await foreach (var found in discovery.BrowseAsync(search.Token))
             {
                 if (ServerEndpoint.FromInput(found.Address)?.Pinned(pin) is not { } candidate || candidate.BaseUri == lost.BaseUri) continue;
-                try
-                {
-                    if ((await HealthAsync(candidate, cancel)).ServerId == id) return candidate;
-                }
-                catch (Shown)
-                {
-                    // Not this one.
-                }
+                if (await ProvedAsync(candidate, id, cancel)) return candidate;
             }
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
