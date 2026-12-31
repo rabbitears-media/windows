@@ -251,14 +251,18 @@ export class AppModel {
   async chooseHousehold(choice: Schemas["HouseholdChoice"]) {
     if (this.phase.kind !== "household") return;
     if (choice.id !== this.phase.households[0]?.id) {
-      await ok(this.api.PUT("/me/household", { body: { householdId: choice.id } }));
-      this.keepMe(
-        await checked(
-          () => ok(this.api.GET("/me")),
-          usableMe,
-          (refusal) => this.mismatch(this.base!, refusal),
-        ),
-      );
+      try {
+        await ok(this.api.PUT("/me/household", { body: { householdId: choice.id } }));
+        this.keepMe(
+          await checked(
+            () => ok(this.api.GET("/me")),
+            usableMe,
+            (refusal) => this.mismatch(this.base!, refusal),
+          ),
+        );
+      } catch (e) {
+        return this.signOutOrThrow(e);
+      }
     }
     this.go({ kind: "who" });
   }
@@ -270,12 +274,16 @@ export class AppModel {
 
   /** Makes profile the server's active one; the server checks the PIN. */
   async choose(profile: Profile, pin?: string) {
-    await ok(
-      this.api.POST("/profiles/{profileId}/unlock", {
-        params: { path: { profileId: profile.id } },
-        body: pin ? { pin } : {},
-      }),
-    );
+    try {
+      await ok(
+        this.api.POST("/profiles/{profileId}/unlock", {
+          params: { path: { profileId: profile.id } },
+          body: pin ? { pin } : {},
+        }),
+      );
+    } catch (e) {
+      return this.signOutOrThrow(e);
+    }
     this.o.storage.set(KEYS.lastProfile, profile.id);
     this.profile = profile;
     this.go({ kind: "browsing" });
@@ -314,6 +322,12 @@ export class AppModel {
     if (unauthorized(e) && this.client) return this.signOut();
     this.o.reporter.report(context, e);
     if (message) this.tell(message);
+  }
+
+  /** Signs out on the server's own unauthorized, a device it no longer knows; else throws e. */
+  private signOutOrThrow(e: unknown) {
+    if (unauthorized(e) && this.client) return this.signOut();
+    throw e;
   }
 
   tell(message: string | undefined) {

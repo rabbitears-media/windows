@@ -238,6 +238,41 @@ describe("sign-in", () => {
     await m.chooseHousehold(households[0]);
     expect(sent.some((s) => s.path === "/me/household")).toBe(false);
   });
+
+  const households = [
+    { id: "h1", name: "Avery" },
+    { id: "h2", name: "Helga" },
+  ];
+
+  it("signs out when the household choice answers the server's own unauthorized", async () => {
+    routes["PUT /me/household"] = () =>
+      json({ code: "unauthorized", message: "sign in required" }, 401);
+    const m = model();
+    await m.signedIn(found, { token: "t", me, households } as never);
+    await m.chooseHousehold(households[1]);
+    expect(m.phase.kind).toBe("server");
+    expect([...kept.keys()]).toEqual([]);
+    await vi.waitFor(() => expect(sent.at(-1)?.path).toBe("/auth/sign-out"));
+  });
+
+  it("signs out when the read of Me after the household choice answers unauthorized", async () => {
+    routes["PUT /me/household"] = () => json({});
+    routes["GET /me"] = () => json({ code: "unauthorized", message: "sign in required" }, 401);
+    const m = model();
+    await m.signedIn(found, { token: "t", me, households } as never);
+    await m.chooseHousehold(households[1]);
+    expect(m.phase.kind).toBe("server");
+    expect([...kept.keys()]).toEqual([]);
+  });
+
+  it("keeps the choice showing when a proxy's 401, which has no code, refuses it", async () => {
+    routes["PUT /me/household"] = () => new Response("<h1>401</h1>", { status: 401 });
+    const m = model();
+    await m.signedIn(found, { token: "t", me, households } as never);
+    await expect(m.chooseHousehold(households[1])).rejects.toThrow();
+    expect(m.phase.kind).toBe("household");
+    expect(kept.get("token")).toBe("t");
+  });
 });
 
 describe("profiles", () => {
@@ -264,6 +299,26 @@ describe("profiles", () => {
     await expect(m.choose(kit as never, "0000")).rejects.toThrow();
     expect(m.phase.kind).toBe("who");
     expect(m.profile).toBeUndefined();
+  });
+
+  it("signs out when the unlock answers the server's own unauthorized", async () => {
+    routes[`POST /profiles/${avery.id}/unlock`] = () =>
+      json({ code: "unauthorized", message: "sign in required" }, 401);
+    const m = await signedIn();
+    await m.choose(avery as never);
+    expect(m.phase.kind).toBe("server");
+    expect(m.profile).toBeUndefined();
+    expect([...kept.keys()]).toEqual([]);
+    await vi.waitFor(() => expect(sent.at(-1)?.path).toBe("/auth/sign-out"));
+  });
+
+  it("stays on Who's watching when a proxy's 401, which has no code, refuses the unlock", async () => {
+    routes[`POST /profiles/${avery.id}/unlock`] = () =>
+      new Response("<h1>401</h1>", { status: 401 });
+    const m = await signedIn();
+    await expect(m.choose(avery as never)).rejects.toThrow();
+    expect(m.phase.kind).toBe("who");
+    expect(kept.get("token")).toBe("t");
   });
 
   it("locks the device when switching profiles", async () => {
