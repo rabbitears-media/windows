@@ -94,6 +94,23 @@ def describe(name, version, folder):
     return {"name": name, "version": version, "license": license_id, "url": url, "text": license_text}
 
 
+def runtime():
+    """Both apps carry the .NET runtime itself (self-contained, or compiled into the Xbox app),
+    which no restore lists. Its version is the apps' target framework, not the SDK's patch, so
+    the list is the same on every machine."""
+    frameworks = {re.match(r"net(\d+\.\d+)", ET.parse(p).findtext(".//TargetFramework")).group(1) for p in APPS.values()}
+    if len(frameworks) != 1:
+        sys.exit(f"open-source: the apps target different .NET versions: {sorted(frameworks)}")
+    return {
+        "name": ".NET Runtime",
+        "version": frameworks.pop(),
+        "license": "MIT",
+        "url": "https://github.com/dotnet/runtime",
+        "text": standard(".NET Runtime", "MIT", ".NET Foundation and Contributors"),
+        "apps": sorted(APPS),
+    }
+
+
 def main():
     named = referenced(SHIPPED_PROJECTS)
     packages = {}
@@ -103,6 +120,7 @@ def main():
     listed = [
         {**describe(*key, p["folder"]), "apps": sorted(p["apps"])} for key, p in packages.items()
     ]
+    listed.append(runtime())
     listed.sort(key=lambda p: (p["name"].casefold(), p["version"]))
     OUT.write_text(json.dumps(listed, indent=2, ensure_ascii=False) + "\n")
 
