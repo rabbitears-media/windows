@@ -13,6 +13,9 @@ public interface IAppStore
     string? GetSecret(string key);
 
     void SetSecret(string key, string? value);
+
+    /// <summary>Forgets every value and secret, as Troubleshooting's Reset does.</summary>
+    void Clear();
 }
 
 /// <summary>A store that keeps nothing past the process, for tests and for a store that cannot open.</summary>
@@ -28,6 +31,12 @@ public sealed class MemoryStore : IAppStore
     public string? GetSecret(string key) => secrets.GetValueOrDefault(key);
 
     public void SetSecret(string key, string? value) => Put(secrets, key, value);
+
+    public void Clear()
+    {
+        values.Clear();
+        secrets.Clear();
+    }
 
     private static void Put(Dictionary<string, string> map, string key, string? value)
     {

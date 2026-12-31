@@ -63,6 +63,9 @@ public sealed partial class AppSession : ObservableObject
     /// <summary>The server's id from Me, which a server found at a new address must answer with.</summary>
     private const string IdSetting = "server-id";
 
+    /// <summary>The pin of the server's own key from Me, which a server found at a new address must present, a public server's too.</summary>
+    private const string KeySetting = "server-key";
+
     /// <summary>Where a server only its own network reaches was last found, when not at the address signed in at, which stays its identity.</summary>
     private const string AddressSetting = "server-address";
 
@@ -200,7 +203,7 @@ public sealed partial class AppSession : ObservableObject
         Me? fresh;
         try
         {
-            fresh = await FindMeAsync(signedIn, cancel);
+            fresh = await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
         }
         // Only the server's own code says it no longer knows the device; a proxy's 401 does not.
         catch (ApiFailure f) when (f.SignedOut)
@@ -226,6 +229,7 @@ public sealed partial class AppSession : ObservableObject
     {
         foreground = shown;
         UpdateLifecycle();
+        if (shown) _ = RecheckPublicAsync();
     }
 
     /// <summary>Signs out here at once; telling the server waits on a server that may not answer. Keeps the server.</summary>
@@ -233,12 +237,33 @@ public sealed partial class AppSession : ObservableObject
     public async Task SignOutAsync()
     {
         var signedIn = connection;
-        var endpoint = signedIn?.Endpoint ?? StoredEndpoint();
+        var endpoint = SignedInAt();
         connection = null;
         EndSession();
         ForgetToken();
         if (endpoint is not null && Secure(endpoint)) ShowSignIn(endpoint);
         else ShowServer();
+        await TellSignedOutAsync(signedIn);
+    }
+
+    /// <summary>
+    /// Troubleshooting's Reset: everything this device keeps goes, preferences included, and it
+    /// signs out to its first run, asking for a server.
+    /// </summary>
+    public async Task ResetAsync()
+    {
+        var signedIn = connection;
+        connection = null;
+        EndSession();
+        Store.Clear();
+        Reporter.Forget();
+        ServerName = SessionText.ProductName;
+        ShowServer("");
+        await TellSignedOutAsync(signedIn);
+    }
+
+    private async Task TellSignedOutAsync(ServerConnection? signedIn)
+    {
         if (signedIn is null) return;
         try
         {
@@ -351,6 +376,7 @@ public sealed partial class AppSession : ObservableObject
         }
         me = readable;
         Store.Set(IdSetting, readable.ServerKey?.ServerId?.ToString());
+        Store.Set(KeySetting, Pin(readable));
         KeepKey();
         var choices = households.Where(h => h.Id is not null).ToList();
         if (choices.Count > 1)
@@ -499,6 +525,7 @@ public sealed partial class AppSession : ObservableObject
     {
         var signedIn = new ServerConnection(endpoint, Client, token, transport);
         signedIn.Refused += failure => Refused(signedIn, failure);
+        signedIn.Lost = (from, cancel) => LostAsync(signedIn, from, cancel);
         connection = signedIn;
         live = new LiveEvents(signedIn.Api, Time);
         live.On(EventKind.Household, e => _ = RereadAsync());
@@ -513,7 +540,7 @@ public sealed partial class AppSession : ObservableObject
         {
             ForgetToken();
             EndSession();
-            ShowSignIn(from.Endpoint);
+            ShowSignIn(SignedInAt() ?? from.Endpoint);
         }
         else if (failure.ClientTooOld)
         {
@@ -581,6 +608,9 @@ public sealed partial class AppSession : ObservableObject
         browsing = null;
         pinPrompt = null;
         locking = Task.CompletedTask;
+        searching = null;
+        restUntil = default;
+        fruitless = 0;
         features = ServerFeatures.None;
         SignedIn = null;
         Who = null;

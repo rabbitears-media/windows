@@ -16,7 +16,16 @@ public sealed partial class AppSession
     /// <summary>How long a check waits on an address before it counts as not answering.</summary>
     internal static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long no search for a lost server starts after the first that found nothing.</summary>
+    internal static readonly TimeSpan Rest = TimeSpan.FromSeconds(15);
+
+    internal static readonly TimeSpan LongestRest = TimeSpan.FromMinutes(2);
+
     private readonly Dictionary<Uri, Health> healths = [];
+    private Task<bool>? searching;
+    private DateTimeOffset restUntil;
+    private int fruitless;
+    private bool rechecking;
 
     /// <summary>
     /// Where the server at a typed, pasted or found address answers, having sent it nothing but
@@ -198,33 +207,92 @@ public sealed partial class AppSession
             ? new ServerEndpoint(hint, pin)
             : stored;
 
+    /// <summary>Where a sign-in asks again: the address signed in at, or where its pinned server was last found.</summary>
+    private ServerEndpoint? SignedInAt() => StoredEndpoint() is { } stored ? Hinted(stored) : null;
+
     /// <summary>
-    /// Me where signedIn reaches; when nothing answers there, where the server is found again on
-    /// the local network, the connection moving there, and the address kept, before Me is asked.
+    /// A request signed in got no answer at from: true once the connection has moved where the
+    /// server proves itself, or already had. Nothing is looked for in the background. A search
+    /// under way is joined; after one that found nothing, none starts for a rest that doubles each
+    /// time, from <see cref="Rest"/> to <see cref="LongestRest"/>.
     /// </summary>
-    private async Task<Me?> FindMeAsync(ServerConnection signedIn, CancellationToken cancel)
+    private async Task<bool> LostAsync(ServerConnection signedIn, ServerEndpoint from, CancellationToken cancel)
     {
+        if (signedIn != connection || !foreground) return false;
+        if (signedIn.Endpoint != from) return true;
+        if (searching is not { IsCompleted: false })
+        {
+            if (Time.GetUtcNow() < restUntil) return false;
+            searching = SearchAsync(signedIn);
+        }
+        return await searching.WaitAsync(cancel);
+    }
+
+    /// <summary>
+    /// Moves signedIn where the server answers now: a public server reached on its own network back
+    /// to its public address, else the first address on the local network that proves the server.
+    /// A server signed in on its own network keeps the address found for the next launch; a public
+    /// one is reached there only for now.
+    /// </summary>
+    private async Task<bool> SearchAsync(ServerConnection signedIn)
+    {
+        var lost = signedIn.Endpoint;
+        var found = await PublicAsync(lost) ?? await RediscoverAsync(lost, default);
+        if (signedIn != connection) return false;
+        if (found is null)
+        {
+            fruitless++;
+            restUntil = Time.GetUtcNow() + TimeSpan.FromSeconds(Math.Min(LongestRest.TotalSeconds, Rest.TotalSeconds * Math.Pow(2, fruitless - 1)));
+            return false;
+        }
+        fruitless = 0;
+        restUntil = default;
+        signedIn.Move(found);
+        if (StoredEndpoint() is not { Encrypted: true, Pin: null }) Store.Set(AddressSetting, found.BaseUri.ToString());
+        return true;
+    }
+
+    /// <summary>Back in view, a public server reached on its own network for now goes back to its public address once that proves the server.</summary>
+    internal async Task RecheckPublicAsync()
+    {
+        if (rechecking || connection is not { } signedIn) return;
+        rechecking = true;
         try
         {
-            return await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
+            if (await PublicAsync(signedIn.Endpoint) is { } home && signedIn == connection) signedIn.Move(home);
         }
-        catch (Exception e) when (Network(e) && !cancel.IsCancellationRequested)
+        finally
         {
-            if (await RediscoverAsync(signedIn.Endpoint, cancel) is not { } found) throw;
-            signedIn.Move(found);
-            Store.Set(AddressSetting, found.BaseUri.ToString());
-            return await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
+            rechecking = false;
+        }
+    }
+
+    /// <summary>
+    /// The https public address signed in at, trusted as the system trusts it, when the connection
+    /// is elsewhere and Health there names the server id Me last gave.
+    /// </summary>
+    private async Task<ServerEndpoint?> PublicAsync(ServerEndpoint at)
+    {
+        if (StoredEndpoint() is not { Encrypted: true, Pin: null } home || home == at || !Guid.TryParse(Store.Get(IdSetting), out var id)) return null;
+        try
+        {
+            return (await HealthAsync(home, default)).ServerId == id ? home : null;
+        }
+        catch (Shown)
+        {
+            return null;
         }
     }
 
     /// <summary>
     /// The first server discovery finds within <see cref="CheckTimeout"/> whose Health over TLS with
-    /// lost's pin answers the server id Me last gave: nothing but Health is asked, without the token
-    /// and never over plain http. Null without a pin, an id or discovery, or when none proves.
+    /// the server's key pinned answers the server id Me last gave: nothing but Health is asked,
+    /// without the token and never over plain http. Null without a key, an id or discovery, or when
+    /// none proves.
     /// </summary>
     private async Task<ServerEndpoint?> RediscoverAsync(ServerEndpoint lost, CancellationToken cancel)
     {
-        if (Discovery is not { } discovery || lost.Pin is not { } pin || !Guid.TryParse(Store.Get(IdSetting), out var id)) return null;
+        if (Discovery is not { } discovery || (lost.Pin ?? Store.Get(KeySetting)) is not { } pin || !Guid.TryParse(Store.Get(IdSetting), out var id)) return null;
         using var limit = new CancellationTokenSource(CheckTimeout, Time);
         using var search = CancellationTokenSource.CreateLinkedTokenSource(cancel, limit.Token);
         try

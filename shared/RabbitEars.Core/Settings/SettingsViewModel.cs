@@ -59,6 +59,8 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         About = AboutRows(session, signedIn.Server.Endpoint);
         Apply();
         signedIn.MeChanged += Apply;
+        // A request or an offer received or answered elsewhere changes what Friends and Household count.
+        if (session.Client.Name == ClientName.Windows) FollowLive(signedIn.Live, EventKind.Household, _ => true);
     }
 
     internal static List<AboutRow> AboutRows(AppSession session, ServerEndpoint endpoint) =>
@@ -158,6 +160,22 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     [ObservableProperty]
     public partial bool OffersHousehold { get; private set; }
 
+    /// <summary>On the desktop, the count of friend requests waiting on the adult, beside Friends; null at none.</summary>
+    [ObservableProperty]
+    public partial string? FriendsBadge { get; private set; }
+
+    /// <summary>Friends as a screen reader names it: `Friends, 2 waiting` while requests wait.</summary>
+    [ObservableProperty]
+    public partial string FriendsLabel { get; private set; } = "Friends";
+
+    /// <summary>On the desktop, the count of profile offers waiting on the adult whose own household it is, beside Household; null at none.</summary>
+    [ObservableProperty]
+    public partial string? HouseholdBadge { get; private set; }
+
+    /// <summary>Household as a screen reader names it: `Household, 1 waiting` while offers wait.</summary>
+    [ObservableProperty]
+    public partial string HouseholdLabel { get; private set; } = "Household";
+
     /// <summary>The installed app's version, shown beside What's new.</summary>
     public string AppVersion => session.Client.AppVersion;
 
@@ -236,9 +254,19 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     [RelayCommand]
     public void MoveHomeRowDown(HomeRowChoice row) => Move(row, 1);
 
-    /// <summary>Default and the library's track languages; a server that does not answer leaves Default and the profile's own.</summary>
+    /// <summary>
+    /// Default and the library's track languages, and what waits on Friends and Household; a server
+    /// that does not answer leaves Default and the profile's own, and the counts as they were.
+    /// </summary>
     protected override async Task LoadAsync(CancellationToken cancel)
     {
+        var desktop = session.Client.Name == ClientName.Windows;
+        var requests = desktop && OffersFriends
+            ? CountAsync(async () => (await signedIn.Api.FriendRequests.GetAsync(cancellationToken: cancel))?.Incoming?.Count(r => r.Id is not null && !string.IsNullOrEmpty(r.FromName)))
+            : Task.FromResult<int?>(0);
+        var offers = desktop && OffersHousehold && signedIn.Profile.Present != true
+            ? CountAsync(async () => (await signedIn.Api.Household.Offers.GetAsync(cancellationToken: cancel))?.Incoming?.Count(o => o.Id is not null && !string.IsNullOrEmpty(o.ProfileName)))
+            : Task.FromResult<int?>(0);
         TrackLanguages? languages = null;
         try
         {
@@ -249,6 +277,29 @@ public sealed partial class SettingsViewModel : ScreenViewModel
             // The pickers still offer Default and what the profile has.
         }
         FillLanguages(languages);
+        if (await requests is { } waiting)
+        {
+            FriendsBadge = waiting > 0 ? $"{waiting}" : null;
+            FriendsLabel = waiting > 0 ? $"Friends, {waiting} waiting" : "Friends";
+        }
+        if (await offers is { } offered)
+        {
+            HouseholdBadge = offered > 0 ? $"{offered}" : null;
+            HouseholdLabel = offered > 0 ? $"Household, {offered} waiting" : "Household";
+        }
+    }
+
+    /// <summary>The count read, or null when the server did not answer with one.</summary>
+    private static async Task<int?> CountAsync(Func<Task<int?>> read)
+    {
+        try
+        {
+            return await read() ?? 0;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     public override void Dispose()

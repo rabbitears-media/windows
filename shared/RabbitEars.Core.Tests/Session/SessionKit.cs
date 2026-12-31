@@ -107,6 +107,13 @@ public sealed class Network : HttpMessageHandler
         return this;
     }
 
+    /// <summary>origin no longer answers, as a server that moved away from it.</summary>
+    public Network Drop(string origin)
+    {
+        servers.Remove(origin);
+        return this;
+    }
+
     public Network Fail(string origin, HttpRequestError error)
     {
         failures[origin] = () => new HttpRequestException(error, "Failed.");

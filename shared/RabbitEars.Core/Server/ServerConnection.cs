@@ -34,6 +34,7 @@ public sealed class ServerConnection : IDisposable
         var handlers = KiotaClientFactory.CreateDefaultHandlers().Where(h => h is not RetryHandler).ToList();
         handlers.Insert(0, new Identify(this, client));
         handlers.Insert(0, new Refusals(this));
+        handlers.Add(new Reroute(this));
         // A Watch together or live-events poll is held for up to 25 s.
         http = new HttpClient(KiotaClientFactory.ChainHandlersCollectionAndGetFirstLink(transport, [.. handlers])!)
         {
@@ -62,6 +63,13 @@ public sealed class ServerConnection : IDisposable
 
     /// <summary>The device token, sent as the bearer of every request while set.</summary>
     public string? Token { get; set; }
+
+    /// <summary>
+    /// Asked, on the context the connection was made on, when a request carrying the token got no
+    /// answer at from: true once the connection has moved where the server answers now, where the
+    /// request then goes once more. Unset, such a request fails as it came.
+    /// </summary>
+    internal Func<ServerEndpoint, CancellationToken, Task<bool>>? Lost { get; set; }
 
     /// <summary>Raised for every error answer before it throws: a sign-out, a lock or a refusal of this build ends up here.</summary>
     public event Action<ApiFailure>? Refused;
@@ -97,6 +105,55 @@ public sealed class ServerConnection : IDisposable
     {
         if (context is null) Refused?.Invoke(failure);
         else context.Post(_ => Refused?.Invoke(failure), null);
+    }
+
+    private Task<bool> FindAsync(Func<ServerEndpoint, CancellationToken, Task<bool>> lost, ServerEndpoint from, CancellationToken cancel)
+    {
+        if (context is null) return lost(from, cancel);
+        var found = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        context.Post(async _ =>
+        {
+            try
+            {
+                found.SetResult(await lost(from, cancel));
+            }
+            catch (Exception e)
+            {
+                found.SetException(e);
+            }
+        }, null);
+        return found.Task;
+    }
+
+    /// <summary>
+    /// Last before the network, so what it sends again is the request as every handler made it. Only
+    /// a request to the connection's own origin is sent again, and only where <see cref="Lost"/>
+    /// moved the connection; a caller that gave up is never followed.
+    /// </summary>
+    private sealed class Reroute(ServerConnection connection) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            var from = connection.Endpoint;
+            if (connection.Lost is not { } lost || connection.Token is null || !SameOrigin(request.RequestUri!, from.BaseUri))
+                return await base.SendAsync(request, cancel).ConfigureAwait(false);
+            // A body is read as it is sent; buffered, it can be sent a second time.
+            if (request.Content is { } body) await body.LoadIntoBufferAsync(cancel).ConfigureAwait(false);
+            try
+            {
+                return await base.SendAsync(request, cancel).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException && !cancel.IsCancellationRequested)
+            {
+                if (!await connection.FindAsync(lost, from, cancel).ConfigureAwait(false)) throw;
+            }
+            var to = connection.Endpoint.BaseUri;
+            request.RequestUri = new UriBuilder(request.RequestUri!) { Scheme = to.Scheme, Host = to.Host, Port = to.Port }.Uri;
+            return await base.SendAsync(request, cancel).ConfigureAwait(false);
+        }
+
+        private static bool SameOrigin(Uri a, Uri b) =>
+            a.Scheme == b.Scheme && a.Port == b.Port && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class Identify(ServerConnection connection, ClientInfo client) : DelegatingHandler

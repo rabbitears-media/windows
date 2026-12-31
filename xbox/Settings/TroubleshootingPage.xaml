@@ -49,6 +49,23 @@
                         Style="{StaticResource RootBody}"
                         Text="{x:Bind ViewModel.Status, Mode=OneWay}"
                         Visibility="{x:Bind ui:Show.Text(ViewModel.Status), Mode=OneWay}" />
+                    <StackPanel
+                        Margin="0,36,0,0"
+                        Spacing="14"
+                        Visibility="{x:Bind ui:Show.If(ViewModel.OffersReset), Mode=OneWay}">
+                        <Button
+                            HorizontalAlignment="Left"
+                            Click="OnReset"
+                            Content="{x:Bind ResetTitle}"
+                            Foreground="{StaticResource DangerBrush}"
+                            Style="{StaticResource RootButton}" />
+                        <TextBlock
+                            FontWeight="SemiBold"
+                            Foreground="{StaticResource GoldBrush}"
+                            Style="{StaticResource SettingsDetail}"
+                            Text="{x:Bind ResetCallout}" />
+                        <TextBlock Style="{StaticResource SettingsDetail}" Text="{x:Bind ResetDetail}" />
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
             <ProgressRing
