@@ -184,6 +184,31 @@ describe("sign-in", () => {
     expect(m.phase.kind).toBe("who");
   });
 
+  it("says a wrong email or password in words, keeping nothing", async () => {
+    routes["POST /auth/sign-in"] = () =>
+      json({ code: "unauthorized", message: "sign in required" }, 401);
+    const m = model();
+    await expect(m.signInWithPassword(found, "avery@example.com", "wrong")).rejects.toThrow(
+      /^Email or password is wrong\.$/,
+    );
+    expect(kept.size).toBe(0);
+  });
+
+  it("says how long to wait after too many sign-ins", async () => {
+    routes["POST /auth/sign-in"] = () =>
+      new Response(
+        JSON.stringify({
+          code: "too_many_requests",
+          message: "too many requests; try again later",
+        }),
+        { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "600" } },
+      );
+    const m = model();
+    await expect(m.signInWithPassword(found, "avery@example.com", "wrong")).rejects.toThrow(
+      /^Too many attempts\. Try again in 10 minutes\.$/,
+    );
+  });
+
   it("keeps the device in the first household without asking the server", async () => {
     const m = model();
     const households = [

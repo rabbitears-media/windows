@@ -8,6 +8,7 @@ import {
   createApi,
   ok,
   serverUrl,
+  tooMany,
   type Api,
   type Schemas,
   type ServerUrl,
@@ -60,6 +61,17 @@ export function pinError(e: unknown): string {
   if (e instanceof ApiError && e.status === 403) return "That PIN isn’t right.";
   return e instanceof Error ? e.message : String(e);
 }
+
+/**
+ * A refused password sign-in as the person reads it: its only 401 is a wrong
+ * email or password, and a 429 says how long to wait; else as it came.
+ */
+const signInRefusal = (e: unknown) =>
+  e instanceof ApiError && e.status === 401
+    ? new Error("Email or password is wrong.")
+    : e instanceof ApiError && e.status === 429
+      ? new Error(tooMany(e))
+      : e;
 
 /**
  * A title whose watch state this app changed: a movie or episode played, or a
@@ -212,7 +224,9 @@ export class AppModel {
         ),
       usableSignIn,
       (refusal) => this.mismatch(found.base, refusal),
-    );
+    ).catch((e) => {
+      throw signInRefusal(e);
+    });
     await this.signedIn(found, result);
   }
 

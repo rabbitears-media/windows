@@ -86,4 +86,22 @@ describe("linking with a code", () => {
     expect(server.to("/device-links/l1")).toHaveLength(1);
     expect(states.at(-1)).toEqual({ kind: "expired" });
   });
+
+  it("says how long to wait when the server refuses a code for too many", async () => {
+    const server = fakeServer({
+      "POST /device-links": () =>
+        new Response(
+          JSON.stringify({
+            code: "too_many_requests",
+            message: "too many requests; try again later",
+          }),
+          { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "61" } },
+        ),
+    });
+    const states = await run(server, 0);
+    expect(states.at(-1)).toEqual({
+      kind: "failed",
+      message: "Too many attempts. Try again in 2 minutes.",
+    });
+  });
 });

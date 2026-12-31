@@ -1,6 +1,6 @@
 // Linking this TV: the server gives a code, the TV shows it with its QR
 // image, and polls until an adult approves it elsewhere, which signs it in.
-import { API_BASE, ApiError, ok, type Api, type Schemas } from "@rabbit-ears/core";
+import { API_BASE, ApiError, ok, tooMany, type Api, type Schemas } from "@rabbit-ears/core";
 import { MismatchError, checked, usableLink, usablePoll, type Mismatch } from "./mismatch";
 
 export type LinkState =
@@ -46,7 +46,13 @@ export function runLink(o: LinkOptions): () => void {
           o.mismatch,
         );
       } catch (e) {
-        return tell({ kind: "failed", message: e instanceof Error ? e.message : String(e) });
+        const message =
+          e instanceof ApiError && e.status === 429
+            ? tooMany(e)
+            : e instanceof Error
+              ? e.message
+              : String(e);
+        return tell({ kind: "failed", message });
       }
       const qr = `${o.base}${API_BASE}/device-links/${link.id}/qr?token=${encodeURIComponent(
         link.pollToken,

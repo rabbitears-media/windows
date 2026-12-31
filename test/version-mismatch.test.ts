@@ -361,10 +361,10 @@ describe("a password sign-in", () => {
     expect(m.profiles.map((p) => p.name)).toEqual(["Avery"]);
   });
 
-  it("a wrong password says so in the server’s words, asking no Health", async () => {
+  it("a wrong password says so, asking no Health", async () => {
     routes["POST /auth/sign-in"] = () =>
-      json({ code: "unauthorized", message: "The email or password is wrong." }, 401);
-    await expect(signIn(model())).rejects.toThrow("The email or password is wrong.");
+      json({ code: "unauthorized", message: "sign in required" }, 401);
+    await expect(signIn(model())).rejects.toThrow("Email or password is wrong.");
     expect(healthAsked()).toBe(0);
   });
 
