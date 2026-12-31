@@ -124,6 +124,8 @@ export class PlayerController {
   // 0 before, and a report of that 0 would erase the resume point.
   private startMs: number | undefined;
   private pausedAt: number | undefined;
+  // The subtitle or audio pick waiting on its answer.
+  private pick: { playing: boolean } | undefined;
   private adjusting = false;
   private telemetry: ReturnType<typeof setInterval> | undefined;
   // The stalls of the item in play, which every throughput report carries.
@@ -771,21 +773,26 @@ export class PlayerController {
     }
   }
 
-  /** Replaces the session's selection of tracks. */
+  /**
+   * Replaces the session's selection of tracks. A pick made while another waits on its answer
+   * keeps that one's playing state, not its pause, and only the last pick's answer is applied.
+   */
   private async tracks(sel: Schemas["TrackSelection"]) {
     if (this.phase !== "playing") return;
     const v = this.video!;
-    const wasPlaying = !v.paused;
+    const pick = (this.pick = { playing: this.pick?.playing ?? !v.paused });
     this.adjusting = true;
     v.pause();
     try {
-      await this.apply(await this.pb.tracks(sel, this.positionMs, !wasPlaying), !wasPlaying);
+      const u = await this.pb.tracks(sel, this.positionMs, !pick.playing);
+      if (this.pick === pick) await this.apply(u, !pick.playing);
     } catch (e) {
       this.o.report("player.tracks", e);
-    } finally {
-      this.adjusting = false;
     }
-    if (wasPlaying && this.phase === "playing") this.play(v);
+    if (this.pick !== pick) return;
+    this.pick = undefined;
+    this.adjusting = false;
+    if (pick.playing && this.phase === "playing") this.play(v);
     this.changed();
   }
 }

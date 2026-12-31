@@ -449,6 +449,60 @@ describe("subtitles", () => {
     expect(calls[at - 1]).toMatchObject({ key: POSITION, body: { paused: true } });
   });
 
+  it("plays on after two picks in one round trip whose answers restart the stream", async () => {
+    const answers = [held(), held()];
+    let n = 0;
+    const { c, calls, video } = setup(
+      stream(),
+      {},
+      { [`PUT /playback/sessions/${SESSION}/tracks`]: () => answers[n++].answer() },
+    );
+    await c.open(video.v);
+    await settle();
+    const first = c.selectSubtitles("t9");
+    await settle();
+    const second = c.selectSubtitles("off");
+    await settle();
+    const last = "/api/v2/streams/k/2/file";
+    answers[0].give(
+      json({ action: "restart", stream: stream({ streamUrl: "/api/v2/streams/k/1/file" }) }),
+    );
+    await settle();
+    const plays = vi.mocked(video.v.play).mock.calls.length;
+    answers[1].give(json({ action: "restart", stream: stream({ streamUrl: last }) }));
+    await Promise.all([first, second]);
+    expect(video.v.getAttribute("src")).toBe(`${BASE}${last}`);
+    expect(vi.mocked(video.v.play).mock.calls.length).toBeGreaterThan(plays);
+    expect(video.st.paused).toBe(false);
+    for (const x of calls.filter((x) => x.key === POSITION))
+      expect(x.body).toMatchObject({ paused: false });
+  });
+
+  it("keeps the last pick's stream when an earlier pick's answer comes after it", async () => {
+    const answers = [held(), held()];
+    let n = 0;
+    const { c, video } = setup(
+      stream(),
+      {},
+      { [`PUT /playback/sessions/${SESSION}/tracks`]: () => answers[n++].answer() },
+    );
+    await c.open(video.v);
+    await settle();
+    const first = c.selectSubtitles("t9");
+    await settle();
+    const second = c.selectSubtitles("off");
+    await settle();
+    const last = "/api/v2/streams/k/2/file";
+    answers[1].give(json({ action: "restart", stream: stream({ streamUrl: last }) }));
+    await settle();
+    answers[0].give(
+      json({ action: "restart", stream: stream({ streamUrl: "/api/v2/streams/k/1/file" }) }),
+    );
+    await Promise.all([first, second]);
+    expect(video.v.getAttribute("src")).toBe(`${BASE}${last}`);
+    expect(video.st.paused).toBe(false);
+  });
+
   it("keeps the last pick's sidecar when an earlier pick's loads after it", async () => {
     let picks = 0;
     const { c, video, fetchText } = setup(
