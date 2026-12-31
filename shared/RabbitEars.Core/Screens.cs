@@ -1,8 +1,10 @@
 using RabbitEars.Core.Browse;
+using RabbitEars.Core.Music;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
 using RabbitEars.Core.Stations;
+using RabbitEars.Core.YouTube;
 
 namespace RabbitEars.Core;
 
@@ -30,6 +32,12 @@ public static class Screens
         StationEditRoute r => new StationEditViewModel(signedIn, r),
         PlaylistsRoute r => new PlaylistsViewModel(signedIn, r),
         PlaylistRoute r => new PlaylistViewModel(signedIn, r),
+        MusicRoute r => new MusicViewModel(signedIn, r, MusicPlayer.For(signedIn)),
+        ArtistRoute r => new ArtistViewModel(signedIn, r, MusicPlayer.For(signedIn)),
+        AlbumRoute r => new AlbumViewModel(signedIn, r, MusicPlayer.For(signedIn)),
+        NowPlayingRoute r => new NowPlayingViewModel(signedIn, r, MusicPlayer.For(signedIn)),
+        YouTubeRoute r => new YouTubeViewModel(signedIn, r),
+        ChannelRoute r => new ChannelViewModel(signedIn, r),
         _ => throw new NotSupportedException($"No screen for {route}."),
     };
 }
