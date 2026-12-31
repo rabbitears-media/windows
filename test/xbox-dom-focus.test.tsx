@@ -58,8 +58,10 @@ async function who(profiles = [AVERY, BLAKE], routes: Record<string, Answer> = {
   renderScreen(model, <WhoScreen />);
 }
 
-afterEach(() => {
+// A Back the page took arms a 300 ms timer in the navigation that reads the DOM; let it fire before the DOM goes.
+afterEach(async () => {
   vi.restoreAllMocks();
+  await new Promise((r) => setTimeout(r, 300));
 });
 
 describe("DOM focus", () => {
