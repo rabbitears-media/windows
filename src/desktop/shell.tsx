@@ -2,8 +2,9 @@
 // with the profile at its foot, a toolbar with Back, the page's title and
 // Search, and the page. Pages pushed over a section, each kept, hidden, under
 // the one over it, go back with the toolbar's Back, the mouse's back button,
-// Alt+Left or Backspace outside a text field; Ctrl+F goes to Search. The
-// player fills the window.
+// Alt+Left or Backspace outside a text field, and forward again with the
+// mouse's forward button or Alt+Right; Ctrl+F goes to Search. The player fills
+// the window.
 import { ok } from "@rabbit-ears/core";
 import { ChevronLeft, Film, House, Search, Tv } from "lucide-static";
 import {
@@ -40,7 +41,15 @@ let pushes = 0;
 export function Shell() {
   const model = useModel();
   const [section, setSection] = useState("home");
-  const [stack, setStack] = useState<Pushed[]>([]);
+  // The pages left by Back, newest last, until another page is opened.
+  const [{ stack }, setPages] = useState<{ stack: Pushed[]; ahead: Pushed[] }>({
+    stack: [],
+    ahead: [],
+  });
+  const setStack = useCallback(
+    (f: (s: Pushed[]) => Pushed[]) => setPages((p) => ({ ...p, stack: f(p.stack) })),
+    [],
+  );
   const [kinds, setKinds] = useState<Set<string>>();
   const [revision, setRevision] = useState(0);
   const [help, setHelp] = useState(false);
@@ -64,14 +73,30 @@ export function Shell() {
     () => ({
       push: (route, params = {}) => {
         const key = ++pushes;
-        setStack((s) => [...s, { route, params, key }]);
+        setPages((p) => ({ stack: [...p.stack, { route, params, key }], ahead: [] }));
       },
-      back: () => setStack((s) => s.slice(0, -1)),
+      back: () =>
+        setPages((p) => {
+          const left = p.stack.at(-1);
+          if (!left) return p;
+          // Going forward onto the player would start playing again.
+          const ahead = FULL_WINDOW.has(left.route) ? [] : [...p.ahead, left];
+          return { stack: p.stack.slice(0, -1), ahead };
+        }),
       section: (key) => {
-        setStack([]);
+        setPages({ stack: [], ahead: [] });
         setSection(key);
       },
     }),
+    [],
+  );
+  const forward = useCallback(
+    () =>
+      setPages((p) => {
+        const next = p.ahead.at(-1);
+        if (!next) return p;
+        return { stack: [...p.stack, { ...next, key: ++pushes }], ahead: p.ahead.slice(0, -1) };
+      }),
     [],
   );
   const top = stack[stack.length - 1];
@@ -100,6 +125,8 @@ export function Shell() {
       switch (action) {
         case "back":
           return nav.back();
+        case "forward":
+          return forward();
         case "search":
           field.current?.focus();
           return field.current?.select();
@@ -117,6 +144,7 @@ export function Shell() {
     };
     const onMouse = (e: MouseEvent) => {
       if (e.button === 3) nav.back();
+      if (e.button === 4) forward();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mouseup", onMouse);
@@ -124,21 +152,29 @@ export function Shell() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mouseup", onMouse);
     };
-  }, [nav]);
+  }, [nav, forward, setStack]);
   const nameTitle = useCallback(
     (key: number, title: string) =>
       setStack((s) => s.map((p) => (p.key === key ? { ...p, title } : p))),
-    [],
+    [setStack],
   );
   // The field shows the text of the search page in the stack: no page, no text.
   const query = stack.findLast((p) => p.route === "search")?.params.q ?? "";
   const search = (q: string) => {
     const key = ++pushes;
-    setStack((s) => {
-      if (!q.trim()) return s.filter((p) => p.route !== "search");
-      return s.at(-1)?.route === "search"
-        ? [...s.slice(0, -1), { ...s[s.length - 1], params: { q } }]
-        : [...s, { route: "search", params: { q }, key }];
+    setPages((p) => {
+      if (!q.trim()) {
+        const kept = p.stack.filter((s) => s.route !== "search");
+        return kept.length === p.stack.length ? p : { stack: kept, ahead: [] };
+      }
+      const last = p.stack.at(-1);
+      return {
+        stack:
+          last?.route === "search"
+            ? [...p.stack.slice(0, -1), { ...last, params: { q } }]
+            : [...p.stack, { route: "search", params: { q }, key }],
+        ahead: [],
+      };
     });
   };
   const page = (p: Pushed) => {

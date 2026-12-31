@@ -64,6 +64,11 @@ describe("shellAction", () => {
     expect(shellAction(key("F", { ctrlKey: true }), true)).toBe("search");
   });
 
+  it("goes forward on Alt+Right anywhere", () => {
+    expect(shellAction(key("ArrowRight", { altKey: true }), true)).toBe("forward");
+    expect(shellAction(key("ArrowRight"), false)).toBeUndefined();
+  });
+
   it("goes back on Alt+Left anywhere and on Backspace outside a text field", () => {
     expect(shellAction(key("ArrowLeft", { altKey: true }), true)).toBe("back");
     expect(shellAction(key("Backspace"), false)).toBe("back");

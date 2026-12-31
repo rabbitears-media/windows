@@ -8,6 +8,7 @@ const GROUPS: [string, [string, string][]][] = [
       ["Ctrl+F", "Search"],
       ["Ctrl+R", "Refresh"],
       ["Alt+← or Backspace", "Back"],
+      ["Alt+→", "Forward"],
       ["Ctrl+1", "Home"],
       ["Ctrl+2", "Movies"],
       ["Ctrl+3", "TV"],

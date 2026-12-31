@@ -98,6 +98,40 @@ describe("Shell", () => {
     expect(screen.getByRole("button", { name: "Back to Home" }).textContent?.trim()).toBe("Home");
   });
 
+  it("goes forward again to a page left by Back, until another page is opened", async () => {
+    await shell();
+    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
+    await key("ArrowLeft", { altKey: true });
+    expect(toolbarTitle()).toBe("Home");
+    await key("ArrowRight", { altKey: true });
+    await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
+    await key("ArrowRight", { altKey: true });
+    expect(toolbarTitle()).toBe("Sprite Fright");
+
+    await key("ArrowLeft", { altKey: true });
+    await key("2", { ctrlKey: true });
+    await key("ArrowRight", { altKey: true });
+    expect(toolbarTitle()).toBe("Movies");
+
+    await key("1", { ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    await key("ArrowLeft", { altKey: true });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "s" } });
+    await key("ArrowRight", { altKey: true });
+    expect(toolbarTitle()).toBe("Search");
+  });
+
+  it("goes forward on the mouse's forward button", async () => {
+    await shell();
+    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
+    fireEvent.mouseUp(window, { button: 3 });
+    expect(toolbarTitle()).toBe("Home");
+    fireEvent.mouseUp(window, { button: 4 });
+    await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
+  });
+
   it("opens a section with Ctrl and its number, and lists the shortcuts on ?", async () => {
     await shell();
     await key("2", { ctrlKey: true });
