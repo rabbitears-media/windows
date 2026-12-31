@@ -106,6 +106,7 @@ export class PlayerController {
   // The stalls of the item in play, which every throughput report carries.
   private stalls = 0;
   private stopStart: (() => void) | undefined;
+  private starting: Promise<unknown> | undefined;
   private off = new AbortController();
   private runtimeMs: number | undefined;
   private listeners = new Set<() => void>();
@@ -175,9 +176,9 @@ export class PlayerController {
     const pb = this.pb;
     void this.name();
     try {
-      const s = await pb.start();
-      // Closed while the server was starting it: end the session, never play it.
-      if (this.phase === "closed") return void (await pb.end().catch(() => {}));
+      const s = await (this.starting = pb.start());
+      // Closed while the server was starting it: close ends the session; never play it.
+      if (this.phase === "closed") return;
       this.timer = setInterval(() => this.tick(), REPORT_MS);
       this.telemetry = setInterval(() => void this.throughput(), THROUGHPUT_MS);
       // The server may start a full track, as the profile's subtitle language picks one.
@@ -277,6 +278,8 @@ export class PlayerController {
     this.video?.pause();
     this.clearSource();
     this.changed();
+    // A start still in flight brings a session to end; the desktop window waits on this to close.
+    await this.starting?.catch(() => {});
     await this.pb.end(at).catch((e) => this.o.report("player.end", e));
     if (at !== undefined) this.o.played?.({ id: this.cur.itemId, showId: this.showId });
   }

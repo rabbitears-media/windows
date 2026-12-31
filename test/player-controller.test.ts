@@ -612,19 +612,20 @@ describe("closing", () => {
     expect(ended).toEqual([true]);
   });
 
-  it("ends a session the server answers after the viewer has left, without playing it", async () => {
+  it("ends a session the server answers after the viewer has left, before close resolves, without playing it", async () => {
     let answer!: () => void;
     const { c, calls, video } = setup(stream(), {
       snapshot: () => new Promise((r) => (answer = () => r(snap))),
     });
     const opening = c.open(video.v);
-    await c.close();
+    const closing = c.close();
     answer();
-    await opening;
+    await closing;
     expect(keys(calls).filter((k) => k !== `GET /items/${ITEM}`)).toEqual([
       "POST /playback/sessions",
       END,
     ]);
+    await opening;
     expect(video.v.play).not.toHaveBeenCalled();
   });
 });
