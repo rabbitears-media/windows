@@ -38,6 +38,10 @@ is invited to one.
   fails when `ClientInfo.ApiVersion` disagrees with the spec, and `make check`
   fails when the generated client does. `make spec VERSION=<v>` moves them
   all to another release.
+- Credits lists the open-source packages both apps ship, with their
+  licenses, from `shared/RabbitEars.Core/Settings/open-source.json`.
+  `make licenses` rewrites it from the apps' restored packages, and
+  `make check` fails when it is stale.
 - `make check` builds and tests `shared/` on any OS. On Windows,
   `make package-xbox` and `make package-desktop` build and package each app,
   into `build/xbox/` and `build/desktop/`; CI does both on every push to
@@ -55,7 +59,7 @@ is invited to one.
 
 ------------------------------------------------------------------------
 ## Requirements
-- `make`, the .NET 10 SDK or newer, Ruby and `curl`.
+- `make`, the .NET 10 SDK or newer, Python 3, Ruby and `curl`.
 - `make package-xbox`: Windows with Visual Studio 2026's Universal Windows
   Platform workload and PowerShell 7; CI runs it.
 - `make package-desktop`: Windows with the .NET 10 SDK, the Windows SDK and
