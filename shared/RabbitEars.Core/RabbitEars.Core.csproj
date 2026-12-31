@@ -11,5 +11,7 @@
     <InternalsVisibleTo Include="RabbitEars.Core.Tests" />
     <!-- What's new reads the app's own changelog. -->
     <EmbeddedResource Include="../../changelog-windows.json;../../changelog-xbox.json" LogicalName="%(Filename)%(Extension)" />
+    <!-- Credits lists the open-source packages the apps ship, as `make licenses` wrote them. -->
+    <EmbeddedResource Include="Settings/open-source.json" LogicalName="open-source.json" />
   </ItemGroup>
 </Project>
