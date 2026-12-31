@@ -2,6 +2,8 @@
 // follower holds a poll of the server's events, and each batch reaches the
 // screens through the model's announce as the titles it names. A library's
 // scan, a resync and coming back into view have them read all they show again.
+// A household event, a resync and coming back into view have the model read
+// the household's profiles again.
 import { ok } from "@rabbit-ears/core";
 import { follow, type LiveEvent, type Visibility } from "@rabbit-ears/core/live";
 import { useEffect } from "react";
@@ -30,6 +32,7 @@ function changed(e: LiveEvent): Change[] {
 }
 
 function heard(model: AppModel, events: LiveEvent[]) {
+  if (!events.length || events.some((e) => e.kind === "household")) void model.rereadMe("live.me");
   let changes = events.flatMap(changed);
   if (!events.length || events.some((e) => e.kind === "library")) {
     model.announce();

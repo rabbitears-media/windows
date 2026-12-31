@@ -312,6 +312,15 @@ export class AppModel {
     this.profile = undefined;
     const api = this.api;
     await this.showWho();
+    await this.rereadMe("who.me", api);
+  }
+
+  /**
+   * The household's profiles and the active one's preferences read again,
+   * as another device left them; a read that fails, or a Me without the
+   * active profile, keeps the profile as it was.
+   */
+  async rereadMe(context: string, api = this.api) {
     try {
       const me = await ok(api.GET("/me"));
       // Signed out meanwhile: nothing of it is kept.
@@ -319,7 +328,7 @@ export class AppModel {
       if (!usableMe(me)) throw new Error("Me has no profile that can be used.");
       this.keepMe(me);
     } catch (e) {
-      this.fail("who.me", e);
+      this.fail(context, e);
     }
   }
 

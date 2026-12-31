@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Change } from "../src/shared/app/model";
 import { useLive } from "../src/shared/ui/live";
 import { ModelProvider } from "../src/shared/ui/model-context";
-import { browsing, json, type Call } from "./support";
+import { PROFILE, browsing, json, type Call } from "./support";
 
 const ITEM = "0190a000-0000-7000-8000-0000000000a1";
 const COLLECTION = "0190a000-0000-7000-8000-0000000000c1";
@@ -67,6 +67,43 @@ describe("useLive", () => {
     );
   });
 
+  it("reads the household again on a household event, the active profile taking its new preferences", async () => {
+    const avery = {
+      id: PROFILE,
+      name: "Avery",
+      hasPin: false,
+      autoplay: false,
+      skipForwardSeconds: 30,
+    };
+    const ren = { id: "0190a000-0000-7000-8000-00000000000b", name: "Ren", hasPin: false };
+    const { model, heard, to } = await follow([[{ kind: "household" }]], {
+      "GET /me": () => ({ activeProfileId: PROFILE, profiles: [avery, ren] }),
+    });
+    await waitFor(() =>
+      expect(model.profile).toMatchObject({ autoplay: false, skipForwardSeconds: 30 }),
+    );
+    expect(to("/me")).toHaveLength(1);
+    expect(model.profiles.map((p) => p.name)).toEqual(["Avery", "Ren"]);
+    expect(heard).toEqual([]);
+  });
+
+  it("keeps browsing as the profile was when the household read again fails or lacks it", async () => {
+    const other = { id: "0190a000-0000-7000-8000-00000000000b", name: "Ren", hasPin: false };
+    const answers = [
+      json({ message: "boom" }, 503),
+      { account: { name: "Avery" }, profiles: [other] },
+    ];
+    const { model, to } = await follow([[{ kind: "household" }], [{ kind: "household" }]], {
+      "GET /me": () => answers.shift(),
+    });
+    await waitFor(() => expect(to("/me")).toHaveLength(2));
+    await waitFor(() => expect(model.profiles.map((p) => p.name)).toEqual(["Ren"]));
+    expect(model.reporter.recent[0]?.context).toBe("live.me");
+    expect(model.phase.kind).toBe("browsing");
+    expect(model.profile).toMatchObject({ id: PROFILE, name: "Avery" });
+    expect(model.notice).toBeUndefined();
+  });
+
   it("asks nothing while hidden, and has every screen read all it shows again on return", async () => {
     const { heard, to } = await follow([]);
     await waitFor(() => expect(to("/events")).toHaveLength(2));
@@ -75,9 +112,12 @@ describe("useLive", () => {
     await act(() => new Promise((r) => setTimeout(r, 10)));
     expect(heard).toEqual([]);
     expect(to("/events")).toHaveLength(2);
+    expect(to("/me")).toHaveLength(0);
     visibility("visible");
     expect(heard).toEqual([[]]);
     await waitFor(() => expect(to("/events")).toHaveLength(4));
+    // A household event while hidden was never heard.
+    expect(to("/me")).toHaveLength(1);
   });
 
   it("signs out once the server no longer knows the device", async () => {
