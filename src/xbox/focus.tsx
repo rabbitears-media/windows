@@ -155,9 +155,11 @@ export function useFocusRef(p: {
   };
   const f = useFocusable<object, HTMLDivElement>(config);
   const { focusSelf } = f;
+  // Taken as the control appears only: autoFocus turning true later moves nothing.
+  const autoFocus = useRef(p.autoFocus);
   useEffect(() => {
-    if (p.autoFocus) focusSelf();
-  }, [p.autoFocus, focusSelf]);
+    if (autoFocus.current) focusSelf();
+  }, [focusSelf]);
   return f;
 }
 

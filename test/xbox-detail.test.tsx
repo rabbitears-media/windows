@@ -1,4 +1,5 @@
 // A movie's Xbox details page: its Edition and Audio picks beside Play, as tvOS's.
+import { SpatialNavigation, setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -143,5 +144,57 @@ describe("DetailScreen audio choice", () => {
     ]);
     await screen.findByRole("button", { name: "Play" });
     expect(screen.queryByRole("button", { name: "Audio" })).toBeNull();
+  });
+});
+
+describe("DetailScreen season", () => {
+  it("keeps focus on Mark as watched when marking moves the episode Play picks", async () => {
+    const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 10 };
+    const season = item("season", { parsedTitle: "Autumn", seasonNumber: 1, metadata: meta });
+    const episodes = [1, 2, 3].map((n) =>
+      item("episode", {
+        parentId: season.id,
+        seasonNumber: 1,
+        episodeNumber: n,
+        metadata: { ...meta, title: `Ep ${n}` },
+      }),
+    );
+    let all = false;
+    const { model } = await browsing({
+      [`GET /items/${season.id}`]: season,
+      "GET /items": page(episodes),
+      [`GET ${STATES}`]: () =>
+        page(
+          episodes
+            .slice(0, all ? 3 : 1)
+            .map((e, i) =>
+              state(e.id, { watched: true, lastPlayedAt: `2026-01-0${i + 1}T00:00:00Z` }),
+            ),
+        ),
+      [`PUT ${STATES}/batch`]: () => {
+        all = true;
+        return null;
+      },
+    });
+    renderScreen(model, <DetailScreen params={{ id: season.id }} />);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "2. Ep 2" })),
+    );
+    const mark = screen.getByRole("button", { name: "Mark as watched" });
+    // The button has no key of its own; the navigation's registry knows the one it was given.
+    const registry = SpatialNavigation as unknown as {
+      focusableComponents: Record<string, { node: Element }>;
+    };
+    const key = Object.entries(registry.focusableComponents).find(([, c]) => c.node === mark)![0];
+    await act(() => setFocus(key));
+    expect(document.activeElement).toBe(mark);
+    await new Promise((r) => setTimeout(r, 100));
+    fireEvent.keyDown(window, { keyCode: 13 });
+    fireEvent.keyUp(window, { keyCode: 13 });
+    await screen.findByRole("button", { name: "Mark as unwatched" });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "1. Ep 1" }).className).toContain("current"),
+    );
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Mark as unwatched" }));
   });
 });
