@@ -1,7 +1,9 @@
 #if UWP
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Navigation;
 #else
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 #endif
 using RabbitEars.Core;
 using RabbitEars.Core.Session;
@@ -23,11 +25,17 @@ public sealed class ShellNavigation
     {
         (this.frame, this.signedIn, this.pageFor) = (frame, signedIn, pageFor);
         Art.Use(signedIn);
+        frame.Navigated += HandNavigator;
         signedIn.Navigator.Requested += Go;
         signedIn.Navigator.BackRequested += Back;
     }
 
     public Route? Current { get; private set; }
+
+    private void HandNavigator(object sender, NavigationEventArgs e)
+    {
+        if (e.Content is ScreenPage page) page.Navigator = signedIn.Navigator;
+    }
 
     public void Go(Route route)
     {
@@ -53,6 +61,7 @@ public sealed class ShellNavigation
     {
         signedIn.Navigator.Requested -= Go;
         signedIn.Navigator.BackRequested -= Back;
+        frame.Navigated -= HandNavigator;
         foreach (var entry in frame.BackStack) (entry.Parameter as IDisposable)?.Dispose();
         frame.BackStack.Clear();
         (frame.Content as ScreenPage)?.Screen?.Dispose();

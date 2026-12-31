@@ -18,6 +18,15 @@ public abstract class ScreenPage : Page
 {
     public ScreenViewModel? Screen { get; private set; }
 
+    /// <summary>The signed-in shell's navigator, which ShellNavigation hands each page it shows.</summary>
+    public Navigator? Navigator { get; internal set; }
+
+    /// <summary>ItemClick of a list of cards: shows the chosen card's route.</summary>
+    protected void OpenCard(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is Card card) Navigator?.Go(card.Route);
+    }
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
