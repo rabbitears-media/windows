@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Browse;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
@@ -11,15 +12,21 @@ namespace RabbitEars.Core.Playlists;
 /// <summary>
 /// One entry of a playlist. Number is its place from 1; Detail what it stands for; Route the page
 /// choosing it opens, null for a song or video, which plays; WatchStep 0 to 100 (see WatchSteps).
+/// Progress, 0 to 100, fills its bar: a movie's or episode's saved place in the edition the entry
+/// plays, a video's place, else a container's partial watch step; 0 draws none.
 /// </summary>
-public sealed record EntryRow(Guid Id, string Number, string Title, string Detail, string? Artwork, CardShape Shape, int WatchStep, bool IsCurrent, Route? Route);
+public sealed record EntryRow(Guid Id, string Number, string Title, string Detail, string? Artwork, CardShape Shape, int WatchStep, double Progress, bool IsCurrent, Route? Route)
+{
+    public bool HasProgress => Progress > 0;
+}
 
 /// <summary>A music playlist to play: Screens hands it to the session's music player.</summary>
 public sealed record MusicPlaylistPlay(Guid PlaylistId, string Name, IReadOnlyList<MusicSong> Songs, int Start, bool Shuffled);
 
 /// <summary>
 /// A playlist: its entries, paged; Play or Resume, Shuffle, playing from an entry, the profile's
-/// place in it, and for those who may, renaming, deleting, reordering and removing entries.
+/// place in it, Watched and Favorite, and for those who may, renaming, deleting, reordering and
+/// removing entries.
 /// </summary>
 public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
 {
@@ -34,6 +41,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     private int? nextOffset;
     private bool loadingMore;
     private HashSet<Guid> itemIds = [];
+    private Dictionary<Guid, WatchState>? states;
 
     public PlaylistViewModel(SignedIn signedIn, PlaylistRoute route)
     {
@@ -77,11 +85,15 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     [ObservableProperty]
     public partial string? Artwork { get; private set; }
 
+    /// <summary>The owner set an image of its own: Remove image applies.</summary>
+    [ObservableProperty]
+    public partial bool HasImage { get; private set; }
+
     /// <summary>An adult who owns it or may write to it, and its entries are not chosen by rules.</summary>
     [ObservableProperty]
     public partial bool CanEditEntries { get; private set; }
 
-    /// <summary>The owner, an adult: rename, delete and share.</summary>
+    /// <summary>The owner, an adult: rename, delete, share and set its image.</summary>
     [ObservableProperty]
     public partial bool CanManage { get; private set; }
 
@@ -112,6 +124,24 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     [ObservableProperty]
     public partial bool HasMore { get; private set; }
 
+    /// <summary>A movies, TV or YouTube playlist whose watch step the server sends: Watched applies.</summary>
+    [ObservableProperty]
+    public partial bool CanMarkWatched { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WatchedLabel))]
+    public partial int WatchStep { get; private set; }
+
+    /// <summary>"Mark as Watched", or "Mark as Unwatched" once every row is watched.</summary>
+    public string WatchedLabel => WatchSteps.ButtonLabel(WatchStep);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FavoriteLabel))]
+    public partial bool IsFavorite { get; private set; }
+
+    /// <summary>"Favorite", or "Unfavorite" for one of the profile's favorites.</summary>
+    public string FavoriteLabel => IsFavorite ? "Unfavorite" : "Favorite";
+
     /// <summary>Why the last action failed; null after one that succeeds.</summary>
     [ObservableProperty]
     public partial string? ActionError { get; private set; }
@@ -129,6 +159,9 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     /// <summary>The dialog for adding people to it; null for anyone but its owner.</summary>
     public PlaylistSharesViewModel? CreateShares() => CanManage ? new PlaylistSharesViewModel(signedIn, id, Name) : null;
 
+    /// <summary>The Set image dialog, which reloads this screen once it changes the image; null for anyone but its owner.</summary>
+    public PlaylistImageViewModel? CreateImageEditor() => CanManage ? new PlaylistImageViewModel(signedIn, id, HasImage, ReloadAsync) : null;
+
     /// <summary>The dialog for the rules of an owner's smart playlist; null for any other.</summary>
     public SmartRulesViewModel? CreateRulesEditor() =>
         playlist is not null && CanEditRules ? new SmartRulesViewModel(signedIn, SmartRulesTarget.ForPlaylist(playlist)) : null;
@@ -136,6 +169,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         var api = signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id];
+        var favorite = signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].GetAsync(cancellationToken: cancel).OrNoneAsync();
         var read = await api.GetAsync(cancellationToken: cancel) ?? throw new InvalidOperationException("The server sent no playlist.");
         var want = Math.Max(PageSize, entries.Count);
         var loaded = new List<PlaylistEntry>();
@@ -152,7 +186,9 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         var count = read.ItemCount ?? 0;
         var index = resumes ? Math.Min(progress!.Index!.Value, Math.Max(0, count - 1)) : 0;
         var row = music || count == 0 ? null : await ReadPlayRowAsync(index, cancel);
-        (playlist, place, playRow) = (read, resumes ? progress : null, row);
+        var marks = await ReadStatesAsync(loaded, cancel);
+        IsFavorite = await favorite is not null;
+        (playlist, place, playRow, states) = (read, resumes ? progress : null, row, marks);
         entries.Clear();
         entries.AddRange(loaded);
         nextOffset = next;
@@ -164,6 +200,26 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         try
         {
             return await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Progress.GetAsync(cancellationToken: cancel);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    // Only a server that filters watch states by id is asked: the whole watch state is too much for a few bars.
+    private async Task<Dictionary<Guid, WatchState>?> ReadStatesAsync(IEnumerable<PlaylistEntry> of, CancellationToken cancel)
+    {
+        if (!signedIn.Features.Has(ServerFeatures.WatchStateFilters)) return null;
+        var ids = of.Where(e => e.Kind is PlaylistEntryKind.Movie or PlaylistEntryKind.Episode).Select(e => e.ItemId).OfType<Guid>().Distinct();
+        try
+        {
+            var pages = await Task.WhenAll(ids.Chunk(100).Select(chunk => signedIn.Api.Profiles[signedIn.ProfileId].WatchState.GetAsync(q =>
+            {
+                q.QueryParameters.ItemIds = [.. chunk.Select(i => (Guid?)i)];
+                q.QueryParameters.Limit = 100;
+            }, cancel)));
+            return pages.SelectMany(p => p?.Items ?? []).Where(s => s.ItemId is not null).GroupBy(s => s.ItemId!.Value).ToDictionary(g => g.Key, g => g.First());
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -189,10 +245,13 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         SharedBy = PlaylistText.SharedBy(p);
         IsSmart = p.Smart == true;
         IsMusic = p.Kind == PlaylistKind.Music;
-        Artwork = !string.IsNullOrEmpty(p.ImageUrl) ? p.ImageUrl : string.IsNullOrEmpty(p.PosterUrl) ? null : p.PosterUrl;
+        HasImage = !string.IsNullOrEmpty(p.ImageUrl);
+        Artwork = HasImage ? p.ImageUrl : string.IsNullOrEmpty(p.PosterUrl) ? null : p.PosterUrl;
         CanEditEntries = adult && p.Access is PlaylistAccess.Owner or PlaylistAccess.Write && !IsSmart;
         CanManage = adult && p.Access == PlaylistAccess.Owner;
         CanEditRules = CanManage && IsSmart;
+        CanMarkWatched = !IsMusic && p.WatchStep is not null;
+        WatchStep = p.WatchStep ?? WatchSteps.Unwatched;
         HasProgress = place is not null;
         PlayLabel = HasProgress ? "Resume" : "Play";
         CanPlay = IsMusic ? (p.ItemCount ?? 0) > 0 : playRow is not null;
@@ -232,7 +291,22 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         };
         var entryId = e.Id ?? Guid.Empty;
         return new EntryRow(entryId, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), PlaylistText.EntryTitle(e), PlaylistText.EntryDetail(e),
-            string.IsNullOrEmpty(art) ? null : art, shape, e.WatchStep ?? 0, place?.EntryId is { } current && current == entryId, route);
+            string.IsNullOrEmpty(art) ? null : art, shape, e.WatchStep ?? 0, Progress(e), place?.EntryId is { } current && current == entryId, route);
+    }
+
+    private double Progress(PlaylistEntry e)
+    {
+        if (e.Kind == PlaylistEntryKind.Video)
+            return e.Video is { PositionMs: > 0 and var at, DurationMs: > 0 and var length } ? Math.Min(100, at * 100.0 / length) : 0;
+        if (e.Kind is PlaylistEntryKind.Movie or PlaylistEntryKind.Episode && states is not null)
+        {
+            var length = e.DurationMs is > 0 and var ms ? ms : e.Item?.Metadata?.RuntimeMinutes * 60_000L ?? 0;
+            return e.ItemId is { } item && states.TryGetValue(item, out var s) && s.PositionMs is > 0 and var at
+                && (e.EditionId is null || s.EditionId == e.EditionId) && length > 0
+                ? Math.Min(100, at * 100.0 / length)
+                : 0;
+        }
+        return WatchSteps.IsPartial(e.WatchStep ?? 0) ? e.WatchStep!.Value : 0;
     }
 
     private static string RowTitle(PlaylistPlayOrderItem row) => row.Item is { } item ? Titles.Title(item) : row.Video?.Title ?? row.Song?.Title ?? "";
@@ -251,6 +325,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
             entries.AddRange(page?.Items ?? []);
             nextOffset = page?.NextOffset is { } n && n > at ? n : null;
             itemIds = [.. entries.Select(e => e.ItemId).OfType<Guid>()];
+            if (states is not null && await ReadStatesAsync(page?.Items ?? [], cancel) is { } more)
+                foreach (var (item, state) in more) states[item] = state;
             RenderEntries();
             HasMore = nextOffset is not null;
         }
@@ -376,6 +452,33 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     {
         signedIn.Live.Hold(EventKind.Progress, id);
         await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Progress.DeleteAsync();
+        await ReloadAsync();
+    });
+
+    /// <summary>Marks every row of its play order watched, or unwatched once all are; its place stays.</summary>
+    [RelayCommand]
+    private Task ToggleWatchedAsync() => Guarded(async () =>
+    {
+        await signedIn.Api.Profiles[signedIn.ProfileId].WatchState.Batch.PutAsync(
+            new WatchStateBatchInput { ItemIds = [id], Watched = WatchSteps.Toggled(WatchStep) });
+        await ReloadAsync();
+    });
+
+    [RelayCommand]
+    private Task ToggleFavoriteAsync() => Guarded(async () =>
+    {
+        var on = !IsFavorite;
+        if (on) await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].PutAsync();
+        else await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].DeleteAsync();
+        IsFavorite = on;
+    });
+
+    /// <summary>Removes the owner's image, so its first title's poster shows again.</summary>
+    [RelayCommand]
+    private Task RemoveImageAsync() => Guarded(async () =>
+    {
+        signedIn.Live.Hold(EventKind.Playlist, id);
+        await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Image.DeleteAsync();
         await ReloadAsync();
     });
 

@@ -83,7 +83,7 @@ public sealed class FavoritesViewModel : ScreenViewModel
                 return await api.Collections[id].GetAsync(cancellationToken: cancel).OrNoneAsync() is { } collection ? Cards.Collection(collection) : null;
             case FavoriteKind.Playlist:
                 return await api.Profiles[signedIn.ProfileId].Playlists[id].GetAsync(cancellationToken: cancel).OrNoneAsync() is { } playlist
-                    ? new Card(id.ToString(), playlist.Name ?? "", Format.Words.Count(playlist.ItemCount ?? 0, "title"), playlist.PosterUrl ?? playlist.ImageUrl,
+                    ? new Card(id.ToString(), playlist.Name ?? "", Format.Words.Count(playlist.ItemCount ?? 0, "title"), playlist.ImageUrl ?? playlist.PosterUrl,
                         CardShape.Poster, playlist.WatchStep ?? Format.WatchSteps.Watched, new PlaylistRoute(id))
                     : null;
             case FavoriteKind.Album:
