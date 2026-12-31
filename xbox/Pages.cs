@@ -8,6 +8,7 @@ public static class Pages
     private static readonly Dictionary<Type, Type> Map = new()
     {
         [typeof(HomeRoute)] = typeof(HomePage),
+        [typeof(LibraryRoute)] = typeof(LibraryPage),
     };
 
     public static Type For(Route route) =>
