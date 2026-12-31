@@ -213,3 +213,30 @@ describe("DetailScreen season", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Mark as unwatched" }));
   });
 });
+
+describe("DetailScreen related titles", () => {
+  it("pushes a collection tile over the page and replaces it for Next", async () => {
+    const movie = item("movie", { parsedTitle: "Sprite Fright" });
+    const sibling = item("movie", { parsedTitle: "Charge" });
+    const next = item("movie", { parsedTitle: "Finale" });
+    const { model } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}/related`]: {
+        collections: [{ collection: { id: "c1", name: "Sprites" }, items: [sibling] }],
+        next,
+      },
+      "GET /media-files": page([]),
+    });
+    const { pushes } = renderScreen(model, <DetailScreen params={{ id: movie.id }} />);
+    await screen.findByRole("button", { name: "Play" });
+    press("Charge");
+    expect(pushes).toEqual([{ route: "detail", params: { id: sibling.id } }]);
+    pushes.length = 0;
+    press("Finale");
+    expect(pushes).toEqual([
+      { route: "pop", params: {} },
+      { route: "detail", params: { id: next.id } },
+    ]);
+  });
+});

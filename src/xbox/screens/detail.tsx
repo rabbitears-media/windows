@@ -382,7 +382,8 @@ function Shelf({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function RelatedTile({ item, caption, wide }: { item: Item; caption?: string; wide?: boolean }) {
+function RelatedTile(p: { item: Item; caption?: string; wide?: boolean; replace?: boolean }) {
+  const { item, caption, wide } = p;
   const play = usePlay();
   const nav = useNav();
   return (
@@ -392,9 +393,9 @@ function RelatedTile({ item, caption, wide }: { item: Item; caption?: string; wi
       art={artKey(item, wide)}
       shape={wide ? "wide" : "poster"}
       onPlayKey={play.title(item)}
-      // In place of this page, so Back returns to where it was opened from.
       onPress={() => {
-        nav.pop();
+        // In place of this page, so Back returns to where it was opened from.
+        if (p.replace) nav.pop();
         nav.push("detail", { id: item.id });
       }}
     />
@@ -411,7 +412,7 @@ function Neighbors({ d }: { d: Detail }) {
         <div key={s.heading}>
           <div className="strip-title">{s.heading}</div>
           <div className="strip-list">
-            <RelatedTile wide item={s.item} caption={s.caption} />
+            <RelatedTile wide replace item={s.item} caption={s.caption} />
           </div>
         </div>
       ))}
