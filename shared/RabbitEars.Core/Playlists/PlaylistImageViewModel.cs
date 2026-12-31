@@ -70,9 +70,17 @@ public sealed partial class PlaylistImageViewModel : ScreenViewModel
         ChoicesNote = Choices.Count == 0 ? "Nothing in it has artwork to pick." : "";
     }
 
-    /// <summary>The bytes of a JPEG, PNG, GIF or WebP file; the server refuses anything else.</summary>
-    public Task<bool> SetFileAsync(byte[] bytes, CancellationToken cancel = default) => Change(() =>
-        signedIn.Server.PutBytesAsync($"/api/v2/profiles/{signedIn.ProfileId}/playlists/{playlistId}/image", bytes, "application/octet-stream", cancel));
+    /// <summary>The bytes of a JPEG, PNG, GIF or WebP file, which the server checks; null for a file that could not be read.</summary>
+    public Task<bool> SetFileAsync(byte[]? bytes, CancellationToken cancel = default)
+    {
+        if (bytes is null)
+        {
+            ChangeError = "That file is not an image.";
+            return Task.FromResult(false);
+        }
+        return Change(() => signedIn.Server.PutBytesAsync(
+            $"/api/v2/profiles/{signedIn.ProfileId}/playlists/{playlistId}/image", bytes, "application/octet-stream", cancel));
+    }
 
     public Task<bool> SetChoiceAsync(ArtChoice choice, CancellationToken cancel = default) => Change(() =>
         Playlist.Image.PutAsync(new CustomImageInput { ItemId = choice.ItemId, Kind = choice.Kind }, cancellationToken: cancel));

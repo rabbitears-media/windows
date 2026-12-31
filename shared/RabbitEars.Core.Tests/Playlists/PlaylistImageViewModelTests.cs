@@ -124,6 +124,17 @@ public class PlaylistImageViewModelTests
     }
 
     [Fact]
+    public async Task AFileThatCouldNotBeReadSendsNothingAndSaysSo()
+    {
+        var (vm, server, _) = Open();
+        await vm.AppearAsync();
+        var editor = vm.CreateImageEditor()!;
+        Assert.False(await editor.SetFileAsync(null));
+        Assert.Equal("That file is not an image.", editor.ChangeError);
+        Assert.Empty(server.Sent("PUT", ImagePath));
+    }
+
+    [Fact]
     public async Task ARefusalStaysInTheDialogAndSaysWhy()
     {
         var (vm, server, _) = Open();
