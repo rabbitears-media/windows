@@ -15,7 +15,18 @@ public sealed class SignedIn
     public required ServerFeatures Features { get; init; }
 
     /// <summary>The device's Me as last read; replaced when the household or the active profile changes.</summary>
-    public required Me Me { get; set; }
+    public required Me Me
+    {
+        get;
+        set
+        {
+            field = value;
+            MeChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Raised each time Me is replaced, as after a household change made elsewhere or a profile's preferences saved.</summary>
+    public event Action? MeChanged;
 
     public Guid ProfileId => Me.ActiveProfileId ?? throw new InvalidOperationException("Me names no active profile.");
 
@@ -29,4 +40,7 @@ public sealed class SignedIn
     public required IAppStore Store { get; init; }
 
     public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>Where a screen reports a field it could not read or a failure nothing expected.</summary>
+    public ErrorReporter Reporter { get; init; } = new();
 }
