@@ -106,6 +106,8 @@ public sealed class ArtworkCache
         try
         {
             var bytes = await fetch(url, flight.Cancel.Token);
+            // A fetch nobody waits for any more is not kept, even when it finished regardless.
+            flight.Cancel.Token.ThrowIfCancellationRequested();
             lock (gate) Keep(url, bytes);
             return bytes;
         }
