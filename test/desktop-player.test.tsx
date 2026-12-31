@@ -191,6 +191,34 @@ describe("PlayerPage", () => {
     expect(st.paused).toBe(true);
   });
 
+  it("holds the controls while a scrub is held still, and hides them 3 s after it lets go", async () => {
+    const { view } = world();
+    await flush();
+    const overlay = view.container.querySelector(".player-overlay")!;
+    const bar = view.getByRole("slider", { name: "Seek" });
+    bar.getBoundingClientRect = () => ({ left: 0, width: 600 }) as DOMRect;
+    await act(async () => fireEvent.pointerDown(bar, { pointerId: 1, clientX: 300 }));
+    await act(() => vi.advanceTimersByTimeAsync(4000));
+    expect(overlay.classList.contains("hidden")).toBe(false);
+    await act(async () => fireEvent.pointerUp(bar, { pointerId: 1, clientX: 300 }));
+    await act(() => vi.advanceTimersByTimeAsync(2900));
+    expect(overlay.classList.contains("hidden")).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(overlay.classList.contains("hidden")).toBe(true);
+  });
+
+  it("hides the controls again when a scrub is cancelled", async () => {
+    const { view } = world();
+    await flush();
+    const overlay = view.container.querySelector(".player-overlay")!;
+    const bar = view.getByRole("slider", { name: "Seek" });
+    bar.getBoundingClientRect = () => ({ left: 0, width: 600 }) as DOMRect;
+    await act(async () => fireEvent.pointerDown(bar, { pointerId: 1, clientX: 300 }));
+    await act(async () => fireEvent.pointerCancel(bar, { pointerId: 1 }));
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    expect(overlay.classList.contains("hidden")).toBe(true);
+  });
+
   it("leaves the time undrawn while the controls are hidden, showing the time reached as they come back", async () => {
     const { view, video, st } = world();
     await flush();

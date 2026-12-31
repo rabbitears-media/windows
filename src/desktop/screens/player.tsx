@@ -50,6 +50,7 @@ export function PlayerPage({ params }: { params: Params }) {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [active, setActive] = useState(true);
   const [menu, setMenu] = useState(false);
+  const [scrubbing, setScrubbing] = useState(false);
   const [full, setFull] = useState(false);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
@@ -227,7 +228,8 @@ export function PlayerPage({ params }: { params: Params }) {
   const upNext = c.phase === "up-next" ? c.upNext : undefined;
   const playNext = useCallback(() => void c.playNext(), [c]);
 
-  const shown = active || menu || paused;
+  // A scrub held still sends no activity, so it holds the controls.
+  const shown = active || menu || paused || scrubbing;
   const overlay = useRef<HTMLDivElement>(null);
   // Hidden, the controls are inert, and the one with focus lets go of it, so no key presses a
   // control it cannot see.
@@ -307,6 +309,7 @@ export function PlayerPage({ params }: { params: Params }) {
                     c={c}
                     on={shown}
                     durationMs={length}
+                    onDragging={setScrubbing}
                     onSeek={(ms) => {
                       c.seek(ms, c.paused);
                       wake();
@@ -466,6 +469,7 @@ function ScrubBar(p: {
   c: PlayerController;
   on: boolean;
   durationMs: number;
+  onDragging: (on: boolean) => void;
   onSeek: (ms: number) => void;
 }) {
   const positionMs = usePosition(p.c, p.on);
@@ -479,6 +483,11 @@ function ScrubBar(p: {
   const pct = (ms: number) =>
     p.durationMs > 0 ? `${Math.min(100, Math.max(0, (ms / p.durationMs) * 100))}%` : "0%";
   const shown = drag ?? positionMs;
+  const dragging = drag !== undefined;
+  const { onDragging } = p;
+  useEffect(() => {
+    onDragging(dragging);
+  }, [dragging, onDragging]);
   return (
     <>
       <span className="time">{clock(shown / 1000)}</span>
