@@ -21,6 +21,10 @@ public static class ScreenState
     /// <summary>Shown once the first load has succeeded and found nothing.</summary>
     public static Visibility Empty(bool loading, string? error, int count) => !loading && error is null && count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>Shown once the first load has succeeded and every one of four lists is empty.</summary>
+    public static Visibility Empty(bool loading, string? error, int first, int second, int third, int fourth) =>
+        Empty(loading, error, first + second + third + fourth);
+
     /// <summary>A Retry button's command: loads the screen again.</summary>
     public static ICommand Retry(ScreenViewModel screen) => new AsyncRelayCommand(screen.ReloadAsync);
 }
