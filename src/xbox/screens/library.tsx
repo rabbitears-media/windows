@@ -22,8 +22,9 @@ import {
 import { useChanges } from "../../shared/ui/shown";
 import { Button, FocusGroup } from "../focus";
 import { Icon } from "../icon";
+import { ChoiceMenu, MenuRow } from "../menu";
 import { useModel } from "../../shared/ui/model-context";
-import { useCommand, type Params } from "../nav";
+import type { Params } from "../nav";
 import { useReady } from "../../shared/ui/ready";
 import { PlayKeyScope, Tile, useOpen, usePlay } from "../tiles";
 import "../browse.css";
@@ -199,32 +200,14 @@ function SortMenu(p: {
   reverse: () => void;
   close: () => void;
 }) {
-  useCommand("back", () => p.close());
   return (
-    <FocusGroup className="menu" boundary>
-      {SORTS.map((s) => (
-        <Button
-          key={s.key}
-          label={s.title}
-          autoFocus={s.key === p.sort}
-          onPress={() => p.pick(s.key)}
-        >
-          <span>{s.title}</span>
-          {s.key === p.sort && (
-            <span className="chosen">
-              <Icon name="check" />
-            </span>
-          )}
-        </Button>
-      ))}
-      <Button label="Reverse order" onPress={p.reverse}>
-        <span>Reverse order</span>
-        {p.reversed && (
-          <span className="chosen">
-            <Icon name="check" />
-          </span>
-        )}
-      </Button>
-    </FocusGroup>
+    <ChoiceMenu
+      value={p.sort}
+      options={SORTS.map((s) => ({ key: s.key, title: s.title }))}
+      pick={(key) => p.pick(key as Sort)}
+      close={p.close}
+    >
+      <MenuRow title="Reverse order" checked={p.reversed} onPress={p.reverse} />
+    </ChoiceMenu>
   );
 }

@@ -62,10 +62,11 @@ import { resumeOrStart, savedEdition, type PlayRequest } from "../../shared/app/
 import { useChanges } from "../../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "../focus";
 import { Icon, WatchMark, type IconName } from "../icon";
+import { ChoiceMenu } from "../menu";
 import { useMarkWatched } from "../../shared/ui/mark-watched";
 import { usePlayability } from "../../shared/ui/playability";
 import { useModel } from "../../shared/ui/model-context";
-import { useCommand, useNav, type Params } from "../nav";
+import { useNav, type Params } from "../nav";
 import { useReady } from "../../shared/ui/ready";
 import { Art, Bar, PlayKeyScope, Tile, WatchDot, useOpen, usePlay, usePlayKey } from "../tiles";
 import "../browse.css";
@@ -373,34 +374,6 @@ function Choice(p: {
         />
       ) : null}
     </div>
-  );
-}
-
-function ChoiceMenu(p: {
-  value: string;
-  options: { key: string; title: string }[];
-  pick(key: string): void;
-  close(): void;
-}) {
-  useCommand("back", () => p.close());
-  return (
-    <FocusGroup className="menu" boundary>
-      {p.options.map((o) => (
-        <Button
-          key={o.key}
-          label={o.title}
-          autoFocus={o.key === p.value}
-          onPress={() => p.pick(o.key)}
-        >
-          <span>{o.title}</span>
-          {o.key === p.value ? (
-            <span className="chosen">
-              <Icon name="check" />
-            </span>
-          ) : null}
-        </Button>
-      ))}
-    </FocusGroup>
   );
 }
 
