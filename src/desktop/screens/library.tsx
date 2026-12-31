@@ -33,6 +33,7 @@ export function LibraryPage({ params }: { params: Params }) {
   useEffect(() => reload(), [reload]);
   useChanges((changes) => {
     if (!titles) return;
+    if (!changes.length) return void reload();
     refresh(reread(model.viewer, titles, changes), patch).catch((e) =>
       model.fail("library.reread", e),
     );

@@ -22,7 +22,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { PageBoundary } from "../shared/ui/page-boundary";
-import { ShownContext, useShown } from "../shared/ui/shown";
+import { ShownContext, useChanges, useShown } from "../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "./focus";
 import { Icon } from "./icon";
 import { useModel } from "../shared/ui/model-context";
@@ -52,6 +52,9 @@ export function Shell() {
   const [visited, setVisited] = useState<string[]>([]);
   const [stack, setStack] = useState<Pushed[]>([]);
   const [kinds, setKinds] = useState<Set<string>>();
+  // A change to anything reads the libraries again, so a library added or removed on the server shows.
+  const [librariesRead, setLibrariesRead] = useState(0);
+  useChanges((changes) => !changes.length && setLibrariesRead((n) => n + 1));
   const notice = useSyncExternalStore(
     (l) => model.subscribe(l),
     () => model.notice,
@@ -68,7 +71,7 @@ export function Shell() {
     return () => {
       live = false;
     };
-  }, [model]);
+  }, [model, librariesRead]);
   const tabs = TABS.filter((t) => !t.library || kinds?.has(t.library));
   const shown = tabs.find((t) => t.key === tab) ?? tabs[0];
   // The tab focus rests on, until it shows.

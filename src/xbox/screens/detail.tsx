@@ -92,7 +92,7 @@ function useDetail(id: string) {
   } = useLoad("detail.load", () => loadDetail(model.viewer, id, (c, e) => model.fail(c, e)));
   useEffect(() => reload(), [reload]);
   useChanges((changes) => {
-    if (d && changes.some((c) => shows(d, c))) reload();
+    if (d && (!changes.length || changes.some((c) => shows(d, c)))) reload();
   });
   return { d, failed, reload };
 }

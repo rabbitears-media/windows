@@ -410,6 +410,35 @@ describe("Shell's sections", () => {
     await waitFor(() => expect(requests().slice(before)).toEqual([`GET ${STATES}/${movie.id}`]));
   });
 
+  it("read a library visited whole again once shown after a change to anything", async () => {
+    const { model, to } = await sections();
+    await key("1", { ctrlKey: true });
+    model.announce();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(to("/items")).toHaveLength(1);
+    await key("2", { ctrlKey: true });
+    await waitFor(() => expect(to("/items")).toHaveLength(2));
+  });
+
+  it("follow the server's libraries after a change to anything", async () => {
+    let kinds = ["movies"];
+    const { model } = await browsing({
+      "GET /libraries": () => ({ items: kinds.map((kind) => ({ id: kind, kind, name: kind })) }),
+      [`GET ${HOME}`]: { rows: [] },
+    });
+    render(
+      <ModelProvider model={model}>
+        <Shell />
+      </ModelProvider>,
+    );
+    const sidebar = screen.getByRole("navigation", { name: "Sections" });
+    await waitFor(() => expect(sidebar.textContent).toContain("Movies"));
+    kinds = ["tv"];
+    act(() => model.announce());
+    await waitFor(() => expect(sidebar.textContent).toContain("TV"));
+    expect(sidebar.textContent).not.toContain("Movies");
+  });
+
   it("follow the server's libraries on Ctrl+R", async () => {
     let kinds = ["movies"];
     const { model } = await browsing({

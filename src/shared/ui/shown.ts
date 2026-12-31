@@ -12,21 +12,26 @@ export const useShown = () => useContext(ShownContext);
 interface Held {
   apply: (changes: Change[]) => void;
   shown: boolean;
-  pending: Change[];
+  /** None while nothing waits; empty once anything may have changed. */
+  pending?: Change[];
 }
 
 function flush(h: Held) {
-  if (!h.shown || !h.pending.length) return;
+  if (!h.shown || !h.pending) return;
   const changes = h.pending;
-  h.pending = [];
+  h.pending = undefined;
   h.apply(changes);
 }
 
-/** Calls apply with the changes the app announces: at once while the calling screen shows, else together once it shows again. */
+/**
+ * Calls apply with the changes the app announces: at once while the calling
+ * screen shows, else together once it shows again. Empty, they say anything
+ * shown may have changed.
+ */
 export function useChanges(apply: (changes: Change[]) => void) {
   const model = useModel();
   const shown = useShown();
-  const held = useRef<Held>({ apply, shown, pending: [] });
+  const held = useRef<Held>({ apply, shown });
   useLayoutEffect(() => {
     held.current.apply = apply;
     held.current.shown = shown;
@@ -34,9 +39,11 @@ export function useChanges(apply: (changes: Change[]) => void) {
   });
   useEffect(
     () =>
-      model.onChange((c) => {
-        held.current.pending.push(c);
-        flush(held.current);
+      model.onChange((changes) => {
+        const h = held.current;
+        h.pending =
+          h.pending?.length === 0 || !changes.length ? [] : [...(h.pending ?? []), ...changes];
+        flush(h);
       }),
     [model],
   );

@@ -231,6 +231,21 @@ describe("DetailPage", () => {
     show(model, <DetailPage params={{ id: season.id }} />);
     expect(await screen.findByLabelText("40% watched")).toBeTruthy();
   });
+
+  it("reads its title again after a change to anything", async () => {
+    const movie = item("movie", { parsedTitle: "Sprite Fright" });
+    const { model, to } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([]),
+    });
+    show(model, <DetailPage params={{ id: movie.id }} />);
+    await screen.findByRole("button", { name: "Play" });
+    expect(to(`/items/${movie.id}`)).toHaveLength(1);
+    act(() => model.announce());
+    await waitFor(() => expect(to(`/items/${movie.id}`)).toHaveLength(2));
+  });
 });
 
 describe("DetailPage editions", () => {

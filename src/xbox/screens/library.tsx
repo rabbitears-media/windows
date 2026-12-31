@@ -61,6 +61,7 @@ export function LibraryScreen({ params }: { params: Params }) {
   const sortKey = useId();
   useChanges((changes) => {
     if (!titles) return;
+    if (!changes.length) return void reload();
     refresh(reread(model.viewer, titles, changes), patch).catch((e) =>
       model.fail("library.reread", e),
     );

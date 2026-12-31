@@ -110,6 +110,23 @@ describe("DetailScreen edition choice", () => {
   });
 });
 
+describe("DetailScreen", () => {
+  it("reads its title again after a change to anything", async () => {
+    const movie = item("movie", { parsedTitle: "Sprite Fright" });
+    const { model, to } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([]),
+    });
+    renderScreen(model, <DetailScreen params={{ id: movie.id }} />);
+    await screen.findByRole("button", { name: "Play" });
+    expect(to(`/items/${movie.id}`)).toHaveLength(1);
+    act(() => model.announce());
+    await waitFor(() => expect(to(`/items/${movie.id}`)).toHaveLength(2));
+  });
+});
+
 describe("DetailScreen audio choice", () => {
   it("plays the audio track picked from the chosen edition's file, its default shown until one is", async () => {
     const { movie, pushes } = await movieOf(

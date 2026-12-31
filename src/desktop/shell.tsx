@@ -19,7 +19,7 @@ import {
 } from "react";
 import { useModel } from "../shared/ui/model-context";
 import { PageBoundary } from "../shared/ui/page-boundary";
-import { ShownContext } from "../shared/ui/shown";
+import { ShownContext, useChanges } from "../shared/ui/shown";
 import { NavContext, TitleContext, type Nav } from "./nav";
 import { FULL_WINDOW, ROUTES, SECTIONS, type Params } from "./routes";
 import { Avatar } from "./screens/who";
@@ -56,8 +56,9 @@ export function Shell() {
     [],
   );
   const [kinds, setKinds] = useState<Set<string>>();
-  // Ctrl+R reads the libraries again, so a library added or removed on the server shows.
+  // Ctrl+R, or a change to anything, reads the libraries again, so a library added or removed on the server shows.
   const [librariesRead, setLibrariesRead] = useState(0);
+  useChanges((changes) => !changes.length && setLibrariesRead((n) => n + 1));
   // Per section, so Ctrl+R draws only the one shown anew.
   const [revisions, setRevisions] = useState<Record<string, number>>({});
   const [visited, setVisited] = useState<string[]>([]);

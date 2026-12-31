@@ -77,6 +77,20 @@ describe("a library tab shown again", () => {
     expect(to(STATES)).toHaveLength(1);
   });
 
+  it("reads its titles again whole once shown after a change to anything", async () => {
+    const { model, to, tab } = await shell();
+    await tab("Movies");
+    await screen.findByRole("button", { name: "Sprite Fright" });
+    await tab("Home");
+    act(() => model.announce());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(to("/items")).toHaveLength(1);
+
+    await tab("Movies");
+    await waitFor(() => expect(to("/items")).toHaveLength(2));
+    expect(to(STATES)).toHaveLength(2);
+  });
+
   it("takes no command while hidden, so B on Home stays the system's", async () => {
     const { tab } = await shell();
     await tab("Movies");
@@ -132,6 +146,25 @@ describe("a library tab shown again", () => {
       expect(screen.queryByRole("button", { name: "Reverse order", hidden: true })).toBeNull();
       expect(document.activeElement).toBe(sort);
     }
+  });
+
+  it("follows the server's libraries after a change to anything", async () => {
+    startFocus();
+    let kinds = ["movies"];
+    const { model } = await browsing({
+      "GET /libraries": () => page(kinds.map((kind) => ({ id: kind, kind, name: kind }))),
+      [`GET /profiles/${PROFILE}/home`]: { rows: [] },
+    });
+    render(
+      <ModelProvider model={model}>
+        <Shell />
+      </ModelProvider>,
+    );
+    await screen.findByRole("tab", { name: "Movies", hidden: true });
+    kinds = ["tv"];
+    act(() => model.announce());
+    await screen.findByRole("tab", { name: "TV", hidden: true });
+    expect(screen.queryByRole("tab", { name: "Movies", hidden: true })).toBeNull();
   });
 
   it("gives focus entering the tabs' screen to the tab shown, not one kept hidden", async () => {
