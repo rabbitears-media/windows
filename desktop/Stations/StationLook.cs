@@ -33,6 +33,10 @@ public static class StationLook
 
     public static bool Not(bool value) => !value;
 
+    /// <summary>The editor's form shows once its station is read; a failed read must not leave a form whose Save would overwrite it.</summary>
+    public static Visibility FormShown(bool loading, string? error) =>
+        loading || !string.IsNullOrEmpty(error) ? Visibility.Collapsed : Visibility.Visible;
+
     public static Choice<PlaylistKind>? PickKind(IReadOnlyList<Choice<PlaylistKind>> choices, PlaylistKind value) =>
         choices.FirstOrDefault(c => c.Value == value);
 
