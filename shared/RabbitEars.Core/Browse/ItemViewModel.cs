@@ -13,6 +13,9 @@ public enum DetailKind { Movie, Show, Season, Episode }
 /// <summary>One edition of a movie to pick from; <see cref="Line"/> is its length and best quality.</summary>
 public sealed record EditionChoice(Guid Id, string Name, string? Line);
 
+/// <summary>One audio track of the file Play starts; <see cref="Label"/> is "English · 5.1".</summary>
+public sealed record AudioChoice(Guid Id, string Label);
+
 /// <summary>One episode of a season, as its list draws it; <see cref="Play"/> is what choosing Play on it starts.</summary>
 public sealed record EpisodeRow(
     Guid Id,
@@ -53,6 +56,9 @@ public sealed partial class ItemViewModel : ScreenViewModel
     private PlayRequest? startOver;
     private List<Guid> seasonIds = [];
     private List<Item> episodeItems = [];
+    private List<MediaFile> files = [];
+    private Guid? audioPick;
+    private bool showingAudio;
     private bool loaded;
 
     public ItemViewModel(SignedIn signedIn, ItemRoute route)
@@ -150,6 +156,18 @@ public sealed partial class ItemViewModel : ScreenViewModel
 
     public bool HasEditions => Editions.Count > 1;
 
+    // Audio.
+
+    /// <summary>The audio tracks of the file Play starts (the chosen edition's first copy, else the item's first file); empty with fewer than two.</summary>
+    public ObservableCollection<AudioChoice> AudioTracks { get; } = [];
+
+    /// <summary>The track Audio shows: the pick, else the file's default. Setting it picks the track Play and Start over send.</summary>
+    [ObservableProperty]
+    public partial AudioChoice? SelectedAudio { get; set; }
+
+    /// <summary>Whether Audio is offered: a movie's or episode's file with more than one audio track.</summary>
+    public bool HasAudioChoices => AudioTracks.Count > 1;
+
     // Contents.
 
     public ObservableCollection<Card> Seasons { get; } = [];
@@ -199,7 +217,18 @@ public sealed partial class ItemViewModel : ScreenViewModel
 
     partial void OnSelectedEditionChanged(EditionChoice? value)
     {
-        if (loaded) Refresh();
+        if (!loaded) return;
+        // A pick names a track of one edition's file.
+        audioPick = null;
+        ShowAudio();
+        Refresh();
+    }
+
+    partial void OnSelectedAudioChanged(AudioChoice? value)
+    {
+        if (showingAudio) return;
+        audioPick = value?.Id;
+        Refresh();
     }
 
     partial void OnWatchStepChanged(int value) => OnPropertyChanged(nameof(WatchedLabel));
@@ -337,7 +366,8 @@ public sealed partial class ItemViewModel : ScreenViewModel
             }, cancel).OrNoneAsync()
             : Task.FromResult<ActiveOccasionList?>(null);
         var childrenT = kind is DetailKind.Show or DetailKind.Season ? ChildrenAsync(kind, cancel) : Task.FromResult(new List<Item>());
-        await Task.WhenAll(showT, stateT, progressT, favoriteT, creditsT, relatedT, occasionsT, childrenT);
+        var filesT = title ? FilesAsync(cancel) : Task.FromResult(new List<MediaFile>());
+        await Task.WhenAll(showT, stateT, progressT, favoriteT, creditsT, relatedT, occasionsT, childrenT, filesT);
         var (show, readState, progress, credits, related, children) = (showT.Result, stateT.Result, progressT.Result, creditsT.Result, relatedT.Result, childrenT.Result);
 
         // What a show's or season's page says of its episodes and what Play starts.
@@ -366,6 +396,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
         // Everything is read: show it in one go.
         item = read;
         state = readState;
+        files = filesT.Result;
         (targetItem, targetState) = (next, nextState);
         loaded = true;
         Kind = kind;
@@ -422,7 +453,37 @@ public sealed partial class ItemViewModel : ScreenViewModel
         foreach (var child in children) if (child.Id is { } c) watching.Add(c);
         if (target?.Id is { } t) watching.Add(t);
         if (showId is { } s) watching.Add(s);
+        ShowAudio();
         Refresh();
+    }
+
+    /// <summary>The item's files, for Audio; none when they can't be read, which turns off only the pick.</summary>
+    private async Task<List<MediaFile>> FilesAsync(CancellationToken cancel)
+    {
+        try
+        {
+            return (await signedIn.Api.MediaFiles.GetAsync(q => q.QueryParameters.ItemId = id, cancel))?.Items ?? [];
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Audio's tracks from the file of the chosen edition, keeping a pick that file holds.</summary>
+    private void ShowAudio()
+    {
+        var copy = item?.Editions?.FirstOrDefault(e => e.Id == SelectedEdition?.Id)?.Copies?.FirstOrDefault()?.MediaFileId;
+        var file = files.FirstOrDefault(f => f.Id is not null && f.Id == copy) ?? files.FirstOrDefault();
+        var audio = (file?.Tracks ?? []).Where(t => t.Kind == TrackKind.Audio && t.Id is not null).OrderBy(t => t.StreamIndex ?? 0).ToList();
+        List<AudioChoice> choices = audio.Count > 1 ? [.. audio.Select(t => new AudioChoice(t.Id!.Value, MediaText.TrackLabel(t)))] : [];
+        if (choices.All(c => c.Id != audioPick)) audioPick = null;
+        var shown = audioPick ?? MediaText.DefaultAudio(audio)?.Id;
+        showingAudio = true;
+        AudioTracks.Patch(choices, c => c.Id);
+        SelectedAudio = choices.FirstOrDefault(c => c.Id == shown);
+        showingAudio = false;
+        OnPropertyChanged(nameof(HasAudioChoices));
     }
 
     private Card? Neighbor(Item? neighbor) =>
@@ -469,8 +530,8 @@ public sealed partial class ItemViewModel : ScreenViewModel
             var inProgress = state?.PositionMs is > 0;
             var mine = inProgress && (state!.EditionId is null || SelectedEdition is null || state.EditionId == SelectedEdition.Id);
             var edition = HasEditions ? SelectedEdition?.Id : null;
-            play = new PlayRequest(id) { EditionId = edition, PositionMs = inProgress && !mine ? 0 : null };
-            startOver = mine ? new PlayRequest(id) { EditionId = edition, PositionMs = 0 } : null;
+            play = new PlayRequest(id) { EditionId = edition, AudioTrackId = audioPick, PositionMs = inProgress && !mine ? 0 : null };
+            startOver = mine ? new PlayRequest(id) { EditionId = edition, AudioTrackId = audioPick, PositionMs = 0 } : null;
             PlayLabel = mine ? "Resume" : "Play";
             PlayLine = Words.Join(Kind == DetailKind.Episode ? Titles.EpisodeCode(item) : null, Kind == DetailKind.Episode ? Titles.EpisodeTitle(item) : null,
                 mine ? Left(item, state!) : null);
