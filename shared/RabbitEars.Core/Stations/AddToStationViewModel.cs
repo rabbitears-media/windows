@@ -8,8 +8,8 @@ using RabbitEars.Core.Session;
 
 namespace RabbitEars.Core.Stations;
 
-/// <summary>One of the profile's own stations a title may be added to; Visibility is "Private", "Household" or "Server".</summary>
-public sealed record StationChoice(Guid Id, Guid PlaylistId, string Name, string Visibility);
+/// <summary>One of the profile's own stations a title may be added to; VisibilityLabel is "Private", "Household" or "Server".</summary>
+public sealed record StationChoice(Guid Id, Guid PlaylistId, string Name, string VisibilityLabel);
 
 /// <summary>
 /// The dialog of Add to station: the profile's own stations of one kind whose rules do not choose what

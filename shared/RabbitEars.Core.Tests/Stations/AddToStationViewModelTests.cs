@@ -32,7 +32,7 @@ public class AddToStationViewModelTests
     {
         var (vm, _) = Open();
         await vm.AppearAsync();
-        Assert.Equal([("Friday Frights", "Private"), ("Household", "Household")], vm.Stations.Select(s => (s.Name, s.Visibility)));
+        Assert.Equal([("Friday Frights", "Private"), ("Household", "Household")], vm.Stations.Select(s => (s.Name, s.VisibilityLabel)));
         Assert.Equal(P(501), vm.Stations[0].PlaylistId);
     }
 
