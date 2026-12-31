@@ -2,7 +2,7 @@
 // server finds, kept when a result is opened and the tab comes back. A opens
 // the field for the console's keyboard; the Play key plays a match alone.
 import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   SECTIONS,
   UNAVAILABLE,
@@ -13,6 +13,7 @@ import {
   type Hit,
   type Hits,
 } from "../../shared/app/search";
+import { useChanges } from "../../shared/ui/shown";
 import { Field, FocusGroup } from "../focus";
 import { Icon } from "../icon";
 import { useModel } from "../model-context";
@@ -37,16 +38,18 @@ export function SearchScreen(_: { params: Params }) {
     const k = keptSearch(profileId);
     return k?.hits ? { q: queryOf(k.query), hits: k.hits } : undefined;
   });
-  const answered = useRef(answer?.q);
+  // Asked again once something it may show is marked or played.
+  const [round, setRound] = useState(0);
+  useChanges(() => setRound((r) => r + 1));
   const q = queryOf(text);
+  // A kept answer shows at once and is asked again on mount, as the tab is unmounted while away.
   useEffect(() => {
-    if (!q || answered.current === q) return;
+    if (!q) return;
     let live = true;
     const timer = setTimeout(() => {
       search(model.viewer, q)
         .then((hits) => {
           if (!live) return;
-          answered.current = q;
           setAnswer({ q, hits });
           keepSearch(profileId, q, hits);
         })
@@ -59,7 +62,7 @@ export function SearchScreen(_: { params: Params }) {
       live = false;
       clearTimeout(timer);
     };
-  }, [q, model, profileId]);
+  }, [q, round, model, profileId]);
   const shown = q && answer?.q === q ? answer : undefined;
   const sections = SECTIONS.filter((s) => shown?.hits?.[s.key]?.length);
   useReady(q ? !!shown && `search ${q}` : "search");

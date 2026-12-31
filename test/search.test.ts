@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createApi } from "@rabbit-ears/core";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { queryOf, search } from "../src/shared/app/search";
+import { UNAVAILABLE, queryOf, search } from "../src/shared/app/search";
 import { SearchScreen } from "../src/xbox/screens/search";
 import {
   PROFILE,
@@ -167,5 +167,43 @@ describe("SearchScreen", () => {
     renderScreen(s.model, createElement(SearchScreen, { params: {} }));
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "zzz" } });
     await screen.findByText("Nothing matches “zzz”.", undefined, { timeout: 2000 });
+  });
+
+  it("asks again for a query it answered earlier when a later search failed", async () => {
+    const movie = item("movie", { parsedTitle: "Alpha Centauri" });
+    const s = await browsing({
+      "GET /search": (c) =>
+        c.query.get("q") === "abc" ? json({ message: "boom" }, 500) : { ...empty, movies: [movie] },
+      [`GET ${STATES}/${movie.id}`]: notFound,
+    });
+    renderScreen(s.model, createElement(SearchScreen, { params: {} }));
+    const field = screen.getByLabelText("Search");
+    fireEvent.change(field, { target: { value: "ab" } });
+    await screen.findByText("Alpha Centauri", undefined, { timeout: 2000 });
+    fireEvent.change(field, { target: { value: "abc" } });
+    await screen.findByText(UNAVAILABLE, undefined, { timeout: 2000 });
+    fireEvent.change(field, { target: { value: "ab" } });
+    await screen.findByText("Alpha Centauri", undefined, { timeout: 2000 });
+  });
+
+  it("shows a kept answer at once and refreshes it, and again when a title changes", async () => {
+    const movie = item("movie", { parsedTitle: "Beta Hydri" });
+    let asked = 0;
+    const s = await browsing({
+      "GET /search": () => ({
+        ...empty,
+        movies: [{ ...movie, parsedTitle: `Beta Hydri ${++asked}` }],
+      }),
+      [`GET ${STATES}/${movie.id}`]: notFound,
+    });
+    renderScreen(s.model, createElement(SearchScreen, { params: {} }));
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "beta" } });
+    await screen.findByText("Beta Hydri 1", undefined, { timeout: 2000 });
+    cleanup();
+    renderScreen(s.model, createElement(SearchScreen, { params: {} }));
+    expect(screen.getByText("Beta Hydri 1")).toBeTruthy();
+    await screen.findByText("Beta Hydri 2", undefined, { timeout: 2000 });
+    act(() => s.model.announce({ id: movie.id }));
+    await screen.findByText("Beta Hydri 3", undefined, { timeout: 2000 });
   });
 });
