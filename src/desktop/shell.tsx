@@ -42,7 +42,6 @@ export function Shell() {
   const [section, setSection] = useState("home");
   const [stack, setStack] = useState<Pushed[]>([]);
   const [kinds, setKinds] = useState<Set<string>>();
-  const [query, setQuery] = useState("");
   const [revision, setRevision] = useState(0);
   const [help, setHelp] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -130,15 +129,16 @@ export function Shell() {
       setStack((s) => s.map((p) => (p.key === key ? { ...p, title } : p))),
     [],
   );
+  // The field shows the text of the search page in the stack: no page, no text.
+  const query = stack.findLast((p) => p.route === "search")?.params.q ?? "";
   const search = (q: string) => {
-    setQuery(q);
-    if (!q.trim()) return;
     const key = ++pushes;
-    setStack((s) =>
-      s.at(-1)?.route === "search"
+    setStack((s) => {
+      if (!q.trim()) return s.filter((p) => p.route !== "search");
+      return s.at(-1)?.route === "search"
         ? [...s.slice(0, -1), { ...s[s.length - 1], params: { q } }]
-        : [...s, { route: "search", params: { q }, key }],
-    );
+        : [...s, { route: "search", params: { q }, key }];
+    });
   };
   const page = (p: Pushed) => {
     const Page = ROUTES[p.route];

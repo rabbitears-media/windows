@@ -65,6 +65,28 @@ describe("Shell", () => {
     expect(screen.getByRole("button", { name: "Back to Home" })).toBeTruthy();
   });
 
+  it("returns to the page under the results when Search is cleared", async () => {
+    await shell();
+    const field = screen.getByRole("textbox", { name: "Search" }) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "s" } });
+    expect(toolbarTitle()).toBe("Search");
+    fireEvent.change(field, { target: { value: "" } });
+    expect(toolbarTitle()).toBe("Home");
+    expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
+  });
+
+  it("empties Search when its results are left by Back or by another section", async () => {
+    await shell();
+    const field = screen.getByRole("textbox", { name: "Search" }) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "spr" } });
+    fireEvent.click(screen.getByRole("button", { name: "Back to Home" }));
+    expect(field.value).toBe("");
+    fireEvent.change(field, { target: { value: "spr" } });
+    expect(field.value).toBe("spr");
+    await key("2", { ctrlKey: true });
+    expect(field.value).toBe("");
+  });
+
   it("opens a section with Ctrl and its number, and lists the shortcuts on ?", async () => {
     await shell();
     await key("2", { ctrlKey: true });
