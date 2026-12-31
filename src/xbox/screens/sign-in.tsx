@@ -132,6 +132,7 @@ function PasswordView({ found, back }: { found: Found; back: () => void }) {
   useReady("password");
   useCommand("back", back);
   const signIn = async () => {
+    if (busy || !email || !secret) return;
     setBusy(true);
     setError(undefined);
     try {
