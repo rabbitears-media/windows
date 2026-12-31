@@ -115,8 +115,11 @@ body,
   transform: scale(1.06);
 }
 
-.btn-primary .icon {
-  color: inherit;
+/* The lift alone shows a primary button's focus. */
+.btn-primary,
+.btn-primary.focused {
+  background: var(--accent);
+  color: var(--ground);
 }
 
 .btn-disabled {
