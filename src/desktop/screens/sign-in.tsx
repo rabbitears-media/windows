@@ -2,7 +2,7 @@
 // left or Enter is pressed, then email and password. A server that answers only
 // plain http waits on a warning first.
 import type { Schemas } from "@rabbit-ears/core";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { mismatchDetail, mismatchTitle, type Mismatch } from "../../shared/app/mismatch";
 import { findServer, type Found } from "../../shared/app/server";
 import { useModel } from "../../shared/ui/model-context";
@@ -28,18 +28,22 @@ export function SignInView({ found }: { found?: Found }) {
   useReady(found ? "sign-in" : "server");
   const typed = address.trim();
   const edited = !found || found.base.replace(/^https?:\/\//, "") !== typed;
+  // A check overtaken by a newer one answers into nothing.
+  const latest = useRef(0);
   const check = async () => {
     if (!typed || !edited) return;
+    const mine = ++latest.current;
     setChecking(true);
     setNote(undefined);
     try {
       const next = await findServer(typed, model.fetch);
+      if (mine !== latest.current) return;
       setAddress(next.base.replace(/^https?:\/\//, ""));
       model.chose(next);
     } catch (e) {
-      setNote(e instanceof Error ? e.message : String(e));
+      if (mine === latest.current) setNote(e instanceof Error ? e.message : String(e));
     } finally {
-      setChecking(false);
+      if (mine === latest.current) setChecking(false);
     }
   };
   const submit = async (e: FormEvent) => {

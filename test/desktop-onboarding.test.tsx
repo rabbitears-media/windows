@@ -6,14 +6,17 @@ import { AppModel } from "../src/shared/app/model";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { fakeServer, json, type Answer } from "./support";
 
-/** The desktop app on the fake server routes make, each answer waiting for held. */
-function app(routes: Record<string, Answer> = {}, held: Promise<void> = Promise.resolve()) {
+/** The desktop app on the fake server routes make, each answer waiting for what held gives it. */
+function app(
+  routes: Record<string, Answer> = {},
+  held: Promise<void> | ((req: Request) => Promise<void>) = Promise.resolve(),
+) {
   const server = fakeServer(routes);
   const kept = new Map<string, string>();
   const model = new AppModel({
     storage: { get: (k) => kept.get(k), set: (k, v) => (v ? kept.set(k, v) : kept.delete(k)) },
     reporter: new Reporter(),
-    fetch: (req) => held.then(() => server.fetch(req)),
+    fetch: (req) => (typeof held === "function" ? held(req) : held).then(() => server.fetch(req)),
     deviceModel: "Windows",
     client: "windows",
   });
@@ -41,6 +44,43 @@ describe("signing in", () => {
     await waitFor(() => expect(model.phase.kind).toBe("sign-in"));
     expect(screen.getByLabelText("Email")).toHaveProperty("value", "avery@example.com");
     expect(screen.getByLabelText("Password")).toHaveProperty("value", "secret");
+  });
+});
+
+describe("a server check overtaken by a newer one", () => {
+  async function overlap(slow: (release: () => void, req: Request) => Promise<void>) {
+    let release!: () => void;
+    const slowed = new Promise<void>((r) => (release = r));
+    const { model } = app({ "GET /health": { status: "ok", version: "0.61.1" } }, (req) =>
+      req.url.includes("//a.lan") ? slow(release, req).then(() => slowed) : Promise.resolve(),
+    );
+    const server = await screen.findByRole("textbox", { name: "Server" });
+    fireEvent.change(server, { target: { value: "a.lan" } });
+    fireEvent.blur(server);
+    fireEvent.change(server, { target: { value: "b.lan" } });
+    fireEvent.blur(server);
+    await waitFor(() => expect(model.phase.kind).toBe("sign-in"));
+    return { model, release };
+  }
+  const chosen = (model: AppModel) =>
+    model.phase.kind === "sign-in" ? model.phase.found.base : "";
+
+  it("does not replace the newer server when it answers last", async () => {
+    const { model, release } = await overlap(async () => {});
+    await act(async () => release());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(chosen(model)).toContain("b.lan");
+    expect(screen.getByRole("textbox", { name: "Server" })).toHaveProperty("value", "b.lan");
+  });
+
+  it("does not show its failure over the newer server when it fails last", async () => {
+    let fail!: () => void;
+    const failing = new Promise<void>((_, r) => (fail = () => r(new Error("down"))));
+    const { model } = await overlap(() => failing);
+    await act(async () => fail());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(chosen(model)).toContain("b.lan");
+    expect(screen.queryByText(/No Rabbit Ears server answered/)).toBeNull();
   });
 });
 
