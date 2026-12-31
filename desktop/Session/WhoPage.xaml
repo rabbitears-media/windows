@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<local:SessionPage
+    x:Class="RabbitEars.Desktop.WhoPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RabbitEars.Desktop"
+    xmlns:session="using:RabbitEars.Core.Session"
+    xmlns:ui="using:RabbitEars.Ui"
+    KeyDown="OnKeyDown">
+    <Grid>
+        <ScrollViewer Visibility="{x:Bind ShowProfiles(ViewModel.PinProfile), Mode=OneWay}">
+            <StackPanel
+                Margin="32,48,32,32"
+                HorizontalAlignment="Center"
+                Spacing="16">
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    FontSize="34"
+                    FontWeight="SemiBold"
+                    Foreground="{StaticResource TextBrush}"
+                    Text="{x:Bind Heading}" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource SessionNote}"
+                    Text="{x:Bind ViewModel.HouseholdLine}" />
+                <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ui:Show.If(ViewModel.IsBusy), Mode=OneWay}" />
+                <GridView
+                    x:Name="ProfilesView"
+                    MaxWidth="900"
+                    HorizontalAlignment="Center"
+                    IsItemClickEnabled="True"
+                    ItemClick="OnChoose"
+                    ItemsSource="{x:Bind ViewModel.Profiles}"
+                    SelectionMode="None">
+                    <GridView.ItemTemplate>
+                        <DataTemplate x:DataType="session:ProfileRow">
+                            <StackPanel
+                                Width="132"
+                                Padding="0,8"
+                                Spacing="8"
+                                AutomationProperties.Name="{x:Bind AccessibleName}">
+                                <Grid
+                                    Width="96"
+                                    Height="96"
+                                    HorizontalAlignment="Center"
+                                    Background="{x:Bind local:SessionLook.Fill(Color)}"
+                                    CornerRadius="48">
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        FontSize="40"
+                                        FontWeight="SemiBold"
+                                        Foreground="White"
+                                        Text="{x:Bind Initial}" />
+                                    <Image ui:Art.Url="{x:Bind AvatarUrl}" Stretch="UniformToFill" />
+                                </Grid>
+                                <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="6">
+                                    <FontIcon
+                                        VerticalAlignment="Center"
+                                        FontFamily="{StaticResource IconFont}"
+                                        FontSize="12"
+                                        Foreground="{StaticResource SubtleTextBrush}"
+                                        Glyph="&#xE72E;"
+                                        Visibility="{x:Bind ui:Show.If(HasPin)}" />
+                                    <TextBlock
+                                        MaxWidth="110"
+                                        Foreground="{StaticResource TextBrush}"
+                                        MaxLines="1"
+                                        Text="{x:Bind Name}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DataTemplate>
+                    </GridView.ItemTemplate>
+                </GridView>
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource SessionError}"
+                    Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}" />
+                <HyperlinkButton
+                    HorizontalAlignment="Center"
+                    Command="{x:Bind ViewModel.SignOutCommand}"
+                    Content="Sign out" />
+            </StackPanel>
+        </ScrollViewer>
+        <Border Style="{StaticResource SessionCard}" Visibility="{x:Bind ui:Show.Some(ViewModel.PinProfile), Mode=OneWay}">
+            <Border.Resources>
+                <Style x:Key="PinKey" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                    <Setter Property="Width" Value="72" />
+                    <Setter Property="Height" Value="56" />
+                    <Setter Property="Margin" Value="4" />
+                    <Setter Property="FontSize" Value="22" />
+                </Style>
+            </Border.Resources>
+            <StackPanel HorizontalAlignment="Center" Spacing="16">
+                <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ui:Show.If(ViewModel.IsBusy), Mode=OneWay}" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource SessionTitle}"
+                    Text="{x:Bind ViewModel.PinTitle, Mode=OneWay}"
+                    TextAlignment="Center" />
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="14"
+                    AutomationProperties.Name="{x:Bind ViewModel.PinAccessibleName, Mode=OneWay}">
+                    <Ellipse Width="14" Height="14" Fill="{StaticResource TextBrush}" Opacity="{x:Bind Dot(ViewModel.PinCount, 1), Mode=OneWay}" />
+                    <Ellipse Width="14" Height="14" Fill="{StaticResource TextBrush}" Opacity="{x:Bind Dot(ViewModel.PinCount, 2), Mode=OneWay}" />
+                    <Ellipse Width="14" Height="14" Fill="{StaticResource TextBrush}" Opacity="{x:Bind Dot(ViewModel.PinCount, 3), Mode=OneWay}" />
+                    <Ellipse Width="14" Height="14" Fill="{StaticResource TextBrush}" Opacity="{x:Bind Dot(ViewModel.PinCount, 4), Mode=OneWay}" />
+                </StackPanel>
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource SessionError}"
+                    Text="{x:Bind ViewModel.PinError, Mode=OneWay}"
+                    TextAlignment="Center"
+                    Visibility="{x:Bind ui:Show.Text(ViewModel.PinError), Mode=OneWay}" />
+                <Grid HorizontalAlignment="Center">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="FirstKey" Grid.Row="0" Grid.Column="0" Command="{x:Bind ViewModel.TypeDigitCommand}" CommandParameter="1" Content="1" Style="{StaticResource PinKey}" />
+                    <Button Grid.Row="0" Grid.Column="1" Command="{x:Bind ViewModel.TypeDigitCommand}" CommandParameter="2" Content="2" Style="{StaticResource PinKey}" />
+                    <Button Grid.Row="0" Grid.Column="2" Command="{x:Bind ViewModel.TypeDigitCommand}" CommandParameter="3" Content="3" Style="{StaticResource PinKey}" />
+                    <Button Grid.Row="1" Grid.Column="0" Command="{x:Bind ViewModel.TypeDigitCommand}" CommandParameter="4" Content="4" Style="{StaticResource PinKey}" />
+                    <Button Grid.Row="1" Grid.Column="1" Command="{x:Bind ViewModel.TypeDigitCommand}" CommandParameter="5" Content="5" Style="{StaticResource PinKey}" />
+                    <Button Grid.Row="1" Grid.Column="2" Command="{x:Bind ViewModel.TypeDigitCommand}" CommandParameter="6" Content="6" Style="{StaticResource PinKey}" />
+                    <Button Grid.Row="2" Grid.Column="0" Command="{x:Bind ViewModel.TypeDigitCommand}" CommandParameter="7" Content="7" Style="{StaticResource PinKey}" />
+                    <Button Grid.Row="2" Grid.Column="1" Command="{x:Bind ViewModel.TypeDigitCommand}" CommandParameter="8" Content="8" Style="{StaticResource PinKey}" />
+                    <Button Grid.Row="2" Grid.Column="2" Command="{x:Bind ViewModel.TypeDigitCommand}" CommandParameter="9" Content="9" Style="{StaticResource PinKey}" />
+                    <Button Grid.Row="3" Grid.Column="0" Command="{x:Bind ViewModel.CancelPinCommand}" Content="Cancel" FontSize="14" Style="{StaticResource PinKey}" />
+                    <Button Grid.Row="3" Grid.Column="1" Command="{x:Bind ViewModel.TypeDigitCommand}" CommandParameter="0" Content="0" Style="{StaticResource PinKey}" />
+                    <Button Grid.Row="3" Grid.Column="2" AutomationProperties.Name="Delete" Command="{x:Bind ViewModel.DeleteDigitCommand}" Style="{StaticResource PinKey}">
+                        <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE750;" />
+                    </Button>
+                </Grid>
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource SessionNote}"
+                    Text="{x:Bind PinHelp}"
+                    TextAlignment="Center" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</local:SessionPage>

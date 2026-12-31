@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<local:SessionPage
+    x:Class="RabbitEars.Desktop.UnreachablePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RabbitEars.Desktop">
+    <Border Style="{StaticResource SessionCard}">
+        <StackPanel Spacing="16">
+            <FontIcon
+                HorizontalAlignment="Left"
+                FontFamily="{StaticResource IconFont}"
+                FontSize="32"
+                Foreground="{StaticResource GoldBrush}"
+                Glyph="&#xE7BA;" />
+            <TextBlock Style="{StaticResource SessionTitle}" Text="Can’t reach your server" />
+            <TextBlock Style="{StaticResource SessionNote}"><Run Text="{x:Bind ViewModel.ServerName, Mode=OneWay}" /><Run Text=" didn’t answer. Check that it is running and that this PC is online, then try again." /></TextBlock>
+            <Button
+                HorizontalAlignment="Stretch"
+                Command="{x:Bind ViewModel.LaunchCommand}"
+                Content="Retry"
+                Style="{StaticResource AccentButtonStyle}" />
+            <HyperlinkButton
+                Command="{x:Bind ViewModel.SignOutCommand}"
+                Content="Sign out"
+                Style="{StaticResource SessionLink}" />
+        </StackPanel>
+    </Border>
+</local:SessionPage>
