@@ -17,8 +17,10 @@ internal static class SessionText
     public static string Initial(string name) => name.Length == 0 ? "" : StringInfo.GetNextTextElement(name).ToUpperInvariant();
 
     /// <summary>The profile's color, else the palette's by its id's last byte, as the server's ShownColor picks.</summary>
-    public static string Color(Account profile) =>
-        profile.Color ?? Palette[(profile.Id?.ToByteArray(bigEndian: true)[15] ?? 0) % Palette.Length];
+    public static string Color(Account profile) => Color(profile.Color, profile.Id);
+
+    /// <summary>A person's color as the data gives it, else the palette's by their id.</summary>
+    public static string Color(string? color, Guid? id) => color ?? Palette[(id?.ToByteArray(bigEndian: true)[15] ?? 0) % Palette.Length];
 
     /// <summary>This device as a sentence names it: "this Xbox", "this PC".</summary>
     public static string Device(ClientInfo client) => client.Name == ClientName.Xbox ? "Xbox" : "PC";
