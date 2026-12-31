@@ -33,7 +33,9 @@ export function SignInView({ found }: { found?: Found }) {
     setChecking(true);
     setNote(undefined);
     try {
-      model.chose(await findServer(typed, model.fetch));
+      const next = await findServer(typed, model.fetch);
+      setAddress(next.base.replace(/^https?:\/\//, ""));
+      model.chose(next);
     } catch (e) {
       setNote(e instanceof Error ? e.message : String(e));
     } finally {

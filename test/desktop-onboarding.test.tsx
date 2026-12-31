@@ -64,6 +64,20 @@ describe("signing in after the server field was edited", () => {
   });
 });
 
+describe("signing in to a server typed as a URL", () => {
+  it("signs in after the address was normalized by the check", async () => {
+    const { model, calls } = app({ "GET /health": { status: "ok", version: "0.61.1" } });
+    const server = await screen.findByRole("textbox", { name: "Server" });
+    fireEvent.change(server, { target: { value: "https://Media.lan/" } });
+    fireEvent.blur(server);
+    await waitFor(() => expect(model.phase.kind).toBe("sign-in"));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "avery@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/auth/sign-in")).toBe(true));
+  });
+});
+
 describe("a PIN", () => {
   const KIT = { id: "0190a000-0000-7000-8000-00000000000b", name: "Kit", hasPin: true };
   const LEE = { id: "0190a000-0000-7000-8000-00000000000c", name: "Lee", hasPin: true };
