@@ -439,6 +439,35 @@ describe("Shell's sections", () => {
     expect(sidebar.textContent).not.toContain("Movies");
   });
 
+  it("follow a library added on the server as its scan is heard", async () => {
+    let kinds = ["movies"];
+    let scanned = () => {};
+    const { model } = await browsing({
+      "GET /libraries": () => ({ items: kinds.map((kind) => ({ id: kind, kind, name: kind })) }),
+      [`GET ${HOME}`]: { rows: [] },
+      "GET /events": (c) =>
+        !c.query.has("after")
+          ? { cursor: "0", resync: false, events: [] }
+          : c.query.get("after") === "0"
+            ? new Promise<void>((r) => (scanned = r)).then(() => ({
+                cursor: "1",
+                resync: false,
+                events: [{ kind: "library", libraryId: "tv" }],
+              }))
+            : new Promise(() => {}),
+    });
+    render(
+      <ModelProvider model={model}>
+        <Shell />
+      </ModelProvider>,
+    );
+    const sidebar = screen.getByRole("navigation", { name: "Sections" });
+    await waitFor(() => expect(sidebar.textContent).toContain("Movies"));
+    kinds = ["movies", "tv"];
+    scanned();
+    await waitFor(() => expect(sidebar.textContent).toContain("TV"));
+  });
+
   it("follow the server's libraries on Ctrl+R", async () => {
     let kinds = ["movies"];
     const { model } = await browsing({

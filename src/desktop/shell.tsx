@@ -17,6 +17,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useLive } from "../shared/ui/live";
 import { useModel } from "../shared/ui/model-context";
 import { PageBoundary } from "../shared/ui/page-boundary";
 import { ShownContext, useChanges } from "../shared/ui/shown";
@@ -59,6 +60,7 @@ export function Shell() {
   // Ctrl+R, or a change to anything, reads the libraries again, so a library added or removed on the server shows.
   const [librariesRead, setLibrariesRead] = useState(0);
   useChanges((changes) => !changes.length && setLibrariesRead((n) => n + 1));
+  useLive();
   // Per section, so Ctrl+R draws only the one shown anew.
   const [revisions, setRevisions] = useState<Record<string, number>>({});
   const [visited, setVisited] = useState<string[]>([]);

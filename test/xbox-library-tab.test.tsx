@@ -167,6 +167,35 @@ describe("a library tab shown again", () => {
     expect(screen.queryByRole("tab", { name: "Movies", hidden: true })).toBeNull();
   });
 
+  it("follows a library added on the server as its scan is heard", async () => {
+    startFocus();
+    let kinds = ["movies"];
+    let scanned = () => {};
+    const { model } = await browsing({
+      "GET /libraries": () => page(kinds.map((kind) => ({ id: kind, kind, name: kind }))),
+      [`GET /profiles/${PROFILE}/home`]: { rows: [] },
+      "GET /events": (c) =>
+        !c.query.has("after")
+          ? { cursor: "0", resync: false, events: [] }
+          : c.query.get("after") === "0"
+            ? new Promise<void>((r) => (scanned = r)).then(() => ({
+                cursor: "1",
+                resync: false,
+                events: [{ kind: "library", libraryId: "tv" }],
+              }))
+            : new Promise(() => {}),
+    });
+    render(
+      <ModelProvider model={model}>
+        <Shell />
+      </ModelProvider>,
+    );
+    await screen.findByRole("tab", { name: "Movies", hidden: true });
+    kinds = ["movies", "tv"];
+    scanned();
+    await screen.findByRole("tab", { name: "TV", hidden: true });
+  });
+
   it("gives focus entering the tabs' screen to the tab shown, not one kept hidden", async () => {
     const other = item("movie", { parsedTitle: "Charge", metadata: meta });
     const { tab } = await shell([{ kind: "recently_added", entries: [{ item: other }] }]);

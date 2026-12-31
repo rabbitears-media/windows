@@ -1,0 +1,50 @@
+// Live updates: while a profile browses and the page is in view, core's
+// follower holds a poll of the server's events, and each batch reaches the
+// screens through the model's announce as the titles it names. A library's
+// scan, a resync and coming back into view have them read all they show again.
+import { ok } from "@rabbit-ears/core";
+import { follow, type LiveEvent, type Visibility } from "@rabbit-ears/core/live";
+import { useEffect } from "react";
+import type { AppModel, Change } from "../app/model";
+import { useModel } from "./model-context";
+
+const page: Visibility = {
+  hidden: () => document.visibilityState === "hidden",
+  subscribe: (changed) => {
+    document.addEventListener("visibilitychange", changed);
+    return () => document.removeEventListener("visibilitychange", changed);
+  },
+};
+
+/** The title a watch event names, or the playlist or collection whose progress moved. */
+function changed(e: LiveEvent): Change[] {
+  const id =
+    e.kind === "progress"
+      ? (e.playlistId ?? e.collectionId)
+      : e.kind === "watch_state" || e.kind === "playback"
+        ? e.itemId
+        : undefined;
+  return id ? [{ id }] : [];
+}
+
+function heard(model: AppModel, events: LiveEvent[]) {
+  if (!events.length || events.some((e) => e.kind === "library")) return model.announce();
+  const changes = events.flatMap(changed);
+  if (changes.length) model.announce(...changes);
+}
+
+/** Follows the server's events while mounted, as the Shell is while a profile browses. */
+export function useLive() {
+  const model = useModel();
+  useEffect(
+    () =>
+      follow(model.api, {
+        onEvents: (events) => heard(model, events),
+        visibility: page,
+        // The stream's 401 may be a proxy's: only Me's, the server's own, signs out.
+        signedOut: () =>
+          void ok(model.api.GET("/me")).catch((e) => model.fail("live.signed-out", e)),
+      }),
+    [model],
+  );
+}

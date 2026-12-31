@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import { useLive } from "../shared/ui/live";
 import { PageBoundary } from "../shared/ui/page-boundary";
 import { ShownContext, useChanges, useShown } from "../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "./focus";
@@ -55,6 +56,7 @@ export function Shell() {
   // A change to anything reads the libraries again, so a library added or removed on the server shows.
   const [librariesRead, setLibrariesRead] = useState(0);
   useChanges((changes) => !changes.length && setLibrariesRead((n) => n + 1));
+  useLive();
   const notice = useSyncExternalStore(
     (l) => model.subscribe(l),
     () => model.notice,

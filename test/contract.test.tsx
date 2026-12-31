@@ -42,12 +42,14 @@ function recorded(set: string) {
  * A server answering each request with the set's recorded answer for that
  * method and path: the same path first, else one with other ids; a success
  * before a refusal; then the one whose query matches most. A read it holds no
- * answer for is an empty page, a write an empty success.
+ * answer for is an empty page, a write an empty success. No set records the
+ * event stream: its poll is held, as one with nothing to tell.
  */
 function transport(set: string) {
   const { files, answer } = recorded(set);
   return async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
+    if (url.pathname.endsWith("/events")) return new Promise(() => {});
     const ids = (p: string) => p.replace(UUID, "{id}");
     const score = (f: Recorded) => {
       const at = new URL(f.path, BASE);

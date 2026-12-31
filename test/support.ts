@@ -45,7 +45,11 @@ export function fakeServer(routes: Record<string, Answer>) {
     const route = routes[call.key];
     if (route === undefined)
       return json({ message: `No route for ${call.method} ${call.path}` }, 404);
-    const value = await (typeof route === "function" ? route(call) : route);
+    // As fetch, an aborted request rejects, even while its answer is held.
+    const value = await new Promise((resolve, reject) => {
+      req.signal.addEventListener("abort", () => reject(req.signal.reason));
+      Promise.resolve(typeof route === "function" ? route(call) : route).then(resolve, reject);
+    });
     if (value instanceof Response) return value;
     if (value === null) return new Response(null, { status: 204 });
     return json(value);
@@ -60,7 +64,12 @@ export function fakeServer(routes: Record<string, Answer>) {
 /** An app model browsing as PROFILE on the fake server routes make. */
 export async function browsing(routes: Record<string, Answer>) {
   const profile = { id: PROFILE, name: "Avery", hasPin: false };
-  const server = fakeServer({ ...routes, [`POST /profiles/${PROFILE}/unlock`]: null });
+  const server = fakeServer({
+    // A stream with nothing to tell holds every poll.
+    "GET /events": () => new Promise(() => {}),
+    ...routes,
+    [`POST /profiles/${PROFILE}/unlock`]: null,
+  });
   const kept = new Map<string, string>();
   const model = new AppModel({
     storage: { get: (k) => kept.get(k), set: (k, v) => (v ? kept.set(k, v) : kept.delete(k)) },
