@@ -211,9 +211,30 @@ export function PlayerPage({ params }: { params: Params }) {
       pause: () => !c.paused && c.togglePlay(),
       back: () => skip(-behind),
       forward: () => skip(ahead),
+      seekTo: (ms) => c.seek(ms, c.paused),
       ...(hasNext && { next: () => void c.skipToNext() }),
     });
   }, [c, title, skip, behind, ahead, hasNext]);
+  // The system runs the clock on from the rate, so only the moments that move it are reported.
+  useEffect(() => {
+    const session = navigator.mediaSession;
+    if (!session || !title) return;
+    const report = () => {
+      const ms = c.durationMs;
+      if (!ms) return;
+      session.setPositionState({
+        duration: ms / 1000,
+        position: Math.min(c.positionMs, ms) / 1000,
+        playbackRate: video.current?.playbackRate ?? 1,
+      });
+    };
+    report();
+    const off = c.subscribe(report);
+    return () => {
+      off();
+      session.setPositionState();
+    };
+  }, [c, title]);
   const paused = c.paused;
   useEffect(() => {
     const session = navigator.mediaSession;

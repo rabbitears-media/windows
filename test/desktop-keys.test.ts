@@ -99,6 +99,7 @@ describe("wireMediaSession", () => {
       pause: () => calls.push("pause"),
       back: () => calls.push("back"),
       forward: () => calls.push("forward"),
+      seekTo: () => {},
     });
     expect((session.metadata as { init: MediaMetadataInit }).init).toEqual({
       title: "Sprite Fright",
@@ -110,6 +111,28 @@ describe("wireMediaSession", () => {
     off();
     expect([...handlers.values()].every((h) => h === null)).toBe(true);
     expect(session.metadata).toBeNull();
+  });
+
+  it("seeks to the second the system's scrubber names, in ms", () => {
+    const handlers = new Map<string, ((d?: { seekTime?: number }) => void) | null>();
+    const session = {
+      metadata: null as unknown,
+      setActionHandler: (a: string, h: ((d?: { seekTime?: number }) => void) | null) =>
+        handlers.set(a, h),
+    };
+    const seen: number[] = [];
+    const off = wireMediaSession(session as unknown as MediaSession, "Sprite Fright", "", {
+      play: () => {},
+      pause: () => {},
+      back: () => {},
+      forward: () => {},
+      seekTo: (ms) => seen.push(ms),
+    });
+    handlers.get("seekto")!({ seekTime: 90.5 });
+    handlers.get("seekto")!({});
+    expect(seen).toEqual([90500]);
+    off();
+    expect(handlers.get("seekto")).toBeNull();
   });
 
   it("plays what follows on next track, when a title follows", () => {
@@ -124,6 +147,7 @@ describe("wireMediaSession", () => {
       pause: () => {},
       back: () => {},
       forward: () => calls.push("forward"),
+      seekTo: () => {},
       next: () => calls.push("next"),
     });
     handlers.get("nexttrack")!();

@@ -436,6 +436,7 @@ describe("PlayerPage", () => {
       metadata: null as unknown,
       playbackState: "none",
       setActionHandler: (a: string, h: (() => void) | null) => handlers.set(a, h),
+      setPositionState: vi.fn(),
     };
     Object.defineProperty(navigator, "mediaSession", { value: session, configurable: true });
     const { st, video } = world();
@@ -453,6 +454,74 @@ describe("PlayerPage", () => {
     expect(st.paused).toBe(true);
     cleanup();
     expect(handlers.get("play")).toBeNull();
+  });
+
+  it("gives Windows' media controls the position and length, takes their scrub, and clears them", async () => {
+    const handlers = new Map<string, ((d?: { seekTime?: number }) => void) | null>();
+    const session = {
+      metadata: null as unknown,
+      playbackState: "none",
+      setActionHandler: (a: string, h: ((d?: { seekTime?: number }) => void) | null) =>
+        handlers.set(a, h),
+      setPositionState: vi.fn(),
+    };
+    Object.defineProperty(navigator, "mediaSession", { value: session, configurable: true });
+    const { st, video } = world();
+    await flush();
+    // Attached: the length is known, the clock runs at its rate.
+    expect(session.setPositionState).toHaveBeenLastCalledWith({
+      duration: 600,
+      position: 0,
+      playbackRate: 1,
+    });
+    // The system's scrubber seeks as the seek bar does, and the seek reports the new place.
+    await act(async () => handlers.get("seekto")!({ seekTime: 250 }));
+    expect(st.currentTime).toBe(250);
+    await act(async () => void video.dispatchEvent(new Event("seeked")));
+    expect(session.setPositionState).toHaveBeenLastCalledWith({
+      duration: 600,
+      position: 250,
+      playbackRate: 1,
+    });
+    // A pause reports where it stopped.
+    st.currentTime = 260;
+    await act(async () => handlers.get("pause")!());
+    expect(session.setPositionState).toHaveBeenLastCalledWith({
+      duration: 600,
+      position: 260,
+      playbackRate: 1,
+    });
+    // Moving on is not reported frame by frame.
+    const reports = session.setPositionState.mock.calls.length;
+    st.currentTime = 261;
+    await act(async () => void video.dispatchEvent(new Event("timeupdate")));
+    expect(session.setPositionState).toHaveBeenCalledTimes(reports);
+    cleanup();
+    expect(session.setPositionState).toHaveBeenLastCalledWith();
+    expect(handlers.get("seekto")).toBeNull();
+  });
+
+  it("leaves Windows' media timeline alone until the length is finite", async () => {
+    const session = {
+      metadata: null as unknown,
+      playbackState: "none",
+      setActionHandler: () => {},
+      setPositionState: vi.fn(),
+    };
+    Object.defineProperty(navigator, "mediaSession", { value: session, configurable: true });
+    const { st, video } = world({ id: ITEM }, {}, {});
+    st.duration = NaN;
+    await act(async () => void video.dispatchEvent(new Event("durationchange")));
+    await flush();
+    for (const call of session.setPositionState.mock.calls)
+      expect(call.length === 0 || Number.isFinite(call[0].duration)).toBe(true);
+    st.duration = 600;
+    await act(async () => void video.dispatchEvent(new Event("durationchange")));
+    expect(session.setPositionState).toHaveBeenLastCalledWith({
+      duration: 600,
+      position: 0,
+      playbackRate: 1,
+    });
   });
 
   it("leaves Space to a focused button, and Space and Up and Down to the subtitle menu", async () => {

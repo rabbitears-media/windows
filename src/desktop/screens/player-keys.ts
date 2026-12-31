@@ -45,6 +45,7 @@ export interface MediaHandlers {
   pause(): void;
   back(): void;
   forward(): void;
+  seekTo(ms: number): void;
   /** Plays the title that follows, when one does. */
   next?: () => void;
 }
@@ -62,17 +63,18 @@ export function wireMediaSession(
 ): () => void {
   if (typeof MediaMetadata !== "undefined")
     session.metadata = new MediaMetadata({ title, ...(line && { artist: line }) });
-  const actions: [MediaSessionAction, () => void][] = [
-    ["play", h.play],
-    ["pause", h.pause],
-    ["seekbackward", h.back],
-    ["seekforward", h.forward],
-    ["previoustrack", h.back],
-    ["nexttrack", h.next ?? h.forward],
+  const actions: [MediaSessionAction, MediaSessionActionHandler][] = [
+    ["play", () => h.play()],
+    ["pause", () => h.pause()],
+    ["seekbackward", () => h.back()],
+    ["seekforward", () => h.forward()],
+    ["previoustrack", () => h.back()],
+    ["nexttrack", () => (h.next ?? h.forward)()],
+    ["seekto", (d) => d.seekTime !== undefined && h.seekTo(d.seekTime * 1000)],
   ];
   for (const [a, fn] of actions) {
     try {
-      session.setActionHandler(a, () => fn());
+      session.setActionHandler(a, fn);
     } catch {
       // An action the browser does not know is left out.
     }
