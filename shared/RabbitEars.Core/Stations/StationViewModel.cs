@@ -160,13 +160,20 @@ public sealed partial class StationViewModel : ScreenViewModel
     public Task SetImageFromChoiceAsync(ArtChoice choice, CancellationToken cancel = default) =>
         ChangeImage(() => signedIn.Api.Stations[id].Image.PutAsync(new CustomImageInput { ItemId = choice.ItemId, Kind = choice.Kind }, cancellationToken: cancel));
 
-    /// <summary>Sets the station's image to a file's bytes; the server takes a JPEG, PNG, GIF or WebP image.</summary>
-    public Task SetImageFromFileAsync(byte[] bytes, string contentType, CancellationToken cancel = default) =>
-        ChangeImage(async () =>
+    /// <summary>Sets the station's image to a file's bytes; the server takes a JPEG, PNG, GIF or WebP image. Null is a file that could not be read.</summary>
+    public Task SetImageFromFileAsync(byte[]? bytes, string contentType, CancellationToken cancel = default)
+    {
+        if (bytes is null)
+        {
+            ImageError = "That file is not an image.";
+            return Task.CompletedTask;
+        }
+        return ChangeImage(async () =>
         {
             await signedIn.Server.PutBytesAsync($"/api/v2/stations/{id}/image", bytes, contentType, cancel);
             return null;
         });
+    }
 
     [RelayCommand]
     private Task RemoveImageAsync() => ChangeImage(async () =>
@@ -175,7 +182,7 @@ public sealed partial class StationViewModel : ScreenViewModel
         return null;
     });
 
-    /// <summary>Reads the station's playlist's titles whose artwork may be picked: a poster each, and a backdrop for movies and TV.</summary>
+    /// <summary>Reads the artwork the station's playlist offers, as <see cref="PlaylistImageViewModel.ChoicesOf"/> lists it.</summary>
     public async Task LoadArtChoicesAsync(CancellationToken cancel = default)
     {
         if (station?.PlaylistId is not { } playlist) return;
@@ -185,16 +192,7 @@ public sealed partial class StationViewModel : ScreenViewModel
                 q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
             return (page?.Items, page?.NextOffset);
         });
-        var seen = new HashSet<Guid>();
-        var choices = entries.Where(e => e.ItemId is { } item && seen.Add(item)).SelectMany(e =>
-        {
-            var name = PlaylistText.EntryTitle(e);
-            var poster = e.Item?.PosterUrl ?? e.Album?.PosterUrl ?? e.Song?.PosterUrl ?? e.Artist?.PosterUrl;
-            var choice = new List<ArtChoice> { new(e.ItemId!.Value, ArtworkKind.Poster, $"{name}, poster", poster) };
-            if (e.Item is { } item) choice.Add(new(e.ItemId.Value, ArtworkKind.Backdrop, $"{name}, backdrop", item.BackdropUrl));
-            return choice;
-        }).ToList();
-        ArtChoices.Patch(choices, c => (c.ItemId, c.Kind));
+        ArtChoices.Patch(PlaylistImageViewModel.ChoicesOf(entries), c => (c.ItemId, c.Kind));
     }
 
     // The change is the owner's own: its echo would only reload what the answer already shows.
