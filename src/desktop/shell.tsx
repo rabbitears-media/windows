@@ -2,9 +2,10 @@
 // with the profile at its foot, a toolbar with Back, the page's title and
 // Search, and the page. A library section visited stays, hidden, while another
 // is chosen. Pages pushed over a section, each kept, hidden, under the one over
-// it, go back with the toolbar's Back, the mouse's back button, Alt+Left or
-// Backspace outside a text field, and forward again with the mouse's forward
-// button or Alt+Right; Ctrl+F goes to Search. The player fills the window.
+// it, stay the section's while another is chosen, and go back with the
+// toolbar's Back, the mouse's back button, Alt+Left or Backspace outside a text
+// field, and forward again with the mouse's forward button or Alt+Right; Ctrl+F
+// goes to Search. The player fills the window.
 import { ok } from "@rabbit-ears/core";
 import { ChevronLeft, Film, House, Search, Tv } from "lucide-static";
 import {
@@ -36,16 +37,20 @@ interface Pushed {
   title?: string;
 }
 
+interface Pages {
+  stack: Pushed[];
+  /** The pages left by Back, newest last, until another page is opened. */
+  ahead: Pushed[];
+}
+
 let pushes = 0;
 
 export function Shell() {
   const model = useModel();
-  const [section, setSection] = useState("home");
-  // The pages left by Back, newest last, until another page is opened.
-  const [{ stack }, setPages] = useState<{ stack: Pushed[]; ahead: Pushed[] }>({
-    stack: [],
-    ahead: [],
-  });
+  // The section in view and its pages; away holds those of the sections left.
+  const [{ section, stack }, setPages] = useState<
+    Pages & { section: string; away: Record<string, Pages> }
+  >({ section: "home", stack: [], ahead: [], away: {} });
   const setStack = useCallback(
     (f: (s: Pushed[]) => Pushed[]) => setPages((p) => ({ ...p, stack: f(p.stack) })),
     [],
@@ -79,7 +84,7 @@ export function Shell() {
     () => ({
       push: (route, params = {}) => {
         const key = ++pushes;
-        setPages((p) => ({ stack: [...p.stack, { route, params, key }], ahead: [] }));
+        setPages((p) => ({ ...p, stack: [...p.stack, { route, params, key }], ahead: [] }));
       },
       back: () =>
         setPages((p) => {
@@ -87,11 +92,25 @@ export function Shell() {
           if (!left) return p;
           // Going forward onto the player would start playing again.
           const ahead = FULL_WINDOW.has(left.route) ? [] : [...p.ahead, left];
-          return { stack: p.stack.slice(0, -1), ahead };
+          return { ...p, stack: p.stack.slice(0, -1), ahead };
         }),
       section: (key) => {
-        setPages({ stack: [], ahead: [] });
-        setSection(key);
+        setPages((p) =>
+          key === p.section
+            ? { ...p, stack: [], ahead: [] }
+            : {
+                section: key,
+                ...(p.away[key] ?? { stack: [], ahead: [] }),
+                away: {
+                  ...p.away,
+                  // Coming back to the section must not start playing again.
+                  [p.section]: {
+                    stack: p.stack.filter((s) => !FULL_WINDOW.has(s.route)),
+                    ahead: p.ahead,
+                  },
+                },
+              },
+        );
         if (SECTIONS.some((s) => s.key === key && s.library)) {
           setVisited((v) => (v.includes(key) ? v : [...v, key]));
         }
@@ -104,7 +123,11 @@ export function Shell() {
       setPages((p) => {
         const next = p.ahead.at(-1);
         if (!next) return p;
-        return { stack: [...p.stack, { ...next, key: ++pushes }], ahead: p.ahead.slice(0, -1) };
+        return {
+          ...p,
+          stack: [...p.stack, { ...next, key: ++pushes }],
+          ahead: p.ahead.slice(0, -1),
+        };
       }),
     [],
   );
@@ -175,10 +198,11 @@ export function Shell() {
     setPages((p) => {
       if (!q.trim()) {
         const kept = p.stack.filter((s) => s.route !== "search");
-        return kept.length === p.stack.length ? p : { stack: kept, ahead: [] };
+        return kept.length === p.stack.length ? p : { ...p, stack: kept, ahead: [] };
       }
       const last = p.stack.at(-1);
       return {
+        ...p,
         stack:
           last?.route === "search"
             ? [...p.stack.slice(0, -1), { ...last, params: { q } }]
@@ -217,8 +241,8 @@ export function Shell() {
             {sections.map((s) => (
               <button
                 key={s.key}
-                className={"section" + (!top && s.key === shown.key ? " current" : "")}
-                aria-current={!top && s.key === shown.key ? "page" : undefined}
+                className={"section" + (s.key === shown.key ? " current" : "")}
+                aria-current={s.key === shown.key ? "page" : undefined}
                 onClick={() => nav.section(s.key)}
               >
                 <Svg svg={ICONS[s.icon]} />

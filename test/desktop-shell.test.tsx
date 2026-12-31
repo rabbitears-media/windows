@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ROUTES } from "../src/desktop/routes";
 import { Shell } from "../src/desktop/shell";
@@ -119,6 +119,34 @@ describe("Shell", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "s" } });
     await key("ArrowRight", { altKey: true });
     expect(toolbarTitle()).toBe("Search");
+  });
+
+  it("keeps each section's pages, and those gone back over, while another is chosen", async () => {
+    await shell();
+    const row = (name: string) =>
+      within(screen.getByRole("navigation", { name: "Sections" })).getByRole("button", { name });
+    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "s" } });
+    await key("ArrowLeft", { altKey: true });
+    expect(toolbarTitle()).toBe("Sprite Fright");
+    expect(row("Home").getAttribute("aria-current")).toBe("page");
+
+    fireEvent.click(row("Movies"));
+    expect(toolbarTitle()).toBe("Movies");
+    expect(row("Home").getAttribute("aria-current")).toBeNull();
+    expect(row("Movies").getAttribute("aria-current")).toBe("page");
+
+    fireEvent.click(row("Home"));
+    await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
+    expect(screen.getByRole("button", { name: "Back to Home" })).toBeTruthy();
+    await key("ArrowRight", { altKey: true });
+    expect(toolbarTitle()).toBe("Search");
+
+    // The section in view chosen again goes back to its first page.
+    fireEvent.click(row("Home"));
+    expect(toolbarTitle()).toBe("Home");
+    expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
   });
 
   it("goes forward on the mouse's forward button", async () => {
