@@ -178,7 +178,7 @@ public sealed partial class AppSession
 
     /// <summary>
     /// A plain http session moves to TLS with the first key Me names, its agreement no longer
-    /// needed. Kept for the next launch; the connection moves now unless a profile is browsing.
+    /// needed: kept for the next launch, and the connection moves now, under a profile browsing too.
     /// </summary>
     private void KeepKey()
     {
@@ -187,11 +187,8 @@ public sealed partial class AppSession
         Store.Set(ServerSetting, pinned.BaseUri.ToString());
         Store.Set(PinSetting, pin);
         Store.Set(PlainSetting, string.Join('\n', Agreed().Where(a => a != plain.Endpoint.BaseUri.ToString())));
-        if (Phase == Phase.Ready) return;
-        var token = plain.Token!;
-        live?.Reset();
-        plain.Dispose();
-        Connect(pinned, token);
+        if (Known(plain.Endpoint) is { } health) healths[pinned.BaseUri] = health;
+        plain.Move(pinned);
     }
 
     /// <summary>Me's key as a pin, when it reads as one.</summary>

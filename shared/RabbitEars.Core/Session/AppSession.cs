@@ -536,7 +536,6 @@ public sealed partial class AppSession : ObservableObject
         }
         if (signedIn != connection || Phase != Phase.Ready || Readable(fresh) is not { } readable) return;
         me = readable;
-        // A plain http session moves to TLS at the next launch, not under the screens showing.
         KeepKey();
         if (readable.Locked == true || readable.ActiveProfileId != browsing || Profiles.All(p => p.Id != browsing))
         {

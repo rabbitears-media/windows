@@ -166,6 +166,41 @@ public class LaunchTests
         Assert.Equal("https", Assert.Single(server.Sent("POST", "/me/lock")).Request.RequestUri!.Scheme);
     }
 
+    [Fact]
+    public async Task APlainHttpSessionBrowsingMovesToTlsAtOnceWhenMeFirstNamesTheKey()
+    {
+        var server = Kit.Server().Json("GET", "/me", Kit.Me(change: me => me.Remove("serverKey")));
+        var network = new Network().Serve("http://192.168.1.5:8477", server).Serve("https://192.168.1.5:8477", server);
+        var store = Kit.SignedInStore("http://192.168.1.5:8477/");
+        store.Set("plain-http-servers", "http://192.168.1.5:8477/");
+        var session = Kit.Session(network, store);
+        await session.LaunchAsync(Kit.Cancel);
+        await session.Who!.ChooseCommand.ExecuteAsync(session.Who.Profiles[0]);
+        var signedIn = session.SignedIn!;
+        Assert.False(signedIn.Server.Endpoint.Encrypted);
+
+        server.Json("GET", "/me", Kit.Me());
+        var events = 0;
+        server.OnAsync("GET", "/events", async s =>
+        {
+            if (Interlocked.Increment(ref events) == 1) return FakeServer.Answer(200, """{"cursor":"c1","resync":false,"events":[{"kind":"household"}]}""");
+            await Task.Delay(Timeout.Infinite, Kit.Cancel);
+            return FakeServer.Answer(200);
+        });
+        session.SetForeground(false);
+        session.SetForeground(true);
+        await Kit.Until(() => store.Get("server") == "https://192.168.1.5:8477/");
+
+        Assert.Equal(Phase.Ready, session.Phase);
+        Assert.Same(signedIn, session.SignedIn);
+        Assert.Equal(new Uri("https://192.168.1.5:8477/"), signedIn.Server.Endpoint.BaseUri);
+        Assert.NotNull(session.Known(signedIn.Server.Endpoint));
+        var before = server.Requests.Count;
+        await signedIn.Api.Me.GetAsync(cancellationToken: Kit.Cancel);
+        Assert.All(server.Requests.Skip(before), r => Assert.Equal("https", r.Request.RequestUri!.Scheme));
+        Assert.Empty(store.Get("plain-http-servers")!);
+    }
+
     private static void KidHasPin(JsonObject me)
     {
         foreach (var p in me["profiles"]!.AsArray())
