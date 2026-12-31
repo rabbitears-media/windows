@@ -73,7 +73,7 @@ export async function loadTitles(
     });
   const [listed, states, progress] = await Promise.all([
     items(ctx.api, { kind }),
-    kind === "movie" ? marks(watchStates(ctx)) : undefined,
+    kind === "movie" ? marks(watchStates(ctx, { kind: "movie" })) : undefined,
     kind === "show" ? marks(showProgress(ctx)) : undefined,
   ]);
   // An item of a kind a newer server adds is left out.
@@ -160,7 +160,7 @@ export async function reread(ctx: ViewerCtx, titles: Title[], changes: Change[])
     return titles.map((t) => ({ ...t, ...showWatch(all.get(t.id)) }));
   }
   if (many) {
-    const all = await watchStates(ctx);
+    const all = await watchStates(ctx, { kind: "movie" });
     return hit.map((t) => ({ ...t, ...movieWatch(all.get(t.id), t.minutes) }));
   }
   return Promise.all(

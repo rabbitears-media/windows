@@ -160,7 +160,7 @@ export class AppModel {
   /** What the core package's reads as the active profile take. */
   get viewer(): ViewerCtx {
     if (!this.profile) throw new Error("No profile is active.");
-    return { api: this.api, profile: this.profile };
+    return { api: this.api, profile: this.profile, health: this.health };
   }
 
   /** The household's profiles Who's watching offers. */

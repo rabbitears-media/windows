@@ -52,6 +52,21 @@ describe("loadTitles", () => {
     expect(c).toMatchObject({ step: 0, unwatched: 1, sortTitle: "fresh" });
   });
 
+  it("asks only for movies' watch states of a server that filters them, else for all", async () => {
+    const movie = item("movie");
+    const routes = {
+      "GET /items": page([movie]),
+      [`GET /profiles/${PROFILE}/watch-state`]: page([state(movie.id, { watched: true })]),
+    };
+    const old = fakeServer(routes);
+    expect((await loadTitles(old.ctx, "movie", none))[0].unwatched).toBe(0);
+    expect(old.to(`/profiles/${PROFILE}/watch-state`)[0].query.has("kind")).toBe(false);
+    const s = fakeServer(routes);
+    const ctx = { ...s.ctx, health: { features: ["watch-state-filters"] } };
+    expect((await loadTitles(ctx, "movie", none))[0].unwatched).toBe(0);
+    expect(s.to(`/profiles/${PROFILE}/watch-state`)[0].query.get("kind")).toBe("movie");
+  });
+
   it("leaves out an item of a kind a newer server adds", async () => {
     const movie = item("movie");
     const s = fakeServer({
@@ -95,6 +110,13 @@ describe("loadTitles", () => {
       ["library.marks", expect.objectContaining({ status: 500 })],
       ["library.marks", expect.objectContaining({ status: 503 })],
     ]);
+  });
+});
+
+describe("the model's viewer", () => {
+  it("carries the server's health, so core reads use the features it lists", async () => {
+    const { model } = await browsing({});
+    expect(model.viewer.health).toMatchObject({ version: "0.63.0" });
   });
 });
 
