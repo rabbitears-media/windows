@@ -47,6 +47,14 @@ describe("the player's Play button", () => {
   });
 });
 
+describe("the player's track menus", () => {
+  it("cap their height to the window and scroll, as the player clips what rises past it", () => {
+    const menu = rules.find((r) => r.selectors.includes(".player-menu"));
+    expect(menu?.body).toMatch(/max-height:\s*calc\(100vh - \d+px\);/);
+    expect(menu?.body).toMatch(/overflow-y:\s*auto;/);
+  });
+});
+
 describe("the toolbar Search field", () => {
   it("draws its focus ring after the rule that clears the input outline", () => {
     const theme = readFileSync("src/desktop/theme.css", "utf8");

@@ -943,6 +943,8 @@ option {
   right: 0;
   bottom: 52px;
   min-width: 240px;
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   padding: 6px;
