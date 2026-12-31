@@ -112,8 +112,11 @@ public abstract class PlaybackPage : ScreenPage
             ClosePanel();
             Anchor.Focus(FocusState.Programmatic);
         }
-        else Playback.CloseCommand.Execute(null);
+        else BackOut();
     }
+
+    /// <summary>B with no panel open: closes the player.</summary>
+    protected virtual void BackOut() => Playback.CloseCommand.Execute(null);
 
     private void OnBackground(object sender, EnteredBackgroundEventArgs e) =>
         _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, Playback.Suspend);

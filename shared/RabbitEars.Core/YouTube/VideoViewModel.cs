@@ -29,6 +29,8 @@ public sealed partial class VideoViewModel : ScreenViewModel
         FollowLive(signedIn.Live, EventKind.Watch_state, e => e.ItemId is { } item && shown.Contains(item));
     }
 
+    public Guid VideoId => id;
+
     [ObservableProperty]
     public partial string Title { get; private set; } = "";
 

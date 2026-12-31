@@ -28,15 +28,17 @@ internal sealed class PlayerHost
     private readonly MediaPlayerElement surface;
     private readonly UIElement controls;
     private readonly FontIcon fullScreenIcon;
+    private readonly Action? back;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer idle;
     private PlaybackViewModel? player;
     private MediaPlayerAdapter? adapter;
     private Point? pointer;
     private bool left;
 
-    public PlayerHost(Page page, MediaPlayerElement surface, UIElement controls, FontIcon fullScreenIcon)
+    /// <summary>back is what Esc does in place of the view model's Back, as a player that may ask first.</summary>
+    public PlayerHost(Page page, MediaPlayerElement surface, UIElement controls, FontIcon fullScreenIcon, Action? back = null)
     {
-        (this.page, this.surface, this.controls, this.fullScreenIcon) = (page, surface, controls, fullScreenIcon);
+        (this.page, this.surface, this.controls, this.fullScreenIcon, this.back) = (page, surface, controls, fullScreenIcon, back);
         idle = page.DispatcherQueue.CreateTimer();
         idle.Interval = HideAfter;
         idle.IsRepeating = false;
@@ -85,6 +87,9 @@ internal sealed class PlayerHost
                 return true;
             case VirtualKey.Escape when App.Window is { FullScreen: true }:
                 SetFullScreen(false);
+                return true;
+            case VirtualKey.Escape when back is not null:
+                back();
                 return true;
             case VirtualKey.Escape:
                 player?.CloseCommand.Execute(null);

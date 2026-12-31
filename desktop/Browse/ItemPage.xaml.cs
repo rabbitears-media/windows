@@ -1,10 +1,12 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Api.Models;
 using RabbitEars.Core;
 using RabbitEars.Core.Browse;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Stations;
+using RabbitEars.Core.Together;
 using RabbitEars.Ui;
 
 namespace RabbitEars.Desktop;
@@ -17,6 +19,23 @@ public sealed partial class ItemPage : ScreenPage
     }
 
     public ItemViewModel ViewModel => (ItemViewModel)Screen!;
+
+    /// <summary>Watch Together on what Play plays: made as the page shows, before x:Bind first reads it, and gone with the page.</summary>
+    public TitleTogether Together { get; private set; } = null!;
+
+    protected override void Appear(ScreenViewModel screen)
+    {
+        Together = TitleTogether.For(App.Session.SignedIn!, ViewModel);
+        _ = Together.AppearAsync();
+        base.Appear(screen);
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        Together.Disappear();
+        Together.Dispose();
+    }
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 

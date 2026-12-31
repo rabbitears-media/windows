@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Api.WatchTogether.Item;
+using RabbitEars.Core.Browse;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 
@@ -23,19 +25,50 @@ public sealed partial class TitleTogether : ObservableObject, IDisposable
     private WatchTogether? current;
     private WatchTogether? invite;
     private CancellationTokenSource? following;
+    private Action? release;
     private bool shown;
     // Gone into the player, which leaves when it closes.
     private bool playing;
 
-    public TitleTogether(SignedIn signedIn, Guid itemId)
+    /// <summary>On itemId, or on nothing yet (null): nothing to open or join until Target names one.</summary>
+    public TitleTogether(SignedIn signedIn, Guid? itemId)
     {
         this.signedIn = signedIn;
         ItemId = itemId;
+        CanOpen = itemId is not null;
         follows.Add(signedIn.Live.On(EventKind.Watch_together, _ => Heard()));
         follows.Add(signedIn.Live.OnResync(Heard));
     }
 
-    public Guid ItemId { get; }
+    /// <summary>
+    /// On what a details page's Play plays, as it loads and changes: the movie or episode itself, a
+    /// show's or season's next up, nothing while nothing plays.
+    /// </summary>
+    public static TitleTogether For(SignedIn signedIn, ItemViewModel details)
+    {
+        var together = new TitleTogether(signedIn, PlayTarget(details));
+        PropertyChangedEventHandler retarget = (_, _) => together.Target(PlayTarget(details));
+        details.PropertyChanged += retarget;
+        together.release = () => details.PropertyChanged -= retarget;
+        return together;
+    }
+
+    private static Guid? PlayTarget(ItemViewModel details) =>
+        !details.CanPlay ? null : details.Kind is DetailKind.Movie or DetailKind.Episode ? details.ItemId : details.NextUp?.Id;
+
+    public Guid? ItemId { get; private set; }
+
+    /// <summary>Now on itemId: this device leaves the one on the title before, as hiding does, unless it went into its player.</summary>
+    public void Target(Guid? itemId)
+    {
+        if (itemId == ItemId) return;
+        var wasShown = shown;
+        Disappear();
+        ItemId = itemId;
+        invite = null;
+        Receive(null);
+        if (wasShown) _ = AppearAsync();
+    }
 
     /// <summary>This device is in the title's open one: Play is Play Together, and Leave shows.</summary>
     [ObservableProperty]
@@ -99,9 +132,11 @@ public sealed partial class TitleTogether : ObservableObject, IDisposable
     /// <summary>Keeps what shows when the server can't say; the next event asks again.</summary>
     private async Task RefreshAsync()
     {
+        if (ItemId is not { } itemId) return;
         try
         {
-            var page = await signedIn.Api.WatchTogether.GetAsync(q => q.QueryParameters.ItemId = ItemId);
+            var page = await signedIn.Api.WatchTogether.GetAsync(q => q.QueryParameters.ItemId = itemId);
+            if (itemId != ItemId) return;
             var open = (page?.Items ?? []).Where(w => w.Status != WatchTogetherStatus.Ended && w.Id is not null).ToList();
             var mine = open.FirstOrDefault(w => TogetherText.IsMember(w, Me));
             invite = mine is null ? open.FirstOrDefault() : null;
@@ -121,7 +156,7 @@ public sealed partial class TitleTogether : ObservableObject, IDisposable
         if (next is not null) invite = null;
         InSync = next is not null;
         InLobby = next?.Started == false;
-        CanOpen = next is null && invite is null;
+        CanOpen = next is null && invite is null && ItemId is not null;
         JoinLabel = next is null && invite is not null ? TogetherText.JoinLabel(invite, Me) : null;
         SyncLabel = next is null ? null : TogetherText.SyncLabel(next, Me);
         LobbyHeading = next is null ? null : TogetherText.LobbyHeading(next, Me);
@@ -132,7 +167,7 @@ public sealed partial class TitleTogether : ObservableObject, IDisposable
         {
             playing = true;
             StopFollowing();
-            signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(next.ItemId ?? ItemId)
+            signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(next.ItemId ?? ItemId!.Value)
             {
                 WatchTogetherId = next.Id,
                 PositionMs = next.Hold?.PositionMs ?? next.PositionMs,
@@ -204,7 +239,9 @@ public sealed partial class TitleTogether : ObservableObject, IDisposable
 
     /// <summary>Opens a lobby on the title; opening takes the profile out of any other.</summary>
     [RelayCommand]
-    private Task OpenAsync() => ActAsync(() => signedIn.Api.WatchTogether.PostAsync(new WatchTogetherInput { ItemId = ItemId }));
+    private Task OpenAsync() => ItemId is { } itemId
+        ? ActAsync(() => signedIn.Api.WatchTogether.PostAsync(new WatchTogetherInput { ItemId = itemId }))
+        : Task.CompletedTask;
 
     [RelayCommand]
     private Task JoinAsync() => invite?.Id is { } id ? JoinAsync(id) : Task.CompletedTask;
@@ -244,9 +281,12 @@ public sealed partial class TitleTogether : ObservableObject, IDisposable
 
     private async Task ActAsync(Func<Task<WatchTogether?>> request)
     {
+        var target = ItemId;
         try
         {
             var next = await request();
+            // An answer about the title before Target moved on.
+            if (target != ItemId) return;
             Error = null;
             Receive(next);
         }
@@ -258,6 +298,8 @@ public sealed partial class TitleTogether : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        release?.Invoke();
+        release = null;
         StopFollowing();
         foreach (var follow in follows) follow.Dispose();
         follows.Clear();

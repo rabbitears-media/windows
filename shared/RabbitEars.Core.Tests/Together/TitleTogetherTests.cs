@@ -1,5 +1,7 @@
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Browse;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Tests.Browse;
 using RabbitEars.Core.Tests.Playback;
 using RabbitEars.Core.Together;
 
@@ -148,6 +150,56 @@ public class TitleTogetherTests
         s.SignedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_together, Change = "ended" });
         await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.Equal(2, server.Sent("GET", "/watch-together").Count);
+    }
+
+    [Fact]
+    public async Task ANewTargetLeavesTheLobbyOnTheOldOneAndAsksAfterTheNew()
+    {
+        var server = new FakeServer().Json("GET", "/watch-together", Page(Lobby(1)));
+        _ = new SharedState(server, Lobby(1), 1);
+        var s = await Shown(server);
+        Assert.True(s.Together.InLobby);
+        server.Json("GET", "/watch-together", Page());
+        var other = Guid.Parse("01a2cbfa-0000-7000-8000-0000000000d7");
+        s.Together.Target(other);
+        Assert.False(s.Together.InSync);
+        Assert.Equal(other, s.Together.ItemId);
+        await Wait.Until(() => server.Sent("DELETE", "/watch-together/{id}").Count == 1);
+        await Wait.Until(() => server.Sent("GET", "/watch-together").Count == 2);
+        Assert.Contains($"itemId={other}", server.Sent("GET", "/watch-together")[1].Query);
+        Assert.True(s.Together.CanOpen);
+    }
+
+    [Fact]
+    public async Task WithoutATargetNothingIsAskedOrOffered()
+    {
+        var server = new FakeServer().Json("GET", "/watch-together", Page());
+        using var together = new TitleTogether(server.SignIn(Room.Profile()), null);
+        await together.AppearAsync();
+        await together.OpenCommand.ExecuteAsync(null);
+        Assert.False(together.CanOpen);
+        Assert.Empty(server.Sent("GET", "/watch-together"));
+        Assert.Empty(server.Sent("POST", "/watch-together"));
+    }
+
+    [Fact]
+    public async Task OnASeasonsPageItIsOnTheEpisodePlayPlaysOnceThePageKnowsIt()
+    {
+        var server = new FakeServer().Json("GET", $"/items/{B.Id(21)}", B.Season(21, 20, 1)).Json("GET", $"/items/{B.Id(20)}", B.Show(20, "Alpha"))
+            .Json("GET", "/items", B.Page([B.Episode(41, 21, 20, 1, "One"), B.Episode(42, 21, 20, 2, "Two")]))
+            .Json("GET", "/profiles/{id}/watch-state", B.Page([B.State(41, watched: true, lastPlayed: "2026-03-01T00:00:00Z")]))
+            .Json("GET", "/watch-together", Page());
+        var signedIn = B.SignIn(server);
+        var details = new ItemViewModel(signedIn, new ItemRoute(B.Id(21)));
+        using var together = TitleTogether.For(signedIn, details);
+        await together.AppearAsync();
+        Assert.Null(together.ItemId);
+        Assert.False(together.CanOpen);
+        await details.AppearAsync();
+        Assert.Equal(B.Id(42), together.ItemId);
+        await Wait.Until(() => server.Sent("GET", "/watch-together").Count == 1);
+        Assert.Contains($"itemId={B.Id(42)}", server.Sent("GET", "/watch-together")[0].Query);
+        Assert.True(together.CanOpen);
     }
 
     [Fact]
