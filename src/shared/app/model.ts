@@ -289,11 +289,24 @@ export class AppModel {
     this.go({ kind: "browsing" });
   }
 
-  /** Back to Who's watching, the device locked there. */
+  /**
+   * Back to Who's watching, the device locked there, with the household's
+   * profiles read again; a read that fails keeps those shown.
+   */
   async switchProfile() {
     this.profile = undefined;
     this.go({ kind: "who" });
-    await ok(this.api.POST("/me/lock")).catch(() => {});
+    const api = this.api;
+    await ok(api.POST("/me/lock")).catch(() => {});
+    try {
+      const me = await ok(api.GET("/me"));
+      // Signed out meanwhile: nothing of it is kept.
+      if (this.client !== api) return;
+      if (!usableMe(me)) throw new Error("Me has no profile that can be used.");
+      this.keepMe(me);
+    } catch (e) {
+      this.fail("who.me", e);
+    }
   }
 
   /** Signs out here at once, then on the server, whose answer nothing waits on. */

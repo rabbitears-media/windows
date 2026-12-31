@@ -321,12 +321,58 @@ describe("profiles", () => {
     expect(kept.get("token")).toBe("t");
   });
 
-  it("locks the device when switching profiles", async () => {
+  it("locks the device when switching profiles, then reads the household's profiles again", async () => {
     const m = await signedIn();
     await m.choose(avery as never);
+    sent = [];
+    const ren = { id: "0190a000-0000-7000-8000-000000000003", name: "Ren", hasPin: false };
+    routes["GET /me"] = () => json({ ...me, profiles: [{ ...avery, hasPin: true }, kit, ren] });
     await m.switchProfile();
     expect(m.phase.kind).toBe("who");
-    expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/me/lock" });
+    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["POST /me/lock", "GET /me"]);
+    expect(m.profiles.map((p) => [p.name, p.hasPin])).toEqual([
+      ["Avery", true],
+      ["Kit", true],
+      ["Ren", false],
+    ]);
+  });
+
+  it("keeps the profiles shown and reports when Me can't be read again at Who's watching", async () => {
+    const reporter = new Reporter();
+    const m = new AppModel({ storage, reporter, fetch, deviceModel: "Xbox", client: "xbox" });
+    await m.signedIn(found, { token: "t", me } as never);
+    await m.choose(avery as never);
+    routes["GET /me"] = () => json({ message: "boom" }, 503);
+    await m.switchProfile();
+    expect(m.phase.kind).toBe("who");
+    expect(m.profiles.map((p) => p.name)).toEqual(["Avery", "Kit"]);
+    expect(reporter.recent.map((r) => r.context)).toEqual(["who.me"]);
+    routes["GET /me"] = () => json({ ...me, profiles: [{ id: 7 }] });
+    await m.switchProfile();
+    expect(m.profiles.map((p) => p.name)).toEqual(["Avery", "Kit"]);
+    expect(reporter.recent.map((r) => r.context)).toEqual(["who.me", "who.me"]);
+  });
+
+  it("keeps nothing of Me read again at Who's watching once signed out", async () => {
+    const m = await signedIn();
+    let answer = (_: Response) => {};
+    routes["GET /me"] = (() => new Promise((r) => (answer = r))) as unknown as () => Response;
+    const switched = m.switchProfile();
+    await vi.waitFor(() => expect(sent.at(-1)?.path).toBe("/me"));
+    m.signOut();
+    answer(json(me));
+    await switched;
+    expect(m.me).toBeUndefined();
+    expect(kept.has("me")).toBe(false);
+  });
+
+  it("signs out when Me read again at Who's watching answers the server's own unauthorized", async () => {
+    const m = await signedIn();
+    await m.choose(avery as never);
+    routes["GET /me"] = () => json({ code: "unauthorized", message: "sign in required" }, 401);
+    await m.switchProfile();
+    expect(m.phase.kind).toBe("server");
+    expect([...kept.keys()]).toEqual([]);
   });
 
   it("signs out on the server and forgets everything kept", async () => {
