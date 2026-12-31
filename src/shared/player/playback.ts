@@ -3,7 +3,7 @@
 // ends it. The player drives it; nothing here touches the document.
 import { ApiError, ok, type Api, type Schemas } from "@rabbit-ears/core";
 import type { Stream } from "@rabbit-ears/core/quality";
-import type { Snapshot } from "./capabilities";
+import type { Groups, Snapshot } from "./capabilities";
 
 export type Update = Schemas["PlaybackUpdate"];
 
@@ -123,6 +123,42 @@ export class Playback {
   async resume(positionMs: number): Promise<Update | undefined> {
     const status = await this.position(positionMs).catch(() => undefined);
     return status === 404 && !this.again ? this.restart(positionMs) : undefined;
+  }
+
+  /**
+   * Sends only the groups that changed, after a report of positionMs, since a group update carries
+   * none: a session the server ended starts again there, with every group read afresh.
+   */
+  async groups(c: Partial<Groups>, positionMs: number): Promise<Update | undefined> {
+    const again = await this.resume(positionMs);
+    if (again) return again;
+    let last: Update | undefined;
+    // A restart answer stands whatever the later groups answer.
+    const send = (u: Update) => {
+      last = this.take(last?.action === "restart" ? { ...u, action: "restart" } : u);
+    };
+    if (c.display)
+      send(
+        await ok(
+          this.api.PUT("/playback/sessions/{sessionId}/display", { ...this.path, body: c.display }),
+        ),
+      );
+    if (c.audioRoute)
+      send(
+        await ok(
+          this.api.PUT("/playback/sessions/{sessionId}/audio-route", {
+            ...this.path,
+            body: c.audioRoute,
+          }),
+        ),
+      );
+    if (c.network)
+      send(
+        await ok(
+          this.api.PUT("/playback/sessions/{sessionId}/network", { ...this.path, body: c.network }),
+        ),
+      );
+    return last;
   }
 
   /** The pick replaces the session's whole selection, and a session started again keeps it. */

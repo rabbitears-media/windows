@@ -196,6 +196,78 @@ describe("Playback", () => {
   });
 });
 
+describe("Playback groups", () => {
+  const POS = `PUT /playback/sessions/${SESSION}/position`;
+  const DISPLAY = `PUT /playback/sessions/${SESSION}/display`;
+  const ROUTE = `PUT /playback/sessions/${SESSION}/audio-route`;
+  const NET = `PUT /playback/sessions/${SESSION}/network`;
+  const update = (over = {}) => ({ action: "continue", stream: stream(over) });
+  const display = { width: 3840, height: 2160, refreshRate: 60, hdrFormats: ["hdr10" as const] };
+  const audioRoute = { channels: 6, passthroughCodecs: [] };
+  const network = {
+    discoveredLocally: true,
+    metered: true,
+    lowData: false,
+    vpn: false,
+    auto: true,
+  };
+
+  it("reports the position, then sends each changed group to its endpoint, once", async () => {
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [POS]: null,
+      [DISPLAY]: () => json(update()),
+      [ROUTE]: () => json(update()),
+      [NET]: () => json(update()),
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    await pb.groups({ display, network }, 700_000);
+    expect(calls.slice(1).map((c) => [c.key, c.body])).toEqual([
+      [POS, { positionMs: 700_000, paused: false }],
+      [DISPLAY, display],
+      [NET, network],
+    ]);
+    await pb.groups({ audioRoute }, 701_000);
+    expect(calls.slice(-2).map((c) => c.key)).toEqual([POS, ROUTE]);
+  });
+
+  it("answers restart when any group's answer was, with the latest stream as the session's", async () => {
+    const floor = stream({ streamUrl: "/api/v2/streams/k/1/file" });
+    const later = stream({ streamUrl: "/api/v2/streams/k/2/file" });
+    const { api } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [POS]: null,
+      [DISPLAY]: () => json({ action: "restart", stream: floor }),
+      [ROUTE]: () => json({ action: "continue", stream: later }),
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    const u = await pb.groups({ display, audioRoute }, 1000);
+    expect(u).toEqual({ action: "restart", stream: later });
+    expect(pb.stream.streamUrl).toBe(later.streamUrl);
+  });
+
+  it("starts again with a fresh snapshot, sending no group, when the server ended the session", async () => {
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [POS]: () => json({ code: "not_found" }, 404),
+      [`GET /playback/sessions/${SESSION}`]: { id: SESSION, itemId: ITEM },
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    const u = await pb.groups({ display }, 700_000);
+    expect(u?.action).toBe("restart");
+    expect(calls.map((c) => c.key)).toEqual([
+      "POST /playback/sessions",
+      POS,
+      `GET /playback/sessions/${SESSION}`,
+      "POST /playback/sessions",
+    ]);
+    expect(calls[3].body).toMatchObject({ positionMs: 700_000, snapshot: snap });
+  });
+});
+
 describe("Playback once ended", () => {
   const OTHER = "0190a000-0000-7000-8000-000000000008";
 

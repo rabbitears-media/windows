@@ -1493,6 +1493,116 @@ describe("throughput", () => {
   });
 });
 
+describe("device groups", () => {
+  const DISPLAY = `PUT /playback/sessions/${SESSION}/display`;
+  const ROUTE = `PUT /playback/sessions/${SESSION}/audio-route`;
+  const display = { width: 3840, height: 2160, refreshRate: 60, hdrFormats: ["hdr10"] };
+
+  /** A watcher the test fires, counting its subscriptions and what they stopped. */
+  function watcher() {
+    const w = {
+      subscribed: 0,
+      stopped: 0,
+      fire: undefined as undefined | ((c: Record<string, unknown>) => void),
+    };
+    const watch = (onChange: (c: Record<string, unknown>) => void) => {
+      w.subscribed++;
+      w.fire = onChange;
+      return () => {
+        w.stopped++;
+        w.fire = undefined;
+      };
+    };
+    return { w, watch };
+  }
+
+  async function playing(start: unknown, answers: Record<string, Answer> = {}) {
+    const { w, watch } = watcher();
+    const s = setup(
+      start,
+      { watchGroups: watch as ControllerOptions["watchGroups"] },
+      { [DISPLAY]: () => json({ action: "continue", stream: start }), ...answers },
+    );
+    await s.c.open(s.video.v);
+    s.video.st.currentTime = 90;
+    s.video.fire("timeupdate");
+    s.video.fire("playing");
+    return { ...s, w };
+  }
+
+  it("watches while a stream plays, not before", async () => {
+    const { w, watch } = watcher();
+    const s = setup(stream(), { watchGroups: watch as ControllerOptions["watchGroups"] });
+    const opening = s.c.open(s.video.v);
+    expect(w.subscribed).toBe(0);
+    await opening;
+    expect(w.subscribed).toBe(1);
+  });
+
+  it("sends a changed group at the position reached", async () => {
+    const { c, calls, w } = await playing(stream());
+    w.fire!({ display });
+    await settle();
+    const after = calls.slice(calls.findIndex((x) => x.key === "POST /playback/sessions") + 1);
+    expect(after.filter((x) => x.key === POSITION || x.key === DISPLAY)).toEqual([
+      expect.objectContaining({ key: POSITION, body: { positionMs: 90_000, paused: false } }),
+      expect.objectContaining({ key: DISPLAY, body: display }),
+    ]);
+    expect(keys(calls)).not.toContain(ROUTE);
+    expect(c.phase).toBe("playing");
+  });
+
+  it("plays the stream a group's restart answer brings, under adjusting", async () => {
+    const floor = hlsStream({ positionMs: 95_000, streamUrl: "/api/v2/streams/k/1/master.m3u8" });
+    const { c, w } = await playing(hlsStream(), {
+      [DISPLAY]: () => json({ action: "restart", stream: floor }),
+    });
+    w.fire!({ display });
+    await settle();
+    expect(FakeHls.made).toHaveLength(2);
+    expect(FakeHls.made[1].config).toMatchObject({ startPosition: 95 });
+    expect(c.stream?.streamUrl).toBe(floor.streamUrl);
+  });
+
+  it("keeps playing a stream a group's continue answer leaves", async () => {
+    const { c, w } = await playing(hlsStream());
+    w.fire!({ display });
+    await settle();
+    expect(FakeHls.made).toHaveLength(1);
+    expect(c.phase).toBe("playing");
+  });
+
+  it("reports a group the server refused, and plays on", async () => {
+    const { c, w, report } = await playing(stream(), { [DISPLAY]: () => json({}, 500) });
+    w.fire!({ display });
+    await settle();
+    expect(report).toHaveBeenCalledWith("player.groups", expect.anything());
+    expect(c.phase).toBe("playing");
+  });
+
+  it("sends nothing once closed", async () => {
+    const { c, calls, w } = await playing(stream());
+    const fire = w.fire!;
+    await c.close();
+    fire({ display });
+    await settle();
+    expect(keys(calls)).not.toContain(DISPLAY);
+  });
+
+  it("stops watching as the stream changes and as the player closes, watching the new stream once", async () => {
+    const floor = hlsStream({ positionMs: 95_000, streamUrl: "/api/v2/streams/k/1/master.m3u8" });
+    const { c, w } = await playing(hlsStream(), {
+      [DISPLAY]: () => json({ action: "restart", stream: floor }),
+    });
+    expect([w.subscribed, w.stopped]).toEqual([1, 0]);
+    w.fire!({ display });
+    await settle();
+    expect([w.subscribed, w.stopped]).toEqual([2, 1]);
+    await c.close();
+    expect([w.subscribed, w.stopped]).toEqual([2, 2]);
+  });
+});
+
 describe("foreignLevels", () => {
   it("names the levels of another video family or audio codec, highest first", () => {
     const levels = [

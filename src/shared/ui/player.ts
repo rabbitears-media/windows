@@ -4,7 +4,7 @@
 import { setAutoplay as saveAutoplay } from "@rabbit-ears/core/data";
 import { useEffect, useState } from "react";
 import type { AppModel } from "../app/model";
-import { deviceSnapshot, hlsLibrarySupported } from "../player/capabilities";
+import { deviceSnapshot, hlsLibrarySupported, watchDevice } from "../player/capabilities";
 import type { ControllerOptions, PlayerController } from "../player/controller";
 
 /** How long Up next counts down before it plays, with the profile's autoplay on. */
@@ -33,6 +33,7 @@ export function controllerOptions(
     index: startAt(params.index),
     collectionId: params.collection,
     snapshot: () => deviceSnapshot(model.base!),
+    watchGroups: (onChange) => watchDevice(model.base!, onChange),
     // Through the device's fetch, which reaches the server whatever its CORS answers.
     fetchText: async (url) => {
       const r = await model.fetch(new Request(url));

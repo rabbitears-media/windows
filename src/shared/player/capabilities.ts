@@ -24,7 +24,8 @@ export interface Env {
   /** The server's host: the page's own is the shell's virtual host. */
   hostname: string;
   xbox: boolean;
-  audioChannels(): number;
+  /** The output's channel count: reread opens the output again, as a change of devices does. */
+  audioChannels(reread?: boolean): number;
 }
 
 // One probe per codec profile; profile is ffprobe's name, cs the RFC 6381 string.
@@ -135,7 +136,7 @@ export async function decoder(env: Env): Promise<Schemas["DecoderCapabilities"]>
   };
 }
 
-function display(env: Env): Schemas["DisplayCapabilities"] {
+export function display(env: Env): Schemas["DisplayCapabilities"] {
   return {
     width: Math.max(1, Math.round(env.screen.width * env.pixelRatio)),
     height: Math.max(1, Math.round(env.screen.height * env.pixelRatio)),
@@ -146,9 +147,12 @@ function display(env: Env): Schemas["DisplayCapabilities"] {
   };
 }
 
-function audioRoute(env: Env): Schemas["AudioRouteCapabilities"] {
+export function audioRoute(env: Env, reread = false): Schemas["AudioRouteCapabilities"] {
   // A web engine never exposes passthrough, so every codec is decoded to PCM.
-  return { channels: Math.min(8, Math.max(1, env.audioChannels())), passthroughCodecs: [] };
+  return {
+    channels: Math.min(8, Math.max(1, env.audioChannels(reread))),
+    passthroughCodecs: [],
+  };
 }
 
 // Whole-host match: loopback, RFC 1918 and link-local literals (IPv6 bracketed, as URL.hostname
@@ -180,7 +184,7 @@ export async function snapshot(env: Env, q?: Quality, probe = decoder(env)): Pro
   };
 }
 
-/** Read once per launch: an AudioContext opens the audio output. */
+/** Read once per launch, and again on a change of output devices: an AudioContext opens the output. */
 let channels: number | undefined;
 
 function outputChannels() {
@@ -209,14 +213,63 @@ export function browserEnv(hlsViaLibrary: boolean, base: string): Env {
         : (video ??= document.createElement("video"))
       ).canPlayType(m),
     hlsViaLibrary,
-    screen: { width: screen.width, height: screen.height },
-    pixelRatio: window.devicePixelRatio || 1,
+    // Read when asked: the window may since have moved to another display.
+    get screen() {
+      return { width: screen.width, height: screen.height };
+    },
+    get pixelRatio() {
+      return window.devicePixelRatio || 1;
+    },
     matches: (q) => window.matchMedia?.(q).matches ?? false,
     connection: conn,
     hostname: new URL(base).hostname,
     xbox: /Xbox/i.test(navigator.userAgent),
-    audioChannels: () => (channels ??= outputChannels()),
+    audioChannels: (reread) =>
+      (channels = reread ? outputChannels() : (channels ??= outputChannels())),
   };
+}
+
+export interface Groups {
+  display: Schemas["DisplayCapabilities"];
+  audioRoute: Schemas["AudioRouteCapabilities"];
+  network: Schemas["NetworkPathCapabilities"];
+}
+
+interface Target {
+  add(event: string, fn: () => void): void;
+  remove(event: string, fn: () => void): void;
+}
+
+/** Calls onChange with only the groups whose value differs after a browser event; returns the unsubscribe. */
+export function watchGroups(
+  env: Env,
+  onChange: (changed: Partial<Groups>) => void,
+  target: Target,
+): () => void {
+  const read = (route: Groups["audioRoute"]): Groups => ({
+    display: display(env),
+    audioRoute: route,
+    network: network(env),
+  });
+  let last = read(audioRoute(env));
+  // The audio route is read again only when the output devices change.
+  const check = (route = last.audioRoute) => {
+    const now = read(route);
+    const changed: Partial<Groups> = {};
+    for (const k of ["display", "audioRoute", "network"] as const)
+      if (JSON.stringify(now[k]) !== JSON.stringify(last[k]))
+        (changed as Record<string, unknown>)[k] = now[k];
+    last = now;
+    if (Object.keys(changed).length) onChange(changed);
+  };
+  const on: [string, () => void][] = [
+    ["resize", () => check()],
+    ["dynamic-range", () => check()],
+    ["connection", () => check()],
+    ["devicechange", () => check(audioRoute(env, true))],
+  ];
+  on.forEach(([e, f]) => target.add(e, f));
+  return () => on.forEach(([e, f]) => target.remove(e, f));
 }
 
 interface Source {
@@ -269,3 +322,23 @@ export async function deviceSnapshot(base: string, quality?: Quality): Promise<S
   }
   return snapshot(env, quality, decoderProbe);
 }
+
+/** The browser events the groups change with, as watchGroups subscribes to them. */
+export function browserTarget(): Target {
+  const nav = navigator as unknown as { connection?: EventTarget };
+  const on: Record<string, [EventTarget | undefined, string]> = {
+    resize: [window, "resize"],
+    "dynamic-range": [window.matchMedia?.("(dynamic-range: high)"), "change"],
+    connection: [nav.connection, "change"],
+    devicechange: [navigator.mediaDevices, "devicechange"],
+  };
+  return {
+    add: (e, fn) => on[e]?.[0]?.addEventListener(on[e][1], fn),
+    remove: (e, fn) => on[e]?.[0]?.removeEventListener(on[e][1], fn),
+  };
+}
+
+/** Watches the groups of this device against the server at base. */
+export const watchDevice = (base: string, onChange: (changed: Partial<Groups>) => void) =>
+  // The groups read nothing the library decides.
+  watchGroups(browserEnv(false, base), onChange, browserTarget());

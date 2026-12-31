@@ -11,7 +11,7 @@ import { join, language } from "@rabbit-ears/core/format";
 import { containerLine, type Container } from "@rabbit-ears/core/progress";
 import { levelIndex, rungTelemetry, type Level, type Stream } from "@rabbit-ears/core/quality";
 import { Skips, skipMode, skipTo, type Segment, type SkipMode } from "@rabbit-ears/core/segments";
-import type { Snapshot } from "./capabilities";
+import type { Groups, Snapshot } from "./capabilities";
 import {
   LONG_PAUSE_MS,
   Playback,
@@ -65,6 +65,11 @@ export interface ControllerOptions {
   skipModes?: () => { introSkip?: SkipMode; creditsSkip?: SkipMode };
   /** Each title played, with its show, once the server has where its session ended. */
   played?: (title: { id: string; showId?: string }) => void;
+  /**
+   * Calls onChange with the capability groups that change while a stream plays: the display, audio
+   * route and network path. The function returned stops it.
+   */
+  watchGroups?: (onChange: (changed: Partial<Groups>) => void) => () => void;
   /** Calls moved with each session another device takes with Move here, until the function returned is called. */
   onMoved?: (moved: (sessionId: string) => void) => () => void;
 }
@@ -120,6 +125,7 @@ export class PlayerController {
   // The stalls of the item in play, which every throughput report carries.
   private stalls = 0;
   private stopStart: (() => void) | undefined;
+  private stopGroups: (() => void) | undefined;
   // Set as the video's end ends the session and names the title, which close then leaves alone.
   private named = false;
   private closing: Promise<void> | undefined;
@@ -516,6 +522,21 @@ export class PlayerController {
     }
   }
 
+  /** Sends the capability groups that changed; a restart answer plays the new stream. */
+  private async groups(changed: Partial<Groups>) {
+    if (this.phase !== "playing") return;
+    const u = await this.pb
+      .groups(changed, this.positionMs)
+      .catch((e) => this.o.report("player.groups", e));
+    if (u?.action !== "restart" || this.adjusting || this.phase !== "playing") return;
+    this.adjusting = true;
+    try {
+      await this.apply(u);
+    } finally {
+      this.adjusting = false;
+    }
+  }
+
   private async stalled() {
     if (this.adjusting || this.phase !== "playing") return;
     this.stalls++;
@@ -524,6 +545,8 @@ export class PlayerController {
   }
 
   private clearSource() {
+    this.stopGroups?.();
+    this.stopGroups = undefined;
     this.sidecarsOff?.abort();
     this.hls?.destroy();
     this.hls = undefined;
@@ -604,6 +627,7 @@ export class PlayerController {
         );
     }
     this.sidecars(s);
+    this.stopGroups = this.o.watchGroups?.((changed) => void this.groups(changed));
     void video.play()?.catch(() => {});
   }
 

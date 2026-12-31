@@ -123,6 +123,31 @@ describe("PlayerScreen", () => {
     expect(video.getAttribute("src")).toBe(`${BASE}/api/v2/streams/k/0/file`);
   });
 
+  it("tells the server of a display change while playing, through the page's own events, until it closes", async () => {
+    const DISPLAY = `PUT /playback/sessions/${SESSION}/display`;
+    const { calls, view } = world(
+      { id: ITEM },
+      {
+        [DISPLAY]: () =>
+          json({
+            action: "continue",
+            stream: { sessionId: SESSION, streamUrl: "/api/v2/streams/k/0/file", sidecars: [] },
+          }),
+      },
+    );
+    await flush();
+    vi.stubGlobal("screen", { width: 3840, height: 2160 });
+    act(() => void window.dispatchEvent(new Event("resize")));
+    await flush();
+    expect(calls.find((c) => c.key === DISPLAY)?.body).toMatchObject({ width: 3840, height: 2160 });
+    view.unmount();
+    await flush();
+    act(() => void window.dispatchEvent(new Event("resize")));
+    await flush();
+    expect(calls.filter((c) => c.key === DISPLAY)).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+
   it("starts from the beginning when the route says 0", async () => {
     const { calls } = world({ id: ITEM, positionMs: "0" });
     await flush();
