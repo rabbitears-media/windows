@@ -257,4 +257,27 @@ describe("a notice", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(model.notice).toBeUndefined();
   });
+
+  it("takes focus, gives it back on Escape, and keeps that Escape from the screen under it", async () => {
+    const { model } = app();
+    const field = await screen.findByRole("textbox", { name: "Server" });
+    field.focus();
+    // Added after the app's own, as a page's or the player's is.
+    const seen: string[] = [];
+    const under = (e: KeyboardEvent) => seen.push(e.key);
+    window.addEventListener("keydown", under, true);
+    try {
+      act(() => model.fail("play.title", new Error("offline"), "Couldn’t play it."));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "OK" }));
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(model.notice).toBeUndefined();
+      expect(document.activeElement).toBe(field);
+      expect(seen).toEqual([]);
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(seen).toEqual(["Escape"]);
+    } finally {
+      window.removeEventListener("keydown", under, true);
+    }
+  });
 });
