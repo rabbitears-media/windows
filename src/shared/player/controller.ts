@@ -65,6 +65,8 @@ export interface ControllerOptions {
   skipModes?: () => { introSkip?: SkipMode; creditsSkip?: SkipMode };
   /** Each title played, with its show, once the server has where its session ended. */
   played?: (title: { id: string; showId?: string }) => void;
+  /** Calls moved with each session another device takes with Move here, until the function returned is called. */
+  onMoved?: (moved: (sessionId: string) => void) => () => void;
 }
 
 export const NO_WAY = "No way to play this on this device.";
@@ -184,7 +186,16 @@ export class PlayerController {
   async open(video: HTMLVideoElement) {
     this.video = video;
     this.listen(video);
+    const off = this.o.onMoved?.((sessionId) => void this.moved(sessionId));
+    if (off) this.off.signal.addEventListener("abort", off);
     await this.begin();
+  }
+
+  /** Another device took sessionId with Move here: the one in play stops and says where it went. */
+  private async moved(sessionId: string) {
+    if (this.stream?.sessionId !== sessionId) return;
+    const to = await this.pb.movedTo();
+    this.failed(`Moved to ${to ?? "another device"}`);
   }
 
   private async begin() {

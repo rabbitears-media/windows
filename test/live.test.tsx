@@ -11,6 +11,7 @@ import { browsing, json, type Call } from "./support";
 
 const ITEM = "0190a000-0000-7000-8000-0000000000a1";
 const COLLECTION = "0190a000-0000-7000-8000-0000000000c1";
+const SESSION = "0190a000-0000-7000-8000-0000000000d1";
 
 /** A server that starts the stream at cursor 0 and answers batches in turn, then holds. */
 function stream(batches: LiveEvent[][]) {
@@ -56,6 +57,14 @@ describe("useLive", () => {
   it("has every screen read all it shows again after a library's scan", async () => {
     const { heard } = await follow([[{ kind: "watch_state", itemId: ITEM }, { kind: "library" }]]);
     await waitFor(() => expect(heard).toEqual([[]]));
+  });
+
+  it("tells a player of its session another device took with Move here, with a library's scan too", async () => {
+    const moved = { kind: "playback", change: "moved", itemId: ITEM, sessionId: SESSION } as const;
+    const { heard } = await follow([[moved], [{ kind: "library" }, moved]]);
+    await waitFor(() =>
+      expect(heard).toEqual([[{ id: ITEM, moved: SESSION }], [], [{ id: ITEM, moved: SESSION }]]),
+    );
   });
 
   it("asks nothing while hidden, and has every screen read all it shows again on return", async () => {

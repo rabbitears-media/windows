@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NavContext, type Nav } from "../src/desktop/nav";
 import { PlayerPage } from "../src/desktop/screens/player";
-import type { AppModel } from "../src/shared/app/model";
+import type { AppModel, Change } from "../src/shared/app/model";
 import { LONG_PAUSE_MS } from "../src/shared/player/playback";
 import { answerShellClosing } from "../src/shared/platform/host";
 import { ModelProvider } from "../src/shared/ui/model-context";
@@ -47,6 +47,7 @@ function world(
     ...more,
   });
   const active = { id: PROFILE, skipBackSeconds: 15, skipForwardSeconds: 30, ...profile };
+  const heard = new Set<(changes: Change[]) => void>();
   const model = {
     api,
     base: BASE,
@@ -59,6 +60,7 @@ function world(
     fetch: vi.fn(async () => new Response("WEBVTT")),
     fail: vi.fn(),
     announce: vi.fn(),
+    onChange: (l: (changes: Change[]) => void) => (heard.add(l), () => heard.delete(l)),
   } as unknown as AppModel;
   const nav: Nav = { push: vi.fn(), back: vi.fn(), section: vi.fn() };
   const view = render(
@@ -88,7 +90,8 @@ function world(
     st.paused = true;
     video.dispatchEvent(new Event("pause"));
   });
-  return { calls, nav, video, st, view, model };
+  const announce = (...changes: Change[]) => heard.forEach((l) => l(changes));
+  return { calls, nav, video, st, view, model, announce };
 }
 
 const flush = () => act(() => vi.advanceTimersByTimeAsync(10));
@@ -290,6 +293,17 @@ describe("PlayerPage", () => {
     expect(nav.back).toHaveBeenCalled();
     expect(calls.map((c) => c.key)).toContain(`DELETE /playback/sessions/${SESSION}`);
     expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
+  });
+
+  it("stops and says where it went when another device takes the session with Move here", async () => {
+    const { view, announce } = world(
+      { id: ITEM },
+      { [`GET /playback/sessions/${SESSION}`]: { id: SESSION, movedToDeviceName: "Living Room" } },
+    );
+    await flush();
+    act(() => announce({ id: ITEM, moved: SESSION }));
+    await flush();
+    expect(view.getByRole("alert").textContent).toContain("Moved to Living Room");
   });
 
   it("ends the session as the window closes, then lets the shell close it", async () => {

@@ -81,6 +81,8 @@ const signInRefusal = (e: unknown) =>
 export interface Change {
   id: string;
   showId?: string;
+  /** The session of it another device took with Move here. */
+  moved?: string;
 }
 
 /** Which of the server's clients this app is, by the spec's `device` security scheme. */

@@ -903,6 +903,30 @@ describe("failure", () => {
     expect(keys(calls).filter((k) => k === "POST /playback/sessions")).toHaveLength(1);
   });
 
+  it("stops and says where it went when another device takes the session in play", async () => {
+    let moved: (sessionId: string) => void = () => {};
+    const off = vi.fn();
+    const { c, video } = setup(
+      stream(),
+      { onMoved: (m) => ((moved = m), off) },
+      {
+        [`GET /playback/sessions/${SESSION}`]: { id: SESSION, movedToDeviceName: "Living Room" },
+      },
+    );
+    await c.open(video.v);
+    await video.v.play();
+    moved("0190a000-0000-7000-8000-0000000000ff");
+    await settle();
+    expect(c.phase).toBe("playing");
+    moved(SESSION);
+    await settle();
+    expect(c.phase).toBe("failed");
+    expect(c.error).toBe("Moved to Living Room");
+    expect(video.st.paused).toBe(true);
+    await c.close();
+    expect(off).toHaveBeenCalledOnce();
+  });
+
   it("says so when no entry is left", async () => {
     const { c, video } = setup(
       stream(),

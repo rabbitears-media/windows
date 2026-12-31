@@ -46,6 +46,8 @@ export function controllerOptions(
     askNext: !params.alone,
     skipModes: () => model.profile ?? {},
     played: (title) => model.announce(title),
+    onMoved: (moved) =>
+      model.onChange((changes) => changes.forEach((c) => c.moved && moved(c.moved))),
   };
 }
 

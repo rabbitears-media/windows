@@ -1,7 +1,7 @@
 import { SpatialNavigation, setFocus } from "@noriginmedia/norigin-spatial-navigation";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppModel } from "../src/shared/app/model";
+import type { AppModel, Change } from "../src/shared/app/model";
 import { startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { NavProvider, dispatch, useCommand, type Nav } from "../src/xbox/nav";
@@ -47,6 +47,7 @@ function world(
     ...more,
   });
   const active = { id: PROFILE, skipBackSeconds: 15, skipForwardSeconds: 30, ...profile };
+  const heard = new Set<(changes: Change[]) => void>();
   const model = {
     api,
     base: BASE,
@@ -58,6 +59,7 @@ function world(
     fetch: vi.fn(async () => new Response("WEBVTT")),
     fail: vi.fn(),
     announce: vi.fn(),
+    onChange: (l: (changes: Change[]) => void) => (heard.add(l), () => heard.delete(l)),
   } as unknown as AppModel;
   const nav: Nav = { push: vi.fn(), pop: vi.fn(), tab: vi.fn() };
   const view = render(
@@ -84,7 +86,8 @@ function world(
     st.paused = true;
     video.dispatchEvent(new Event("pause"));
   });
-  return { calls, nav, video, st, view, model };
+  const announce = (...changes: Change[]) => heard.forEach((l) => l(changes));
+  return { calls, nav, video, st, view, model, announce };
 }
 
 const flush = () => act(() => vi.advanceTimersByTimeAsync(10));
@@ -262,6 +265,17 @@ describe("PlayerScreen", () => {
       params: { positionMs: "201000" },
     });
     expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
+  });
+
+  it("stops and says where it went when another device takes the session with Move here", async () => {
+    const { announce } = world(
+      { id: ITEM },
+      { [`GET /playback/sessions/${SESSION}`]: { id: SESSION, movedToDeviceName: "Living Room" } },
+    );
+    await flush();
+    act(() => announce({ id: ITEM, moved: SESSION }));
+    await flush();
+    expect(screen.getByRole("alert").textContent).toContain("Moved to Living Room");
   });
 
   it("keeps Y from the Shell, which would close the player for Search", async () => {
