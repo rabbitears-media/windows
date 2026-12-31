@@ -15,6 +15,9 @@ public sealed record OpenSourcePackage(string Name, string Version, string Licen
 {
     /// <summary>The line under the package's name on its license page.</summary>
     public string Detail => $"Version {Version} \u00B7 {License}";
+
+    // What a list row's accessibility name reads, in place of the record's dump with the whole license.
+    public override string ToString() => $"{Name}, {License}";
 }
 
 /// <summary>
