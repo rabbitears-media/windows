@@ -1,5 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { Shell } from "../src/desktop/shell";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { PROFILE, browsing, item, notFound, state } from "./support";
@@ -36,8 +36,6 @@ const key = (k: string, o: KeyboardEventInit = {}) =>
   act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: k, ...o })));
 
 const toolbarTitle = () => document.querySelector(".page-title")?.textContent;
-
-afterEach(cleanup);
 
 describe("Shell", () => {
   it("goes back from a pushed page on Backspace, but not while typing in Search", async () => {

@@ -1,5 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { dispatch } from "../src/xbox/nav";
@@ -47,8 +47,6 @@ async function shell(routes: Record<string, Answer>) {
   const requests = () => s.calls.map((c) => `${c.method} ${c.path}`);
   return { ...s, requests };
 }
-
-afterEach(cleanup);
 
 describe("returning from the player", () => {
   it("shows the detail page kept, read again for what played, then the library reading only that title", async () => {

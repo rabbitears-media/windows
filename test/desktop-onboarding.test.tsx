@@ -1,6 +1,6 @@
 import { Reporter } from "@rabbit-ears/core/report";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { App } from "../src/desktop/app";
 import { AppModel } from "../src/shared/app/model";
 import { ModelProvider } from "../src/shared/ui/model-context";
@@ -27,8 +27,6 @@ function app(
   );
   return { model, ...server };
 }
-
-afterEach(cleanup);
 
 describe("signing in", () => {
   it("keeps the email and password typed while the server was checked", async () => {

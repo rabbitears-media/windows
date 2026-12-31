@@ -1,6 +1,6 @@
 import { Reporter } from "@rabbit-ears/core/report";
 import type { ReactElement } from "react";
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AppModel } from "../src/shared/app/model";
 import type { Found } from "../src/shared/app/server";
@@ -86,7 +86,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  cleanup();
   delete global.chrome;
 });
 

@@ -2,8 +2,8 @@
 // can't use, on the Xbox and the desktop: which side to update, Try again and
 // Sign out.
 import { Reporter } from "@rabbit-ears/core/report";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { MismatchView } from "../src/desktop/screens/sign-in";
 import { API_VERSION } from "../src/shared/app/mismatch";
 import { AppModel } from "../src/shared/app/model";
@@ -36,8 +36,6 @@ async function launched(version: string, first: Answer = {}) {
   await model.start();
   return { model, kept, usable: () => (answer = me) };
 }
-
-afterEach(cleanup);
 
 describe("the Xbox mismatch screen", () => {
   it("says the server needs an update, and goes on once Try again finds a Me it can use", async () => {

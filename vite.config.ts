@@ -27,6 +27,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    setupFiles: ["test/setup.ts"],
     include: ["test/**/*.test.{ts,tsx}"],
     // The core package's modules import each other without extensions, which only a bundler resolves.
     server: { deps: { inline: ["@rabbit-ears/core"] } },

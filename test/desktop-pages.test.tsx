@@ -1,7 +1,7 @@
 import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NavContext, type Nav } from "../src/desktop/nav";
 import { DetailPage } from "../src/desktop/screens/detail";
 import { HomePage } from "../src/desktop/screens/home";
@@ -27,8 +27,6 @@ function show(model: AppModel, ui: ReactElement) {
   );
   return { pushes };
 }
-
-afterEach(cleanup);
 
 describe("HomePage", () => {
   it("opens a card's details on click and plays it as its page's Resume would", async () => {

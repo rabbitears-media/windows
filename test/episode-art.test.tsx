@@ -2,9 +2,9 @@
 // backdrop is the show's, inherited. Art is asked of the server by address, so
 // the requests say which image a page drew. Home's tiles name an episode by its
 // own title.
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { NavContext, type Nav } from "../src/desktop/nav";
 import { DetailPage } from "../src/desktop/screens/detail";
 import { HomePage } from "../src/desktop/screens/home";
@@ -47,8 +47,6 @@ function desktop(model: Parameters<typeof ModelProvider>[0]["model"], ui: ReactE
     </ModelProvider>,
   );
 }
-
-afterEach(cleanup);
 
 describe.each(["xbox", "desktop"] as const)("an episode's art on %s", (app) => {
   const draw = (model: Parameters<typeof desktop>[0], id: string) =>

@@ -1,8 +1,8 @@
 // A movie's Xbox details page: its Edition and Audio picks beside Play, as tvOS's.
 import { SpatialNavigation, setFocus } from "@noriginmedia/norigin-spatial-navigation";
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { DetailScreen } from "../src/xbox/screens/detail";
 import { PROFILE, browsing, item, notFound, page, renderScreen, state } from "./support";
 
@@ -46,8 +46,6 @@ async function movieOf(
 }
 
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-
-afterEach(cleanup);
 
 describe("DetailScreen edition choice", () => {
   it("plays the edition picked, offering Resume only for the one the position was saved in", async () => {

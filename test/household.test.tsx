@@ -1,9 +1,9 @@
 import { possessive } from "@rabbit-ears/core/format";
 import { Reporter } from "@rabbit-ears/core/report";
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { WhoView } from "../src/desktop/screens/who";
 import { AppModel } from "../src/shared/app/model";
 import { ModelProvider } from "../src/shared/ui/model-context";
@@ -45,8 +45,6 @@ async function signedIn(me: Record<string, unknown>) {
 }
 
 const DEN = { household: { id: "h1", name: "The Den", adultId: CHRIS.id } };
-
-afterEach(cleanup);
 
 describe("possessive", () => {
   it.each(cases)("$case", ({ name, possessive: want }) => {

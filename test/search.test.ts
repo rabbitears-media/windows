@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createApi } from "@rabbit-ears/core";
 import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { UNAVAILABLE, queryOf, search } from "../src/shared/app/search";
 import { SearchScreen } from "../src/xbox/screens/search";
 import {
@@ -160,8 +160,6 @@ describe("queryOf", () => {
 });
 
 describe("SearchScreen", () => {
-  afterEach(cleanup);
-
   it("searches as typed, opens a match and plays one alone", async () => {
     const movie = item("movie", { parsedTitle: "Sprite Fright" });
     const s = await browsing({

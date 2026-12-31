@@ -1,5 +1,5 @@
 import { getCurrentFocusKey, setFocus } from "@noriginmedia/norigin-spatial-navigation";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/shared/ui/model-context";
@@ -20,7 +20,6 @@ async function press(keyCode: number) {
 }
 
 afterEach(() => {
-  cleanup();
   // As at launch, focus rests on no control.
   setFocus("nowhere");
 });

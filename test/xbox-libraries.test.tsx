@@ -1,5 +1,5 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { Shell } from "../src/xbox/shell";
@@ -17,8 +17,6 @@ vi.mock("../src/xbox/routes", () => {
     ROUTES: {},
   };
 });
-
-afterEach(cleanup);
 
 const tabs = () => screen.getAllByRole("tab", { hidden: true }).map((t) => t.textContent?.trim());
 

@@ -3,9 +3,9 @@
 // fields, values and features no client has seen.
 import { ApiError } from "@rabbit-ears/core";
 import { Reporter } from "@rabbit-ears/core/report";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { App as DesktopApp } from "../src/desktop/app";
 import { loadDetail } from "../src/shared/app/detail";
 import { entryTitle, loadHome } from "../src/shared/app/home";
@@ -102,8 +102,6 @@ async function browsing(set: string) {
   await model.choose(model.profiles.find((p) => p.id === id)!);
   return model;
 }
-
-afterEach(cleanup);
 
 describe.each(SETS)("the %s server's answers", (set) => {
   const { answer, path } = recorded(set);

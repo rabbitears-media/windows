@@ -1,11 +1,9 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { useLoad } from "../src/desktop/ui";
 import { browsing } from "./support";
-
-afterEach(cleanup);
 
 async function loading() {
   const { model } = await browsing({});

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   audioLabel,
   detailStep,
@@ -519,7 +519,6 @@ describe("headings", () => {
 });
 
 describe("DetailScreen", () => {
-  afterEach(cleanup);
   const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 10 };
 
   it("resumes a movie in progress, starts it over, and marks it watched", async () => {

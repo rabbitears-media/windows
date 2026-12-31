@@ -1,10 +1,8 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { Shell } from "../src/desktop/shell";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { PROFILE, browsing, json } from "./support";
-
-afterEach(cleanup);
 
 async function shell(libraries: unknown) {
   const s = await browsing({

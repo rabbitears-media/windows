@@ -3,7 +3,7 @@
 // (before 0.59.0) still answers with.
 import type { Schemas } from "@rabbit-ears/core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { NavContext, type Nav } from "../src/desktop/nav";
 import { DetailPage } from "../src/desktop/screens/detail";
 import { ModelProvider } from "../src/shared/ui/model-context";
@@ -138,8 +138,6 @@ async function draw(app: "xbox" | "desktop", show: string, routes: Record<string
     await waitFor(() => expect(document.querySelector(".focused")).not.toBeNull());
   return { ...s, html: document.body.innerHTML, played };
 }
-
-afterEach(cleanup);
 
 describe.each(["xbox", "desktop"] as const)("a show's page on %s", (app) => {
   it("resumes the episode in progress, its seasons drawn as from every episode", async () => {

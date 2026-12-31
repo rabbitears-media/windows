@@ -1,5 +1,5 @@
 import { getCurrentFocusKey, setFocus } from "@noriginmedia/norigin-spatial-navigation";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WebView } from "../src/shared/platform/host";
 import { startFocus } from "../src/xbox/focus";
@@ -88,7 +88,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  cleanup();
   delete global.chrome;
 });
 

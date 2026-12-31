@@ -1,6 +1,6 @@
 // DOM focus follows the D-pad's, so Narrator reads the control focused, and moves nothing on screen.
 import { Reporter } from "@rabbit-ears/core/report";
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppModel } from "../src/shared/app/model";
 import type { Found } from "../src/shared/app/server";
@@ -57,7 +57,6 @@ async function who() {
 }
 
 afterEach(() => {
-  cleanup();
   vi.restoreAllMocks();
 });
 

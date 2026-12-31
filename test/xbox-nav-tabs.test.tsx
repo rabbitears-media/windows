@@ -1,6 +1,6 @@
 import { getCurrentFocusKey, setFocus } from "@noriginmedia/norigin-spatial-navigation";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { dispatch } from "../src/xbox/nav";
@@ -52,8 +52,6 @@ async function shell() {
 
 const selected = () =>
   screen.getByRole("tab", { selected: true, hidden: true }).textContent?.trim();
-
-afterEach(cleanup);
 
 describe("the tab bar", () => {
   it("shows a tab once focus rests on it, drawing none it passes over", async () => {

@@ -1,7 +1,7 @@
 // The Xbox's link screen: one code at a time, with that code's own QR image.
 import { Reporter } from "@rabbit-ears/core/report";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppModel } from "../src/shared/app/model";
 import type { Found } from "../src/shared/app/server";
 import { SignInScreen } from "../src/xbox/screens/sign-in";
@@ -63,8 +63,6 @@ beforeEach(() => {
   objects = 0;
   URL.createObjectURL = vi.fn(() => `blob:${++objects}`);
 });
-
-afterEach(cleanup);
 
 describe("the link screen", () => {
   it("keeps its code through a password sign-in and back", async () => {

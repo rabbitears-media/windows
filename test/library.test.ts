@@ -1,7 +1,7 @@
 import { SpatialNavigation, setFocus } from "@noriginmedia/norigin-spatial-navigation";
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { caption, grid, loadTitles, patch, reread, type Title } from "../src/shared/app/library";
 import { LibraryScreen } from "../src/xbox/screens/library";
 import { PROFILE, browsing, fakeServer, item, json, page, renderScreen, state } from "./support";
@@ -198,8 +198,6 @@ describe("caption", () => {
 });
 
 describe("LibraryScreen", () => {
-  afterEach(cleanup);
-
   it("lists the movies, filters the unwatched and sorts by title", async () => {
     const zed = item("movie", { parsedTitle: "Zed", addedAt: "2026-03-01T00:00:00Z" });
     const alpha = item("movie", { parsedTitle: "Alpha", addedAt: "2026-01-01T00:00:00Z" });

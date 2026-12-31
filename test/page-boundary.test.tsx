@@ -2,7 +2,7 @@
 // usable, in both apps.
 import { getCurrentFocusKey, setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { ApiError, ok } from "@rabbit-ears/core";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Shell as DesktopShell } from "../src/desktop/shell";
@@ -107,7 +107,6 @@ const sent = (s: Awaited<ReturnType<typeof app>>) =>
     .flatMap((c) => (c.body as { entries: { context: string; message: string }[] }).entries);
 
 afterEach(() => {
-  cleanup();
   crash.error = undefined;
 });
 

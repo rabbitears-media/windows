@@ -2,7 +2,7 @@
 // shell adding the device's token; in a plain browser the page reads it with
 // the token. A profile shows its initial until its picture has loaded.
 import { Reporter } from "@rabbit-ears/core/report";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Avatar } from "../src/desktop/screens/who";
@@ -19,7 +19,6 @@ const global = globalThis as {
 const createObjectURL = URL.createObjectURL;
 
 afterEach(() => {
-  cleanup();
   delete global.chrome;
   delete global.IntersectionObserver;
   URL.createObjectURL = createObjectURL;

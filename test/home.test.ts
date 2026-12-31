@@ -2,7 +2,7 @@ import type { Schemas } from "@rabbit-ears/core";
 import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   entryStep,
   entrySub,
@@ -198,8 +198,6 @@ describe("an entry's play", () => {
 });
 
 describe("HomeScreen", () => {
-  afterEach(cleanup);
-
   it("features the title in progress with Resume and Details, and the rest under Also in progress", async () => {
     const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 10 };
     const movie = item("movie", { metadata: { ...meta, title: "Sprite Fright" } });
