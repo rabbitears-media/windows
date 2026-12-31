@@ -268,6 +268,37 @@ describe("PlayerPage", () => {
     expect(view.getByRole("button", { name: "Unmute" })).toBeTruthy();
   });
 
+  it("unmutes to the volume it had: Up a step above it, M at it, Down keeping it muted", async () => {
+    const { video } = world();
+    await flush();
+    await press("ArrowDown");
+    await press("ArrowDown");
+    await press("m");
+    await press("ArrowDown");
+    expect(video.muted).toBe(true);
+    expect(video.volume).toBeCloseTo(0.7);
+    await press("ArrowUp");
+    expect(video.muted).toBe(false);
+    expect(video.volume).toBeCloseTo(0.8);
+    await press("m");
+    await press("m");
+    expect(video.muted).toBe(false);
+    expect(video.volume).toBeCloseTo(0.8);
+  });
+
+  it("plays at a tenth on M after the volume was dragged to nothing", async () => {
+    const { video, view } = world();
+    await flush();
+    const slider = view.getByRole("slider", { name: "Volume" });
+    await act(async () => fireEvent.change(slider, { target: { value: "0" } }));
+    expect(view.getByRole("button", { name: "Unmute" })).toBeTruthy();
+    await press("m");
+    expect(video.muted).toBe(false);
+    expect(video.volume).toBeCloseTo(0.1);
+    expect(view.getByRole("button", { name: "Mute" })).toBeTruthy();
+    expect((slider as HTMLInputElement).value).toBe("0.1");
+  });
+
   it("leaves on Escape, ending the session, and then names what played", async () => {
     const { calls, nav, model } = world();
     await flush();

@@ -127,16 +127,20 @@ export function PlayerPage({ params }: { params: Params }) {
   const nudge = useCallback((by: number) => {
     const el = video.current;
     if (!el) return;
-    const v = Math.round(Math.min(1, Math.max(0, (el.muted ? 0 : el.volume) + by)) * 20) / 20;
+    const v = Math.round(Math.min(1, Math.max(0, el.volume + by)) * 20) / 20;
     el.volume = v;
-    el.muted = v === 0;
+    if (v === 0) el.muted = true;
+    else if (by > 0) el.muted = false;
     setVolume(v);
-    setMuted(v === 0);
+    setMuted(el.muted);
   }, []);
   const toggleMute = useCallback(() => {
     const el = video.current;
     if (!el) return;
     el.muted = !el.muted;
+    // An unmute at no volume, as the slider dragged to its start leaves, plays at a step.
+    if (!el.muted && el.volume === 0) el.volume = 0.1;
+    setVolume(el.volume);
     setMuted(el.muted);
   }, []);
 
