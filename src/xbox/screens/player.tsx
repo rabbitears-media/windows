@@ -99,6 +99,10 @@ export function PlayerScreen({ params }: { params: Params }) {
   const ahead = (profile?.skipForwardSeconds ?? 10) * 1000;
   const playing = c.phase === "playing";
   const awake = playing && !c.paused;
+  // The menu and a pending position hold only while playing; left over, they would hold the
+  // controls and Back on the next title or the failure card.
+  if (menu && !playing) setMenu(false);
+  if (target !== undefined && !playing) setTarget(undefined);
   useEffect(() => {
     keepAwake(awake);
     return () => keepAwake(false);

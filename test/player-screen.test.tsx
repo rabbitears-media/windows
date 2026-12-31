@@ -111,6 +111,11 @@ function world(
 }
 
 const flush = () => act(() => vi.advanceTimersByTimeAsync(10));
+const press = async (keyCode: number) => {
+  await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode })));
+  await act(async () => void window.dispatchEvent(new KeyboardEvent("keyup", { keyCode })));
+  await act(() => vi.advanceTimersByTimeAsync(200));
+};
 
 // The focus library keeps one key throttle for the file, timed by Date: each test's clock starts
 // past where the last one stopped, or its first press could be dropped as too soon after the
@@ -419,6 +424,28 @@ describe("PlayerScreen", () => {
   });
 
   it.each([
+    ["the subtitle menu is open", async () => (await press(38), await press(13))],
+    ["a position is pending", async () => act(async () => void dispatch("rewind"))],
+  ])("Back on the failed card closes at once when %s", async (_, open) => {
+    const { video, st, nav, view } = world(
+      { id: ITEM },
+      { [`POST /playback/sessions/${SESSION}/events`]: () => json({ code: "conflict" }, 409) },
+    );
+    await flush();
+    st.currentTime = 100;
+    await act(async () => void video.dispatchEvent(new Event("timeupdate")));
+    await open();
+    Object.defineProperty(video, "error", { value: { code: 4, message: "unsupported" } });
+    await act(async () => void video.dispatchEvent(new Event("error")));
+    await flush();
+    expect(view.getByRole("alert")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Back" }).classList).toContain("focused");
+    await act(async () => void dispatch("back"));
+    await flush();
+    expect(nav.pop).toHaveBeenCalledOnce();
+  });
+
+  it.each([
     ["Subtitles", "player-subtitles"],
     ["Next", "player-next"],
   ])(
@@ -622,6 +649,21 @@ describe("PlayerScreen", () => {
       expect(view.getByRole("button", { name: "OK" }).classList).toContain("focused");
       await say(undefined);
       expect(view.getByRole("slider").classList).toContain("focused");
+    });
+
+    it("opens the next title with no subtitle menu left over, its controls hiding as usual", async () => {
+      const { video, view } = world({ id: ITEM }, next);
+      await flush();
+      await press(38);
+      await press(13);
+      expect(view.getByRole("button", { name: "Only for non-English" })).toBeTruthy();
+      await act(async () => void video.dispatchEvent(new Event("ended")));
+      await flush();
+      await act(async () => void dispatch("play"));
+      await flush();
+      expect(view.queryByRole("button", { name: "Only for non-English" })).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(view.container.querySelector(".player-overlay")?.classList).toContain("hidden");
     });
 
     it("asks nothing for a play alone, and closes", async () => {
