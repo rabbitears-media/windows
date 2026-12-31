@@ -1,0 +1,85 @@
+namespace RabbitEars.Core;
+
+// Every screen behind sign-in, by what it shows. Both apps map each to a page of their own; a view
+// model asks for one through Navigator.Go.
+
+public sealed record HomeRoute : Route;
+
+/// <summary>A movie or TV library's titles.</summary>
+public sealed record LibraryRoute(Guid LibraryId) : Route;
+
+/// <summary>A movie, show, season or episode, by its item id; the view model tells which.</summary>
+public sealed record ItemRoute(Guid ItemId) : Route;
+
+public sealed record PersonRoute(Guid PersonId) : Route;
+
+public sealed record SearchRoute(string? Query = null) : Route;
+
+public sealed record FavoritesRoute : Route;
+
+public sealed record CollectionsRoute : Route;
+
+public sealed record CollectionRoute(Guid CollectionId) : Route;
+
+public sealed record OccasionRoute(Guid OccasionId) : Route;
+
+public sealed record MusicRoute : Route;
+
+public sealed record ArtistRoute(Guid ArtistId) : Route;
+
+public sealed record AlbumRoute(Guid AlbumId) : Route;
+
+/// <summary>The music queue and what plays now.</summary>
+public sealed record NowPlayingRoute : Route;
+
+public sealed record YouTubeRoute : Route;
+
+public sealed record ChannelRoute(Guid ChannelId) : Route;
+
+public sealed record StationsRoute : Route;
+
+public sealed record StationRoute(Guid StationId) : Route;
+
+/// <summary>A new station without an id, else the station to edit.</summary>
+public sealed record StationEditRoute(Guid? StationId) : Route;
+
+public sealed record PlaylistsRoute : Route;
+
+public sealed record PlaylistRoute(Guid PlaylistId) : Route;
+
+public sealed record WatchTogetherRoute : Route;
+
+public sealed record SettingsRoute : Route;
+
+/// <summary>The video player, full screen, playing what request names.</summary>
+public sealed record PlayerRoute(PlayRequest Request) : Route;
+
+/// <summary>A live station tuned in, full screen.</summary>
+public sealed record StationPlayerRoute(Guid StationId) : Route;
+
+/// <summary>
+/// What to play, as startPlayback takes it less what the player adds: the profile and the
+/// capability snapshot.
+/// </summary>
+public sealed record PlayRequest(Guid ItemId)
+{
+    /// <summary>An edition of the item; null plays the default.</summary>
+    public Guid? EditionId { get; init; }
+
+    /// <summary>Where to start; null resumes from the profile's watch state, 0 starts over.</summary>
+    public long? PositionMs { get; init; }
+
+    /// <summary>The playlist this plays from, with the row of its play order.</summary>
+    public Guid? PlaylistId { get; init; }
+
+    public int? Index { get; init; }
+
+    /// <summary>The collection this movie plays in.</summary>
+    public Guid? CollectionId { get; init; }
+
+    /// <summary>The items that follow this one, in order, as a shuffle plays them; null lets the server's Up next decide.</summary>
+    public IReadOnlyList<Guid>? Queue { get; init; }
+
+    /// <summary>The Watch together this plays in.</summary>
+    public Guid? WatchTogetherId { get; init; }
+}
