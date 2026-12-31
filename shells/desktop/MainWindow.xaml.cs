@@ -28,6 +28,10 @@ public sealed partial class MainWindow : Window
         "--unsafely-treat-insecure-origin-as-secure=http://" + Host
         + " --enable-features=HardwareMediaKeyHandling";
 
+    // The names WebView2 gives the commands of a text field's own menu.
+    private static readonly HashSet<string> EditingCommands =
+        ["undo", "redo", "cut", "copy", "paste", "selectAll"];
+
     private const int MinimumWidth = 960;
     private const int MinimumHeight = 600;
 
@@ -173,7 +177,7 @@ public sealed partial class MainWindow : Window
         core.Settings.IsZoomControlEnabled = false;
 #if !DEBUG
         core.Settings.AreDevToolsEnabled = false;
-        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.ContextMenuRequested += KeepEditingMenu;
         // Ctrl+R, F5 and the like reach the page, which keeps its own shortcuts, and no further.
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
 #endif
@@ -344,6 +348,20 @@ public sealed partial class MainWindow : Window
         )
             return;
         e.Request.Headers.SetHeader("Authorization", "Bearer " + imageToken);
+    }
+
+    // A right-click opens a menu only on a text field or a selection, and then only its editing commands.
+    private static void KeepEditingMenu(CoreWebView2 core, CoreWebView2ContextMenuRequestedEventArgs e)
+    {
+        if (!e.ContextMenuTarget.IsEditable && !e.ContextMenuTarget.HasSelection)
+        {
+            e.Handled = true;
+            return;
+        }
+        var items = e.MenuItems;
+        for (var i = items.Count - 1; i >= 0; i--)
+            if (!EditingCommands.Contains(items[i].Name))
+                items.RemoveAt(i);
     }
 
     private void SetFullScreen(bool fullScreen)
