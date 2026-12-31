@@ -25,9 +25,10 @@ vi.mock("../src/xbox/routes", async () => {
     );
   }
   function Detail() {
+    const nav = useNav();
     return (
       <FocusGroup>
-        <Button title="Play" focusKey="play" autoFocus />
+        <Button title="Play" focusKey="play" autoFocus onPress={() => nav.pop()} />
       </FocusGroup>
     );
   }
@@ -118,6 +119,15 @@ describe("closing a pushed screen", () => {
     await press(KEY.enter);
     await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
     act(() => void dispatch("back"));
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("open"));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open" }));
+  });
+
+  it("gives the focus back when closed by a control's press", async () => {
+    await shell();
+    await press(KEY.enter);
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
+    await press(KEY.enter);
     await waitFor(() => expect(getCurrentFocusKey()).toBe("open"));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open" }));
   });

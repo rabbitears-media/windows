@@ -39,6 +39,7 @@ let pushes = 0;
 const TAB_AREA = "shell-tabs";
 const TAB_CONTENT = "shell-tab-content";
 const PUSHED = "shell-pushed";
+const NOTICE = "shell-notice";
 /** A key no control has: focused, the D-pad moves nothing. */
 const NOWHERE = "shell-nowhere";
 /** How long focus rests on a tab before it shows, so the tabs passed over load nothing. */
@@ -183,7 +184,13 @@ function Layer(p: {
     if (!shown) covered.current = true;
     else if (covered.current) {
       covered.current = false;
-      if (!doesFocusableExist(getCurrentFocusKey())) setFocus(refocus ?? focusKey);
+      const at = getCurrentFocusKey();
+      // The covering screen's controls may be gone, or only queued for removal.
+      if (
+        !SpatialNavigation.isDescendantOf(at, focusKey) &&
+        !SpatialNavigation.isDescendantOf(at, NOTICE)
+      )
+        setFocus(refocus ?? focusKey);
     }
   }, [shown, focusKey, refocus]);
   return (
@@ -283,7 +290,7 @@ function Notice({ text, shown, onDone }: { text: string; shown: string; onDone()
   return (
     <div className="notice" role="alert">
       <span>{text}</span>
-      <FocusGroup autoFocus boundary>
+      <FocusGroup focusKey={NOTICE} autoFocus boundary>
         <Button title="OK" onPress={done} />
       </FocusGroup>
     </div>
