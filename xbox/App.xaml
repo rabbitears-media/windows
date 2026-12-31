@@ -9,6 +9,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="ms-appx:///Shared/Theme.xaml" />
                 <ui:Cards />
+                <ResourceDictionary Source="ms-appx:///Session/SessionStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <!-- Card sizes per shape: the art fills what the title and subtitle leave. -->
             <Style x:Key="PosterCard" TargetType="GridViewItem">
