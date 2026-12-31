@@ -3,8 +3,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it } from "vitest";
 import { startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/shared/ui/model-context";
+import { dispatch } from "../src/xbox/nav";
+import { HomeScreen } from "../src/xbox/screens/home";
 import { Shell } from "../src/xbox/shell";
-import { PROFILE, browsing, json, page, type Answer } from "./support";
+import { PROFILE, browsing, item, json, page, renderScreen, state, type Answer } from "./support";
 
 const HOME = `GET /profiles/${PROFILE}/home`;
 const RIGHT = 39;
@@ -42,5 +44,31 @@ describe("Home with no tile", () => {
     await waitFor(() => expect(getCurrentFocusKey()).toBe("tab-home"));
     await press(RIGHT);
     expect(getCurrentFocusKey()).toMatch(/^tab-(movies|search)$/);
+  });
+});
+
+describe("the Play key on the hero", () => {
+  it("plays the title the hero shows after Home reads its rows again", async () => {
+    const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 10 };
+    const alpha = item("movie", { parsedTitle: "Alpha", metadata: meta });
+    const bravo = item("movie", { parsedTitle: "Bravo", metadata: meta });
+    const entry = (i: typeof alpha) => ({
+      item: i,
+      watchState: state(i.id, { positionMs: 60_000 }),
+    });
+    let entries = [entry(alpha), entry(bravo)];
+    const { model } = await browsing({
+      [HOME]: () => ({ rows: [{ kind: "continue_watching", entries }] }),
+    });
+    const { pushes } = renderScreen(model, <HomeScreen params={{}} />);
+    const resume = await screen.findByRole("button", { name: "Resume" });
+    await waitFor(() => expect(document.activeElement).toBe(resume));
+
+    entries = [entry(bravo)];
+    act(() => model.announce({ id: alpha.id }));
+    await waitFor(() => expect(document.querySelector(".hero-title")?.textContent).toBe("Bravo"));
+    expect(document.activeElement).toBe(resume);
+    act(() => void dispatch("play"));
+    expect(pushes).toEqual([{ route: "player", params: { id: bravo.id } }]);
   });
 });

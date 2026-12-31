@@ -52,10 +52,16 @@ export function PlayKeyScope({
 export function usePlayKey(run?: () => void): { focusKey: string; onFocus: () => void } {
   const scopeRef = useContext(PlayKeyContext);
   const focusKey = useId();
+  // The control keeps focus while it draws another title, which the Play key then plays.
+  const latest = useRef(run);
+  useEffect(() => {
+    latest.current = run;
+  });
   return {
     focusKey,
     onFocus: () => {
-      if (scopeRef) scopeRef.current = run ? { key: focusKey, run } : undefined;
+      if (scopeRef)
+        scopeRef.current = run ? { key: focusKey, run: () => latest.current?.() } : undefined;
     },
   };
 }
