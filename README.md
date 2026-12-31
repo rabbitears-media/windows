@@ -20,12 +20,18 @@ is invited to one.
   settings and credential storage and the players on `Windows.Media`.
   `shared/Xaml/` holds the theme and page plumbing both apps compile in.
 - The apps talk only to a Rabbit Ears server, through its REST API. Every
-  read goes to the API; nothing is kept on the device but the sign-in, the
-  profile last used here, and the last server's address. Each screen follows
-  only the server's live events about what it shows.
+  read goes to the API. The device keeps only the server's address, name and
+  pinned certificate key, the device token in the system's credential store,
+  the plain-http servers the person chose, which profile to open and whether
+  to skip its PIN, each profile's view choices (sorts, the music and YouTube
+  tab, the player's volume), and the desktop window's place. Each screen
+  follows only the server's live events about what it shows.
 - Video plays in the platform player, `Windows.Media`'s `MediaPlayer`:
   direct play, or HLS with MPEG-TS segments, as Windows' adaptive streaming
-  does not play fragmented MP4 HLS, with subtitles as WebVTT sidecars.
+  does not play fragmented MP4 HLS, with subtitles as WebVTT sidecars. Music
+  plays in a second `MediaPlayer` the signed-in shell owns, so it carries on
+  from screen to screen and answers the system media controls; a video
+  pauses it.
 - The apps are built against one server release: `openapi.yaml`, with its
   watch step and possessive cases in `shared/RabbitEars.Core.Tests/Resources/`
   and its recorded answers in `shared/RabbitEars.Core.Tests/Contract/`. A test
