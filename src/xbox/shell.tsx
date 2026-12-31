@@ -146,6 +146,11 @@ export function Shell() {
             resting.current = { key, timer: setTimeout(() => show(key), SETTLE_MS) };
             updateRoot();
           }}
+          onAway={() => {
+            clearTimeout(resting.current?.timer);
+            resting.current = undefined;
+            updateRoot();
+          }}
           onLeave={() => {
             const key = resting.current?.key;
             // Drawn before the D-pad looks below the bar for where to go.
@@ -258,6 +263,8 @@ function TabBar(p: {
   /** A on a tab: Search goes on to its field, another tab starts over at its top. */
   onPress(key: string): void;
   onRest(key: string): void;
+  /** Focus moved from a tab to the profile button: the tab passed over does not show. */
+  onAway(): void;
   onLeave(): void;
 }) {
   const model = useModel();
@@ -276,7 +283,7 @@ function TabBar(p: {
           />
         ))}
       </div>
-      {model.profile && <ProfileButton />}
+      {model.profile && <ProfileButton onFocus={p.onAway} />}
     </FocusGroup>
   );
 }
@@ -313,10 +320,14 @@ function TabButton(p: {
   );
 }
 
-function ProfileButton() {
+function ProfileButton(p: { onFocus(): void }) {
   const model = useModel();
   const press = () => void model.switchProfile();
-  const { ref: fref, focused } = useFocusRef({ onPress: press });
+  const { ref: fref, focused } = useFocusRef({
+    onFocus: p.onFocus,
+    onPress: press,
+    focusKey: "profile",
+  });
   return (
     <div
       ref={fref}

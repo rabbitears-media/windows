@@ -125,6 +125,15 @@ describe("the profile button", () => {
     expect(screen.getByRole("button", { name: "Profile: Avery" })).toBeTruthy();
   });
 
+  it("shows no tab focus passed over on the way to it", async () => {
+    await shell();
+    for (const tab of ["movies", "tv", "search"]) await act(() => setFocus(`tab-${tab}`));
+    await act(() => setFocus("profile"));
+    await rest();
+    expect(selected()).toBe("home");
+    expect(mounts).toEqual(["home"]);
+  });
+
   it("opens Who's watching on a click, as A does", async () => {
     const model = await shell();
     await act(
