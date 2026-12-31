@@ -96,6 +96,71 @@ describe("loadDetail", () => {
     expect(d.files).toEqual([]);
   });
 
+  it("reads, in one list of states, the steps of a movie's collection items and neighbors", async () => {
+    const movie = item("movie");
+    const sibling = item("movie");
+    const unseen = item("movie");
+    const next = item("movie");
+    const s = fakeServer({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: notFound,
+      [`GET /items/${movie.id}/related`]: {
+        collections: [{ collection: { id: "c1", name: "Sprites" }, items: [sibling, unseen] }],
+        next,
+      },
+      [`GET ${STATES}`]: page([
+        state(sibling.id, { watched: true, watchStep: 100 }),
+        state(next.id, { positionMs: 5000, watchStep: 35 }),
+      ]),
+    });
+    const d = await loadDetail(s.ctx, movie.id, none);
+    expect([sibling, unseen, next].map((i) => d.steps?.get(i.id))).toEqual([100, 0, 35]);
+    expect(s.to(STATES)).toHaveLength(1);
+  });
+
+  it("reads the steps of an episode's neighbors", async () => {
+    const ep = item("episode");
+    const next = item("episode");
+    const previous = item("episode");
+    const s = fakeServer({
+      [`GET /items/${ep.id}`]: ep,
+      [`GET ${STATES}/${ep.id}`]: notFound,
+      [`GET /items/${ep.id}/related`]: { collections: [], next, previous },
+      [`GET ${STATES}`]: page([state(previous.id, { watched: true, watchStep: 100 })]),
+    });
+    const d = await loadDetail(s.ctx, ep.id, none);
+    expect([next, previous].map((i) => d.steps?.get(i.id))).toEqual([0, 100]);
+  });
+
+  it("reads no states for a page with nothing related", async () => {
+    const movie = item("movie");
+    const s = fakeServer({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: notFound,
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+    });
+    const d = await loadDetail(s.ctx, movie.id, none);
+    expect(d.steps?.size ?? 0).toBe(0);
+    expect(s.to(STATES)).toHaveLength(0);
+  });
+
+  it("leaves out the steps it cannot read, reporting them", async () => {
+    const movie = item("movie");
+    const next = item("movie");
+    const s = fakeServer({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: notFound,
+      [`GET /items/${movie.id}/related`]: { collections: [], next },
+      [`GET ${STATES}`]: () => json({ message: "boom" }, 500),
+      "GET /media-files": page([]),
+    });
+    const report = vi.fn();
+    const d = await loadDetail(s.ctx, movie.id, report);
+    expect(d.related?.next).toEqual(next);
+    expect(d.steps).toBeUndefined();
+    expect(report.mock.calls).toEqual([["detail.steps", expect.objectContaining({ status: 500 })]]);
+  });
+
   it("reads a movie's files", async () => {
     const movie = item("movie");
     const f = file("0190a000-0000-7000-8000-0000000000f1", 1e9, UHD);
@@ -370,6 +435,17 @@ describe("shows", () => {
     expect(anyShow(fromProgress, { id: show.id })).toBe(false);
     expect(anyShow(fromProgress, played(later))).toBe(false);
     expect(anyShow(page({ item: show, episodes: [episode] }), { id: later.id })).toBe(false);
+  });
+
+  it("names a title related to the page: a collection's, the next or the previous", () => {
+    const related = {
+      collections: [{ collection: { id: "c1", name: "Sprites" }, items: [movie] }],
+      next: episode,
+      previous: sibling,
+    } as Detail["related"];
+    const p = page({ item: item("movie"), related });
+    for (const i of [movie, episode, sibling]) expect(shows(p, { id: i.id })).toBe(true);
+    expect(shows(p, { id: later.id })).toBe(false);
   });
 
   it("leaves out titles the page does not show", () => {

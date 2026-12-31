@@ -322,7 +322,7 @@ function PlayableDetail({ d }: { d: Detail }) {
             ? (d.related?.collections ?? []).map((r) => (
                 <Shelf key={r.collection.id} title={r.collection.name}>
                   {r.items.map((i) => (
-                    <RelatedTile key={i.id} item={i} />
+                    <RelatedTile key={i.id} item={i} step={d.steps?.get(i.id)} />
                   ))}
                 </Shelf>
               ))
@@ -383,7 +383,7 @@ function Shelf({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function RelatedTile(p: { item: Item; wide?: boolean; replace?: boolean }) {
+function RelatedTile(p: { item: Item; step?: WatchStep; wide?: boolean; replace?: boolean }) {
   const { item, wide } = p;
   const play = usePlay();
   const nav = useNav();
@@ -391,6 +391,7 @@ function RelatedTile(p: { item: Item; wide?: boolean; replace?: boolean }) {
     <Tile
       title={itemTitle(item)}
       line={relatedLine(item)}
+      step={p.step}
       art={artKey(item, wide)}
       shape={wide ? "wide" : "poster"}
       onPlayKey={play.title(item)}
@@ -413,7 +414,7 @@ function Neighbors({ d }: { d: Detail }) {
         <div key={s.heading}>
           <div className="strip-title">{s.heading}</div>
           <div className="strip-list">
-            <RelatedTile wide replace item={s.item} />
+            <RelatedTile wide replace item={s.item} step={d.steps?.get(s.item.id)} />
           </div>
         </div>
       ))}

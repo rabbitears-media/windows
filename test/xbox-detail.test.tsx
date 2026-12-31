@@ -260,6 +260,32 @@ describe("DetailScreen episode rows", () => {
 });
 
 describe("DetailScreen related titles", () => {
+  it("marks a collection tile and a neighbor by their watch steps, none once watched", async () => {
+    const movie = item("movie", { parsedTitle: "Sprite Fright" });
+    const sibling = item("movie", { parsedTitle: "Charge" });
+    const seen = item("movie", { parsedTitle: "Opener" });
+    const next = item("movie", { parsedTitle: "Finale" });
+    const { model } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}/related`]: {
+        collections: [{ collection: { id: "c1", name: "Sprites" }, items: [sibling, seen] }],
+        next,
+      },
+      [`GET ${STATES}`]: page([
+        state(sibling.id, { positionMs: 1, watchStep: 40 }),
+        state(seen.id, { watched: true, watchStep: 100 }),
+        state(next.id, { positionMs: 1, watchStep: 65 }),
+      ]),
+      "GET /media-files": page([]),
+    });
+    renderScreen(model, <DetailScreen params={{ id: movie.id }} />);
+    await screen.findByRole("button", { name: "Play" });
+    expect(screen.getByRole("button", { name: "Charge, 40% watched" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Opener" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Finale, 65% watched" })).toBeTruthy();
+  });
+
   it("pushes a collection tile over the page and replaces it for Next", async () => {
     const movie = item("movie", { parsedTitle: "Sprite Fright" });
     const sibling = item("movie", { parsedTitle: "Charge" });

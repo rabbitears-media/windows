@@ -293,7 +293,7 @@ function PlayableDetail({ d }: { d: Detail }) {
         ? (d.related?.collections ?? []).map((r) => (
             <Shelf key={r.collection.id} title={r.collection.name}>
               {r.items.map((i) => (
-                <RelatedCard key={i.id} item={i} />
+                <RelatedCard key={i.id} item={i} step={d.steps?.get(i.id)} />
               ))}
             </Shelf>
           ))
@@ -313,7 +313,7 @@ function Shelf({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** A related title; with replace it opens in place of this page, so Back returns to where it was opened from. */
-function RelatedCard(p: { item: Item; wide?: boolean; replace?: boolean }) {
+function RelatedCard(p: { item: Item; step?: WatchStep; wide?: boolean; replace?: boolean }) {
   const { item, wide } = p;
   const play = usePlay();
   const nav = useNav();
@@ -321,6 +321,7 @@ function RelatedCard(p: { item: Item; wide?: boolean; replace?: boolean }) {
     <Card
       title={itemTitle(item)}
       line={relatedLine(item)}
+      step={p.step}
       art={artKey(item, wide)}
       shape={wide ? "wide" : "poster"}
       width={wide ? 224 : 120}
@@ -341,7 +342,7 @@ function Neighbors({ d }: { d: Detail }) {
     <div className="neighbors">
       {sides.map((s) => (
         <Shelf key={s.heading} title={s.heading}>
-          <RelatedCard wide replace item={s.item} />
+          <RelatedCard wide replace item={s.item} step={d.steps?.get(s.item.id)} />
         </Shelf>
       ))}
     </div>

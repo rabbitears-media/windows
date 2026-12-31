@@ -26,7 +26,13 @@ import {
   subtitles,
 } from "@rabbit-ears/core/format";
 import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
-import { containerStep, countsOf, markWatched, type WatchStep } from "@rabbit-ears/core/watched";
+import {
+  containerStep,
+  countsOf,
+  markWatched,
+  stepsOf,
+  type WatchStep,
+} from "@rabbit-ears/core/watched";
 import { showStep, stepOf, yearOf } from "./home";
 import type { Change } from "./model";
 import { episodeCount, episodesIn, seasonEpisodes, showProgressOf, showSeasons } from "./play-key";
@@ -52,6 +58,8 @@ export interface Detail {
   target?: { episode: Item; resume: boolean };
   /** A movie's collections and neighbors, an episode's neighbors; none when the server could not say. */
   related?: Schemas["ItemRelated"];
+  /** The watch step of each related title, by id; none when the server could not say. */
+  steps?: Map<string, WatchStep>;
   /** A movie's or episode's files; none when the server could not say. */
   files: MediaFile[];
 }
@@ -70,6 +78,31 @@ const related = (ctx: ViewerCtx, itemId: string, report: Report) =>
     report("detail.related", e);
     return undefined;
   });
+
+/** Every title the related answer offers: the collections' items, then Next and Previous. */
+const relatedItems = (r: Schemas["ItemRelated"] | undefined) =>
+  r
+    ? [...(r.collections ?? []).flatMap((c) => c.items), r.next, r.previous].filter(
+        (i): i is Item => !!i,
+      )
+    : [];
+
+/** The steps of the related titles, from one read of the profile's states; a read that fails is reported and left out. */
+async function relatedSteps(
+  ctx: ViewerCtx,
+  rel: Schemas["ItemRelated"] | undefined,
+  report: Report,
+) {
+  const items = relatedItems(rel);
+  if (!items.length) return undefined;
+  try {
+    const step = await stepsOf(ctx, items);
+    return new Map(items.map((i) => [i.id, step(i)]));
+  } catch (e) {
+    report("detail.steps", e);
+    return undefined;
+  }
+}
 
 const one = (w: WatchState | undefined) => new Map(w ? [[w.itemId, w]] : []);
 
@@ -145,7 +178,8 @@ export async function loadDetail(ctx: ViewerCtx, id: string, report: Report): Pr
         related(ctx, id, report),
         files(ctx, id, report),
       ]);
-      return { ...base, states: one(state), season, show, related: rel, files: fs };
+      const steps = await relatedSteps(ctx, rel, report);
+      return { ...base, states: one(state), season, show, related: rel, steps, files: fs };
     }
     default: {
       const [state, rel, fs] = await Promise.all([
@@ -153,7 +187,8 @@ export async function loadDetail(ctx: ViewerCtx, id: string, report: Report): Pr
         related(ctx, id, report),
         files(ctx, id, report),
       ]);
-      return { ...base, states: one(state), related: rel, files: fs };
+      const steps = await relatedSteps(ctx, rel, report);
+      return { ...base, states: one(state), related: rel, steps, files: fs };
     }
   }
 }
@@ -182,7 +217,7 @@ export function seasonTile(d: Detail, s: Item) {
 }
 
 const lists = (d: Detail, id: string) =>
-  [d.item, d.show, d.season, ...d.episodes].some((i) => i?.id === id);
+  [d.item, d.show, d.season, ...d.episodes, ...relatedItems(d.related)].some((i) => i?.id === id);
 
 /**
  * Whether change may be any show's on the page: a show's page from its
@@ -191,7 +226,7 @@ const lists = (d: Detail, id: string) =>
 export const anyShow = (d: Detail, change: Change) =>
   !!d.progress && !change.showId && !lists(d, change.id);
 
-/** Whether the page shows what change names: its title, an episode it lists, its show or season, or of a show any episode. */
+/** Whether the page shows what change names: its title, an episode it lists, a related title, its show or season, or of a show any episode. */
 export const shows = (d: Detail, change: Change) =>
   change.showId === d.item.id || lists(d, change.id) || anyShow(d, change);
 

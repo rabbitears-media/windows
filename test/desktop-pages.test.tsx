@@ -763,6 +763,31 @@ describe("SearchPage", () => {
 });
 
 describe("DetailPage related titles", () => {
+  it("marks a collection card and a neighbor by their watch steps, none once watched", async () => {
+    const movie = item("movie", { parsedTitle: "Sprite Fright" });
+    const sibling = item("movie", { parsedTitle: "Charge" });
+    const seen = item("movie", { parsedTitle: "Opener" });
+    const next = item("movie", { parsedTitle: "Finale" });
+    const { model } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}/related`]: {
+        collections: [{ collection: { id: "c1", name: "Sprites" }, items: [sibling, seen] }],
+        next,
+      },
+      [`GET ${STATES}`]: page([
+        state(sibling.id, { positionMs: 1, watchStep: 40 }),
+        state(seen.id, { watched: true, watchStep: 100 }),
+        state(next.id, { positionMs: 1, watchStep: 65 }),
+      ]),
+      "GET /media-files": page([]),
+    });
+    show(model, <DetailPage params={{ id: movie.id }} />);
+    expect(await screen.findByRole("button", { name: /^40% watched.* Charge$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Opener" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^65% watched.* Finale$/ })).toBeTruthy();
+  });
+
   it("pushes a collection card over the page and replaces it for Next", async () => {
     const movie = item("movie", { parsedTitle: "Sprite Fright" });
     const sibling = item("movie", { parsedTitle: "Charge" });
