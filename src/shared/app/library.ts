@@ -148,25 +148,33 @@ export const anyShow = (titles: Title[], change: Change) =>
   titles.some((t) => t.kind === "show") &&
   !titles.some((t) => t.id === change.id);
 
+/** The most named titles read one request each; a bulk mark names hundreds, which one list read answers in pages. */
+const PER_TITLE_READS = 10;
+
 /**
  * Each of titles a change names, read again: a movie's watch state, a show's
  * progress, named by the show or by its episode's or season's. For a change
- * that may be any show's, every show's progress is read again.
+ * that may be any show's, or that names more than a few titles, the whole list
+ * is read again.
  */
 export async function reread(ctx: ViewerCtx, titles: Title[], changes: Change[]): Promise<Title[]> {
   const named = new Set(changes.flatMap((c) => [c.id, c.showId]));
-  if (changes.some((c) => anyShow(titles, c))) {
+  const hit = titles.filter((t) => named.has(t.id));
+  const many = hit.length > PER_TITLE_READS;
+  if (changes.some((c) => anyShow(titles, c)) || (many && hit[0].kind === "show")) {
     const all = await showProgress(ctx);
     return titles.map((t) => ({ ...t, ...showWatch(all.get(t.id)) }));
   }
+  if (many) {
+    const all = await watchStates(ctx);
+    return hit.map((t) => ({ ...t, ...movieWatch(all.get(t.id), t.minutes) }));
+  }
   return Promise.all(
-    titles
-      .filter((t) => named.has(t.id))
-      .map(async (t) =>
-        t.kind === "show"
-          ? { ...t, ...showWatch(await showProgressFor(ctx, t.id)) }
-          : { ...t, ...movieWatch(await watchState(ctx, t.id), t.minutes) },
-      ),
+    hit.map(async (t) =>
+      t.kind === "show"
+        ? { ...t, ...showWatch(await showProgressFor(ctx, t.id)) }
+        : { ...t, ...movieWatch(await watchState(ctx, t.id), t.minutes) },
+    ),
   );
 }
 

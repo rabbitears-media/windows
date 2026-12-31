@@ -120,6 +120,44 @@ describe("reread", () => {
     expect(b).toBe(titles[1]);
   });
 
+  it("reads the whole list once, not each title, when a change names more movies than a few", async () => {
+    const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 100 };
+    const movies = Array.from({ length: 12 }, () => item("movie", { metadata: meta }));
+    const s = fakeServer({
+      "GET /items": page(movies),
+      [`GET ${STATES}`]: () => page([state(movies[3].id, { positionMs: 50 * 60000 })]),
+    });
+    const titles = await loadTitles(s.ctx, "movie", none);
+    s.calls.length = 0;
+    const fresh = await reread(
+      s.ctx,
+      titles,
+      movies.slice(0, 11).map((m) => ({ id: m.id })),
+    );
+    expect(s.calls.map((c) => c.path)).toEqual([STATES]);
+    expect(fresh.map((f) => f.id)).toEqual(movies.slice(0, 11).map((m) => m.id));
+    expect(fresh[3]).toMatchObject({ unwatched: 1, progress: 0.5 });
+    expect(fresh[4]).toMatchObject({ unwatched: 1, step: 0 });
+  });
+
+  it("reads every show's progress once, not each show's, when a change names more shows than a few", async () => {
+    const shows = Array.from({ length: 12 }, () => item("show"));
+    const done = { showId: shows[2].id, seasons: 1, episodes: 4, unwatched: 0, inProgress: false };
+    const s = fakeServer({
+      "GET /items": page(shows),
+      [`GET ${PROGRESS}`]: () => page([done]),
+    });
+    const titles = await loadTitles(s.ctx, "show", none);
+    s.calls.length = 0;
+    const fresh = await reread(
+      s.ctx,
+      titles,
+      shows.slice(0, 11).map((m) => ({ id: m.id })),
+    );
+    expect(s.calls.map((c) => c.path)).toEqual([PROGRESS]);
+    expect(patch(titles, fresh)[2]).toMatchObject({ id: shows[2].id, unwatched: 0, step: 100 });
+  });
+
   it("reads again one show's progress by its episode's show, or all of it from a server without one show's", async () => {
     const watched = item("show");
     const other = item("show");
