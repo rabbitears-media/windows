@@ -23,6 +23,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot '../sign.ps1')
+. (Join-Path $PSScriptRoot '../package-common.ps1')
 
 $shell = $PSScriptRoot
 $repo = (Resolve-Path (Join-Path $shell '../..')).Path
@@ -35,34 +36,8 @@ if (-not (Test-Path (Join-Path $dist 'xbox.html'))) {
     throw "dist/xbox.html is missing: build the web app first (make build)"
 }
 
-# The page, served to the WebView2 from the package's web/ folder.
-$web = Join-Path $shell 'web'
-if (Test-Path $web) { Remove-Item $web -Recurse -Force }
-Copy-Item $dist $web -Recurse
+Copy-Dist $dist (Join-Path $shell 'web')
 
-# The logo: goldenrod rabbit-ear antennas on a TV, on the app's dark ground.
-Add-Type -AssemblyName System.Drawing
-function New-Logo([string]$Path, [int]$Width, [int]$Height) {
-    $bitmap = [System.Drawing.Bitmap]::new($Width, $Height)
-    $g = [System.Drawing.Graphics]::FromImage($bitmap)
-    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $g.Clear([System.Drawing.Color]::FromArgb(0x1c, 0x1c, 0x1e))
-    $size = [Math]::Min($Width, $Height) * 0.6
-    $pen = [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(0xf2, 0xb3, 0x3d), [float][Math]::Max(1, $size * 0.07))
-    $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-    $x = $Width / 2
-    $top = ($Height - $size) / 2
-    $screen = $top + $size * 0.38
-    $g.DrawRectangle($pen, [float]($x - $size / 2), [float]$screen, [float]$size, [float]($size * 0.62))
-    $g.DrawLine($pen, [float]$x, [float]$screen, [float]($x - $size * 0.28), [float]$top)
-    $g.DrawLine($pen, [float]$x, [float]$screen, [float]($x + $size * 0.28), [float]$top)
-    $pen.Dispose()
-    $g.Dispose()
-    $bitmap.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
-    $bitmap.Dispose()
-}
 $assets = Join-Path $shell 'Assets'
 New-Item $assets -ItemType Directory -Force | Out-Null
 $logos = @{
@@ -79,10 +54,7 @@ foreach ($name in $logos.Keys) {
     }
 }
 
-$semver = (Get-Content (Join-Path $repo 'package.json') -Raw | ConvertFrom-Json).version
-$major, $minor = $semver.Split('.')[0..1]
-$commits = (git -C $repo rev-list --count HEAD).Trim()
-$version = "$major.$minor.$commits.0"
+$version = Get-PackageVersion $repo
 Write-Host "Version $version ($Mode)"
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -113,17 +85,9 @@ if ($Mode -eq 'SideloadOnly') {
     Write-Host "Publisher $($certificate.Publisher)"
 }
 
-# Stamped for this build only, so the committed manifest stays as written.
-$original = Get-Content $manifest -Raw
-try {
-    [xml]$xml = $original
-    $xml.Package.Identity.Version = $version
-    if ($certificate) { $xml.Package.Identity.Publisher = $certificate.Publisher }
-    $xml.Save($manifest)
+Use-StampedManifest $manifest $version $certificate {
     if (Test-Path $out) { Remove-Item $out -Recurse -Force }
     & $msbuild $project /restore /nologo /verbosity:minimal @properties
-} finally {
-    Set-Content $manifest $original -NoNewline
 }
 
 Write-Host "--- $out"

@@ -28,6 +28,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot '../sign.ps1')
+. (Join-Path $PSScriptRoot '../package-common.ps1')
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $Shell = $PSScriptRoot
@@ -52,45 +53,7 @@ function Find-SdkTool([string] $Tool) {
     $found
 }
 
-# The mark on the brand ground: a pair of rabbit-ears antenna rods on their dome.
-function New-Logo([string] $Path, [int] $Width, [int] $Height, [double] $Mark, [bool] $Plated) {
-    $ground = [System.Drawing.ColorTranslator]::FromHtml('#1c1c1e')
-    $gold = [System.Drawing.ColorTranslator]::FromHtml('#f2b33d')
-    $bitmap = [System.Drawing.Bitmap]::new($Width, $Height)
-    $g = [System.Drawing.Graphics]::FromImage($bitmap)
-    try {
-        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-        $g.Clear($(if ($Plated) { $ground } else { [System.Drawing.Color]::Transparent }))
-        $s = [Math]::Min($Width, $Height) * $Mark
-        $cx = $Width / 2
-        $cy = $Height / 2
-        $bottom = $cy + 0.40 * $s
-        $r = 0.24 * $s
-        $tipX = 0.30 * $s
-        $tipY = $cy - 0.34 * $s
-        $tip = 0.075 * $s
-        $brush = [System.Drawing.SolidBrush]::new($gold)
-        $pen = [System.Drawing.Pen]::new($gold, [float](0.08 * $s))
-        $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-        foreach ($side in -1, 1) {
-            $x = $cx + $side * $tipX
-            $g.DrawLine($pen, [float]$cx, [float]($bottom - 0.5 * $r), [float]$x, [float]$tipY)
-            $g.FillEllipse($brush, [float]($x - $tip), [float]($tipY - $tip), [float](2 * $tip), [float](2 * $tip))
-        }
-        $g.FillPie($brush, [float]($cx - $r), [float]($bottom - $r), [float](2 * $r), [float](2 * $r), [float]180, [float]180)
-        $pen.Dispose()
-        $brush.Dispose()
-        $bitmap.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
-    }
-    finally {
-        $g.Dispose()
-        $bitmap.Dispose()
-    }
-}
-
 function New-Assets([string] $Folder) {
-    Add-Type -AssemblyName System.Drawing
     Remove-Item $Folder -Recurse -Force -ErrorAction SilentlyContinue
     New-Item $Folder -ItemType Directory | Out-Null
     foreach ($scale in 100, 200) {
@@ -112,10 +75,7 @@ if (-not (Test-Path (Join-Path $Dist 'desktop.html'))) {
     throw "dist/desktop.html is missing: run 'make build' first."
 }
 
-$package = Get-Content (Join-Path $Root 'package.json') -Raw | ConvertFrom-Json
-$majorMinor = ($package.version -split '\.')[0..1] -join '.'
-$commits = (git -C $Root rev-list --count HEAD).Trim()
-$Version = "$majorMinor.$commits.0"
+$Version = Get-PackageVersion $Root
 
 $makeAppx = Find-SdkTool 'makeappx.exe'
 $signTool = Find-SdkTool 'signtool.exe'
@@ -133,25 +93,16 @@ if ($Mode -eq 'SideloadOnly') {
 Remove-Item $Out, $Stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item $Out, $Stage -ItemType Directory | Out-Null
 
-$web = Join-Path $Shell 'web'
-Remove-Item $web -Recurse -Force -ErrorAction SilentlyContinue
-Copy-Item $Dist $web -Recurse
+Copy-Dist $Dist (Join-Path $Shell 'web')
 New-Assets (Join-Path $Shell 'Assets')
 
-# The committed manifest keeps its placeholders; the stamped copy lives only for the build.
-$original = Get-Content $Manifest -Raw
-try {
-    [xml]$xml = $original
-    $xml.Package.Identity.Version = $Version
-    if ($certificate) { $xml.Package.Identity.Publisher = $certificate.Publisher }
-    $xml.Save($Manifest)
-
+$bundleDir = Join-Path $Stage 'bundle'
+New-Item $bundleDir -ItemType Directory | Out-Null
+Use-StampedManifest $Manifest $Version $certificate {
     Push-Location $Shell
     try {
         # global.json, here, picks the SDK.
         Write-Host ".NET SDK $(dotnet --version)"
-        $bundleDir = Join-Path $Stage 'bundle'
-        New-Item $bundleDir -ItemType Directory | Out-Null
         foreach ($target in $Architectures) {
             $packageDir = Join-Path $Stage $target.Arch
             dotnet build "$Name.csproj" --nologo -c Release -r "win-$($target.Arch)" `
@@ -175,9 +126,6 @@ try {
     finally {
         Pop-Location
     }
-}
-finally {
-    Set-Content $Manifest $original -NoNewline
 }
 
 $bundle = Join-Path $Out "${Name}_$Version.msixbundle"
