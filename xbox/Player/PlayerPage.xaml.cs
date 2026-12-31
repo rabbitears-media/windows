@@ -20,6 +20,7 @@ namespace RabbitEars.Xbox;
 public sealed partial class PlayerPage : PlaybackPage
 {
     private double? scrub;
+    private bool asking;
 
     public PlayerPage()
     {
@@ -36,7 +37,7 @@ public sealed partial class PlayerPage : PlaybackPage
 
     protected override bool PanelOpen => Panel.Visibility == Visibility.Visible;
 
-    protected override bool HoldsControls => base.HoldsControls || scrub is not null;
+    protected override bool HoldsControls => base.HoldsControls || scrub is not null || asking;
 
     private Button FirstTab => new[] { AudioTab, SubtitlesTab, QualityTab, ChaptersTab }.First(t => t.Visibility == Visibility.Visible);
 
@@ -77,6 +78,34 @@ public sealed partial class PlayerPage : PlaybackPage
                 else if (ViewModel.SkipLabel is null && SkipButton.FocusState != FocusState.Unfocused) FocusSoon(SeekBar);
                 break;
         }
+    }
+
+    private void OnFailureBack(object sender, RoutedEventArgs e) => BackOut();
+
+    /// <summary>B and the failure's Back: while others still watch together, it asks first, Keep Watching by default and on B.</summary>
+    protected override async void BackOut()
+    {
+        if (asking) return;
+        if (ViewModel.Together?.StillWatching is not { } text)
+        {
+            base.BackOut();
+            return;
+        }
+        asking = true;
+        var dialog = new ContentDialog
+        {
+            Title = "Leaving the player",
+            Content = text,
+            CloseButtonText = "Keep Watching",
+            PrimaryButtonText = "Leave Watch Together",
+            SecondaryButtonText = "End for All",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        var answer = await dialog.ShowAsync();
+        asking = false;
+        // End for All stops this device's sync first, so the close that follows leaves nothing more to send.
+        if (answer == ContentDialogResult.Secondary) ViewModel.Together?.EndForAllCommand.Execute(null);
+        if (answer != ContentDialogResult.None) base.BackOut();
     }
 
     private void OnSeekFocus(object sender, RoutedEventArgs e) => ClosePanel();
