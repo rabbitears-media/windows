@@ -46,3 +46,13 @@ describe("the player's Play button", () => {
     expect(big.filter((s) => !s.includes(".player-overlay:not(.hidden)"))).toEqual([]);
   });
 });
+
+describe("the toolbar Search field", () => {
+  it("draws its focus ring after the rule that clears the input outline", () => {
+    const theme = readFileSync("src/desktop/theme.css", "utf8");
+    const cleared = theme.indexOf(".search input {");
+    const ring = theme.search(/\.search input:focus-visible \{[^}]*outline:\s*2px solid/);
+    expect(cleared).toBeGreaterThan(-1);
+    expect(ring).toBeGreaterThan(cleared);
+  });
+});
