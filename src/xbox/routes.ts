@@ -1,7 +1,7 @@
 // Every screen the shell shows, by tab and by pushed route name.
 import type { ComponentType } from "react";
 import type { Params } from "./nav";
-import { DetailScreen, SeasonScreen } from "./screens/detail";
+import { DetailScreen } from "./screens/detail";
 import { HomeScreen } from "./screens/home";
 import { LibraryScreen } from "./screens/library";
 import { PlayerScreen } from "./screens/player";
@@ -28,6 +28,5 @@ export const TABS: Tab[] = [
 /** Screens pushed over the shell by name; params carry ids as canonical strings. */
 export const ROUTES: Record<string, Screen> = {
   detail: DetailScreen,
-  season: SeasonScreen,
   player: PlayerScreen,
 };

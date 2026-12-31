@@ -9,7 +9,7 @@ import { NavContext, type Nav } from "../src/desktop/nav";
 import { DetailPage } from "../src/desktop/screens/detail";
 import { HomePage } from "../src/desktop/screens/home";
 import { ModelProvider } from "../src/shared/ui/model-context";
-import { DetailScreen, SeasonScreen } from "../src/xbox/screens/detail";
+import { DetailScreen } from "../src/xbox/screens/detail";
 import { HomeScreen } from "../src/xbox/screens/home";
 import {
   PROFILE,
@@ -51,12 +51,9 @@ function desktop(model: Parameters<typeof ModelProvider>[0]["model"], ui: ReactE
 afterEach(cleanup);
 
 describe.each(["xbox", "desktop"] as const)("an episode's art on %s", (app) => {
-  const draw = (model: Parameters<typeof desktop>[0], id: string, season = false) =>
+  const draw = (model: Parameters<typeof desktop>[0], id: string) =>
     app === "xbox"
-      ? renderScreen(
-          model,
-          season ? <SeasonScreen params={{ id }} /> : <DetailScreen params={{ id }} />,
-        )
+      ? renderScreen(model, <DetailScreen params={{ id }} />)
       : desktop(model, <DetailPage params={{ id }} />);
 
   it("is its still on its own page and on its neighbors' tiles", async () => {
@@ -84,7 +81,7 @@ describe.each(["xbox", "desktop"] as const)("an episode's art on %s", (app) => {
       "GET /items": page([e1, e2]),
       [`GET ${STATES}`]: page([]),
     });
-    draw(s.model, season.id, true);
+    draw(s.model, season.id);
     await screen.findByRole("button", { name: /^1\. /, hidden: true });
     await waitFor(() => expect(drawn(s.calls).length).toBeGreaterThanOrEqual(2));
     const art = drawn(s.calls);

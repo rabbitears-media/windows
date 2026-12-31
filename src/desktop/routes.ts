@@ -1,6 +1,6 @@
 // The sidebar's pages and the pages pushed over them, by name.
 import type { ComponentType } from "react";
-import { DetailPage, SeasonPage } from "./screens/detail";
+import { DetailPage } from "./screens/detail";
 import { HomePage } from "./screens/home";
 import { LibraryPage } from "./screens/library";
 import { PlayerPage } from "./screens/player";
@@ -29,7 +29,6 @@ export const SECTIONS: Section[] = [
 export const ROUTES: Record<string, Page> = {
   search: SearchPage,
   detail: DetailPage,
-  season: SeasonPage,
   player: PlayerPage,
 };
 

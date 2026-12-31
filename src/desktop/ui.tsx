@@ -95,7 +95,7 @@ export function PlayButton({ label, onPlay }: { label: string; onPlay: () => voi
 /** Plays a request, or what a title's Play plays; `alone`, as Search plays, lets nothing follow it. */
 export const usePlay = (alone?: boolean) => usePlayOn(useNav(), "play.title", alone);
 
-/** Opens a title's page: a season's own, else its details. */
+/** Opens a title's details. */
 export const useOpen = () => opener(useNav());
 
 /** What load reads, read again by reload; failed once a read fails, reported under context. */

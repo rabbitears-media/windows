@@ -122,9 +122,6 @@ export function DetailScreen({ params }: { params: Params }) {
   }
 }
 
-/** A season opened by its own route is a Detail of that season. */
-export const SeasonScreen = DetailScreen;
-
 /** Scrolls the page to its top, so a focused header control shows the header whole. */
 const TopContext = createContext<() => void>(() => {});
 

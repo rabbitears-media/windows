@@ -151,5 +151,5 @@ export function useFirstFocus(key: string | undefined) {
 /** Plays a request, or what a title's Play plays; `alone`, as Search plays, lets nothing follow it. */
 export const usePlay = (alone?: boolean) => usePlayOn(useNav(), "play.key", alone);
 
-/** Opens a title's page: a season's own, else its details. */
+/** Opens a title's details. */
 export const useOpen = () => opener(useNav());

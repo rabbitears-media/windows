@@ -109,9 +109,6 @@ export function DetailPage({ params }: { params: Params }) {
   );
 }
 
-/** A season opened by its own route is a Detail of that season. */
-export const SeasonPage = DetailPage;
-
 function Header(p: {
   eyebrow?: Item[];
   title: string;

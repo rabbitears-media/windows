@@ -23,7 +23,7 @@ import {
   type Track,
 } from "../src/shared/app/detail";
 import { dispatch } from "../src/xbox/nav";
-import { DetailScreen, SeasonScreen } from "../src/xbox/screens/detail";
+import { DetailScreen } from "../src/xbox/screens/detail";
 import {
   PROFILE,
   browsing,
@@ -607,7 +607,7 @@ describe("DetailScreen", () => {
     renderScreen(s.model, createElement(DetailScreen, { params: { id: movie.id } }));
     expect(await screen.findByLabelText("30% watched")).toBeTruthy();
     cleanup();
-    renderScreen(s.model, createElement(SeasonScreen, { params: { id: season.id } }));
+    renderScreen(s.model, createElement(DetailScreen, { params: { id: season.id } }));
     expect(await screen.findByLabelText("40% watched")).toBeTruthy();
   });
 
@@ -634,7 +634,7 @@ describe("DetailScreen", () => {
     });
     const { pushes } = renderScreen(
       s.model,
-      createElement(SeasonScreen, { params: { id: season.id } }),
+      createElement(DetailScreen, { params: { id: season.id } }),
     );
     await screen.findByText("1. Llama Drama");
     expect(screen.getByText("Season 1")).toBeTruthy();

@@ -25,6 +25,5 @@ export function usePlayOn(nav: Nav, context: string, alone?: boolean) {
   };
 }
 
-/** Opens a title's page: a season's own, else its details. */
-export const opener = (nav: Nav) => (item: Pick<Item, "id" | "kind">) =>
-  nav.push(item.kind === "season" ? "season" : "detail", { id: item.id });
+/** Opens a title's details. */
+export const opener = (nav: Nav) => (item: Pick<Item, "id">) => nav.push("detail", { id: item.id });

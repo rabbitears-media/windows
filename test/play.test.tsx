@@ -51,13 +51,12 @@ describe("usePlayOn", () => {
 });
 
 describe("opener", () => {
-  it("opens a season's own page and any other title's details", () => {
+  it("opens any title's details, a season's too", () => {
     const pushes: unknown[] = [];
     const open = opener({ push: (route, params) => pushes.push({ route, params }) });
-    open({ id: "s", kind: "season" });
-    open({ id: "m", kind: "movie" });
+    for (const title of [item("season", { id: "s" }), item("movie", { id: "m" })]) open(title);
     expect(pushes).toEqual([
-      { route: "season", params: { id: "s" } },
+      { route: "detail", params: { id: "s" } },
       { route: "detail", params: { id: "m" } },
     ]);
   });
