@@ -11,6 +11,8 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <PublishAot>true</PublishAot>
     <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <!-- The WinRT interop CsWinRT generates for AOT uses unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Platforms>x64</Platforms>
     <!-- Xbox is x64 only; ahead-of-time compilation needs the one runtime named. -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
