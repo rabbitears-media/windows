@@ -33,22 +33,21 @@ public static class StationText
         TimeZoneInfo.ConvertTime(at, zone).ToString("h:mm tt", CultureInfo.InvariantCulture);
 
     /// <summary>The tile's caption: what is on and next, what is next, or when it is back.</summary>
-    public static IReadOnlyList<string> Lines(StationOnAir onAir, PlaylistKind kind, TimeZoneInfo zone, DateTimeOffset now) =>
+    public static IReadOnlyList<string> Lines(StationOnAir onAir, PlaylistKind? kind, TimeZoneInfo zone, DateTimeOffset now) =>
         onAir.Status == StationStatus.On_air
             ? [.. new[] { onAir.Now is { } on ? $"On now: {Title(on)}" : null, Next(onAir, kind, zone) }.OfType<string>()]
             : [Waiting(onAir, zone, now)];
 
-    /// <summary>"Next: Salt and Ember at 4:00 PM"; a song has no time, since songs run back to back.</summary>
-    public static string? Next(StationOnAir onAir, PlaylistKind kind, TimeZoneInfo zone) =>
+    /// <summary>"Next: Salt and Ember at 4:00 PM"; a song has no time, since songs run back to back, nor has a program the server gave none.</summary>
+    public static string? Next(StationOnAir onAir, PlaylistKind? kind, TimeZoneInfo zone) =>
         onAir.Next is not { } next ? null
-        : kind == PlaylistKind.Music ? $"Next: {Title(next)}"
-        : $"Next: {Title(next)} at {Time(next.StartsAt ?? default, zone)}";
+        : kind == PlaylistKind.Music || next.StartsAt is not { } at ? $"Next: {Title(next)}"
+        : $"Next: {Title(next)} at {Time(at, zone)}";
 
     /// <summary>What shows when nothing plays: what is next and when between programs, when the station is back off schedule.</summary>
     public static string Waiting(StationOnAir onAir, TimeZoneInfo zone, DateTimeOffset now)
     {
-        if (onAir.Next is not { } next) return "Off the air";
-        var starts = next.StartsAt ?? default;
+        if (onAir.Next is not { StartsAt: { } starts } next) return "Off the air";
         if (onAir.Status != StationStatus.Off_schedule) return $"Up next at {Time(starts, zone)}: {Title(next)}";
         var (day, today) = (TimeZoneInfo.ConvertTime(starts, zone), TimeZoneInfo.ConvertTime(now, zone));
         var name = day.Date == today.Date ? "today" : day.ToString("dddd", CultureInfo.InvariantCulture);

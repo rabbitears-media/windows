@@ -1,9 +1,9 @@
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Stations;
 
 namespace RabbitEars.Core.Playback;
 
@@ -148,7 +148,7 @@ public sealed partial class StationPlayerViewModel : PlaybackViewModel
             OffAir = true;
             // The refusal carries only when; the station says whether that is a gap or off schedule, and what is next.
             if (await ReadAsync() is { } fresh) Show(fresh);
-            WaitingLine = onAir is { } now ? StationText.Waiting(now, Time) : "Off the air";
+            WaitingLine = onAir is { } now ? StationText.Waiting(now, Time.LocalTimeZone, Time.GetUtcNow()) : "Off the air";
             Wake(f.ResumesAt);
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -190,7 +190,7 @@ public sealed partial class StationPlayerViewModel : PlaybackViewModel
     private void Show(StationOnAir now)
     {
         onAir = now;
-        Subtitle = StationText.Lines(now, station?.Kind, Time).FirstOrDefault();
+        Subtitle = StationText.Lines(now, station?.Kind, Time.LocalTimeZone, Time.GetUtcNow()).FirstOrDefault();
         Moved(0);
     }
 
@@ -279,43 +279,4 @@ public sealed partial class StationPlayerViewModel : PlaybackViewModel
         waker?.Cancel();
         base.Shutdown();
     }
-}
-
-/// <summary>The words of a station's player. Times are this device's; the server's clock decided them.</summary>
-internal static class StationText
-{
-    /// <summary>A song by its artist, an episode by its show and code, a movie with its edition, a video by its title.</summary>
-    public static string Title(StationProgram program)
-    {
-        if (program.Song is { } song) return Words.Join(song.Title, song.ArtistName);
-        if (program.Video is { } video) return video.Title ?? "";
-        if (program.Item is not { } item) return "";
-        if (program.Show is { } show) return Words.Join(Titles.Title(show), Titles.EpisodeCode(item));
-        return Words.Join(Titles.Title(item), program.EditionName);
-    }
-
-    /// <summary>What is on and next, or what is next and when, or when the station is back.</summary>
-    public static IReadOnlyList<string> Lines(StationOnAir onAir, PlaylistKind? kind, TimeProvider time)
-    {
-        if (onAir.Status != StationStatus.On_air) return [Waiting(onAir, time)];
-        List<string> lines = [];
-        if (onAir.Now is { } now) lines.Add($"On now: {Title(now)}");
-        if (onAir.Next is { } next)
-            lines.Add(kind == PlaylistKind.Music || next.StartsAt is not { } at ? $"Next: {Title(next)}" : $"Next: {Title(next)} at {Clock(at, time)}");
-        return lines;
-    }
-
-    /// <summary>The identity screen's line: what is next and when between programs, when the station is back off schedule.</summary>
-    public static string Waiting(StationOnAir onAir, TimeProvider time)
-    {
-        if (onAir.Next is not { StartsAt: { } at } next) return "Off the air";
-        if (onAir.Status != StationStatus.Off_schedule) return $"Up next at {Clock(at, time)}: {Title(next)}";
-        var local = TimeZoneInfo.ConvertTime(at, time.LocalTimeZone);
-        var today = TimeZoneInfo.ConvertTime(time.GetUtcNow(), time.LocalTimeZone).Date;
-        var day = local.Date == today ? "today" : local.DayOfWeek.ToString();
-        return $"Back {day} at {Clock(at, time)}";
-    }
-
-    private static string Clock(DateTimeOffset at, TimeProvider time) =>
-        TimeZoneInfo.ConvertTime(at, time.LocalTimeZone).ToString("h:mm tt", CultureInfo.InvariantCulture);
 }

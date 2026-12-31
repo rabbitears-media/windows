@@ -142,28 +142,4 @@ public class StationPlayerViewModelTests
         Assert.True(time.GetUtcNow() >= Start.AddSeconds(30));
         Assert.Single(server.Sent("DELETE", "/playback/sessions/{id}"));
     }
-
-    private static StationProgram Scheduled(string title, DateTimeOffset starts) =>
-        new() { Item = new Item { Metadata = new ItemMetadata { Title = title } }, StartsAt = starts, EndsAt = starts.AddHours(1) };
-
-    [Fact]
-    public void AStationOffScheduleSaysWhenItIsBack()
-    {
-        var time = new ManualTime(new DateTimeOffset(2026, 12, 31, 18, 0, 0, TimeSpan.Zero));
-        var tomorrow = new StationOnAir { Status = StationStatus.Off_schedule, Next = Scheduled("Lantern", new(2027, 1, 1, 20, 0, 0, TimeSpan.Zero)) };
-        var tonight = new StationOnAir { Status = StationStatus.Off_schedule, Next = Scheduled("Lantern", new(2026, 12, 31, 20, 0, 0, TimeSpan.Zero)) };
-        Assert.Equal("Back Friday at 8:00 PM", StationText.Waiting(tomorrow, time));
-        Assert.Equal("Back today at 8:00 PM", StationText.Waiting(tonight, time));
-        Assert.Equal("Off the air", StationText.Waiting(new StationOnAir { Status = StationStatus.Off_schedule }, time));
-    }
-
-    [Fact]
-    public void AMusicStationsNextSongHasNoTime()
-    {
-        var time = new ManualTime(new DateTimeOffset(2026, 12, 31, 18, 0, 0, TimeSpan.Zero));
-        var song = new StationProgram { Song = new MusicSong { Title = "Harbor", ArtistName = "The Gulls" }, StartsAt = time.GetUtcNow() };
-        var onAir = new StationOnAir { Status = StationStatus.On_air, Now = song, Next = song };
-        Assert.Equal(["On now: Harbor · The Gulls", "Next: Harbor · The Gulls"], StationText.Lines(onAir, PlaylistKind.Music, time));
-        Assert.Equal("Next: Harbor · The Gulls at 6:00 PM", StationText.Lines(onAir, PlaylistKind.Movies, time)[1]);
-    }
 }

@@ -92,4 +92,14 @@ public class StationTextTests
     [InlineData("20:00", "20:00", StationTiming.Hour, true)]
     public void ARangeHoldsAStartOnlyWhenABoundaryFallsInIt(string from, string to, StationTiming timing, bool holds) =>
         Assert.Equal(holds, StationEditViewModel.Holds(from, to, timing));
+
+    [Fact]
+    public void AKindThisClientDoesNotKnowAndAProgramWithoutAStartReadAsTimedAndUntimed()
+    {
+        var timed = Movie("Alien", "2026-12-31T16:00:00Z", "2026-12-31T17:00:00Z");
+        var untimed = new StationProgram { Item = timed.Item };
+        Assert.Equal("Next: Alien at 4:00 PM", StationText.Next(OnAir(StationStatus.On_air, next: timed), null, Utc));
+        Assert.Equal("Next: Alien", StationText.Next(OnAir(StationStatus.On_air, next: untimed), PlaylistKind.Movies, Utc));
+        Assert.Equal("Off the air", StationText.Waiting(OnAir(StationStatus.Between_programs, next: untimed), Utc, Now));
+    }
 }
