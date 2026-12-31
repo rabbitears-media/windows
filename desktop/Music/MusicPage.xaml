@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Music: Recently played above the tab's list, Albums, Artists or Songs, each with its sort and filters. -->
+<ui:ScreenPage
+    x:Class="RabbitEars.Desktop.MusicPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RabbitEars.Desktop"
+    xmlns:music="using:RabbitEars.Core.Music"
+    xmlns:ui="using:RabbitEars.Ui">
+    <ui:ScreenPage.Resources>
+        <Style x:Key="SongItem" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <DataTemplate x:Key="SongLine" x:DataType="music:SongRow">
+            <Grid Padding="0,6" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="40" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid
+                    Width="40"
+                    Height="40"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="4">
+                    <Image ui:Art.Url="{x:Bind Artwork}" Stretch="UniformToFill" />
+                </Grid>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock
+                        Foreground="{x:Bind local:ListLook.Accent(Playing)}"
+                        Text="{x:Bind Title}"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind Detail}"
+                        TextTrimming="CharacterEllipsis"
+                        Visibility="{x:Bind ui:Show.Text(Detail)}" />
+                </StackPanel>
+                <TextBlock
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    Text="{x:Bind Length}" />
+            </Grid>
+        </DataTemplate>
+        <!-- Scrolls with each tab's list, which keeps the list virtualized. -->
+        <DataTemplate x:Key="RecentHeader" x:DataType="music:MusicViewModel">
+            <StackPanel
+                Margin="0,0,0,16"
+                Spacing="8"
+                Visibility="{x:Bind ui:Show.Any(Recent.Count), Mode=OneWay}">
+                <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Recently played" />
+                <GridView
+                    IsItemClickEnabled="True"
+                    ItemClick="OpenCard"
+                    ItemContainerStyleSelector="{StaticResource CardSizes}"
+                    ItemTemplate="{StaticResource CardTemplate}"
+                    ItemsSource="{x:Bind Recent}"
+                    ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                    ScrollViewer.HorizontalScrollMode="Enabled"
+                    ScrollViewer.VerticalScrollMode="Disabled"
+                    SelectionMode="None">
+                    <GridView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <ItemsStackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </GridView.ItemsPanel>
+                </GridView>
+            </StackPanel>
+        </DataTemplate>
+    </ui:ScreenPage.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Margin="32,24,32,8" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                VerticalAlignment="Center"
+                Style="{StaticResource TitleTextBlockStyle}"
+                Text="Music" />
+            <SelectorBar
+                x:Name="Tabs"
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                SelectionChanged="ChooseTab">
+                <SelectorBarItem Text="Albums" />
+                <SelectorBarItem Text="Artists" />
+                <SelectorBarItem Text="Songs" />
+            </SelectorBar>
+            <TextBlock
+                Grid.Column="2"
+                VerticalAlignment="Center"
+                Foreground="{StaticResource SubtleTextBrush}"
+                Text="{x:Bind ViewModel.Caption, Mode=OneWay}" />
+            <DropDownButton
+                Grid.Column="3"
+                AutomationProperties.Name="Sort"
+                Visibility="{x:Bind ui:Show.Some(ViewModel.Sort), Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{x:Bind ViewModel.Sort.Chosen.Title, Mode=OneWay}" />
+                    <FontIcon
+                        FontFamily="{StaticResource IconFont}"
+                        FontSize="12"
+                        Glyph="&#xE8CB;"
+                        Visibility="{x:Bind ViewModel.Sort.Reversed, Mode=OneWay}" />
+                </StackPanel>
+                <DropDownButton.Flyout>
+                    <MenuFlyout Opening="FillSort" Placement="BottomEdgeAlignedRight" />
+                </DropDownButton.Flyout>
+            </DropDownButton>
+            <DropDownButton
+                Grid.Column="4"
+                AutomationProperties.Name="Filter"
+                Content="Filter">
+                <DropDownButton.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedRight">
+                        <StackPanel Width="260" Spacing="12">
+                            <CheckBox
+                                Content="Unwatched"
+                                IsChecked="{x:Bind ViewModel.Filters.Unwatched, Mode=TwoWay}"
+                                Visibility="{x:Bind ViewModel.Filters.OffersUnwatched, Mode=OneWay}" />
+                            <CheckBox
+                                Content="Favorites only"
+                                IsChecked="{x:Bind ViewModel.Filters.Favorites, Mode=TwoWay}"
+                                Visibility="{x:Bind ViewModel.Filters.OffersFavorites, Mode=OneWay}" />
+                            <ComboBox
+                                HorizontalAlignment="Stretch"
+                                Header="Genre"
+                                ItemsSource="{x:Bind ViewModel.Filters.Choices, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.Filters.Picked, Mode=OneWay}"
+                                SelectionChanged="ChoosePick"
+                                Visibility="{x:Bind ViewModel.Filters.OffersPick, Mode=OneWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="music:ListChoice">
+                                        <TextBlock Text="{x:Bind Name}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                    </Flyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+        </Grid>
+
+        <GridView
+            Grid.Row="1"
+            Padding="32,8,32,32"
+            ui:Paging.Of="{x:Bind ViewModel.Albums}"
+            Header="{x:Bind ViewModel}"
+            HeaderTemplate="{StaticResource RecentHeader}"
+            IsItemClickEnabled="True"
+            ItemClick="OpenCard"
+            ItemContainerStyleSelector="{StaticResource CardSizes}"
+            ItemTemplate="{StaticResource CardTemplate}"
+            ItemsSource="{x:Bind ViewModel.Albums.Items}"
+            SelectionMode="None"
+            Visibility="{x:Bind local:ListLook.On(ViewModel.Tab, 'Albums'), Mode=OneWay}" />
+        <GridView
+            Grid.Row="1"
+            Padding="32,8,32,32"
+            ui:Paging.Of="{x:Bind ViewModel.Artists}"
+            Header="{x:Bind ViewModel}"
+            HeaderTemplate="{StaticResource RecentHeader}"
+            IsItemClickEnabled="True"
+            ItemClick="OpenCard"
+            ItemContainerStyleSelector="{StaticResource CardSizes}"
+            ItemTemplate="{StaticResource CardTemplate}"
+            ItemsSource="{x:Bind ViewModel.Artists.Items}"
+            SelectionMode="None"
+            Visibility="{x:Bind local:ListLook.On(ViewModel.Tab, 'Artists'), Mode=OneWay}" />
+        <ListView
+            Grid.Row="1"
+            Padding="32,8,32,32"
+            ui:Paging.Of="{x:Bind ViewModel.Songs}"
+            Header="{x:Bind ViewModel}"
+            HeaderTemplate="{StaticResource RecentHeader}"
+            IsItemClickEnabled="True"
+            ItemClick="PlaySong"
+            ItemContainerStyle="{StaticResource SongItem}"
+            ItemTemplate="{StaticResource SongLine}"
+            ItemsSource="{x:Bind ViewModel.Songs.Items}"
+            SelectionMode="None"
+            Visibility="{x:Bind local:ListLook.On(ViewModel.Tab, 'Songs'), Mode=OneWay}" />
+
+        <ProgressRing
+            Grid.Row="1"
+            Width="48"
+            Height="48"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+        <StackPanel
+            Grid.Row="1"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="12"
+            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+            <TextBlock
+                HorizontalAlignment="Center"
+                Foreground="{StaticResource DangerBrush}"
+                Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                TextWrapping="Wrap" />
+            <Button
+                HorizontalAlignment="Center"
+                Click="Retry"
+                Content="Retry" />
+        </StackPanel>
+    </Grid>
+</ui:ScreenPage>

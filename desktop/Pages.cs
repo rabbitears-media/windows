@@ -9,6 +9,10 @@ public static class Pages
     {
         [typeof(PlayerRoute)] = typeof(PlayerPage),
         [typeof(StationPlayerRoute)] = typeof(StationPlayerPage),
+        [typeof(MusicRoute)] = typeof(MusicPage),
+        [typeof(ArtistRoute)] = typeof(ArtistPage),
+        [typeof(AlbumRoute)] = typeof(AlbumPage),
+        [typeof(NowPlayingRoute)] = typeof(NowPlayingPage),
     };
 
     public static Type For(Route route) =>
