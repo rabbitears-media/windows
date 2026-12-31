@@ -31,7 +31,7 @@ internal static class Pages
 /// listing replaces the rows only once its first page arrives, and an answer for a listing since
 /// replaced is dropped. A refresh re-reads as many rows as show and patches them in place.
 /// </summary>
-public sealed partial class PagedList<TRow>(Func<TRow, string> key) : ObservableObject
+public sealed partial class PagedList<TRow>(Func<TRow, string> key) : ObservableObject, IPaged
 {
     private Func<int, CancellationToken, Task<ListPage<TRow>>>? fetch;
     private int? next;

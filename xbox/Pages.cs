@@ -21,6 +21,15 @@ public static class Pages
         [typeof(StationRoute)] = typeof(StationPage),
         [typeof(PlaylistsRoute)] = typeof(PlaylistsPage),
         [typeof(PlaylistRoute)] = typeof(PlaylistPage),
+        [typeof(PlayerRoute)] = typeof(PlayerPage),
+        [typeof(StationPlayerRoute)] = typeof(StationPlayerPage),
+        [typeof(MusicRoute)] = typeof(MusicPage),
+        [typeof(ArtistRoute)] = typeof(ArtistPage),
+        [typeof(AlbumRoute)] = typeof(AlbumPage),
+        [typeof(NowPlayingRoute)] = typeof(NowPlayingPage),
+        [typeof(YouTubeRoute)] = typeof(YouTubePage),
+        [typeof(ChannelRoute)] = typeof(ChannelPage),
+        [typeof(VideoRoute)] = typeof(VideoPage),
     };
 
     public static Type For(Route route) =>

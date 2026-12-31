@@ -1,0 +1,162 @@
+using RabbitEars.Core;
+using RabbitEars.Core.Music;
+using RabbitEars.Core.Playback;
+using RabbitEars.Ui;
+using RabbitEars.Windows.Media;
+using Windows.ApplicationModel;
+using Windows.Graphics.Display.Core;
+using Windows.System;
+using Windows.UI.Core;
+using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Navigation;
+
+namespace RabbitEars.Xbox;
+
+/// <summary>
+/// A full-screen player over the shell. Before its screen appears it pauses the music and attaches
+/// the platform player with the display's facts; however it is left, it ends the session, disposes
+/// the player and shows the view model's notice. Its controls fade 5 s after the last press while
+/// they hold nothing open, and the first press after brings them back. B closes an open panel, else
+/// the player.
+/// </summary>
+public abstract class PlaybackPage : ScreenPage
+{
+    private readonly DispatcherTimer fade = new() { Interval = TimeSpan.FromSeconds(5) };
+    private MediaPlayerAdapter? adapter;
+    private bool left;
+
+    protected PlaybackPage()
+    {
+        fade.Tick += (_, _) => Fade();
+        PreviewKeyDown += Pressed;
+        Loaded += (_, _) => Anchor.Focus(FocusState.Programmatic);
+        Unloaded += (_, _) => _ = LeaveAsync();
+    }
+
+    private PlaybackViewModel Playback => (PlaybackViewModel)Screen!;
+
+    /// <summary>The page's MediaPlayerElement.</summary>
+    protected abstract MediaPlayerElement Surface { get; }
+
+    /// <summary>The controls that fade.</summary>
+    protected abstract UIElement Controls { get; }
+
+    /// <summary>Where focus rests while the controls are faded.</summary>
+    protected abstract Control Anchor { get; }
+
+    protected abstract bool PanelOpen { get; }
+
+    protected abstract void ClosePanel();
+
+    /// <summary>The controls stay while this holds: paused, a panel open, a scrub under way.</summary>
+    protected virtual bool HoldsControls => !Playback.IsPlaying || PanelOpen;
+
+    /// <summary>A press that acts on the faded controls as well as bringing them back, as A and the skips do.</summary>
+    protected virtual bool ActsWhileFaded(VirtualKey key) => false;
+
+    protected override void Appear(ScreenViewModel screen)
+    {
+        SystemNavigationManager.GetForCurrentView().BackRequested += OnBack;
+        Application.Current.EnteredBackground += OnBackground;
+        Application.Current.LeavingBackground += OnForeground;
+        fade.Start();
+        _ = StartAsync();
+    }
+
+    // The music opens paused before the video's session starts, so neither ends the other.
+    private async Task StartAsync()
+    {
+        await MusicPlayer.For(App.Session.SignedIn!).PauseAsync();
+        if (left) return;
+        adapter = new MediaPlayerAdapter();
+        Surface.SetMediaPlayer(adapter.MediaPlayer);
+        Playback.Attach(adapter, Facts());
+        await Playback.AppearAsync();
+    }
+
+    private static DeviceFacts Facts()
+    {
+        var mode = HdmiDisplayInformation.GetForCurrentView()?.GetCurrentDisplayMode();
+        return mode is null
+            ? new DeviceFacts(ClientName.Xbox, 1920, 1080, 60)
+            : new DeviceFacts(ClientName.Xbox, (int)mode.ResolutionWidthInRawPixels, (int)mode.ResolutionHeightInRawPixels, mode.RefreshRate, mode.IsSmpte2084Supported);
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        _ = LeaveAsync();
+    }
+
+    // Left by the view model's own Back, LeaveAsync has already run and answers at once.
+    private async Task LeaveAsync()
+    {
+        if (left) return;
+        left = true;
+        fade.Stop();
+        SystemNavigationManager.GetForCurrentView().BackRequested -= OnBack;
+        Application.Current.EnteredBackground -= OnBackground;
+        Application.Current.LeavingBackground -= OnForeground;
+        if (Playback.Notice is { } notice) Toasts.Show(notice);
+        await Playback.LeaveAsync();
+        adapter?.Dispose();
+    }
+
+    private void OnBack(object? sender, BackRequestedEventArgs e)
+    {
+        e.Handled = true;
+        if (PanelOpen)
+        {
+            ClosePanel();
+            Anchor.Focus(FocusState.Programmatic);
+        }
+        else Playback.CloseCommand.Execute(null);
+    }
+
+    private void OnBackground(object sender, EnteredBackgroundEventArgs e) =>
+        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, Playback.Suspend);
+
+    private void OnForeground(object sender, LeavingBackgroundEventArgs e) =>
+        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, Playback.Resume);
+
+    private void Pressed(object sender, KeyRoutedEventArgs e)
+    {
+        fade.Stop();
+        fade.Start();
+        if (Controls.Visibility != Visibility.Visible || Controls.Opacity > 0) return;
+        Controls.Opacity = 1;
+        // Focus rests on the anchor while faded: a move would land on a control the viewer cannot see.
+        // B passes, as handling it would stop the system's Back.
+        if (!ActsWhileFaded(e.Key) && e.Key is not (VirtualKey.GamepadB or VirtualKey.Escape)) e.Handled = true;
+    }
+
+    private void Fade()
+    {
+        if (HoldsControls) return;
+        fade.Stop();
+        Controls.Opacity = 0;
+        if (Controls.Visibility == Visibility.Visible) Anchor.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>Brings the controls back and restarts their fade, as a press does.</summary>
+    protected void ShowControls()
+    {
+        Controls.Opacity = 1;
+        fade.Stop();
+        fade.Start();
+    }
+
+    /// <summary>Focuses target once a binding just changed has shown it.</summary>
+    protected void FocusSoon(Control target) =>
+        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => target.Focus(FocusState.Programmatic));
+
+    protected static bool IsLeft(VirtualKey key) => key is VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft;
+
+    protected static bool IsRight(VirtualKey key) => key is VirtualKey.Right or VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight;
+
+    protected static bool IsDown(VirtualKey key) => key is VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown;
+
+    protected static bool IsSelect(VirtualKey key) => key is VirtualKey.GamepadA or VirtualKey.Enter or VirtualKey.Space;
+}

@@ -1,0 +1,227 @@
+<ui:ScreenPage
+    x:Class="RabbitEars.Xbox.NowPlayingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RabbitEars.Xbox"
+    xmlns:music="using:RabbitEars.Core.Music"
+    xmlns:ui="using:RabbitEars.Ui">
+    <ui:ScreenPage.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <local:MediaStyles />
+            </ResourceDictionary.MergedDictionaries>
+            <DataTemplate x:Key="QueueTemplate" x:DataType="music:QueueRow">
+                <Grid Padding="0,8" ColumnSpacing="20">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="72" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid
+                        Width="72"
+                        Height="72"
+                        Background="{StaticResource RaisedBrush}"
+                        CornerRadius="6">
+                        <Image ui:Art.Url="{x:Bind Artwork}" Stretch="UniformToFill" />
+                    </Grid>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock
+                            FontSize="28"
+                            Foreground="{StaticResource TextBrush}"
+                            MaxLines="1"
+                            Text="{x:Bind Title}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            FontSize="24"
+                            Foreground="{StaticResource SubtleTextBrush}"
+                            MaxLines="1"
+                            Text="{x:Bind Artist}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        FontSize="26"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind Length}" />
+                </Grid>
+            </DataTemplate>
+        </ResourceDictionary>
+    </ui:ScreenPage.Resources>
+    <Grid>
+        <Grid
+            Padding="96,0,96,48"
+            ColumnSpacing="64"
+            Visibility="{x:Bind ui:Show.If(ViewModel.Player.HasSong), Mode=OneWay}"
+            XYFocusKeyboardNavigation="Enabled">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="720" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Spacing="16">
+                <Grid
+                    Width="480"
+                    Height="480"
+                    HorizontalAlignment="Left"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="12">
+                    <Image ui:Art.Url="{x:Bind ViewModel.Player.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
+                </Grid>
+                <TextBlock
+                    FontSize="40"
+                    FontWeight="Bold"
+                    Foreground="{StaticResource TextBrush}"
+                    MaxLines="2"
+                    Text="{x:Bind ViewModel.Player.Title, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button
+                        Padding="0,4"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Command="{x:Bind ViewModel.OpenArtistCommand}"
+                        Content="{x:Bind ViewModel.Player.Artist, Mode=OneWay}"
+                        FontSize="28"
+                        Foreground="{StaticResource GoldBrush}" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Style="{StaticResource LineText}"
+                        Text="·" />
+                    <Button
+                        Padding="0,4"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Command="{x:Bind ViewModel.OpenAlbumCommand}"
+                        Content="{x:Bind ViewModel.Player.Album, Mode=OneWay}"
+                        FontSize="28"
+                        Foreground="{StaticResource GoldBrush}" />
+                </StackPanel>
+                <TextBlock
+                    FontSize="24"
+                    Style="{StaticResource LineText}"
+                    Text="{x:Bind ViewModel.Player.PlayingFrom, Mode=OneWay}" />
+                <ProgressBar
+                    Height="8"
+                    MinHeight="8"
+                    Margin="0,8,0,0"
+                    Background="#4DFFFFFF"
+                    Foreground="{StaticResource GoldBrush}"
+                    Maximum="1"
+                    Value="{x:Bind ViewModel.Player.Fraction, Mode=OneWay}" />
+                <Grid>
+                    <TextBlock
+                        FontSize="24"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind ViewModel.Player.PositionText, Mode=OneWay}" />
+                    <TextBlock
+                        HorizontalAlignment="Right"
+                        FontSize="24"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind ViewModel.Player.RemainingText, Mode=OneWay}" />
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <Button
+                        AutomationProperties.Name="Previous"
+                        Command="{x:Bind ViewModel.Player.PreviousCommand}"
+                        Style="{StaticResource TvButton}">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="28"
+                            Glyph="&#xE892;" />
+                    </Button>
+                    <Button
+                        x:Name="PlayPause"
+                        AutomationProperties.Name="{x:Bind ViewModel.Player.PlayPauseLabel, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.Player.ToggleCommand}"
+                        Style="{StaticResource PrimaryButton}">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="28"
+                            Glyph="{x:Bind local:MediaLook.PlayGlyph(ViewModel.Player.IsPlaying), Mode=OneWay}" />
+                    </Button>
+                    <Button
+                        AutomationProperties.Name="Next"
+                        Command="{x:Bind ViewModel.Player.NextCommand}"
+                        Style="{StaticResource TvButton}">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="28"
+                            Glyph="&#xE893;" />
+                    </Button>
+                    <Button
+                        AutomationProperties.Name="Shuffle"
+                        Command="{x:Bind ViewModel.Player.ToggleShuffleCommand}"
+                        Style="{StaticResource TvButton}">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="28"
+                            Glyph="&#xE8B1;"
+                            Opacity="{x:Bind local:MediaLook.On(ViewModel.Player.Shuffled), Mode=OneWay}" />
+                    </Button>
+                    <Button
+                        AutomationProperties.Name="{x:Bind ViewModel.Player.RepeatLabel, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.Player.CycleRepeatCommand}"
+                        Style="{StaticResource TvButton}">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="28"
+                            Glyph="{x:Bind local:MediaLook.RepeatGlyph(ViewModel.Player.Repeat), Mode=OneWay}"
+                            Opacity="{x:Bind local:MediaLook.Repeating(ViewModel.Player.Repeat), Mode=OneWay}" />
+                    </Button>
+                </StackPanel>
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="16"
+                    Visibility="{x:Bind ui:Show.Text(ViewModel.Player.Alert), Mode=OneWay}">
+                    <TextBlock
+                        MaxWidth="560"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource ErrorText}"
+                        Text="{x:Bind ViewModel.Player.Alert, Mode=OneWay}" />
+                    <Button
+                        Command="{x:Bind ViewModel.Player.DismissAlertCommand}"
+                        Content="OK"
+                        Style="{StaticResource TvButton}" />
+                </StackPanel>
+            </StackPanel>
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource HeadingText}" Text="Up next" />
+                    <TextBlock
+                        FontSize="24"
+                        Style="{StaticResource LineText}"
+                        Text="Press Menu on a song to move or remove it." />
+                </StackPanel>
+                <ListView
+                    x:Name="QueueList"
+                    Grid.Row="1"
+                    Margin="0,16,0,0"
+                    IsItemClickEnabled="True"
+                    ItemClick="OnJump"
+                    ItemContainerStyle="{StaticResource RowItem}"
+                    ItemTemplate="{StaticResource QueueTemplate}"
+                    ItemsSource="{x:Bind ViewModel.Player.UpNext}"
+                    SelectionMode="None">
+                    <ListView.ContextFlyout>
+                        <MenuFlyout Opening="OnMenuOpening">
+                            <MenuFlyoutItem Click="OnMoveUp" Text="Move up" />
+                            <MenuFlyoutItem Click="OnMoveDown" Text="Move down" />
+                            <MenuFlyoutItem Click="OnRemove" Text="Remove" />
+                        </MenuFlyout>
+                    </ListView.ContextFlyout>
+                </ListView>
+            </Grid>
+        </Grid>
+        <TextBlock
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Style="{StaticResource LineText}"
+            Text="Nothing is playing."
+            Visibility="{x:Bind ui:Show.Unless(ViewModel.Player.HasSong), Mode=OneWay}" />
+    </Grid>
+</ui:ScreenPage>
