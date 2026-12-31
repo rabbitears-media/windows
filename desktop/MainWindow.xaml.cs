@@ -18,6 +18,10 @@ public sealed partial class MainWindow : Window
     private readonly AppSession session;
     private readonly OverlappedPresenter presenter;
     private readonly WindowPlacement placement;
+    private Type? shownPage;
+    private object? shownKey;
+    private bool visible = true;
+    private bool? foreground;
 
     public MainWindow(AppSession session)
     {
@@ -32,11 +36,23 @@ public sealed partial class MainWindow : Window
         if (!placement.Restore()) CenterOnPrimaryDisplay(scale);
         // Restoring may have moved the window to a display of another scale.
         ApplyMinimumSize();
-        AppWindow.Changed += (_, _) => ApplyMinimumSize();
+        AppWindow.Changed += (_, _) =>
+        {
+            ApplyMinimumSize();
+            UpdateForeground();
+        };
         AppWindow.Closing += (_, _) => placement.Save();
+        VisibilityChanged += (_, e) =>
+        {
+            visible = e.Visible;
+            UpdateForeground();
+        };
 
         session.PropertyChanged += OnSessionChanged;
-        Show(session.Phase);
+        // Shown from launch, before App activates the window.
+        foreground = true;
+        session.SetForeground(true);
+        Show();
     }
 
     public void BringToFront()
@@ -63,20 +79,63 @@ public sealed partial class MainWindow : Window
         AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height));
     }
 
-    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
+    // The session is in the foreground while the window is neither minimized nor hidden.
+    private void UpdateForeground()
     {
-        if (e.PropertyName == nameof(AppSession.Phase)) Show(session.Phase);
+        var shown = visible && presenter.State != OverlappedPresenterState.Minimized;
+        if (shown == foreground) return;
+        foreground = shown;
+        session.SetForeground(shown);
     }
 
-    private void Show(Phase phase)
+    // The phase moves first or last among the properties a phase shows, so any change re-picks the page.
+    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e) => Show();
+
+    private void Show()
     {
-        switch (phase)
+        if (Pick() is not { } picked) return;
+        var (page, key) = picked;
+        // The same page for the same view model stays as it is, as the Server page does through its warning.
+        if (page == shownPage && ReferenceEquals(key, shownKey)) return;
+        (shownPage, shownKey) = (page, key);
+        // Phase pages take their view model as the parameter; the shell takes a new one per sign-in.
+        RootFrame.Navigate(page, key switch
         {
-            case Phase.Ready when session.SignedIn is { } signedIn:
-                RootFrame.Navigate(typeof(ShellPage), new ShellViewModel(signedIn));
-                break;
-        }
+            SignedIn signedIn => new ShellViewModel(signedIn),
+            VersionMismatch => session,
+            _ => key,
+        });
+        foreach (var entry in RootFrame.BackStack) (entry.Parameter as IDisposable)?.Dispose();
         RootFrame.BackStack.Clear();
+    }
+
+    // The page of the session's phase and what identifies its view model; null while a phase's own is not yet set.
+    private (Type Page, object Key)? Pick()
+    {
+        switch (session.Phase)
+        {
+            case Phase.Starting:
+                return (typeof(StartingPage), session);
+            case Phase.Server:
+            case Phase.Unencrypted:
+                return (typeof(ServerPage), session.Server);
+            case Phase.SignIn when session.SignIn is { } signIn:
+                return (typeof(SignInPage), signIn);
+            case Phase.Join when session.Join is { } join:
+                return (typeof(JoinPage), join);
+            case Phase.Household when session.Household is { } household:
+                return (typeof(HouseholdPage), household);
+            case Phase.Who when session.Who is { } who:
+                return (typeof(WhoPage), who);
+            case Phase.Ready when session.SignedIn is { } signedIn:
+                return (typeof(ShellPage), signedIn);
+            case Phase.Mismatched when session.Mismatch is { } mismatch:
+                return (typeof(MismatchPage), mismatch);
+            case Phase.Unreachable:
+                return (typeof(UnreachablePage), session);
+            default:
+                return null;
+        }
     }
 
     [DllImport("user32.dll")]
