@@ -1,0 +1,325 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using RabbitEars.Api.Models;
+using RabbitEars.Core.Session;
+
+namespace RabbitEars.Core.Settings;
+
+/// <summary>One option of a picker: Value is what is saved, and the row's id.</summary>
+public sealed record Choice<T>(T Value, string Label);
+
+/// <summary>A Home row after Continue watching, in the profile's order, with whether Home shows it.</summary>
+public sealed record HomeRowChoice(HomeRowSetting_kind Kind, string Label, bool Enabled);
+
+public sealed record AboutRow(string Label, string Value);
+
+/// <summary>
+/// Settings for the profile browsing: its preferences, each saved as it changes and put back when
+/// the server refuses it; what this device remembers; the adult's account; and About. Reads again
+/// whenever the session's Me changes, as after a change made on another device.
+/// </summary>
+public sealed partial class SettingsViewModel : ScreenViewModel
+{
+    public const string HomeRowsNote = "Continue watching is always first.";
+    public const string AutoplayDetail = "Play what’s up next 10 seconds after a title ends.";
+    public const string HideKidsContentDetail = "Leave movies, shows and channels for kids out of your browsing.";
+    public const string IntroDetail = "What the player does in a title’s intro, once the server has found it.";
+    public const string CreditsDetail = "What the player does in the credits; skipping credits that run to the end goes on to what’s up next.";
+    public const string LinkTvDetail = "Sign in a TV with the code it shows.";
+
+    public static readonly IReadOnlyList<Choice<int>> SkipChoices = [.. new[] { 10, 20, 30, 60 }.Select(s => new Choice<int>(s, $"{s} seconds"))];
+
+    public static readonly IReadOnlyList<Choice<SkipMode>> IntroChoices = Modes("Intro");
+
+    public static readonly IReadOnlyList<Choice<SkipMode>> CreditsChoices = Modes("Credits");
+
+    public static readonly IReadOnlyList<Choice<string>> Colors = [.. Words.Palette.Select(c => new Choice<string>(c, $"Color {c}"))];
+
+    internal const string UnknownHomeRows = "Home has a row this version of the app doesn’t know. Update the app to change Home’s rows.";
+
+    private static readonly HomeRowSetting_kind[] DefaultRows = Enum.GetValues<HomeRowSetting_kind>();
+
+    private readonly AppSession session;
+    private readonly SignedIn signedIn;
+    private bool applying;
+    private bool unknownRows;
+    private Task saving = Task.CompletedTask;
+
+    public SettingsViewModel(AppSession session)
+    {
+        this.session = session;
+        signedIn = session.SignedIn ?? throw new InvalidOperationException("No profile is browsing.");
+        var device = Words.Device(session.Client);
+        DeviceTitle = $"This {device}";
+        RememberDetail = $"Open as the last profile used on this {device}, without Who’s watching.";
+        var endpoint = signedIn.Server.Endpoint;
+        About =
+        [
+            new("App", session.Client.AppVersion),
+            new("Server", session.NameOf(endpoint)),
+            new("Server address", endpoint.Encrypted ? endpoint.Display : $"{endpoint.Display} (not encrypted)"),
+            new("Server version", session.Known(endpoint)?.Version ?? "Unknown"),
+            new("Built for API", ClientInfo.ApiVersion),
+        ];
+        Apply();
+        signedIn.MeChanged += Apply;
+    }
+
+    [ObservableProperty]
+    public partial string ProfileName { get; private set; } = "";
+
+    /// <summary>Hide kids' content, This device, Change password and Link a TV are an adult's.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OffersChangePassword), nameof(OffersLinkTv))]
+    public partial bool IsAdult { get; private set; }
+
+    [ObservableProperty]
+    public partial bool Autoplay { get; set; }
+
+    [ObservableProperty]
+    public partial bool HideKidsContent { get; set; }
+
+    [ObservableProperty]
+    public partial int SkipForwardSeconds { get; set; }
+
+    [ObservableProperty]
+    public partial int SkipBackSeconds { get; set; }
+
+    /// <summary>Intros and Credits show only where the server finds them.</summary>
+    [ObservableProperty]
+    public partial bool ShowsSegments { get; private set; }
+
+    [ObservableProperty]
+    public partial SkipMode IntroSkip { get; set; }
+
+    [ObservableProperty]
+    public partial SkipMode CreditsSkip { get; set; }
+
+    /// <summary>A language code, or empty for the title's own default.</summary>
+    [ObservableProperty]
+    public partial string AudioLanguage { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string SubtitleLanguage { get; set; } = "";
+
+    /// <summary>Default, then the languages of the library's audio tracks, by name.</summary>
+    public ObservableCollection<Choice<string>> AudioLanguages { get; } = [];
+
+    public ObservableCollection<Choice<string>> SubtitleLanguages { get; } = [];
+
+    public ObservableCollection<HomeRowChoice> HomeRows { get; } = [];
+
+    /// <summary>The profile's monogram color, `#RRGGBB`.</summary>
+    [ObservableProperty]
+    public partial string Color { get; set; } = "";
+
+    /// <summary>Use Gravatar shows for an adult where the server offers it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsColors))]
+    public partial bool OffersGravatar { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsColors))]
+    public partial bool UseGravatar { get; set; }
+
+    /// <summary>The colors show unless the Gravatar stands in for the monogram.</summary>
+    public bool ShowsColors => !(OffersGravatar && UseGravatar);
+
+    /// <summary>Why the last change was not saved; it is put back.</summary>
+    [ObservableProperty]
+    public partial string? SaveError { get; private set; }
+
+    /// <summary>`This PC` or `This Xbox`: Remember profile and Skip PIN.</summary>
+    public string DeviceTitle { get; }
+
+    public string RememberDetail { get; }
+
+    public const string SkipPinDetail = "Don’t ask for that profile’s PIN when Rabbit Ears opens.";
+
+    [ObservableProperty]
+    public partial bool RememberProfile { get; set; }
+
+    /// <summary>Shown under Remember profile while it is on.</summary>
+    [ObservableProperty]
+    public partial bool SkipPin { get; set; }
+
+    public bool OffersChangePassword => IsAdult && session.Client.Name == ClientName.Windows;
+
+    public bool OffersLinkTv => IsAdult && session.Client.Name == ClientName.Windows;
+
+    public IReadOnlyList<AboutRow> About { get; }
+
+    public IAsyncRelayCommand SignOutCommand => session.SignOutCommand;
+
+    public IRelayCommand SwitchProfileCommand => session.SwitchProfileCommand;
+
+    /// <summary>The Change password form, for a dialog the page opens.</summary>
+    public ChangePasswordViewModel CreateChangePassword() => new(signedIn);
+
+    /// <summary>The Link a TV form, for a dialog the page opens.</summary>
+    public LinkTvViewModel CreateLinkTv() => new(signedIn);
+
+    [RelayCommand]
+    public void ToggleHomeRow(HomeRowChoice row) => SaveHomeRows(rows => rows.Select(r => r.Kind == row.Kind ? r with { Enabled = !r.Enabled } : r).ToList());
+
+    [RelayCommand]
+    public void MoveHomeRowUp(HomeRowChoice row) => Move(row, -1);
+
+    [RelayCommand]
+    public void MoveHomeRowDown(HomeRowChoice row) => Move(row, 1);
+
+    /// <summary>Default and the library's track languages; a server that does not answer leaves Default and the profile's own.</summary>
+    protected override async Task LoadAsync(CancellationToken cancel)
+    {
+        TrackLanguages? languages = null;
+        try
+        {
+            languages = await signedIn.Api.TrackLanguages.GetAsync(cancellationToken: cancel);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // The pickers still offer Default and what the profile has.
+        }
+        FillLanguages(languages);
+    }
+
+    public override void Dispose()
+    {
+        signedIn.MeChanged -= Apply;
+        base.Dispose();
+    }
+
+    partial void OnAutoplayChanged(bool value) => Save(new ProfilePreferences { Autoplay = value });
+
+    partial void OnHideKidsContentChanged(bool value) => Save(new ProfilePreferences { HideKidsContent = value });
+
+    partial void OnSkipForwardSecondsChanged(int value) => Save(new ProfilePreferences { SkipForwardSeconds = value });
+
+    partial void OnSkipBackSecondsChanged(int value) => Save(new ProfilePreferences { SkipBackSeconds = value });
+
+    partial void OnIntroSkipChanged(SkipMode value) => Save(new ProfilePreferences { IntroSkip = value });
+
+    partial void OnCreditsSkipChanged(SkipMode value) => Save(new ProfilePreferences { CreditsSkip = value });
+
+    partial void OnAudioLanguageChanged(string value) => Save(new ProfilePreferences { AudioLanguage = value });
+
+    partial void OnSubtitleLanguageChanged(string value) => Save(new ProfilePreferences { SubtitleLanguage = value });
+
+    partial void OnColorChanged(string value) => Save(new ProfilePreferences { Color = value.ToUpperInvariant() });
+
+    partial void OnUseGravatarChanged(bool value) => Save(new ProfilePreferences { UseGravatar = value });
+
+    partial void OnRememberProfileChanged(bool value)
+    {
+        if (!applying) session.Memory = session.Memory with { Remember = value };
+    }
+
+    partial void OnSkipPinChanged(bool value)
+    {
+        if (!applying) session.Memory = session.Memory with { SkipPin = value };
+    }
+
+    /// <summary>Shows the profile as Me now has it.</summary>
+    private void Apply()
+    {
+        var profile = signedIn.Profile;
+        applying = true;
+        try
+        {
+            ProfileName = profile.Name ?? "";
+            IsAdult = profile.Kind == AccountKind.Adult;
+            Autoplay = profile.Autoplay ?? true;
+            HideKidsContent = profile.HideKidsContent == true;
+            SkipForwardSeconds = profile.SkipForwardSeconds ?? 10;
+            SkipBackSeconds = profile.SkipBackSeconds ?? 10;
+            ShowsSegments = signedIn.Me.SkipSegments == true;
+            IntroSkip = profile.IntroSkip ?? SkipMode.Button;
+            CreditsSkip = profile.CreditsSkip ?? SkipMode.Button;
+            AudioLanguage = profile.AudioLanguage ?? "";
+            SubtitleLanguage = profile.SubtitleLanguage ?? "";
+            Color = Words.Color(profile).ToUpperInvariant();
+            OffersGravatar = IsAdult && signedIn.Me.Gravatar == true;
+            UseGravatar = profile.UseGravatar ?? true;
+            var memory = session.Memory;
+            RememberProfile = memory.Remember;
+            SkipPin = memory.SkipPin;
+            var rows = profile.HomeRows ?? [.. DefaultRows.Select(k => new HomeRowSetting { Kind = k, Enabled = true })];
+            unknownRows = rows.Any(r => r.Kind is null);
+            HomeRows.Patch([.. rows.Where(r => r.Kind is not null).Select(r => new HomeRowChoice(r.Kind!.Value, RowLabel(r.Kind.Value), r.Enabled != false))], r => r.Kind);
+            FillLanguages(null);
+        }
+        finally
+        {
+            applying = false;
+        }
+    }
+
+    private TrackLanguages? languages;
+
+    private void FillLanguages(TrackLanguages? fresh)
+    {
+        languages = fresh ?? languages;
+        AudioLanguages.Patch(LanguageChoices(languages?.Audio, AudioLanguage), c => c.Value);
+        SubtitleLanguages.Patch(LanguageChoices(languages?.Subtitle, SubtitleLanguage), c => c.Value);
+    }
+
+    private static List<Choice<string>> LanguageChoices(List<string>? codes, string current) =>
+        [new("", "Default"), .. (codes ?? []).Append(current).Where(c => c.Length > 0).Distinct().Select(c => new Choice<string>(c, Languages.Name(c))).OrderBy(c => c.Label, StringComparer.CurrentCulture)];
+
+    private void Move(HomeRowChoice row, int by) => SaveHomeRows(rows =>
+    {
+        var at = rows.FindIndex(r => r.Kind == row.Kind);
+        if (at < 0 || at + by < 0 || at + by >= rows.Count) return rows;
+        (rows[at], rows[at + by]) = (rows[at + by], rows[at]);
+        return rows;
+    });
+
+    /// <summary>Refused while the profile has a row this build does not know, which a save would drop.</summary>
+    private void SaveHomeRows(Func<List<HomeRowChoice>, List<HomeRowChoice>> change)
+    {
+        if (unknownRows)
+        {
+            SaveError = UnknownHomeRows;
+            return;
+        }
+        var rows = change([.. HomeRows]);
+        HomeRows.Patch(rows, r => r.Kind);
+        Save(new ProfilePreferences { HomeRows = [.. rows.Select(r => new HomeRowSetting { Kind = r.Kind, Enabled = r.Enabled })] });
+    }
+
+    /// <summary>Saves in the order changed; the profile the server answers with replaces Me's, which every screen takes.</summary>
+    private void Save(ProfilePreferences preferences)
+    {
+        if (applying) return;
+        saving = SaveAfterAsync(saving, preferences);
+    }
+
+    private async Task SaveAfterAsync(Task before, ProfilePreferences preferences)
+    {
+        await before;
+        SaveError = null;
+        try
+        {
+            var saved = await signedIn.Api.Profiles[signedIn.ProfileId].Preferences.PutAsync(preferences);
+            if (saved?.Id == signedIn.ProfileId) session.UpdateProfile(saved);
+        }
+        catch (Exception e)
+        {
+            SaveError = Describe(e);
+            Apply();
+        }
+    }
+
+    private static string RowLabel(HomeRowSetting_kind kind) => kind switch
+    {
+        HomeRowSetting_kind.Next_up => "Next up",
+        HomeRowSetting_kind.On_now => "On now",
+        HomeRowSetting_kind.Occasion => "Occasions",
+        HomeRowSetting_kind.Recently_added => "Recently added",
+        _ => "New from your channels",
+    };
+
+    private static IReadOnlyList<Choice<SkipMode>> Modes(string kind) =>
+        [new(SkipMode.Button, $"Show Skip {kind}"), new(SkipMode.Auto, "Skip automatically"), new(SkipMode.Off, "Off")];
+}
