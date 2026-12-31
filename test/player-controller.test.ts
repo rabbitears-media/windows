@@ -1,5 +1,4 @@
 import type Hls from "hls.js";
-import { createApi } from "@rabbit-ears/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Snapshot } from "../src/shared/player/capabilities";
 import {
@@ -10,6 +9,7 @@ import {
   type ControllerOptions,
 } from "../src/shared/player/controller";
 import { LONG_PAUSE_MS, THROUGHPUT_MS } from "../src/shared/player/playback";
+import { fakeServer, json, type Answer, type Call } from "./support";
 
 const BASE = "http://192.168.1.20:8096";
 const SESSION = "0190a000-0000-7000-8000-000000000007";
@@ -45,39 +45,6 @@ const hlsStream = (over = {}) =>
     auto: true,
     ...over,
   });
-
-const json =
-  (b: unknown, status = 200) =>
-  () =>
-    new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
-const empty = () => () => new Response(null, { status: 204 });
-
-interface Call {
-  key: string;
-  query: Record<string, string>;
-  body: unknown;
-}
-
-type Answer = () => Response | Promise<Response>;
-
-function fakeApi(answers: Record<string, Answer>) {
-  const calls: Call[] = [];
-  const api = createApi({
-    baseUrl: BASE + "/api/v2",
-    fetch: async (req) => {
-      const url = new URL(req.url);
-      const key = `${req.method} ${url.pathname.replace("/api/v2", "")}`;
-      const text = req.method === "GET" || req.method === "DELETE" ? "" : await req.text();
-      calls.push({
-        key,
-        query: Object.fromEntries(url.searchParams),
-        body: text ? JSON.parse(text) : undefined,
-      });
-      return (await answers[key]?.()) ?? json({ code: "not_found", message: "Not found" }, 404)();
-    },
-  });
-  return { api, calls };
-}
 
 /** A <video> whose playback state the test sets; play and pause fire their events. */
 function fakeVideo() {
@@ -145,19 +112,20 @@ function setup(
   over: Partial<ControllerOptions> = {},
   answers: Record<string, Answer> = {},
 ) {
-  const { api, calls } = fakeApi({
-    "POST /playback/sessions": json(start, 201),
-    [`GET /items/${ITEM}`]: json({
-      id: ITEM,
-      kind: "episode",
-      parsedTitle: "x",
-      showTitle: "The Show",
-      seasonNumber: 2,
-      episodeNumber: 5,
-      metadata: { title: "Pilot", runtimeMinutes: 42 },
-    }),
-    [POSITION]: empty(),
-    [END]: empty(),
+  const { api, calls } = fakeServer({
+    "POST /playback/sessions": () => json(start, 201),
+    [`GET /items/${ITEM}`]: () =>
+      json({
+        id: ITEM,
+        kind: "episode",
+        parsedTitle: "x",
+        showTitle: "The Show",
+        seasonNumber: 2,
+        episodeNumber: 5,
+        metadata: { title: "Pilot", runtimeMinutes: 42 },
+      }),
+    [POSITION]: null,
+    [END]: null,
     ...answers,
   });
   const fetchText = vi.fn(async () => "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi");
@@ -326,13 +294,14 @@ describe("subtitles", () => {
       }),
       {},
       {
-        "GET /media-files/0190a000-0000-7000-8000-000000000009": json({
-          tracks: [
-            { id: "full", kind: "subtitle", forced: false, language: "eng" },
-            { id: "frc", kind: "subtitle", forced: true, language: "eng" },
-            { id: "aud", kind: "audio", forced: false },
-          ],
-        }),
+        "GET /media-files/0190a000-0000-7000-8000-000000000009": () =>
+          json({
+            tracks: [
+              { id: "full", kind: "subtitle", forced: false, language: "eng" },
+              { id: "frc", kind: "subtitle", forced: true, language: "eng" },
+              { id: "aud", kind: "audio", forced: false },
+            ],
+          }),
       },
     );
     await c.open(video.v);
@@ -348,10 +317,11 @@ describe("subtitles", () => {
       stream({ sidecars: [forced] }),
       {},
       {
-        [`PUT /playback/sessions/${SESSION}/tracks`]: json({
-          action: "continue",
-          stream: stream({ sidecars: [forced] }),
-        }),
+        [`PUT /playback/sessions/${SESSION}/tracks`]: () =>
+          json({
+            action: "continue",
+            stream: stream({ sidecars: [forced] }),
+          }),
       },
     );
     await c.open(video.v);
@@ -371,10 +341,11 @@ describe("subtitles", () => {
       stream(),
       { audioTrackId: "a2" },
       {
-        [`PUT /playback/sessions/${SESSION}/tracks`]: json({
-          action: "continue",
-          stream: stream(),
-        }),
+        [`PUT /playback/sessions/${SESSION}/tracks`]: () =>
+          json({
+            action: "continue",
+            stream: stream(),
+          }),
       },
     );
     await c.open(video.v);
@@ -434,10 +405,11 @@ describe("subtitles", () => {
       stream(),
       {},
       {
-        [`PUT /playback/sessions/${SESSION}/tracks`]: json({
-          action: "continue",
-          stream: stream({ sidecars: [sidecar("t9")] }),
-        }),
+        [`PUT /playback/sessions/${SESSION}/tracks`]: () =>
+          json({
+            action: "continue",
+            stream: stream({ sidecars: [sidecar("t9")] }),
+          }),
       },
     );
     await c.open(video.v);
@@ -462,7 +434,7 @@ describe("subtitles", () => {
           json({
             action: "continue",
             stream: stream({ sidecars: [sidecar(picks++ === 0 ? "a" : "b")] }),
-          })(),
+          }),
       },
     );
     await c.open(video.v);
@@ -688,7 +660,7 @@ describe("closing", () => {
     video.st.currentTime = 123.4;
     video.fire("timeupdate");
     await c.close();
-    expect(calls.at(-1)).toMatchObject({ key: END, query: { positionMs: "123400" } });
+    expect(calls.at(-1)).toMatchObject({ key: END, params: { positionMs: "123400" } });
     expect(video.v.getAttribute("src")).toBeNull();
     const before = calls.length;
     await vi.advanceTimersByTimeAsync(THROUGHPUT_MS * 3);
@@ -705,7 +677,7 @@ describe("closing", () => {
     video.fire("ended");
     expect(c.ended).toBe(true);
     await c.close();
-    expect(calls.at(-1)).toMatchObject({ key: END, query: { positionMs: "2520000" } });
+    expect(calls.at(-1)).toMatchObject({ key: END, params: { positionMs: "2520000" } });
   });
 
   it("names the title played, with its show, once the server has where its session ended", async () => {
@@ -716,7 +688,8 @@ describe("closing", () => {
       stream(),
       { played },
       {
-        [`GET /items/${ITEM}`]: json({ id: ITEM, kind: "episode", parsedTitle: "x", showId: SHOW }),
+        [`GET /items/${ITEM}`]: () =>
+          json({ id: ITEM, kind: "episode", parsedTitle: "x", showId: SHOW }),
       },
     );
     await c.open(video.v);
@@ -737,7 +710,7 @@ describe("closing", () => {
     await settle();
     expect(keys(calls).filter((k) => k === END)).toHaveLength(1);
     expect(done).toBe(0);
-    later.give(empty()());
+    later.give(new Response(null, { status: 204 }));
     await settle();
     expect(done).toBe(2);
   });
@@ -762,7 +735,7 @@ describe("closing", () => {
 
 describe("an answer after closing", () => {
   const EVENTS = `POST /playback/sessions/${SESSION}/events`;
-  const restart = () => json({ action: "restart", stream: hlsStream() })();
+  const restart = () => json({ action: "restart", stream: hlsStream() });
   const fails = (video: ReturnType<typeof fakeVideo>) => {
     Object.defineProperty(video.v, "error", { value: { code: 4, message: "unsupported" } });
     video.fire("error");
@@ -809,7 +782,7 @@ describe("an answer after closing", () => {
     const { c, calls, video } = setup(
       stream(),
       {},
-      { [POSITION]: () => (reports++ < 1 ? empty()() : later.answer()) },
+      { [POSITION]: () => (reports++ < 1 ? new Response(null, { status: 204 }) : later.answer()) },
     );
     await c.open(video.v);
     video.st.readyState = 4;
@@ -820,7 +793,7 @@ describe("an answer after closing", () => {
     void video.v.play();
     await settle();
     await c.close();
-    later.give(json({ code: "not_found" }, 404)());
+    later.give(json({ code: "not_found" }, 404));
     await settle();
     quiet(c, video);
     expect(keys(calls).filter((k) => k === "POST /playback/sessions")).toHaveLength(1);
@@ -833,7 +806,7 @@ describe("an answer after closing", () => {
     fails(video);
     await settle();
     await c.close();
-    later.give(json({ code: "not_found" }, 404)());
+    later.give(json({ code: "not_found" }, 404));
     await settle();
     quiet(c, video);
     expect(keys(calls).filter((k) => k === "POST /playback/sessions")).toHaveLength(1);
@@ -847,9 +820,9 @@ describe("an answer after closing", () => {
       stream(),
       {},
       {
-        "POST /playback/sessions": () => (starts++ === 0 ? json(stream(), 201)() : later.answer()),
-        [EVENTS]: json({ code: "not_found" }, 404),
-        [`DELETE /playback/sessions/${OTHER}`]: empty(),
+        "POST /playback/sessions": () => (starts++ === 0 ? json(stream(), 201) : later.answer()),
+        [EVENTS]: () => json({ code: "not_found" }, 404),
+        [`DELETE /playback/sessions/${OTHER}`]: null,
       },
     );
     await c.open(video.v);
@@ -859,11 +832,11 @@ describe("an answer after closing", () => {
     const closing = c.close().then(() => (closed = true));
     await settle();
     expect(closed).toBe(false);
-    later.give(json(hlsStream({ sessionId: OTHER }), 201)());
+    later.give(json(hlsStream({ sessionId: OTHER }), 201));
     await closing;
     quiet(c, video);
     expect(calls.filter((x) => x.key.startsWith("DELETE"))).toMatchObject([
-      { key: `DELETE /playback/sessions/${OTHER}`, query: { positionMs: "90000" } },
+      { key: `DELETE /playback/sessions/${OTHER}`, params: { positionMs: "90000" } },
     ]);
   });
 });
@@ -874,10 +847,11 @@ describe("failure", () => {
       stream(),
       {},
       {
-        [`POST /playback/sessions/${SESSION}/events`]: json({
-          action: "restart",
-          stream: hlsStream({ positionMs: 90_000 }),
-        }),
+        [`POST /playback/sessions/${SESSION}/events`]: () =>
+          json({
+            action: "restart",
+            stream: hlsStream({ positionMs: 90_000 }),
+          }),
       },
     );
     await c.open(video.v);
@@ -897,7 +871,7 @@ describe("failure", () => {
       stream(),
       {},
       {
-        [`POST /playback/sessions/${SESSION}/events`]: json({ code: "conflict" }, 409),
+        [`POST /playback/sessions/${SESSION}/events`]: () => json({ code: "conflict" }, 409),
       },
     );
     await c.open(video.v);
@@ -916,7 +890,7 @@ describe("failure", () => {
       stream(),
       {},
       {
-        [`POST /playback/sessions/${SESSION}/events`]: json({ code: "conflict" }, 409),
+        [`POST /playback/sessions/${SESSION}/events`]: () => json({ code: "conflict" }, 409),
       },
     );
     await c.open(video.v);
@@ -932,12 +906,14 @@ describe("up next", () => {
   const NEXT = "0190a000-0000-7000-8000-00000000000a";
   const PROFILE = "0190a000-0000-7000-8000-000000000002";
   const UP_NEXT = `GET /profiles/${PROFILE}/up-next/${ITEM}`;
-  const next = (over = {}) =>
-    json({ itemId: NEXT, kind: "episode", title: "The Show · S2 E6 · Next", ...over });
+  const next =
+    (over = {}) =>
+    () =>
+      json({ itemId: NEXT, kind: "episode", title: "The Show · S2 E6 · Next", ...over });
 
   async function ends(over: Partial<ControllerOptions>, answers: Record<string, Answer>) {
     const s = setup(stream(), over, {
-      [`GET /items/${NEXT}`]: json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
+      [`GET /items/${NEXT}`]: () => json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
       ...answers,
     });
     await s.c.open(s.video.v);
@@ -951,7 +927,7 @@ describe("up next", () => {
   it("ends the session at its length, then offers what the server plays next", async () => {
     const { c, calls } = await ends({ askNext: true }, { [UP_NEXT]: next() });
     const end = calls.findIndex((x) => x.key === END);
-    expect(calls[end].query).toEqual({ positionMs: "2520000" });
+    expect(calls[end].params).toEqual({ positionMs: "2520000" });
     expect(calls.findLastIndex((x) => x.key === UP_NEXT)).toBeGreaterThan(end);
     expect(c.phase).toBe("up-next");
     expect(c.upNext).toEqual({ title: "The Show · S2 E6 · Next" });
@@ -963,7 +939,7 @@ describe("up next", () => {
       { askNext: true, playlistId: "p", index: 3 },
       { [UP_NEXT]: next({ index: 4, editionId: "e5" }) },
     );
-    expect(calls.find((x) => x.key === UP_NEXT)?.query).toEqual({ playlistId: "p", index: "3" });
+    expect(calls.find((x) => x.key === UP_NEXT)?.params).toEqual({ playlistId: "p", index: "3" });
     await c.playNext();
     await settle();
     expect(calls.filter((x) => x.key === "POST /playback/sessions").at(-1)?.body).toMatchObject({
@@ -990,7 +966,7 @@ describe("up next", () => {
   });
 
   it("names the title that ended once when closed from Up next or its end", async () => {
-    for (const answer of [next(), empty()]) {
+    for (const answer of [next(), null]) {
       const played = vi.fn();
       const { c } = await ends({ askNext: true, played }, { [UP_NEXT]: answer });
       await c.close();
@@ -1003,7 +979,7 @@ describe("up next", () => {
       { askNext: true, collectionId: "c" },
       { [UP_NEXT]: next({ collectionId: "c" }) },
     );
-    expect(calls.find((x) => x.key === UP_NEXT)?.query).toEqual({ collectionId: "c" });
+    expect(calls.find((x) => x.key === UP_NEXT)?.params).toEqual({ collectionId: "c" });
     await c.playNext();
     expect(calls.filter((x) => x.key === "POST /playback/sessions").at(-1)?.body).toMatchObject({
       itemId: NEXT,
@@ -1016,11 +992,12 @@ describe("up next", () => {
       { askNext: true, playlistId: "p", index: 3 },
       {
         [UP_NEXT]: next({ index: 4 }),
-        [`GET /profiles/${PROFILE}/playlists/p`]: json({
-          id: "p",
-          name: "MCU Chronological",
-          itemCount: 27,
-        }),
+        [`GET /profiles/${PROFILE}/playlists/p`]: () =>
+          json({
+            id: "p",
+            name: "MCU Chronological",
+            itemCount: 27,
+          }),
       },
     );
     expect(c.upNext).toEqual({
@@ -1034,10 +1011,11 @@ describe("up next", () => {
       { askNext: true, collectionId: "c" },
       {
         [UP_NEXT]: next({ collectionId: "c" }),
-        "GET /collections/c": json({ id: "c", name: "The Dollars Trilogy" }),
-        "GET /collections/c/movies": json({
-          items: [{ id: ITEM }, { id: NEXT }, { id: "0190a000-0000-7000-8000-00000000000b" }],
-        }),
+        "GET /collections/c": () => json({ id: "c", name: "The Dollars Trilogy" }),
+        "GET /collections/c/movies": () =>
+          json({
+            items: [{ id: ITEM }, { id: NEXT }, { id: "0190a000-0000-7000-8000-00000000000b" }],
+          }),
       },
     );
     expect(c.upNext?.line).toBe("2 of 3 in The Dollars Trilogy");
@@ -1060,11 +1038,11 @@ describe("up next", () => {
     void c.close().then(() => (closed = true));
     await settle();
     expect(closed).toBe(false);
-    later.give(empty()());
+    later.give(new Response(null, { status: 204 }));
     await settle();
     expect(closed).toBe(true);
     expect(calls.filter((x) => x.key === END)).toMatchObject([
-      { query: { positionMs: "2520000" } },
+      { params: { positionMs: "2520000" } },
     ]);
   });
 
@@ -1081,8 +1059,8 @@ describe("up next", () => {
   describe("on Next before the end", () => {
     async function playing(over: Partial<ControllerOptions>, answers: Record<string, Answer>) {
       const s = setup(stream(), over, {
-        [`GET /items/${NEXT}`]: json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
-        [`DELETE /playback/sessions/${SESSION}`]: empty(),
+        [`GET /items/${NEXT}`]: () => json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
+        [`DELETE /playback/sessions/${SESSION}`]: null,
         ...answers,
       });
       await s.c.open(s.video.v);
@@ -1098,12 +1076,12 @@ describe("up next", () => {
         { askNext: true, played, playlistId: "p", index: 3 },
         { [UP_NEXT]: next({ index: 4 }) },
       );
-      expect(calls.find((x) => x.key === UP_NEXT)?.query).toEqual({ playlistId: "p", index: "3" });
+      expect(calls.find((x) => x.key === UP_NEXT)?.params).toEqual({ playlistId: "p", index: "3" });
       expect(c.hasNext).toBe(true);
       await c.skipToNext();
       await settle();
       const end = calls.findIndex((x) => x.key === END);
-      expect(calls[end].query).toEqual({ positionMs: "123400" });
+      expect(calls[end].params).toEqual({ positionMs: "123400" });
       const start = calls.findLastIndex((x) => x.key === "POST /playback/sessions");
       expect(start).toBeGreaterThan(end);
       expect(calls[start].body).toMatchObject({
@@ -1141,7 +1119,7 @@ describe("up next", () => {
       void c.close().then(() => (closed = true));
       await settle();
       expect(closed).toBe(false);
-      later.give(empty()());
+      later.give(new Response(null, { status: 204 }));
       await skipping;
       await settle();
       expect(closed).toBe(true);
@@ -1196,7 +1174,7 @@ describe("skipping intros and credits", () => {
       stream({ positionMs: 0 }),
       { skipModes: () => modes, ...over },
       {
-        [FILE]: json({ tracks: [], durationMs: 2_520_000, ...(segments && { segments }) }),
+        [FILE]: () => json({ tracks: [], durationMs: 2_520_000, ...(segments && { segments }) }),
         ...answers,
       },
     );
@@ -1250,7 +1228,7 @@ describe("skipping intros and credits", () => {
       stream({ positionMs: 90_000 }),
       { skipModes: () => ({ introSkip: "auto" }) },
       {
-        [FILE]: json({ tracks: [], segments: [INTRO] }),
+        [FILE]: () => json({ tracks: [], segments: [INTRO] }),
       },
     );
     await s.c.open(s.video.v);
@@ -1321,8 +1299,8 @@ describe("skipping intros and credits", () => {
       { introSkip: "auto" },
       { askNext: true },
       {
-        [UP_NEXT]: json({ itemId: NEXT, kind: "episode", title: "Next" }),
-        [`GET /items/${NEXT}`]: json({ id: NEXT, kind: "movie", parsedTitle: "Next" }),
+        [UP_NEXT]: () => json({ itemId: NEXT, kind: "episode", title: "Next" }),
+        [`GET /items/${NEXT}`]: () => json({ id: NEXT, kind: "movie", parsedTitle: "Next" }),
       },
     );
     at(60_000);
@@ -1350,8 +1328,8 @@ describe("throughput", () => {
       start,
       {},
       {
-        [THROUGHPUT]: json({ action: "continue", stream: start }),
-        [EVENTS]: json({ action: "continue", stream: start }),
+        [THROUGHPUT]: () => json({ action: "continue", stream: start }),
+        [EVENTS]: () => json({ action: "continue", stream: start }),
         ...answers,
       },
     );
@@ -1426,7 +1404,11 @@ describe("throughput", () => {
   });
 
   it("counts no wait before the picture starts, or while seeking, as a stall", async () => {
-    const s = setup(stream(), {}, { [EVENTS]: json({ action: "continue", stream: stream() }) });
+    const s = setup(
+      stream(),
+      {},
+      { [EVENTS]: () => json({ action: "continue", stream: stream() }) },
+    );
     await s.c.open(s.video.v);
     s.video.fire("waiting");
     s.video.fire("playing");
@@ -1439,7 +1421,7 @@ describe("throughput", () => {
   it("names the level hls.js switches to, until another stream plays", async () => {
     const floor = hlsStream({ positionMs: 95_000, streamUrl: "/api/v2/streams/k/1/master.m3u8" });
     const { c } = await rolling(hlsStream(), {
-      [THROUGHPUT]: json({ action: "restart", stream: floor }),
+      [THROUGHPUT]: () => json({ action: "restart", stream: floor }),
     });
     const h = FakeHls.made[0];
     h.levels = [
@@ -1459,7 +1441,7 @@ describe("throughput", () => {
   it("plays the stream a throughput answer restarts with", async () => {
     const floor = hlsStream({ positionMs: 95_000, streamUrl: "/api/v2/streams/k/1/master.m3u8" });
     const { c } = await rolling(hlsStream(), {
-      [THROUGHPUT]: json({ action: "restart", stream: floor }),
+      [THROUGHPUT]: () => json({ action: "restart", stream: floor }),
     });
     await vi.advanceTimersByTimeAsync(10_000);
     expect(FakeHls.made).toHaveLength(2);

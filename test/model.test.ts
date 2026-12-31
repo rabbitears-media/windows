@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_VERSION } from "../src/shared/app/mismatch";
 import { AppModel, type ClientName, type Storage } from "../src/shared/app/model";
 import { findServer } from "../src/shared/app/server";
+import { json } from "./support";
 
 const BASE = "http://media.lan:8477";
 const avery = { id: "0190a000-0000-7000-8000-000000000001", name: "Avery", hasPin: false };
@@ -26,8 +27,6 @@ const storage: Storage = {
   get: (k) => kept.get(k),
   set: (k, v) => (v === undefined ? kept.delete(k) : kept.set(k, v)),
 };
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 async function fetch(req: Request): Promise<Response> {
   const path = new URL(req.url).pathname.replace("/api/v2", "");

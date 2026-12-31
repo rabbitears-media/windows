@@ -1,5 +1,4 @@
 import { SpatialNavigation, setFocus } from "@noriginmedia/norigin-spatial-navigation";
-import { createApi } from "@rabbit-ears/core";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppModel } from "../src/shared/app/model";
@@ -7,69 +6,45 @@ import { startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { NavProvider, dispatch, useCommand, type Nav } from "../src/xbox/nav";
 import { PlayerScreen } from "../src/xbox/screens/player";
+import { fakeServer, json, type Answer, type Call } from "./support";
 
 const BASE = "http://192.168.1.20:8096";
 const SESSION = "0190a000-0000-7000-8000-000000000007";
 const ITEM = "0190a000-0000-7000-8000-000000000005";
 const PROFILE = "0190a000-0000-7000-8000-000000000002";
 
-const json =
-  (b: unknown, status = 200) =>
-  () =>
-    new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
-
-interface Call {
-  key: string;
-  query: Record<string, string>;
-  body: unknown;
-}
-
 function world(
   params: Record<string, string>,
-  more: Record<string, () => Response> = {},
+  more: Record<string, Answer> = {},
   profile: Record<string, unknown> = {},
 ) {
-  const calls: Call[] = [];
-  const answers: Record<string, () => Response> = {
-    "POST /playback/sessions": json(
-      {
-        sessionId: SESSION,
-        mediaFileId: "0190a000-0000-7000-8000-000000000009",
-        entry: {
-          position: 0,
-          verdict: "direct_play",
-          videoAction: "copy",
-          audioAction: "copy",
-          subtitleAction: "none",
-          bad: false,
+  const { api, calls } = fakeServer({
+    "POST /playback/sessions": () =>
+      json(
+        {
+          sessionId: SESSION,
+          mediaFileId: "0190a000-0000-7000-8000-000000000009",
+          entry: {
+            position: 0,
+            verdict: "direct_play",
+            videoAction: "copy",
+            audioAction: "copy",
+            subtitleAction: "none",
+            bad: false,
+          },
+          streamUrl: "/api/v2/streams/k/0/file",
+          streamKind: "file",
+          positionMs: 60_000,
+          negotiated: { verdict: "direct_play", width: 1920, height: 1080, bitrate: 8e6 },
+          rungs: [],
+          sidecars: [],
         },
-        streamUrl: "/api/v2/streams/k/0/file",
-        streamKind: "file",
-        positionMs: 60_000,
-        negotiated: { verdict: "direct_play", width: 1920, height: 1080, bitrate: 8e6 },
-        rungs: [],
-        sidecars: [],
-      },
-      201,
-    ),
-    [`GET /items/${ITEM}`]: json({ id: ITEM, kind: "movie", parsedTitle: "Sprite Fright" }),
+        201,
+      ),
+    [`GET /items/${ITEM}`]: () => json({ id: ITEM, kind: "movie", parsedTitle: "Sprite Fright" }),
     [`PUT /playback/sessions/${SESSION}/position`]: () => new Response(null, { status: 204 }),
     [`DELETE /playback/sessions/${SESSION}`]: () => new Response(null, { status: 204 }),
     ...more,
-  };
-  const api = createApi({
-    baseUrl: BASE + "/api/v2",
-    fetch: async (req) => {
-      const url = new URL(req.url);
-      const key = `${req.method} ${url.pathname.replace("/api/v2", "")}`;
-      const text = req.method === "GET" || req.method === "DELETE" ? "" : await req.text();
-      calls.push({
-        key,
-        query: Object.fromEntries(url.searchParams),
-        body: text ? JSON.parse(text) : undefined,
-      });
-      return answers[key]?.() ?? json({ message: "Not found" }, 404)();
-    },
   });
   const active = { id: PROFILE, skipBackSeconds: 15, skipForwardSeconds: 30, ...profile };
   const model = {
@@ -284,7 +259,7 @@ describe("PlayerScreen", () => {
     expect(nav.pop).toHaveBeenCalledOnce();
     expect(calls.at(-1)).toMatchObject({
       key: `DELETE /playback/sessions/${SESSION}`,
-      query: { positionMs: "201000" },
+      params: { positionMs: "201000" },
     });
     expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
   });
@@ -309,8 +284,8 @@ describe("PlayerScreen", () => {
     const NEXT = "0190a000-0000-7000-8000-00000000000a";
     const UP_NEXT = `GET /profiles/${PROFILE}/up-next/${ITEM}`;
     const next = {
-      [UP_NEXT]: json({ itemId: NEXT, kind: "episode", title: "The Show · S2 E6 · Next" }),
-      [`GET /items/${NEXT}`]: json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
+      [UP_NEXT]: () => json({ itemId: NEXT, kind: "episode", title: "The Show · S2 E6 · Next" }),
+      [`GET /items/${NEXT}`]: () => json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
     };
     const starts = (calls: Call[]) =>
       calls.filter((c) => c.key === "POST /playback/sessions").map((c) => c.body);
@@ -340,11 +315,12 @@ describe("PlayerScreen", () => {
         { id: ITEM, playlist: "p", index: "3" },
         {
           ...next,
-          [UP_NEXT]: json({ itemId: NEXT, kind: "movie", title: "Next one", index: 4 }),
-          [`GET /profiles/${PROFILE}/playlists/p`]: json({
-            name: "MCU Chronological",
-            itemCount: 27,
-          }),
+          [UP_NEXT]: () => json({ itemId: NEXT, kind: "movie", title: "Next one", index: 4 }),
+          [`GET /profiles/${PROFILE}/playlists/p`]: () =>
+            json({
+              name: "MCU Chronological",
+              itemCount: 27,
+            }),
         },
       );
       await end(video);
@@ -357,7 +333,7 @@ describe("PlayerScreen", () => {
         { id: ITEM },
         {
           ...next,
-          [`PUT /profiles/${PROFILE}/preferences`]: json({ autoplay: true }),
+          [`PUT /profiles/${PROFILE}/preferences`]: () => json({ autoplay: true }),
         },
         { autoplay: false },
       );
@@ -397,8 +373,8 @@ describe("PlayerScreen's Next button", () => {
   const NEXT = "0190a000-0000-7000-8000-00000000000a";
   const UP_NEXT = `GET /profiles/${PROFILE}/up-next/${ITEM}`;
   const next = {
-    [UP_NEXT]: json({ itemId: NEXT, kind: "movie", title: "Next one" }),
-    [`GET /items/${NEXT}`]: json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
+    [UP_NEXT]: () => json({ itemId: NEXT, kind: "movie", title: "Next one" }),
+    [`GET /items/${NEXT}`]: () => json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
   };
   const starts = (calls: Call[]) =>
     calls.filter((c) => c.key === "POST /playback/sessions").map((c) => c.body);
@@ -410,7 +386,7 @@ describe("PlayerScreen's Next button", () => {
     await act(async () => void video.dispatchEvent(new Event("timeupdate")));
     await act(async () => void view.getByRole("button", { name: "Next" }).click());
     await flush();
-    expect(calls.find((c) => c.key === `DELETE /playback/sessions/${SESSION}`)?.query).toEqual({
+    expect(calls.find((c) => c.key === `DELETE /playback/sessions/${SESSION}`)?.params).toEqual({
       positionMs: "90000",
     });
     expect(starts(calls).at(-1)).toMatchObject({ itemId: NEXT, positionMs: 0 });
@@ -445,7 +421,11 @@ describe("PlayerScreen's Skip Intro and Skip Credits", () => {
   const INTRO = { id: "i", kind: "intro", startMs: 70_000, endMs: 120_000, source: "audio" };
   const CREDITS = { id: "c", kind: "credits", startMs: 570_000, endMs: 598_000, source: "chapter" };
   const withSegments = (profile: Record<string, unknown> = {}) =>
-    world({ id: ITEM }, { [FILE]: json({ tracks: [], segments: [INTRO, CREDITS] }) }, profile);
+    world(
+      { id: ITEM },
+      { [FILE]: () => json({ tracks: [], segments: [INTRO, CREDITS] }) },
+      profile,
+    );
   const playTo = (video: HTMLVideoElement, st: { currentTime: number }, s: number) =>
     act(async () => {
       st.currentTime = s;

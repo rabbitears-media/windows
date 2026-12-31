@@ -15,11 +15,15 @@ export const PROFILE = "0190a000-0000-7000-8000-00000000000a";
 export interface Call {
   method: string;
   path: string;
+  /** "METHOD /path": the key of the route that answers it. */
+  key: string;
   query: URLSearchParams;
+  /** query as a plain object. */
+  params: Record<string, string>;
   body?: unknown;
 }
 
-/** An answer: a JSON body, null for 204, a Response as is, or a function of the request. */
+/** An answer: a JSON body, null for 204, a Response as is, or a function of the request that may answer later. */
 export type Answer = ((call: Call) => unknown) | object | null;
 
 export function fakeServer(routes: Record<string, Answer>) {
@@ -27,17 +31,20 @@ export function fakeServer(routes: Record<string, Answer>) {
   const fetch = async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
     const text = await req.text();
+    const path = url.pathname.replace(/^\/api\/v2/, "");
     const call: Call = {
       method: req.method,
-      path: url.pathname.replace(/^\/api\/v2/, ""),
+      path,
+      key: `${req.method} ${path}`,
       query: url.searchParams,
+      params: Object.fromEntries(url.searchParams),
       body: text ? JSON.parse(text) : undefined,
     };
     calls.push(call);
-    const route = routes[`${call.method} ${call.path}`];
+    const route = routes[call.key];
     if (route === undefined)
       return json({ message: `No route for ${call.method} ${call.path}` }, 404);
-    const value = typeof route === "function" ? route(call) : route;
+    const value = await (typeof route === "function" ? route(call) : route);
     if (value instanceof Response) return value;
     if (value === null) return new Response(null, { status: 204 });
     return json(value);

@@ -1,7 +1,7 @@
-import { createApi } from "@rabbit-ears/core";
 import { describe, expect, it, vi } from "vitest";
 import type { Snapshot } from "../src/shared/player/capabilities";
 import { Playback, srtToVtt } from "../src/shared/player/playback";
+import { fakeServer, json } from "./support";
 
 const SESSION = "0190a000-0000-7000-8000-000000000007";
 const PROFILE = "0190a000-0000-7000-8000-000000000002";
@@ -33,43 +33,6 @@ const snap = {
   network: { discoveredLocally: true },
 } as unknown as Snapshot;
 
-const json =
-  (b: unknown, status = 200) =>
-  () =>
-    new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
-const empty =
-  (status = 204) =>
-  () =>
-    new Response(null, { status });
-
-interface Call {
-  key: string;
-  query: Record<string, string>;
-  body: unknown;
-  keepalive: boolean;
-}
-
-/** An API whose answers are keyed "METHOD /path"; anything else answers 404. */
-function fakeApi(answers: Record<string, () => Response | Promise<Response>>) {
-  const calls: Call[] = [];
-  const api = createApi({
-    baseUrl: "http://media.example.com/api/v2",
-    fetch: async (req) => {
-      const url = new URL(req.url);
-      const key = `${req.method} ${url.pathname.replace("/api/v2", "")}`;
-      const text = req.method === "GET" || req.method === "DELETE" ? "" : await req.text();
-      calls.push({
-        key,
-        query: Object.fromEntries(url.searchParams),
-        body: text ? JSON.parse(text) : undefined,
-        keepalive: req.keepalive,
-      });
-      return (await answers[key]?.()) ?? json({ code: "not_found", message: "Not found" }, 404)();
-    },
-  });
-  return { api, calls };
-}
-
 /** An answer held until the test gives it. */
 function held() {
   let give!: (r: Response) => void;
@@ -88,14 +51,14 @@ const options = (over = {}) => ({
 
 describe("Playback", () => {
   it("starts without positionMs so the server resumes from watch state", async () => {
-    const { api, calls } = fakeApi({ "POST /playback/sessions": json(stream(), 201) });
+    const { api, calls } = fakeServer({ "POST /playback/sessions": () => json(stream(), 201) });
     const s = await new Playback(api, options()).start();
     expect(s.positionMs).toBe(90_000);
     expect(calls[0].body).toEqual({ profileId: PROFILE, itemId: ITEM, snapshot: snap });
   });
 
   it("sends a given position, 0 included, which starts from the beginning", async () => {
-    const { api, calls } = fakeApi({ "POST /playback/sessions": json(stream(), 201) });
+    const { api, calls } = fakeServer({ "POST /playback/sessions": () => json(stream(), 201) });
     await new Playback(api, options({ positionMs: 0 })).start();
     await new Playback(api, options({ positionMs: 61_234.6 })).start();
     expect(calls[0].body).toMatchObject({ positionMs: 0 });
@@ -103,9 +66,9 @@ describe("Playback", () => {
   });
 
   it("reports a rounded position and whether it is paused, answering the status", async () => {
-    const { api, calls } = fakeApi({
-      "POST /playback/sessions": json(stream(), 201),
-      [`PUT /playback/sessions/${SESSION}/position`]: empty(),
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: null,
     });
     const pb = new Playback(api, options());
     await pb.start();
@@ -118,29 +81,29 @@ describe("Playback", () => {
   });
 
   it("ends the session with its final position", async () => {
-    const { api, calls } = fakeApi({
-      "POST /playback/sessions": json(stream(), 201),
-      [`DELETE /playback/sessions/${SESSION}`]: empty(),
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`DELETE /playback/sessions/${SESSION}`]: null,
     });
     const pb = new Playback(api, options());
     await pb.start();
     await pb.end(301_000.4);
     expect(calls[1]).toMatchObject({
       key: `DELETE /playback/sessions/${SESSION}`,
-      query: { positionMs: "301000" },
+      params: { positionMs: "301000" },
     });
   });
 
   it("ends nothing when no session started", async () => {
-    const { api, calls } = fakeApi({});
+    const { api, calls } = fakeServer({});
     await new Playback(api, options()).end(5000);
     expect(calls).toEqual([]);
   });
 
   it("starts again where it was when the server ended the session during a long pause", async () => {
-    const { api, calls } = fakeApi({
-      "POST /playback/sessions": json(stream(), 201),
-      [`PUT /playback/sessions/${SESSION}/position`]: json({ code: "not_found" }, 404),
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: () => json({ code: "not_found" }, 404),
     });
     const pb = new Playback(api, options());
     await pb.start();
@@ -155,9 +118,9 @@ describe("Playback", () => {
   });
 
   it("plays on without starting again when the session is still open", async () => {
-    const { api, calls } = fakeApi({
-      "POST /playback/sessions": json(stream(), 201),
-      [`PUT /playback/sessions/${SESSION}/position`]: empty(),
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: null,
     });
     const pb = new Playback(api, options());
     await pb.start();
@@ -166,12 +129,13 @@ describe("Playback", () => {
   });
 
   it("moves down the plan on a client failure and gives up when none is left", async () => {
-    const down = fakeApi({
-      "POST /playback/sessions": json(stream(), 201),
-      [`POST /playback/sessions/${SESSION}/events`]: json({
-        action: "restart",
-        stream: stream({ streamKind: "hls", streamUrl: "/api/v2/streams/k/1/master.m3u8" }),
-      }),
+    const down = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`POST /playback/sessions/${SESSION}/events`]: () =>
+        json({
+          action: "restart",
+          stream: stream({ streamKind: "hls", streamUrl: "/api/v2/streams/k/1/master.m3u8" }),
+        }),
     });
     const pb = new Playback(down.api, options());
     await pb.start();
@@ -182,9 +146,9 @@ describe("Playback", () => {
       positionMs: 5000,
       reason: "decode error",
     });
-    const out = fakeApi({
-      "POST /playback/sessions": json(stream(), 201),
-      [`POST /playback/sessions/${SESSION}/events`]: json({ code: "conflict" }, 409),
+    const out = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`POST /playback/sessions/${SESSION}/events`]: () => json({ code: "conflict" }, 409),
     });
     const last = new Playback(out.api, options());
     await last.start();
@@ -192,10 +156,11 @@ describe("Playback", () => {
   });
 
   it("changes tracks with the whole selection and keeps it for a later start", async () => {
-    const { api, calls } = fakeApi({
-      "POST /playback/sessions": json(stream(), 201),
-      [`PUT /playback/sessions/${SESSION}/position`]: empty(),
-      [`PUT /playback/sessions/${SESSION}/tracks`]: json({ action: "continue", stream: stream() }),
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: null,
+      [`PUT /playback/sessions/${SESSION}/tracks`]: () =>
+        json({ action: "continue", stream: stream() }),
     });
     const pb = new Playback(api, options());
     await pb.start();
@@ -215,9 +180,9 @@ describe("Playback once ended", () => {
   const OTHER = "0190a000-0000-7000-8000-000000000008";
 
   it("starts no new session when the server ended the old one first", async () => {
-    const { api, calls } = fakeApi({
-      "POST /playback/sessions": json(stream(), 201),
-      [`DELETE /playback/sessions/${SESSION}`]: empty(),
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`DELETE /playback/sessions/${SESSION}`]: null,
     });
     const pb = new Playback(api, options());
     await pb.start();
@@ -230,10 +195,10 @@ describe("Playback once ended", () => {
   it("ends, once the server answers, a session starting again as it ends, at the final position", async () => {
     const again = held();
     let starts = 0;
-    const { api, calls } = fakeApi({
-      "POST /playback/sessions": () => (starts++ === 0 ? json(stream(), 201)() : again.answer()),
-      [`DELETE /playback/sessions/${SESSION}`]: empty(),
-      [`DELETE /playback/sessions/${OTHER}`]: empty(),
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => (starts++ === 0 ? json(stream(), 201) : again.answer()),
+      [`DELETE /playback/sessions/${SESSION}`]: null,
+      [`DELETE /playback/sessions/${OTHER}`]: null,
     });
     const pb = new Playback(api, options());
     await pb.start();
@@ -243,18 +208,18 @@ describe("Playback once ended", () => {
     const ending = pb.end(2000).then(() => (ended = true));
     await tick();
     expect(ended).toBe(false);
-    again.give(json(stream({ sessionId: OTHER }), 201)());
+    again.give(json(stream({ sessionId: OTHER }), 201));
     await ending;
     expect(await failing).toBeUndefined();
     expect(calls.filter((c) => c.key.startsWith("DELETE"))).toMatchObject([
-      { key: `DELETE /playback/sessions/${OTHER}`, query: { positionMs: "2000" } },
+      { key: `DELETE /playback/sessions/${OTHER}`, params: { positionMs: "2000" } },
     ]);
   });
 
   it("has a second end wait for the first's, ending the session once", async () => {
     const later = held();
-    const { api, calls } = fakeApi({
-      "POST /playback/sessions": json(stream(), 201),
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
       [`DELETE /playback/sessions/${SESSION}`]: later.answer,
     });
     const pb = new Playback(api, options());
@@ -264,12 +229,12 @@ describe("Playback once ended", () => {
     void pb.end(1000).then(() => (second = true));
     await tick();
     expect(second).toBe(false);
-    later.give(empty()());
+    later.give(new Response(null, { status: 204 }));
     await first;
     await tick();
     expect(second).toBe(true);
     expect(calls.filter((c) => c.key.startsWith("DELETE"))).toMatchObject([
-      { key: `DELETE /playback/sessions/${SESSION}`, query: { positionMs: "2000" } },
+      { key: `DELETE /playback/sessions/${SESSION}`, params: { positionMs: "2000" } },
     ]);
   });
 });

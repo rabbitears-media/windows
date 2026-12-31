@@ -13,6 +13,7 @@ import {
   precedes,
 } from "../src/shared/app/mismatch";
 import { AppModel, type Storage } from "../src/shared/app/model";
+import { json } from "./support";
 
 const BASE = "http://media.lan:8477";
 const HOST = "media.lan:8477";
@@ -42,8 +43,6 @@ const storage: Storage = {
   get: (k) => kept.get(k),
   set: (k, v) => (v === undefined ? kept.delete(k) : kept.set(k, v)),
 };
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const own = (status: number, code: string) => () => json({ code, message: `The ${code}.` }, status);
 const health = (version: unknown) => () => json({ status: "ok", version });
 const page = (status: number) =>
