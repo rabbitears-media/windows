@@ -1,8 +1,12 @@
 #if UWP
+using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Navigation;
 #else
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 #endif
 using RabbitEars.Core;
@@ -16,6 +20,12 @@ namespace RabbitEars.Ui;
 /// </summary>
 public abstract class ScreenPage : Page
 {
+    protected ScreenPage()
+    {
+        // A tile or row that a page gives no menu of its own gets Add to playlist and Add to station.
+        ContextRequested += OnContextRequested;
+    }
+
     public ScreenViewModel? Screen { get; private set; }
 
     /// <summary>The signed-in shell's navigator, which ShellNavigation hands each page it shows.</summary>
@@ -26,6 +36,8 @@ public abstract class ScreenPage : Page
     {
         if (e.ClickedItem is Card card) Navigator?.Go(card.Route);
     }
+
+    private void OnContextRequested(UIElement sender, ContextRequestedEventArgs e) => AddMenu.Open(this, e);
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
