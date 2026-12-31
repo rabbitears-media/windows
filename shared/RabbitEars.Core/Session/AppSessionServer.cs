@@ -25,6 +25,7 @@ public sealed partial class AppSession
     private Task<bool>? searching;
     private DateTimeOffset restUntil;
     private int fruitless;
+    private bool rechecking;
 
     /// <summary>
     /// Where the server at a typed, pasted or found address answers, having sent it nothing but
@@ -206,6 +207,9 @@ public sealed partial class AppSession
             ? new ServerEndpoint(hint, pin)
             : stored;
 
+    /// <summary>Where a sign-in asks again: the address signed in at, or where its pinned server was last found.</summary>
+    private ServerEndpoint? SignedInAt() => StoredEndpoint() is { } stored ? Hinted(stored) : null;
+
     /// <summary>
     /// A request signed in got no answer at from: true once the connection has moved where the
     /// server proves itself, or already had. Nothing is looked for in the background. A search
@@ -224,11 +228,16 @@ public sealed partial class AppSession
         return await searching.WaitAsync(cancel);
     }
 
-    /// <summary>Moves signedIn to the first address on the local network that proves the server, kept for the next launch.</summary>
+    /// <summary>
+    /// Moves signedIn where the server answers now: a public server reached on its own network back
+    /// to its public address, else the first address on the local network that proves the server.
+    /// A server signed in on its own network keeps the address found for the next launch; a public
+    /// one is reached there only for now.
+    /// </summary>
     private async Task<bool> SearchAsync(ServerConnection signedIn)
     {
         var lost = signedIn.Endpoint;
-        var found = await RediscoverAsync(lost, default);
+        var found = await PublicAsync(lost) ?? await RediscoverAsync(lost, default);
         if (signedIn != connection) return false;
         if (found is null)
         {
@@ -239,18 +248,51 @@ public sealed partial class AppSession
         fruitless = 0;
         restUntil = default;
         signedIn.Move(found);
-        Store.Set(AddressSetting, found.BaseUri.ToString());
+        if (StoredEndpoint() is not { Encrypted: true, Pin: null }) Store.Set(AddressSetting, found.BaseUri.ToString());
         return true;
+    }
+
+    /// <summary>Back in view, a public server reached on its own network for now goes back to its public address once that proves the server.</summary>
+    internal async Task RecheckPublicAsync()
+    {
+        if (rechecking || connection is not { } signedIn) return;
+        rechecking = true;
+        try
+        {
+            if (await PublicAsync(signedIn.Endpoint) is { } home && signedIn == connection) signedIn.Move(home);
+        }
+        finally
+        {
+            rechecking = false;
+        }
+    }
+
+    /// <summary>
+    /// The https public address signed in at, trusted as the system trusts it, when the connection
+    /// is elsewhere and Health there names the server id Me last gave.
+    /// </summary>
+    private async Task<ServerEndpoint?> PublicAsync(ServerEndpoint at)
+    {
+        if (StoredEndpoint() is not { Encrypted: true, Pin: null } home || home == at || !Guid.TryParse(Store.Get(IdSetting), out var id)) return null;
+        try
+        {
+            return (await HealthAsync(home, default)).ServerId == id ? home : null;
+        }
+        catch (Shown)
+        {
+            return null;
+        }
     }
 
     /// <summary>
     /// The first server discovery finds within <see cref="CheckTimeout"/> whose Health over TLS with
-    /// lost's pin answers the server id Me last gave: nothing but Health is asked, without the token
-    /// and never over plain http. Null without a pin, an id or discovery, or when none proves.
+    /// the server's key pinned answers the server id Me last gave: nothing but Health is asked,
+    /// without the token and never over plain http. Null without a key, an id or discovery, or when
+    /// none proves.
     /// </summary>
     private async Task<ServerEndpoint?> RediscoverAsync(ServerEndpoint lost, CancellationToken cancel)
     {
-        if (Discovery is not { } discovery || lost.Pin is not { } pin || !Guid.TryParse(Store.Get(IdSetting), out var id)) return null;
+        if (Discovery is not { } discovery || (lost.Pin ?? Store.Get(KeySetting)) is not { } pin || !Guid.TryParse(Store.Get(IdSetting), out var id)) return null;
         using var limit = new CancellationTokenSource(CheckTimeout, Time);
         using var search = CancellationTokenSource.CreateLinkedTokenSource(cancel, limit.Token);
         try

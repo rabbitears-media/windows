@@ -40,6 +40,15 @@ public class RediscoveryTests
     private static AppSession Session(Network network, MemoryStore store, IServerDiscovery discovery, TimeProvider? time = null) =>
         new(Kit.Windows, store, network, time) { Discovery = discovery, Probe = (_, _, _) => Task.FromException<string>(new IOException("No handshake.")) };
 
+    /// <summary>A store signed in at the server's public address, with what a launch keeps of its Me.</summary>
+    private static MemoryStore PublicStore()
+    {
+        var store = Kit.SignedInStore();
+        store.Set("server-id", ServerId);
+        store.Set("server-key", Pin);
+        return store;
+    }
+
     private static Task<Api.Models.Me?> Me(AppSession session, CancellationToken? cancel = null) =>
         session.Connection!.Api.Me.GetAsync(cancellationToken: cancel ?? Kit.Cancel);
 
@@ -122,6 +131,7 @@ public class RediscoveryTests
 
         Assert.Equal(Phase.Who, session.Phase);
         Assert.Equal(ServerId, store.Get("server-id"));
+        Assert.Equal(Pin, store.Get("server-key"));
     }
 
     [Fact]
@@ -190,5 +200,84 @@ public class RediscoveryTests
             browses.Add(discovery.Browses);
         }
         Assert.Equal([1, 1, 2, 2, 3, 3, 4], browses);
+    }
+
+    [Fact]
+    public async Task APublicServerIsReachedOnItsOwnNetworkForNowThenGoesBackWhenItAnswersThere()
+    {
+        var server = Kit.Server();
+        var network = new Network().Serve("https://192.168.1.9:8477", server);
+        var store = PublicStore();
+        var discovery = new Found("192.168.1.9:8477");
+        var session = Session(network, store, discovery);
+        await session.LaunchAsync(Kit.Cancel);
+
+        Assert.Equal(Phase.Who, session.Phase);
+        Assert.Equal(new Uri("https://192.168.1.9:8477/"), session.Connection!.Endpoint.BaseUri);
+        Assert.Equal(Pin, session.Connection.Endpoint.Pin);
+        Assert.Null(store.Get("server-address"));
+        Assert.Equal(Kit.Https + "/", store.Get("server"));
+        Assert.Null(store.Get("server-pin"));
+
+        var publicAsks = network.Asked.Count(u => u.Host == "media.example.com");
+        await session.RecheckPublicAsync();
+        Assert.Equal(publicAsks + 1, network.Asked.Count(u => u.Host == "media.example.com"));
+        Assert.Equal(new Uri("https://192.168.1.9:8477/"), session.Connection.Endpoint.BaseUri);
+
+        network.Serve(Kit.Https, server);
+        session.SetForeground(false);
+        session.SetForeground(true);
+        await Kit.Until(() => session.Connection.Endpoint.BaseUri == new Uri(Kit.Https + "/"));
+        Assert.Null(session.Connection.Endpoint.Pin);
+        Assert.Equal(1, discovery.Browses);
+    }
+
+    [Fact]
+    public async Task APublicServerReachedLocallyGoesBackToItsPublicAddressWhenTheLocalOneStopsAnswering()
+    {
+        var server = Kit.Server();
+        var network = new Network().Serve("https://192.168.1.9:8477", server);
+        var discovery = new Found("192.168.1.9:8477");
+        var session = Session(network, PublicStore(), discovery);
+        await session.LaunchAsync(Kit.Cancel);
+        network.Drop("https://192.168.1.9:8477").Serve(Kit.Https, server);
+
+        Assert.NotNull(await Me(session));
+
+        Assert.Equal(new Uri(Kit.Https + "/"), session.Connection!.Endpoint.BaseUri);
+        Assert.Equal(1, discovery.Browses);
+        Assert.Equal(Kit.Https, server.Sent("GET", "/me")[^1].Request.RequestUri!.GetLeftPart(UriPartial.Authority));
+    }
+
+    [Fact]
+    public async Task ASignOutWhileReachedLocallyAsksToSignInAtThePublicAddress()
+    {
+        var network = new Network().Serve("https://192.168.1.9:8477", Kit.Server());
+        var session = Session(network, PublicStore(), new Found("192.168.1.9:8477"));
+        await session.LaunchAsync(Kit.Cancel);
+
+        await session.SignOutAsync();
+
+        Assert.Equal(Phase.SignIn, session.Phase);
+        Assert.Equal("media.example.com", session.SignIn!.ServerAddress);
+    }
+
+    [Fact]
+    public async Task ASignInForgetsWhereAServerWasLastFound()
+    {
+        var server = Kit.Server().Json("POST", "/auth/sign-in", Kit.SignInResult(Kit.Me()), 201);
+        var store = new MemoryStore();
+        store.Set("server-address", "https://192.168.1.9:8477/");
+        var session = Session(new Network().Serve(Kit.Https, server), store, new Found());
+        await session.LaunchAsync(Kit.Cancel);
+        session.Server.Address = "media.example.com";
+        await session.Server.CheckAsync();
+        session.SignIn!.Email = "admin@example.test";
+        session.SignIn.Password = "correct horse";
+        await session.SignIn.SignInCommand.ExecuteAsync(null);
+
+        Assert.Equal(Phase.Who, session.Phase);
+        Assert.Null(store.Get("server-address"));
+        Assert.Equal(new Uri("https://media.example.com/"), session.Connection!.Endpoint.BaseUri);
     }
 }

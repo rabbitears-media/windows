@@ -63,6 +63,9 @@ public sealed partial class AppSession : ObservableObject
     /// <summary>The server's id from Me, which a server found at a new address must answer with.</summary>
     private const string IdSetting = "server-id";
 
+    /// <summary>The pin of the server's own key from Me, which a server found at a new address must present, a public server's too.</summary>
+    private const string KeySetting = "server-key";
+
     /// <summary>Where a server only its own network reaches was last found, when not at the address signed in at, which stays its identity.</summary>
     private const string AddressSetting = "server-address";
 
@@ -226,6 +229,7 @@ public sealed partial class AppSession : ObservableObject
     {
         foreground = shown;
         UpdateLifecycle();
+        if (shown) _ = RecheckPublicAsync();
     }
 
     /// <summary>Signs out here at once; telling the server waits on a server that may not answer. Keeps the server.</summary>
@@ -233,7 +237,7 @@ public sealed partial class AppSession : ObservableObject
     public async Task SignOutAsync()
     {
         var signedIn = connection;
-        var endpoint = signedIn?.Endpoint ?? StoredEndpoint();
+        var endpoint = SignedInAt();
         connection = null;
         EndSession();
         ForgetToken();
@@ -351,6 +355,7 @@ public sealed partial class AppSession : ObservableObject
         }
         me = readable;
         Store.Set(IdSetting, readable.ServerKey?.ServerId?.ToString());
+        Store.Set(KeySetting, Pin(readable));
         KeepKey();
         var choices = households.Where(h => h.Id is not null).ToList();
         if (choices.Count > 1)
@@ -514,7 +519,7 @@ public sealed partial class AppSession : ObservableObject
         {
             ForgetToken();
             EndSession();
-            ShowSignIn(from.Endpoint);
+            ShowSignIn(SignedInAt() ?? from.Endpoint);
         }
         else if (failure.ClientTooOld)
         {
