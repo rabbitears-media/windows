@@ -2,6 +2,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using RabbitEars.Core;
 using RabbitEars.Core.Session;
+using RabbitEars.Ui;
 using RabbitEars.Windows;
 using Windows.ApplicationModel;
 using Windows.Security.ExchangeActiveSyncProvisioning;
@@ -25,6 +26,7 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        Art.Use(Session);
         window = new MainWindow(Session);
         dispatcher = DispatcherQueue.GetForCurrentThread();
         window.Activate();

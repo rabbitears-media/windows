@@ -2,6 +2,7 @@ using System.ComponentModel;
 using RabbitEars.Core;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Shell;
+using RabbitEars.Ui;
 using RabbitEars.Windows;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
@@ -33,6 +34,7 @@ public sealed partial class App : Application
         ApplicationViewScaling.TrySetDisableLayoutScaling(true);
         if (Window.Current.Content is null)
         {
+            Art.Use(Session);
             Window.Current.Content = root;
             Session.PropertyChanged += OnSessionChanged;
             Show(Session.Phase);

@@ -13,7 +13,6 @@ namespace RabbitEars.Ui;
 /// <summary>
 /// Shows each route the signed-in shell is asked for in its content frame: the route's view model
 /// as the parameter of the app's page for it. A top-level section starts the frame's history over.
-/// Artwork loads through the signed-in session while it is open.
 /// </summary>
 public sealed class ShellNavigation
 {
@@ -26,7 +25,6 @@ public sealed class ShellNavigation
     {
         (this.frame, this.session, this.pageFor) = (frame, session, pageFor);
         signedIn = session.SignedIn ?? throw new InvalidOperationException("No profile is browsing.");
-        Art.Use(signedIn);
         frame.Navigated += HandNavigator;
         signedIn.Navigator.Requested += Go;
         signedIn.Navigator.BackRequested += Back;
@@ -68,6 +66,5 @@ public sealed class ShellNavigation
         frame.BackStack.Clear();
         (frame.Content as ScreenPage)?.Screen?.Dispose();
         frame.Content = null;
-        Art.Use(null);
     }
 }

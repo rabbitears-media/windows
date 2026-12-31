@@ -17,14 +17,16 @@ using Windows.Storage.Streams;
 namespace RabbitEars.Ui;
 
 /// <summary>
-/// <c>ui:Art.Url</c> on an Image shows a server image (a Card's Artwork) at the width the image is
-/// drawn, fetched with the device's token through the signed-in session's cache and decoded at that
-/// width. A new address, as a recycled list container gets, cancels the load it replaces.
+/// <c>ui:Art.Url</c> on an Image shows a server image (a Card's Artwork, an avatar) at the width the
+/// image is drawn, fetched with the device's token through a cache of the session's current server
+/// connection and decoded at that width. A new address, as a recycled list container gets, cancels
+/// the load it replaces.
 /// </summary>
 public static class Art
 {
+    private static AppSession? session;
+    private static ServerConnection? cachedFor;
     private static ArtworkCache? cache;
-    private static ServerFeatures features = ServerFeatures.None;
     private static readonly ConditionalWeakTable<Image, CancellationTokenSource> Loads = new();
 
     public static readonly DependencyProperty UrlProperty = DependencyProperty.RegisterAttached(
@@ -34,11 +36,15 @@ public static class Art
 
     public static void SetUrl(Image image, string? value) => image.SetValue(UrlProperty, value);
 
-    /// <summary>Loads through this session from now on; null at sign-out drops the cache.</summary>
-    public static void Use(SignedIn? signedIn)
+    /// <summary>The app's session, set once at launch.</summary>
+    public static void Use(AppSession appSession) => session = appSession;
+
+    // A new connection (another server, sign-in, sign-out) starts a new cache.
+    private static ArtworkCache? Cache()
     {
-        cache = signedIn is null ? null : new ArtworkCache(signedIn.Server);
-        features = signedIn?.Features ?? ServerFeatures.None;
+        var connection = session?.Connection;
+        if (connection != cachedFor) (cachedFor, cache) = (connection, connection is null ? null : new ArtworkCache(connection));
+        return cache;
     }
 
     private static void Show(Image image)
@@ -49,8 +55,9 @@ public static class Art
             Loads.Remove(image);
         }
         image.Source = null;
-        if (GetUrl(image) is not { Length: > 0 } || cache is null) return;
-        if (image.ActualWidth > 0) _ = LoadAsync(image, cache);
+        image.SizeChanged -= WhenSized;
+        if (GetUrl(image) is not { Length: > 0 } || Cache() is not { } from) return;
+        if (image.ActualWidth > 0) _ = LoadAsync(image, from);
         else image.SizeChanged += WhenSized;
     }
 
@@ -58,7 +65,7 @@ public static class Art
     {
         var image = (Image)sender;
         image.SizeChanged -= WhenSized;
-        if (cache is not null && GetUrl(image) is { Length: > 0 }) _ = LoadAsync(image, cache);
+        if (Cache() is { } from && GetUrl(image) is { Length: > 0 }) _ = LoadAsync(image, from);
     }
 
     private static async Task LoadAsync(Image image, ArtworkCache from)
@@ -66,6 +73,7 @@ public static class Art
         var cancel = new CancellationTokenSource();
         Loads.AddOrUpdate(image, cancel);
         var pixels = (int)Math.Ceiling(image.ActualWidth * (image.XamlRoot?.RasterizationScale ?? 1));
+        var features = session?.SignedIn?.Features ?? ServerFeatures.None;
         if (ArtworkUrl.At(GetUrl(image), pixels, features) is not { } url) return;
         try
         {
