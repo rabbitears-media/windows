@@ -106,6 +106,7 @@ public sealed partial class AppSession
         Store.Set(ServerSetting, endpoint.BaseUri.ToString());
         Store.Set(PinSetting, endpoint.Pin);
         Store.Set(NameSetting, Known(endpoint)?.ServerName);
+        Store.Set(AddressSetting, null);
         Store.SetSecret(TokenSecret, token);
         if (Store.GetSecret(TokenSecret) != token)
         {
@@ -189,6 +190,62 @@ public sealed partial class AppSession
         Store.Set(PlainSetting, string.Join('\n', Agreed().Where(a => a != plain.Endpoint.BaseUri.ToString())));
         if (Known(plain.Endpoint) is { } health) healths[pinned.BaseUri] = health;
         plain.Move(pinned);
+    }
+
+    /// <summary>Where a pinned server was last found, else stored.</summary>
+    private ServerEndpoint Hinted(ServerEndpoint stored) =>
+        stored.Pin is { } pin && Uri.TryCreate(Store.Get(AddressSetting), UriKind.Absolute, out var hint) && hint.Scheme == Uri.UriSchemeHttps
+            ? new ServerEndpoint(hint, pin)
+            : stored;
+
+    /// <summary>
+    /// Me where signedIn reaches; when nothing answers there, where the server is found again on
+    /// the local network, the connection moving there, and the address kept, before Me is asked.
+    /// </summary>
+    private async Task<Me?> FindMeAsync(ServerConnection signedIn, CancellationToken cancel)
+    {
+        try
+        {
+            return await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
+        }
+        catch (Exception e) when (Network(e) && !cancel.IsCancellationRequested)
+        {
+            if (await RediscoverAsync(signedIn.Endpoint, cancel) is not { } found) throw;
+            signedIn.Move(found);
+            Store.Set(AddressSetting, found.BaseUri.ToString());
+            return await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
+        }
+    }
+
+    /// <summary>
+    /// The first server discovery finds within <see cref="CheckTimeout"/> whose Health over TLS with
+    /// lost's pin answers the server id Me last gave: nothing but Health is asked, without the token
+    /// and never over plain http. Null without a pin, an id or discovery, or when none proves.
+    /// </summary>
+    private async Task<ServerEndpoint?> RediscoverAsync(ServerEndpoint lost, CancellationToken cancel)
+    {
+        if (Discovery is not { } discovery || lost.Pin is not { } pin || !Guid.TryParse(Store.Get(IdSetting), out var id)) return null;
+        using var limit = new CancellationTokenSource(CheckTimeout, Time);
+        using var search = CancellationTokenSource.CreateLinkedTokenSource(cancel, limit.Token);
+        try
+        {
+            await foreach (var found in discovery.BrowseAsync(search.Token))
+            {
+                if (ServerEndpoint.FromInput(found.Address)?.Pinned(pin) is not { } candidate || candidate.BaseUri == lost.BaseUri) continue;
+                try
+                {
+                    if ((await HealthAsync(candidate, cancel)).ServerId == id) return candidate;
+                }
+                catch (Shown)
+                {
+                    // Not this one.
+                }
+            }
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+        }
+        return null;
     }
 
     /// <summary>Me's key as a pin, when it reads as one.</summary>
