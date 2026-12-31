@@ -1,16 +1,17 @@
 // Movie, show, season or episode details, by the item's kind, as on Vega: the
 // poster and header with the controls beneath, then what the title leads to.
 // A season's page lists its episodes down the right. Back pops the page.
+import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { artKey } from "@rabbit-ears/core/artwork";
 import { MARK_UNWATCHED, MARK_WATCHED, TRY_AGAIN } from "@rabbit-ears/core/copy";
 import {
   epCode,
   epTitle,
-  inProgress,
   playFraction,
   title as itemTitle,
   type Item,
 } from "@rabbit-ears/core/data";
+import { editionLabel, preselect, resumes } from "@rabbit-ears/core/editions";
 import {
   formatParts,
   join,
@@ -58,11 +59,11 @@ import { yearOf } from "../../shared/app/library";
 import { resumeOrStart, savedEdition, type PlayRequest } from "../../shared/app/play-key";
 import { useChanges } from "../../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "../focus";
-import { Icon, WatchMark } from "../icon";
+import { Icon, WatchMark, type IconName } from "../icon";
 import { useMarkWatched } from "../../shared/ui/mark-watched";
 import { usePlayability } from "../../shared/ui/playability";
 import { useModel } from "../../shared/ui/model-context";
-import { useNav, type Params } from "../nav";
+import { useCommand, useNav, type Params } from "../nav";
 import { useReady } from "../../shared/ui/ready";
 import { Art, Bar, PlayKeyScope, Tile, WatchDot, useOpen, usePlay, usePlayKey } from "../tiles";
 import "../browse.css";
@@ -236,12 +237,16 @@ function PlayableDetail({ d }: { d: Detail }) {
   const { item } = d;
   const episode = item.kind === "episode";
   const state = d.states.get(item.id);
-  const resuming = inProgress(state);
+  const eds = item.editions ?? [];
+  const [picked, pick] = useState<string>();
+  // A title of one edition offers no choice and names none, as the position's own plays.
+  const editionId = eds.length > 1 ? (picked ?? preselect(eds, state).id) : savedEdition(state);
+  const resuming = resumes(eds, state, editionId);
   const minutes = item.metadata?.runtimeMinutes;
   // No position resumes from the server's watch state.
-  const start = () => play.request(resumeOrStart(item.id, resuming, savedEdition(state)));
+  const start = () => play.request(resumeOrStart(item.id, resuming, editionId));
   const heading = playableHeading(d);
-  const file = playFile(d);
+  const file = playFile(d, editionId);
   const verdict = usePlayability(item.id);
   const { page, toTop } = usePageTop();
   return (
@@ -272,7 +277,17 @@ function PlayableDetail({ d }: { d: Detail }) {
                   <HeaderButton
                     icon="rotate-ccw"
                     title="Start over"
-                    onPress={() => play.request(resumeOrStart(item.id, false, savedEdition(state)))}
+                    onPress={() => play.request(resumeOrStart(item.id, false, editionId))}
+                  />
+                ) : null}
+                {eds.length > 1 && editionId ? (
+                  <Choice
+                    label="Edition"
+                    focusKey="detail-edition"
+                    value={editionId}
+                    shown={eds.find((e) => e.id === editionId)?.name ?? ""}
+                    options={eds.map((e) => ({ key: e.id, title: editionLabel(e) }))}
+                    pick={pick}
                   />
                 ) : null}
                 <WatchedButton step={stepOf(state, minutes)} onPress={markWatched} />
@@ -296,6 +311,74 @@ function PlayableDetail({ d }: { d: Detail }) {
         </div>
       </TopContext.Provider>
     </PlayKeyScope>
+  );
+}
+
+/**
+ * A pick beside Play, as tvOS's Edition and Audio menus: the button names the choice, and its
+ * press lists every option, B closing the list.
+ */
+function Choice(p: {
+  label: string;
+  focusKey: string;
+  icon?: IconName;
+  value: string;
+  shown: string;
+  options: { key: string; title: string }[];
+  pick(key: string): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const close = () => {
+    setOpen(false);
+    setFocus(p.focusKey);
+  };
+  return (
+    <div className="choice">
+      <HeaderButton focusKey={p.focusKey} label={p.label} onPress={() => setOpen(!open)}>
+        {p.icon ? <Icon name={p.icon} /> : null}
+        <span>{p.shown}</span>
+        <Icon name="chevron-down" />
+      </HeaderButton>
+      {open ? (
+        <ChoiceMenu
+          value={p.value}
+          options={p.options}
+          close={close}
+          pick={(key) => {
+            p.pick(key);
+            close();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function ChoiceMenu(p: {
+  value: string;
+  options: { key: string; title: string }[];
+  pick(key: string): void;
+  close(): void;
+}) {
+  useCommand("back", () => p.close());
+  return (
+    <FocusGroup className="menu" boundary>
+      {p.options.map((o) => (
+        <Button
+          key={o.key}
+          label={o.title}
+          autoFocus={o.key === p.value}
+          onPress={() => p.pick(o.key)}
+        >
+          <span>{o.title}</span>
+          {o.key === p.value ? (
+            <span className="chosen">
+              <Icon name="check" />
+            </span>
+          ) : null}
+        </Button>
+      ))}
+    </FocusGroup>
   );
 }
 

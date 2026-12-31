@@ -283,6 +283,16 @@
   color: var(--accent);
 }
 
+.choice {
+  position: relative;
+}
+
+/* A pick beside Play opens its list rightward, under it. */
+.choice .menu {
+  left: 0;
+  right: auto;
+}
+
 .btn.focused .chosen {
   color: #000;
 }
