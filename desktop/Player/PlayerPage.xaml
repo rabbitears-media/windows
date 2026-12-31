@@ -6,6 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:RabbitEars.Desktop"
     xmlns:playback="using:RabbitEars.Core.Playback"
+    xmlns:together="using:RabbitEars.Core.Together"
     xmlns:ui="using:RabbitEars.Ui"
     IsTabStop="True"
     PreviewKeyDown="OnKey"
@@ -132,10 +133,11 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button
                     AutomationProperties.Name="Back"
-                    Command="{x:Bind ViewModel.CloseCommand}"
+                    Click="OnBack"
                     Style="{StaticResource PlayerButton}"
                     ToolTipService.ToolTip="Back">
                     <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE72B;" />
@@ -152,6 +154,40 @@
                         Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis"
                         Visibility="{x:Bind ui:Show.Text(ViewModel.Subtitle), Mode=OneWay}" />
+                </StackPanel>
+
+                <!-- Watch Together: who this plays in sync with, and Leave, which plays on alone. -->
+                <StackPanel
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Visibility="{x:Bind ui:Show.Some(ViewModel.Together), Mode=OneWay}">
+                    <Border
+                        Height="36"
+                        Padding="14,0,6,0"
+                        Background="#2930D158"
+                        CornerRadius="18"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.Together.SyncLabel), Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="13"
+                                Foreground="#FF30D158"
+                                Glyph="&#xE716;" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Foreground="#FF30D158"
+                                Text="{x:Bind ViewModel.Together.SyncLabel, Mode=OneWay}" />
+                            <Button
+                                Padding="8,2"
+                                VerticalAlignment="Center"
+                                Command="{x:Bind ViewModel.Together.LeaveCommand, Mode=OneWay}"
+                                Content="Leave"
+                                FontSize="11" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Grid>
 
@@ -498,8 +534,92 @@
                     FontWeight="SemiBold"
                     Text="{x:Bind ViewModel.Failure, Mode=OneWay}"
                     TextWrapping="Wrap" />
-                <Button Command="{x:Bind ViewModel.CloseCommand}" Content="Back" />
+                <Button Click="OnBack" Content="Back" />
             </StackPanel>
         </Border>
+
+        <!-- Watch Together: "Helga paused" or "Jason left", and who a start waits for. -->
+        <Grid Visibility="{x:Bind ui:Show.Some(ViewModel.Together), Mode=OneWay}">
+            <Border
+                Height="32"
+                Margin="0,0,0,150"
+                Padding="14,0"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Background="#99000000"
+                CornerRadius="16"
+                IsHitTestVisible="False"
+                Visibility="{x:Bind ui:Show.Text(ViewModel.Together.Notice), Mode=OneWay}">
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontSize="13"
+                    FontWeight="SemiBold"
+                    Text="{x:Bind ViewModel.Together.Notice, Mode=OneWay}" />
+            </Border>
+            <Grid
+                Background="#99000000"
+                IsHitTestVisible="False"
+                Visibility="{x:Bind ViewModel.Together.ShowsWaiting, Mode=OneWay}">
+                <Border
+                    MaxWidth="360"
+                    Margin="24"
+                    Padding="24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="14">
+                    <StackPanel>
+                        <TextBlock
+                            FontSize="17"
+                            FontWeight="Bold"
+                            Text="Waiting for everyone" />
+                        <TextBlock
+                            Margin="0,4,0,16"
+                            FontSize="13"
+                            Foreground="{StaticResource SubtleTextBrush}"
+                            Text="Playback starts when everyone is ready." />
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.Together.Waiting, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="together:WaitingRow">
+                                    <Grid
+                                        Height="24"
+                                        ColumnSpacing="10"
+                                        Opacity="{x:Bind ui:TogetherLook.Faint(Dimmed)}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="16" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <ProgressRing
+                                            Width="14"
+                                            Height="14"
+                                            IsActive="{x:Bind Busy}" />
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="13"
+                                            Foreground="#FF30D158"
+                                            Glyph="&#xE73E;"
+                                            Visibility="{x:Bind Ready}" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            FontSize="13"
+                                            MaxLines="1"
+                                            Text="{x:Bind Name}"
+                                            TextTrimming="CharacterEllipsis" />
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            FontSize="13"
+                                            Foreground="{StaticResource SubtleTextBrush}"
+                                            Text="{x:Bind Details}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
     </Grid>
 </ui:ScreenPage>

@@ -24,7 +24,7 @@ public sealed partial class PlayerPage : ScreenPage
     public PlayerPage()
     {
         InitializeComponent();
-        host = new PlayerHost(this, PlayerSurface, Controls, FullScreenIcon);
+        host = new PlayerHost(this, PlayerSurface, Controls, FullScreenIcon, Back);
         scrub = new Scrub(SeekBar, seconds => ViewModel.Seek(seconds));
         SeekBar.AddHandler(PointerMovedEvent, new PointerEventHandler(ShowPreview), true);
         SeekBar.PointerExited += (_, _) => Preview.Visibility = Visibility.Collapsed;
@@ -75,6 +75,32 @@ public sealed partial class PlayerPage : ScreenPage
     }
 
     private void ToggleFullScreen(object sender, RoutedEventArgs e) => host.ToggleFullScreen();
+
+    private void OnBack(object sender, RoutedEventArgs e) => Back();
+
+    /// <summary>Back, Esc and the failure's Back: while others still watch together, it asks first, Keep Watching by default.</summary>
+    private async void Back()
+    {
+        if (ViewModel.Together?.StillWatching is not { } text)
+        {
+            ViewModel.CloseCommand.Execute(null);
+            return;
+        }
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Leaving the player",
+            Content = text,
+            CloseButtonText = "Keep Watching",
+            PrimaryButtonText = "Leave Watch Together",
+            SecondaryButtonText = "End for All",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        var answer = await dialog.ShowAsync();
+        // End for All stops this device's sync first, so the close that follows leaves nothing more to send.
+        if (answer == ContentDialogResult.Secondary) ViewModel.Together?.EndForAllCommand.Execute(null);
+        if (answer != ContentDialogResult.None) ViewModel.CloseCommand.Execute(null);
+    }
 
     private void SeekToChapter(object sender, ItemClickEventArgs e)
     {
