@@ -3,6 +3,7 @@
 // and the shell adds the token (shareSignIn in ../platform/host), so the
 // WebView caches and decodes it; in a plain browser each image is read through
 // the device's fetch, once, as an object URL.
+import { artAtWidth } from "@rabbit-ears/core/artwork";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppModel } from "../app/model";
 import { webView } from "../platform/host";
@@ -77,7 +78,24 @@ export function Art({ path }: { path?: string }) {
     watch.observe(node);
     return () => watch.disconnect();
   }, [near]);
-  const src = useImage(useModel(), near ? path : undefined);
+  // The box's widest size in device pixels, so a server with narrower copies sends the least that
+  // fills it; 0 when it can't be measured, which asks for the image itself. Undefined until read.
+  const [width, setWidth] = useState<number | undefined>(() =>
+    typeof ResizeObserver === "undefined" ? 0 : undefined,
+  );
+  useEffect(() => {
+    const node = box.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(([size]) => {
+      const px = Math.ceil(size.contentRect.width * (globalThis.devicePixelRatio || 1));
+      setWidth((w) => Math.max(w ?? 0, px));
+    });
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, []);
+  const model = useModel();
+  const sized = width ? artAtWidth(path, width, model.health) : path;
+  const src = useImage(model, near && width !== undefined ? sized : undefined);
   return (
     <div ref={box} className="art">
       {src && <img src={src} alt="" loading="lazy" draggable={false} />}

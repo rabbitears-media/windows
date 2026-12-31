@@ -15,12 +15,14 @@ import { Face } from "../src/xbox/screens/who";
 const global = globalThis as {
   chrome?: { webview?: WebView };
   IntersectionObserver?: unknown;
+  ResizeObserver?: unknown;
 };
 const createObjectURL = URL.createObjectURL;
 
 afterEach(() => {
   delete global.chrome;
   delete global.IntersectionObserver;
+  delete global.ResizeObserver;
   URL.createObjectURL = createObjectURL;
 });
 
@@ -43,7 +45,22 @@ function observer() {
   };
 }
 
-async function signedIn(ui: ReactElement) {
+/** A ResizeObserver whose boxes measure what the test says. */
+function sizes() {
+  const watching: ((sizes: { contentRect: { width: number } }[]) => void)[] = [];
+  global.ResizeObserver = class {
+    constructor(private size: (sizes: { contentRect: { width: number } }[]) => void) {}
+    observe() {
+      watching.push(this.size);
+    }
+    disconnect() {}
+  };
+  return {
+    measure: (width: number) => act(() => watching.forEach((s) => s([{ contentRect: { width } }]))),
+  };
+}
+
+async function signedIn(ui: ReactElement, features?: string[]) {
   const requests: Request[] = [];
   const model = new AppModel({
     storage: { get: () => undefined, set: () => {} },
@@ -56,7 +73,11 @@ async function signedIn(ui: ReactElement) {
     client: "xbox",
   });
   await model.signedIn(
-    { base: "http://media.lan:8477", encrypted: false, health: { version: "0.61.1" } } as never,
+    {
+      base: "http://media.lan:8477",
+      encrypted: false,
+      health: { version: "0.63.0", features },
+    } as never,
     { token: "t", me: { profiles: [], account: { name: "Avery" } } } as never,
   );
   // The art's reads alone, not the sign-in's lock.
@@ -93,6 +114,39 @@ describe("server art", () => {
     near();
     await waitFor(() => expect(img()?.getAttribute("src")).toBe("blob:poster"));
     expect(requests.map((r) => r.url)).toEqual(["http://media.lan:8477/artwork/posters/c.jpg"]);
+  });
+});
+
+describe("server art's size", () => {
+  const poster = "/api/v2/artwork/posters/a.jpg";
+
+  it("asks a server with artwork-width for the narrowest copy that fills the box", async () => {
+    inShell();
+    const { measure } = sizes();
+    const { img } = await signedIn(<Art path={poster} />, ["artwork-width"]);
+    expect(img()).toBeNull();
+    measure(220);
+    expect(img()?.getAttribute("src")).toBe(`http://media.lan:8477${poster}?width=342`);
+    measure(100);
+    expect(img()?.getAttribute("src")).toBe(`http://media.lan:8477${poster}?width=342`);
+    measure(400);
+    expect(img()?.getAttribute("src")).toBe(`http://media.lan:8477${poster}?width=780`);
+    measure(1920);
+    expect(img()?.getAttribute("src")).toBe(`http://media.lan:8477${poster}`);
+  });
+
+  it("asks a server without artwork-width for the image itself", async () => {
+    inShell();
+    const { measure } = sizes();
+    const { img } = await signedIn(<Art path={poster} />, ["list-order"]);
+    measure(220);
+    expect(img()?.getAttribute("src")).toBe(`http://media.lan:8477${poster}`);
+  });
+
+  it("asks for the image itself when the box can't be measured", async () => {
+    inShell();
+    const { img } = await signedIn(<Art path={poster} />, ["artwork-width"]);
+    expect(img()?.getAttribute("src")).toBe(`http://media.lan:8477${poster}`);
   });
 });
 
