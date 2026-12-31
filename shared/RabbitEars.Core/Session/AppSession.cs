@@ -131,7 +131,7 @@ public sealed partial class AppSession : ObservableObject
 
     /// <summary>The name of the server signed in at or being signed in at, as it last said; "Rabbit Ears" until one has.</summary>
     [ObservableProperty]
-    public partial string ServerName { get; private set; } = Words.ProductName;
+    public partial string ServerName { get; private set; } = SessionText.ProductName;
 
     /// <summary>The device's server connection while signed in, as for avatars at Who's watching.</summary>
     public ServerConnection? Connection => connection;
@@ -181,7 +181,7 @@ public sealed partial class AppSession : ObservableObject
             ShowServer();
             return;
         }
-        ServerName = Store.Get(NameSetting) ?? Words.ProductName;
+        ServerName = Store.Get(NameSetting) ?? SessionText.ProductName;
         if (Store.GetSecret(TokenSecret) is not { } token)
         {
             ShowSignIn(endpoint);

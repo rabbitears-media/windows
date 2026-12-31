@@ -28,7 +28,7 @@ public sealed partial class WhoViewModel : ObservableObject
     {
         this.session = session;
         var me = session.Me!;
-        HouseholdLine = $"This device is in {Words.Household(me.Household?.Name, me.Account?.Name)}.";
+        HouseholdLine = $"This device is in {Format.Words.HouseholdLabel(me.Household?.Name, me.Account?.Name)}.";
         Profiles = [.. session.Profiles.Select(Row)];
         if (prompt?.Id is { } id && Profiles.FirstOrDefault(p => p.Id == id) is { } row) OpenPin(row);
     }
@@ -114,7 +114,7 @@ public sealed partial class WhoViewModel : ObservableObject
     private void OpenPin(ProfileRow profile)
     {
         PinProfile = profile;
-        PinTitle = $"Enter {Words.Possessive(profile.Name)} PIN";
+        PinTitle = $"Enter {Format.Words.Possessive(profile.Name)} PIN";
         PinLocked = session.Profiles.FirstOrDefault(p => p.Id == profile.Id)?.PinLocked == true;
         PinError = PinLocked ? PinLockedText : null;
         ClearDigits();
@@ -169,6 +169,6 @@ public sealed partial class WhoViewModel : ObservableObject
     {
         var name = p.Name!;
         var hasPin = p.HasPin == true;
-        return new ProfileRow(p.Id!.Value, name, Words.Initial(name), Words.Color(p), p.AvatarUrl, hasPin, hasPin ? $"{name}, has a PIN" : name);
+        return new ProfileRow(p.Id!.Value, name, SessionText.Initial(name), SessionText.Color(p), p.AvatarUrl, hasPin, hasPin ? $"{name}, has a PIN" : name);
     }
 }

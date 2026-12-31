@@ -49,7 +49,7 @@ public sealed class UdpDiscovery : IServerDiscovery
         if (parts.Length < 4 || parts[0] != "RABBIT-EARS" || parts[1] != "SERVER" || parts[2] != "1") return null;
         if (!int.TryParse(parts[3], out var port) || port is < 1 or > 65535) return null;
         // The port always, so the check asks the server's own port first rather than 443.
-        return new FoundServer(parts.Length == 5 && parts[4].Trim().Length > 0 ? parts[4].Trim() : Words.ProductName, $"{host}:{port}");
+        return new FoundServer(parts.Length == 5 && parts[4].Trim().Length > 0 ? parts[4].Trim() : SessionText.ProductName, $"{host}:{port}");
     }
 
     private static async Task<bool> SendAsync(UdpClient udp, byte[] request, CancellationToken cancel)

@@ -11,7 +11,7 @@ public class PlaylistViewModelTests
     private static readonly string[] Three = [Entry(1, "Alien"), Entry(2, "Brazil"), Entry(3, "Casino")];
     private static readonly string[] ThreeRows = [Row(1, 1, "Alien"), Row(2, 2, "Brazil"), Row(3, 3, "Casino")];
 
-    private static (PlaylistViewModel Vm, FakeServer Server, Trail Trail, Session.SignedIn SignedIn) Open(
+    private static (PlaylistViewModel Vm, FakeServer Server, Trail Trail, RabbitEars.Core.Session.SignedIn SignedIn) Open(
         string? playlist = null, string[]? entries = null, string[]? order = null, string? progress = null, Me? me = null)
     {
         var server = new FakeServer().Json("GET", $"{Base}/{{id}}", playlist ?? Playlist(7, "Weekend"))

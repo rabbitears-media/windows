@@ -56,7 +56,7 @@ public sealed partial class ChangePasswordViewModel(SignedIn signedIn) : Observa
         }
         catch (ApiFailure f) when (f.Status == 429)
         {
-            Error = Words.TooMany(f);
+            Error = SessionText.TooMany(f);
         }
         catch (Exception e)
         {

@@ -214,7 +214,7 @@ public sealed partial class LinkViewModel(AppSession session, ServerEndpoint end
                     Finish(LinkState.Expired, "This code expired.");
                     return;
                 }
-                Status = $"Waiting for approval. This code expires in {Words.Clock(left)}.";
+                Status = $"Waiting for approval. This code expires in {SessionText.Clock(left)}.";
                 await Task.Delay(TimeSpan.FromSeconds(1), session.Time, cancel);
             }
         }

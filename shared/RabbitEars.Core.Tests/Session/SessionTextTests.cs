@@ -1,28 +1,14 @@
-using System.Text.Json;
 using RabbitEars.Core.Session;
 
 namespace RabbitEars.Core.Tests.Session;
 
-public class WordsTests
+public class SessionTextTests
 {
-    public static TheoryData<string, string> Possessives
-    {
-        get
-        {
-            using var cases = JsonDocument.Parse(Contract.Resource("possessive.json"));
-            return [.. cases.RootElement.GetProperty("cases").EnumerateArray().Select(c => (c.GetProperty("name").GetString()!, c.GetProperty("possessive").GetString()!))];
-        }
-    }
-
-    [Theory]
-    [MemberData(nameof(Possessives))]
-    public void APossessiveIsWrittenAsEveryClientWritesIt(string name, string possessive) => Assert.Equal(possessive, Words.Possessive(name));
-
     [Theory]
     [InlineData(600, "10:00")]
     [InlineData(65.2, "1:06")]
     [InlineData(0.4, "0:01")]
-    public void ACountdownShowsMinutesAndSeconds(double seconds, string shown) => Assert.Equal(shown, Words.Clock(TimeSpan.FromSeconds(seconds)));
+    public void ACountdownShowsMinutesAndSeconds(double seconds, string shown) => Assert.Equal(shown, SessionText.Clock(TimeSpan.FromSeconds(seconds)));
 
     [Theory]
     [InlineData("0.59.9", "0.60.0", true)]
@@ -36,10 +22,8 @@ public class WordsTests
     public void AProfileWithoutAColorWearsThePalettesForItsId()
     {
         var id = Guid.Parse("01a2cbfa-6228-7688-92f6-52fc09e1040d");
-        Assert.Equal(Words.Palette[0x0d % 8], Words.Color(new Api.Models.Account { Id = id }));
-        Assert.Equal("Sam’s household", Words.Household(null, "Sam"));
-        Assert.Equal("your household", Words.Household(null, null));
-        Assert.Equal("👩‍👧", Words.Initial("👩‍👧 Family"));
+        Assert.Equal(SessionText.Palette[0x0d % 8], SessionText.Color(new Api.Models.Account { Id = id }));
+        Assert.Equal("👩‍👧", SessionText.Initial("👩‍👧 Family"));
     }
 }
 

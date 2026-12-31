@@ -68,7 +68,7 @@ public sealed partial class LinkTvViewModel(SignedIn signedIn) : ObservableObjec
     [ObservableProperty]
     public partial string? DoneDetail { get; private set; }
 
-    private string Household => Words.Household(signedIn.Me.Household?.Name, signedIn.Profile.Name);
+    private string Household => Format.Words.HouseholdLabel(signedIn.Me.Household?.Name, signedIn.Profile.Name);
 
     private bool Complete => Code.Length == 9;
 

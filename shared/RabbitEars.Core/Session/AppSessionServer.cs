@@ -74,8 +74,8 @@ public sealed partial class AppSession
     /// <summary>The server's name as it last said, else the product's.</summary>
     internal string NameOf(ServerEndpoint endpoint) =>
         Known(endpoint)?.ServerName is { } name && !string.IsNullOrWhiteSpace(name) ? name
-        : endpoint == StoredEndpoint() ? Store.Get(NameSetting) ?? Words.ProductName
-        : Words.ProductName;
+        : endpoint == StoredEndpoint() ? Store.Get(NameSetting) ?? SessionText.ProductName
+        : SessionText.ProductName;
 
     /// <summary>Health, or null when none comes: for what a page shows of the server, never for a decision.</summary>
     internal async Task<Health?> LearnAsync(ServerEndpoint endpoint, CancellationToken cancel = default)
@@ -126,7 +126,7 @@ public sealed partial class AppSession
     internal async Task<string> ExplainAsync(Exception e, ServerEndpoint endpoint, CancellationToken cancel)
     {
         if (e is Shown) return e.Message;
-        if (e is ApiFailure { Status: 429 } many) return Words.TooMany(many);
+        if (e is ApiFailure { Status: 429 } many) return SessionText.TooMany(many);
         if (e is ApiFailure { ClientTooOld: false, Code: not null } own && own.Status < 500 && own.Code != "internal") return own.Message;
         return (await MismatchAsync(e, endpoint, cancel))?.ToString() ?? ScreenViewModel.Describe(e);
     }

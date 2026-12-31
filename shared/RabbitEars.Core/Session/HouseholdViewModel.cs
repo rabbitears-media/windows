@@ -16,7 +16,7 @@ public sealed partial class HouseholdViewModel : ObservableObject
     internal HouseholdViewModel(AppSession session, IReadOnlyList<HouseholdChoice> choices)
     {
         this.session = session;
-        var device = Words.Device(session.Client);
+        var device = SessionText.Device(session.Client);
         Title = $"Which household is this {device} in?";
         Note = $"Your choice will be remembered on this {device}.";
         // The server lists the adult's own first.

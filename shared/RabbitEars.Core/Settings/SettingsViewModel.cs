@@ -34,7 +34,7 @@ public sealed partial class SettingsViewModel : ScreenViewModel
 
     public static readonly IReadOnlyList<Choice<SkipMode>> CreditsChoices = Modes("Credits");
 
-    public static readonly IReadOnlyList<Choice<string>> Colors = [.. Words.Palette.Select(c => new Choice<string>(c, $"Color {c}"))];
+    public static readonly IReadOnlyList<Choice<string>> Colors = [.. SessionText.Palette.Select(c => new Choice<string>(c, $"Color {c}"))];
 
     internal const string UnknownHomeRows = "Home has a row this version of the app doesn’t know. Update the app to change Home’s rows.";
 
@@ -50,7 +50,7 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     {
         this.session = session;
         signedIn = session.SignedIn ?? throw new InvalidOperationException("No profile is browsing.");
-        var device = Words.Device(session.Client);
+        var device = SessionText.Device(session.Client);
         DeviceTitle = $"This {device}";
         RememberDetail = $"Open as the last profile used on this {device}, without Who’s watching.";
         var endpoint = signedIn.Server.Endpoint;
@@ -238,7 +238,7 @@ public sealed partial class SettingsViewModel : ScreenViewModel
             CreditsSkip = profile.CreditsSkip ?? SkipMode.Button;
             AudioLanguage = profile.AudioLanguage ?? "";
             SubtitleLanguage = profile.SubtitleLanguage ?? "";
-            Color = Words.Color(profile).ToUpperInvariant();
+            Color = SessionText.Color(profile).ToUpperInvariant();
             OffersGravatar = IsAdult && signedIn.Me.Gravatar == true;
             UseGravatar = profile.UseGravatar ?? true;
             var memory = session.Memory;
