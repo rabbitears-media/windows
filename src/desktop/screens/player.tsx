@@ -58,6 +58,7 @@ export function PlayerPage({ params }: { params: Params }) {
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
   // A tap on the picture while the controls are hidden only brings them back.
   const revealOnly = useRef(false);
+  const subtitles = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const off = c.subscribe(redraw);
@@ -172,8 +173,10 @@ export function PlayerPage({ params }: { params: Params }) {
       e.stopPropagation();
       if (action === "escape") {
         if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-        else if (menu) setMenu(false);
-        else leave();
+        else if (menu) {
+          setMenu(false);
+          subtitles.current?.focus();
+        } else leave();
         return;
       }
       ({
@@ -222,6 +225,7 @@ export function PlayerPage({ params }: { params: Params }) {
 
   const pick = (choice: SubtitleChoice) => {
     setMenu(false);
+    subtitles.current?.focus();
     void c.selectSubtitles(choice);
   };
 
@@ -352,6 +356,7 @@ export function PlayerPage({ params }: { params: Params }) {
                   <div className="player-end">
                     <div className="player-menu-anchor">
                       <button
+                        ref={subtitles}
                         className="player-icon"
                         aria-label="Subtitles"
                         aria-haspopup="menu"

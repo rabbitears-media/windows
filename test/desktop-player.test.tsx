@@ -469,6 +469,23 @@ describe("PlayerPage", () => {
     expect(st.paused).toBe(true);
   });
 
+  it("gives focus back to the Subtitles button when its menu closes on Escape or a pick", async () => {
+    const { view } = world();
+    await flush();
+    const subtitles = view.getByRole("button", { name: "Subtitles" });
+    // A click puts focus on the button it presses.
+    subtitles.focus();
+    await act(async () => fireEvent.click(subtitles));
+    expect(document.activeElement).toBe(view.getAllByRole("menuitemradio")[1]);
+    await press("Escape");
+    expect(view.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(subtitles);
+    await act(async () => fireEvent.click(subtitles));
+    await act(async () => fireEvent.click(view.getAllByRole("menuitemradio")[0]));
+    expect(view.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(subtitles);
+  });
+
   it("names the subtitle choices as the Mac does", async () => {
     const { view } = world();
     await flush();
