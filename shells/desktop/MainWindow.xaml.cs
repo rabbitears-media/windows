@@ -32,6 +32,7 @@ public sealed partial class MainWindow : Window
     private static readonly HashSet<string> EditingCommands =
         ["undo", "redo", "cut", "copy", "paste", "selectAll"];
 
+    private const int SwRestore = 9;
     private const int MinimumWidth = 960;
     private const int MinimumHeight = 600;
 
@@ -77,6 +78,15 @@ public sealed partial class MainWindow : Window
         // Mica shows through until the page paints.
         WebView.DefaultBackgroundColor = Colors.Transparent;
         _ = StartAsync();
+    }
+
+    // A minimized window, full-screen or not, is restored, as Activate alone leaves it minimized.
+    public void BringToFront()
+    {
+        var hwnd = Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+        if (IsIconic(hwnd))
+            ShowWindow(hwnd, SwRestore);
+        Activate();
     }
 
     private async Task StartAsync()
@@ -388,4 +398,8 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsIconic(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindow(IntPtr hwnd, int command);
 }
