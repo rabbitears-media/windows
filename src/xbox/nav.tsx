@@ -83,7 +83,7 @@ export interface Nav {
   tab(key: string): void;
 }
 
-export const NavContext = createContext<Nav | undefined>(undefined);
+const NavContext = createContext<Nav | undefined>(undefined);
 
 export function useNav(): Nav {
   const nav = useContext(NavContext);

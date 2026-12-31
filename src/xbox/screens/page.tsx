@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /** The Rabbit Ears mark: a TV with its rabbit-ear antenna. */
-export function Logo({ size = 48 }: { size?: number }) {
+function Logo({ size = 48 }: { size?: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden>
       <path

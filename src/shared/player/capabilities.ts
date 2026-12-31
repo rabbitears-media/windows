@@ -66,7 +66,7 @@ const CONTAINERS: Record<string, string> = {
   flac: "audio/flac",
   mp3: "audio/mpeg",
 };
-export const HLS_MIME = "application/vnd.apple.mpegurl";
+const HLS_MIME = "application/vnd.apple.mpegurl";
 
 export async function decoder(env: Env): Promise<Schemas["DecoderCapabilities"]> {
   // The server copies only to a hardware decoder within its limits, so a codec decoded
@@ -135,7 +135,7 @@ export async function decoder(env: Env): Promise<Schemas["DecoderCapabilities"]>
   };
 }
 
-export function display(env: Env): Schemas["DisplayCapabilities"] {
+function display(env: Env): Schemas["DisplayCapabilities"] {
   return {
     width: Math.max(1, Math.round(env.screen.width * env.pixelRatio)),
     height: Math.max(1, Math.round(env.screen.height * env.pixelRatio)),
@@ -146,7 +146,7 @@ export function display(env: Env): Schemas["DisplayCapabilities"] {
   };
 }
 
-export function audioRoute(env: Env): Schemas["AudioRouteCapabilities"] {
+function audioRoute(env: Env): Schemas["AudioRouteCapabilities"] {
   // A web engine never exposes passthrough, so every codec is decoded to PCM.
   return { channels: Math.min(8, Math.max(1, env.audioChannels())), passthroughCodecs: [] };
 }

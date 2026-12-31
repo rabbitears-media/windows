@@ -8,7 +8,7 @@ import { findServer, type Found } from "../../shared/app/server";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
 
-export function Card({ children }: { children: ReactNode }) {
+function Card({ children }: { children: ReactNode }) {
   return (
     <div className="center">
       <div className="card">{children}</div>

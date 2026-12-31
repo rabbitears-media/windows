@@ -62,14 +62,14 @@ export class MismatchError extends Error {
 }
 
 /** An answer that can't be used, from a server whose Health then gave no answer. */
-export class Unreadable extends Error {
+class Unreadable extends Error {
   constructor() {
     super("The server’s answer couldn’t be read.");
   }
 }
 
 /** The server at base as a person reads it: without its scheme. */
-export const host = (base: string) => base.replace(/^https?:\/\//, "");
+const host = (base: string) => base.replace(/^https?:\/\//, "");
 
 /** Whether version is older than floor, part by part; a version that ends where another goes on is the older. */
 export function precedes(version: string, floor: string): boolean {
@@ -82,7 +82,7 @@ export function precedes(version: string, floor: string): boolean {
 const numbers = (v: string) => v.split(".").map((p) => parseInt(p, 10) || 0);
 
 /** The server's refusal of this build as older than it supports. */
-export const clientTooOld = (e: unknown) =>
+const clientTooOld = (e: unknown) =>
   e instanceof ApiError && e.status === 426 && e.code === "client_too_old";
 
 /**

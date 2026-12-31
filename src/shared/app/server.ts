@@ -4,7 +4,7 @@ import { API_BASE, createApi, ok, type Schemas } from "@rabbit-ears/core";
 import { patiently } from "./mismatch";
 
 /** The port a server listens on for plain http unless told otherwise. */
-export const DEFAULT_PORT = 8477;
+const DEFAULT_PORT = 8477;
 
 export interface Address {
   host: string;
@@ -20,7 +20,7 @@ export interface Found {
 }
 
 /** What a person typed, tidied to a host and a port; a scheme, path or query typed with it is dropped. */
-export function parseAddress(input: string): Address | undefined {
+function parseAddress(input: string): Address | undefined {
   const m = /^(?:(https?):\/\/)?(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::(\d{1,5}))?(?:[/?#].*)?$/i.exec(
     input.trim(),
   );
@@ -31,7 +31,7 @@ export function parseAddress(input: string): Address | undefined {
 }
 
 /** Where a server at address is asked, in order: TLS, then plain http, at 80 only when typed. */
-export function candidates({ host, port }: Address): { base: string; encrypted: boolean }[] {
+function candidates({ host, port }: Address): { base: string; encrypted: boolean }[] {
   return [
     { base: `https://${host}${port ? `:${port}` : ""}`, encrypted: true },
     {
@@ -41,7 +41,7 @@ export function candidates({ host, port }: Address): { base: string; encrypted: 
   ];
 }
 
-export class NoServer extends Error {}
+class NoServer extends Error {}
 
 /** The first candidate whose health check answers; NoServer when none does. */
 export async function findServer(

@@ -3,7 +3,7 @@
 // carry the Windows virtual-key codes below; a keyboard sends the usual ones.
 
 /** Windows virtual-key codes of the controller's buttons. */
-export const GAMEPAD = {
+const GAMEPAD = {
   a: 195,
   b: 196,
   x: 197,

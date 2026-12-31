@@ -25,7 +25,7 @@ type Kind = Schemas["HomeRowKind"];
 /** The rows of titles; on_now holds stations and new_videos YouTube videos. */
 const SHOWN: Kind[] = ["continue_watching", "next_up", "occasion", "recently_added"];
 
-export const rowLabel = (kind: Kind): string =>
+const rowLabel = (kind: Kind): string =>
   ({
     continue_watching: CONTINUE_WATCHING,
     next_up: NEXT_UP,
