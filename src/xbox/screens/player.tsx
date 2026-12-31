@@ -135,7 +135,7 @@ export function PlayerScreen({ params }: { params: Params }) {
     } else if (target !== undefined) {
       setTarget(undefined);
       if (resumes.current) c.togglePlay();
-    } else if (getCurrentFocusKey() === SUBTITLES || getCurrentFocusKey() === NEXT) setFocus(BAR);
+    } else if ([SUBTITLES, NEXT, SKIP].includes(getCurrentFocusKey())) setFocus(BAR);
     else leave();
   });
   useCommand("play", () => (upNext ? playNext() : commit()));

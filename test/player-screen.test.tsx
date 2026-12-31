@@ -574,6 +574,17 @@ describe("PlayerScreen's Skip Intro and Skip Credits", () => {
     expect(focused(view)?.getAttribute("aria-label")).toBe("Position");
   });
 
+  it("takes Back on Skip Intro to the bar, leaving the player open", async () => {
+    const { view, video, st, nav } = withSegments();
+    await flush();
+    await playTo(video, st, 71);
+    expect(focused(view)).toBe(view.getByRole("button", { name: "Skip Intro" }));
+    await act(async () => void dispatch("back"));
+    await flush();
+    expect(nav.pop).not.toHaveBeenCalled();
+    expect(focused(view)?.getAttribute("aria-label")).toBe("Position");
+  });
+
   it("keeps Skip focused once the controls hide, and Left still skips back from it", async () => {
     const { view, video, st } = withSegments();
     await flush();
