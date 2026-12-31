@@ -58,6 +58,8 @@ export function HomeScreen(_: { params: Params }) {
     load();
   }, [load]);
   useChanges(load);
+  // With no tile to take first focus, the tab bar takes it, else the D-pad reaches nothing.
+  useFirstFocus(failed || rows?.length === 0 ? "tab-home" : undefined);
   useReady(rows && "home");
   return (
     <div className="page browse">
