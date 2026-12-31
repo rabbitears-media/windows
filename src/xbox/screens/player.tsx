@@ -159,6 +159,18 @@ export function PlayerScreen({ params }: { params: Params }) {
     (l) => model.subscribe(l),
     () => model.notice !== undefined,
   );
+  const stream = c.stream;
+  // The bar takes focus as the controls first appear, so Left and Right skip at once; before the
+  // effects below, so a Skip control showing as a notice goes still wins.
+  const drawn = playing && !!stream;
+  const seated = useRef(false);
+  useEffect(() => {
+    if (!drawn) seated.current = false;
+    else if (!noticed && !seated.current) {
+      seated.current = true;
+      setFocus(BAR);
+    }
+  }, [drawn, noticed]);
   // A Skip control takes focus as it shows; gone, focus goes back to the bar.
   useEffect(() => {
     if (noticed) return;
@@ -170,12 +182,6 @@ export function PlayerScreen({ params }: { params: Params }) {
     if (!noticed && !controls && !segmentId) setFocus(BAR);
   }, [controls, segmentId, noticed]);
   useReady(playing && rolling && "player");
-  const stream = c.stream;
-  // The bar takes focus as the controls first appear, so Left and Right skip at once.
-  const drawn = playing && !!stream;
-  useEffect(() => {
-    if (drawn) setFocus(BAR);
-  }, [drawn]);
 
   return (
     <div className="player">
@@ -261,12 +267,13 @@ export function PlayerScreen({ params }: { params: Params }) {
           onAutoplay={autoplayOn}
           play={playNext}
           cancel={leave}
+          noticed={noticed}
         />
       ) : null}
       {c.phase === "failed" ? (
         <div className="player-card" role="alert">
           <p>{c.error}</p>
-          <FocusGroup autoFocus boundary>
+          <FocusGroup autoFocus={!noticed} boundary>
             <Button title="Back" icon="chevron-left" onPress={leave} />
           </FocusGroup>
         </div>
@@ -379,6 +386,7 @@ function UpNextCard(p: {
   onAutoplay(on: boolean): void;
   play(): void;
   cancel(): void;
+  noticed: boolean;
 }) {
   const { autoplay, play } = p;
   const [left, restart] = useCountdown(autoplay, play, true);
@@ -387,7 +395,7 @@ function UpNextCard(p: {
       <div className="player-next-title">{`${NEXT_UP}: ${p.title}`}</div>
       {p.line ? <div className="player-next-line">{p.line}</div> : null}
       {autoplay ? <div className="player-next-line">{`Plays in ${left}s`}</div> : null}
-      <FocusGroup className="player-next-row" autoFocus boundary>
+      <FocusGroup className="player-next-row" autoFocus={!p.noticed} boundary>
         <Button title="Play now" onPress={play} />
         <Button title="Cancel" onPress={p.cancel} />
         <Button

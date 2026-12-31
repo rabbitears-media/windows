@@ -242,6 +242,37 @@ describe("PlayerScreen", () => {
     expect(st.paused).toBe(false);
   });
 
+  it("leaves focus on a notice's OK as playback fails, until it goes", async () => {
+    let refuse = (): void => {};
+    const refused = new Promise<void>((r) => (refuse = r));
+    const { view, say } = world(
+      { id: ITEM },
+      {
+        "POST /playback/sessions": async () => {
+          await refused;
+          return json({ code: "unavailable" }, 503);
+        },
+      },
+    );
+    await say("Couldn’t change subtitles.");
+    refuse();
+    await flush();
+    expect(view.getByRole("alert")).toBeTruthy();
+    expect(view.getByRole("button", { name: "OK" }).classList).toContain("focused");
+    await say(undefined);
+    expect(view.getByRole("button", { name: "Back" }).classList).toContain("focused");
+  });
+
+  it("takes the bar once per title, not again as a later notice goes", async () => {
+    const { view, video, say } = world({ id: ITEM });
+    await flush();
+    await act(async () => void video.dispatchEvent(new Event("playing")));
+    await act(async () => void setFocus("player-subtitles"));
+    await say("Couldn’t change subtitles.");
+    await say(undefined);
+    expect(view.getByRole("slider").classList).not.toContain("focused");
+  });
+
   it("skips by the profile's amount to a pending position that Play seeks to", async () => {
     const { video, st, calls } = world({ id: ITEM });
     await flush();
@@ -570,6 +601,27 @@ describe("PlayerScreen", () => {
       await flush();
       expect(nav.pop).toHaveBeenCalledOnce();
       expect(starts(calls)).toHaveLength(1);
+    });
+
+    it("leaves focus on a notice's OK as the card shows, until it goes", async () => {
+      const { video, view, say } = world({ id: ITEM }, next);
+      await flush();
+      await say("Couldn’t save Autoplay.");
+      await end(video);
+      expect(view.getByRole("button", { name: "OK" }).classList).toContain("focused");
+      await say(undefined);
+      expect(view.getByRole("button", { name: "Play now" }).classList).toContain("focused");
+    });
+
+    it("leaves focus on a notice's OK as the next title attaches, until it goes", async () => {
+      const { video, view, say } = world({ id: ITEM }, next);
+      await end(video);
+      await say("Couldn’t save Autoplay.");
+      await act(async () => void dispatch("play"));
+      await flush();
+      expect(view.getByRole("button", { name: "OK" }).classList).toContain("focused");
+      await say(undefined);
+      expect(view.getByRole("slider").classList).toContain("focused");
     });
 
     it("asks nothing for a play alone, and closes", async () => {
