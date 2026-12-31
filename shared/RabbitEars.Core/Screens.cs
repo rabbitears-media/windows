@@ -19,6 +19,7 @@ public static class Screens
         HouseholdSettingsRoute => new HouseholdSettingsViewModel(session),
         TroubleshootingRoute => new TroubleshootingViewModel(session),
         WhatsNewRoute => new WhatsNewViewModel(session.Client),
+        CreditsRoute => new CreditsViewModel(session.SignedIn ?? throw new InvalidOperationException("No profile is browsing."), session.Client),
         _ => Create(route, session.SignedIn ?? throw new InvalidOperationException("No profile is browsing.")),
     };
 
@@ -48,7 +49,6 @@ public static class Screens
         PlayerRoute r => new PlayerViewModel(signedIn, r),
         StationPlayerRoute r => new StationPlayerViewModel(signedIn, r),
         FriendsRoute => new FriendsViewModel(signedIn),
-        CreditsRoute => new CreditsViewModel(signedIn),
         _ => throw new NotSupportedException($"No screen for {route}."),
     };
 
