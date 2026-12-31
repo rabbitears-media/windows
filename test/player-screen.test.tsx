@@ -425,6 +425,7 @@ describe("PlayerScreen", () => {
       const { video, calls, view, nav } = world({ id: ITEM }, next);
       await end(video);
       expect(view.getByText("Next up: The Show · S2 E6 · Next")).toBeTruthy();
+      expect(view.getByRole("dialog", { name: "Next up" })).toBeTruthy();
       expect(view.getByText("Plays in 10s")).toBeTruthy();
       await act(() => vi.advanceTimersByTimeAsync(9000));
       expect(view.getByText("Plays in 1s")).toBeTruthy();

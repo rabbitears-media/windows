@@ -696,8 +696,8 @@ describe("DetailScreen", () => {
     expect(screen.getByText("Season 1")).toBeTruthy();
     expect(screen.getByText("S1 E2 · Gran Dillama")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    fireEvent.click(screen.getByRole("button", { name: "2. Gran Dillama" }));
-    fireEvent.click(screen.getByRole("button", { name: "Caminandes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^2\. Gran Dillama(,|$)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Caminandes(,|$)/ }));
     expect(pushes).toEqual([
       { route: "player", params: { id: e2.id, positionMs: "0" } },
       { route: "detail", params: { id: e2.id } },

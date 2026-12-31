@@ -80,12 +80,12 @@ describe("Home rows", () => {
     let rows: object[] = [{ kind: "recently_added", entries: recent.map((i) => ({ item: i })) }];
     const { model } = await browsing({ [HOME]: () => ({ rows }) });
     renderScreen(model, <HomeScreen params={{}} />);
-    await screen.findByRole("button", { name: "Alpha" });
+    await screen.findByRole("button", { name: /^Alpha/ });
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Alpha" })),
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Alpha/ })),
     );
     await press(RIGHT);
-    const bravo = screen.getByRole("button", { name: "Bravo" });
+    const bravo = screen.getByRole("button", { name: /^Bravo/ });
     expect(document.activeElement).toBe(bravo);
 
     rows = [
@@ -97,7 +97,7 @@ describe("Home rows", () => {
     ];
     act(() => model.announce({ id: resume.id }));
     await screen.findByRole("button", { name: "Resume" });
-    expect(screen.getByRole("button", { name: "Bravo" })).toBe(bravo);
+    expect(screen.getByRole("button", { name: /^Bravo/ })).toBe(bravo);
     expect(document.activeElement).toBe(bravo);
   });
 });
@@ -119,5 +119,27 @@ describe("A on the Search tab", () => {
     await press(ENTER);
     await waitFor(() => expect(getCurrentFocusKey()).toBe("search-field"));
     expect(document.activeElement).toBe(screen.getByRole("group", { name: "Search" }));
+  });
+});
+
+describe("a tile's accessible name", () => {
+  it("carries the title, the line under it and the watch state", async () => {
+    const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 90 };
+    const half = item("movie", { parsedTitle: "Alpha", metadata: meta });
+    const { model } = await browsing({
+      [HOME]: () => ({
+        rows: [
+          {
+            kind: "recently_added",
+            entries: [{ item: half, watchState: state(half.id, { positionMs: 2_700_000 }) }],
+          },
+        ],
+      }),
+    });
+    renderScreen(model, <HomeScreen params={{}} />);
+    const tile = await screen.findByRole("button", { name: /^Alpha/ });
+    const line = tile.querySelector(".tile-line")?.textContent;
+    expect(line).toBeTruthy();
+    expect(tile).toBe(screen.getByRole("button", { name: `Alpha, ${line}, 50% watched` }));
   });
 });

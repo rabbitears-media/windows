@@ -216,7 +216,7 @@ describe("SearchScreen", () => {
     expect(screen.getByText("Movies")).toBeTruthy();
     // The marker is set in an effect, which may run after the results are drawn.
     await waitFor(() => expect(document.documentElement.dataset.ready).toBe("search spr"));
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sprite Fright(,|$)/ }));
     expect(pushes).toEqual([{ route: "detail", params: { id: movie.id } }]);
   });
 

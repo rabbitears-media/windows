@@ -377,7 +377,7 @@ function UpNextCard(p: {
   const { autoplay, play } = p;
   const [left, restart] = useCountdown(autoplay, play, true);
   return (
-    <div className="player-next" role="dialog">
+    <div className="player-next" role="dialog" aria-label={NEXT_UP}>
       <div className="player-next-title">{`${NEXT_UP}: ${p.title}`}</div>
       {p.line ? <div className="player-next-line">{p.line}</div> : null}
       {autoplay ? <div className="player-next-line">{`Plays in ${left}s`}</div> : null}

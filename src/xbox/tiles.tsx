@@ -7,7 +7,7 @@ import {
   setFocus,
 } from "@noriginmedia/norigin-spatial-navigation";
 import { TRY_AGAIN } from "@rabbit-ears/core/copy";
-import type { WatchStep } from "@rabbit-ears/core/watched";
+import { stepLabel, type WatchStep } from "@rabbit-ears/core/watched";
 import {
   createContext,
   useContext,
@@ -71,6 +71,14 @@ export function usePlayKey(
   };
 }
 
+/** A control's name: its parts in reading order. */
+export const spoken = (...parts: (string | undefined)[]) =>
+  parts.filter((s) => s?.trim()).join(", ");
+
+/** What the corner mark shows, aloud; nothing once watched or for what has no state. */
+export const watchSpoken = (step: WatchStep | undefined) =>
+  step !== undefined && step < 100 ? stepLabel(step) : undefined;
+
 /** The corner mark of how much is watched, in the accent; none once watched or for what has no state. */
 export function WatchDot({ step }: { step?: WatchStep }) {
   if (step === undefined || step >= 100) return null;
@@ -127,7 +135,7 @@ export function Tile(p: TileProps) {
       ref={ref}
       tabIndex={-1}
       role="button"
-      aria-label={p.title}
+      aria-label={spoken(p.title, p.line, watchSpoken(p.step))}
       className={`tile tile-${shape}` + (focused ? " focused" : "")}
       style={width}
       onClick={p.onPress}

@@ -266,15 +266,16 @@ describe("LibraryScreen", () => {
       createElement(LibraryScreen, { params: { library: "movies" } }),
     );
     await screen.findByText("2 movies");
-    const tiles = () => screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+    const tiles = () =>
+      screen.getAllByRole("button").map((b) => b.getAttribute("aria-label")?.split(",")[0]);
     expect(tiles().filter((t) => t === "Zed" || t === "Alpha")).toEqual(["Zed", "Alpha"]);
     fireEvent.click(screen.getByRole("button", { name: "Sort: Recently added" }));
     fireEvent.click(screen.getByRole("button", { name: "Title" }));
     expect(tiles().filter((t) => t === "Zed" || t === "Alpha")).toEqual(["Alpha", "Zed"]);
     fireEvent.click(screen.getByRole("button", { name: "Unwatched: Off" }));
     expect(screen.getByText("1 of 2 movies")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Zed" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Alpha" }));
+    expect(screen.queryByRole("button", { name: /^Zed(,|$)/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Alpha(,|$)/ }));
     expect(pushes).toEqual([{ route: "detail", params: { id: alpha.id } }]);
   });
 
@@ -312,13 +313,13 @@ describe("LibraryScreen", () => {
       [`GET /profiles/${PROFILE}/watch-state`]: page([]),
     });
     renderScreen(s.model, createElement(LibraryScreen, { params: { library: "movies" } }));
-    await screen.findByRole("button", { name: "M0" });
+    await screen.findByRole("button", { name: /^M0(,|$)/ });
     return all;
   }
 
   it("keeps each tile as it was across the sort menu, a sort, a reversal and the filter", async () => {
     await movies(2);
-    const first = screen.getByRole("button", { name: "M0" });
+    const first = screen.getByRole("button", { name: /^M0(,|$)/ });
     const updated = vi.spyOn(SpatialNavigation, "updateFocusable");
     try {
       fireEvent.click(screen.getByRole("button", { name: /^Sort: / }));
@@ -327,7 +328,7 @@ describe("LibraryScreen", () => {
       fireEvent.click(screen.getByRole("button", { name: "Reverse order" }));
       fireEvent.click(screen.getByRole("button", { name: /^Unwatched: / }));
       fireEvent.click(screen.getByRole("button", { name: /^Unwatched: / }));
-      expect(screen.getByRole("button", { name: "M0" })).toBe(first);
+      expect(screen.getByRole("button", { name: /^M0(,|$)/ })).toBe(first);
       const tiles = updated.mock.calls.filter(([, c]) => c.node?.classList.contains("tile"));
       expect(tiles).toEqual([]);
     } finally {
@@ -343,7 +344,9 @@ describe("LibraryScreen", () => {
     process.on("unhandledRejection", record);
     try {
       await act(() => setFocus(`library-movie-${all[0].id}`));
-      await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("M0"));
+      await waitFor(() =>
+        expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^M0(,|$)/),
+      );
       await new Promise((r) => setTimeout(r, 100));
       await act(
         async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 39 })),
@@ -429,7 +432,7 @@ describe("LibraryScreen's window", () => {
     });
     const filter = screen.getByRole("button", { name: "Unwatched: Off" });
     const names = () =>
-      [...grid.querySelectorAll(".tile")].map((c) => c.getAttribute("aria-label"));
+      [...grid.querySelectorAll(".tile")].map((c) => c.getAttribute("aria-label")?.split(",")[0]);
     const pad = (name: "before" | "after") => grid.style.getPropertyValue(`--${name}`);
     return { model: s.model, all, grid, filter, names, pad };
   }
@@ -475,19 +478,23 @@ describe("LibraryScreen's window", () => {
       await scroll(grid);
       // The last row drawn, 6 titles from the end of the window.
       await act(() => setFocus(key(all[40].id)));
-      await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("M040"));
+      await waitFor(() =>
+        expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^M040(,|$)/),
+      );
       expect(names()).not.toContain("M046");
       await new Promise((r) => setTimeout(r, 100));
       await act(
         async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 40 })),
       );
       await act(async () => void window.dispatchEvent(new KeyboardEvent("keyup", { keyCode: 40 })));
-      await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("M046"));
+      await waitFor(() =>
+        expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^M046(,|$)/),
+      );
 
       // The scroll the focus makes, which draws the rows about it.
       top = 5 * 240;
       await scroll(grid);
-      expect(document.activeElement?.getAttribute("aria-label")).toBe("M046");
+      expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^M046(,|$)/);
       expect(names()).toHaveLength(60);
       expect(names()[0]).toBe("M012");
     } finally {
@@ -513,7 +520,7 @@ describe("LibraryScreen's window", () => {
       expect(names()[0]).toBe("M054");
       await act(() => setFocus(key(all[72].id)));
       const tile = await waitFor(() => {
-        expect(document.activeElement?.getAttribute("aria-label")).toBe("M072");
+        expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^M072(,|$)/);
         return document.activeElement;
       });
 

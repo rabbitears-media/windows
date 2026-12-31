@@ -117,3 +117,10 @@ describe("A on a tab", () => {
     expect(mounts).toEqual(["home", "movies"]);
   });
 });
+
+describe("the profile button", () => {
+  it("is named for the active profile", async () => {
+    await shell();
+    expect(screen.getByRole("button", { name: "Profile: Avery" })).toBeTruthy();
+  });
+});

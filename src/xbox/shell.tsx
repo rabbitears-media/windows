@@ -329,7 +329,7 @@ function ProfileButton() {
       ref={fref}
       tabIndex={-1}
       role="button"
-      aria-label="Switch profile"
+      aria-label={`Profile: ${model.profile!.name}`}
       className={"profile-button" + (focused ? " focused" : "")}
     >
       <Face profile={model.profile!} size={80} />

@@ -64,14 +64,14 @@ describe("a library tab shown again", () => {
   it("keeps its titles, read once, and reads again only what changed while away", async () => {
     const { model, movie, to, tab } = await shell();
     await tab("Movies");
-    const tile = await screen.findByRole("button", { name: "Sprite Fright" });
+    const tile = await screen.findByRole("button", { name: /^Sprite Fright(,|$)/ });
     await tab("Home");
     act(() => model.announce({ id: movie.id }));
     await new Promise((r) => setTimeout(r, 50));
     expect(to(`${STATES}/${movie.id}`)).toHaveLength(0);
 
     await tab("Movies");
-    expect(screen.getByRole("button", { name: "Sprite Fright" })).toBe(tile);
+    expect(screen.getByRole("button", { name: /^Sprite Fright(,|$)/ })).toBe(tile);
     await waitFor(() => expect(to(`${STATES}/${movie.id}`)).toHaveLength(1));
     expect(to("/items")).toHaveLength(1);
     expect(to(STATES)).toHaveLength(1);
@@ -80,7 +80,7 @@ describe("a library tab shown again", () => {
   it("reads its titles again whole once shown after a change to anything", async () => {
     const { model, to, tab } = await shell();
     await tab("Movies");
-    await screen.findByRole("button", { name: "Sprite Fright" });
+    await screen.findByRole("button", { name: /^Sprite Fright(,|$)/ });
     await tab("Home");
     act(() => model.announce());
     await new Promise((r) => setTimeout(r, 50));
@@ -94,7 +94,7 @@ describe("a library tab shown again", () => {
   it("takes no command while hidden, so B on Home stays the system's", async () => {
     const { tab } = await shell();
     await tab("Movies");
-    await screen.findByRole("button", { name: "Sprite Fright" });
+    await screen.findByRole("button", { name: /^Sprite Fright(,|$)/ });
     fireEvent.click(screen.getByRole("button", { name: /^Sort:/ }));
     await screen.findByRole("button", { name: "Reverse order" });
     await waitFor(() => expect(root).toBe(false));
@@ -123,9 +123,9 @@ describe("a library tab shown again", () => {
     const tab = async (name: string) =>
       fireEvent.click(await screen.findByRole("tab", { name, hidden: true }));
     await tab("Movies");
-    await screen.findByRole("button", { name: "Sprite Fright" });
+    await screen.findByRole("button", { name: /^Sprite Fright(,|$)/ });
     await tab("TV");
-    await screen.findByRole("button", { name: "Agent 327" });
+    await screen.findByRole("button", { name: /^Agent 327(,|$)/ });
     for (const [name, group] of [
       ["Movies", "library-movie"],
       ["TV", "library-show"],
@@ -200,13 +200,13 @@ describe("a library tab shown again", () => {
     const other = item("movie", { parsedTitle: "Charge", metadata: meta });
     const { tab } = await shell([{ kind: "recently_added", entries: [{ item: other }] }]);
     await tab("Movies");
-    const tile = await screen.findByRole("button", { name: "Sprite Fright" });
+    const tile = await screen.findByRole("button", { name: /^Sprite Fright(,|$)/ });
     await act(() => setFocus("library-movie"));
     expect(tile.closest(".tab-content")?.contains(document.activeElement)).toBe(true);
     await tab("Home");
     // As Down from the tab bar enters it.
     await act(() => setFocus("shell-tab-content"));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Charge" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Charge(,|$)/ }));
   });
 });
 
@@ -238,7 +238,7 @@ describe("a library tab kept hidden", () => {
       const tab = async (name: string) =>
         fireEvent.click(await screen.findByRole("tab", { name, hidden: true }));
       await tab("Movies");
-      await screen.findByRole("button", { name: "M000" });
+      await screen.findByRole("button", { name: /^M000(,|$)/ });
       const movies = document.querySelector<HTMLElement>(".tab-content .page.browse")!;
       Object.defineProperty(movies, "scrollTop", {
         configurable: true,
@@ -251,7 +251,9 @@ describe("a library tab kept hidden", () => {
       // Rows 9 to 16 of 17.
       expect(tiles()).toBe(46);
       await act(() => setFocus(`library-movie-${all[60].id}`));
-      await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("M060"));
+      await waitFor(() =>
+        expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^M060(,|$)/),
+      );
 
       await tab("Home");
       scrolled = 0;
@@ -261,7 +263,7 @@ describe("a library tab kept hidden", () => {
       expect(tiles()).toBe(46);
       // As Down from the tab bar enters it.
       await act(() => setFocus("shell-tab-content"));
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "M060" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: /^M060(,|$)/ }));
     } finally {
       undo();
     }

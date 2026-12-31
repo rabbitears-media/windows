@@ -213,7 +213,7 @@ describe("DetailScreen season", () => {
     });
     renderScreen(model, <DetailScreen params={{ id: season.id }} />);
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "2. Ep 2" })),
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: /^2\. Ep 2/ })),
     );
     const mark = screen.getByRole("button", { name: "Mark as watched" });
     // The button has no key of its own; the navigation's registry knows the one it was given.
@@ -228,9 +228,34 @@ describe("DetailScreen season", () => {
     fireEvent.keyUp(window, { keyCode: 13 });
     await screen.findByRole("button", { name: "Mark as unwatched" });
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "1. Ep 1" }).className).toContain("current"),
+      expect(screen.getByRole("button", { name: /^1\. Ep 1/ }).className).toContain("current"),
     );
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Mark as unwatched" }));
+  });
+});
+
+describe("DetailScreen episode rows", () => {
+  it("name the episode with its line, watch state and overview", async () => {
+    const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 10 };
+    const season = item("season", { parsedTitle: "Autumn", seasonNumber: 1, metadata: meta });
+    const episode = item("episode", {
+      parentId: season.id,
+      seasonNumber: 1,
+      episodeNumber: 1,
+      metadata: { ...meta, title: "Ep 1", overview: "A quiet start." },
+    });
+    const { model } = await browsing({
+      [`GET /items/${season.id}`]: season,
+      "GET /items": page([episode]),
+      [`GET ${STATES}`]: () => page([state(episode.id, { positionMs: 300_000 })]),
+    });
+    renderScreen(model, <DetailScreen params={{ id: season.id }} />);
+    const row = await screen.findByRole("button", { name: /^1\. Ep 1/ });
+    const line = row.querySelector(".episode-line")?.textContent;
+    expect(line).toBeTruthy();
+    expect(row).toBe(
+      screen.getByRole("button", { name: `1. Ep 1, ${line}, 50% watched, A quiet start.` }),
+    );
   });
 });
 

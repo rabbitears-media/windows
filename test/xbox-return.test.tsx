@@ -63,7 +63,7 @@ describe("returning from the player", () => {
     });
     fireEvent.click(await screen.findByRole("tab", { name: "Movies", hidden: true }));
     await screen.findByText("2 movies");
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sprite Fright(,|$)/ }));
     const resume = await screen.findByRole("button", { name: "Resume" });
     fireEvent.click(resume);
     await waitFor(() => expect(requests()).toContain("POST /playback/sessions"));
@@ -101,14 +101,14 @@ describe("Home", () => {
       [`PUT ${STATES}/batch`]: null,
     });
     const home = `/profiles/${PROFILE}/home`;
-    fireEvent.click(await screen.findByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Sprite Fright(,|$)/ }));
     await screen.findByRole("button", { name: "Play" });
     act(() => void dispatch("back"));
     await screen.findByText("Recently added");
     await new Promise((r) => setTimeout(r, 50));
     expect(to(home)).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sprite Fright(,|$)/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Mark as watched" }));
     await waitFor(() => expect(requests()).toContain(`PUT ${STATES}/batch`));
     await new Promise((r) => setTimeout(r, 50));
@@ -139,8 +139,8 @@ describe("the Play key", () => {
       // The episode's page never loads.
       [`GET /items/${episode.id}`]: () => new Promise(() => {}),
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Autumn" }));
-    fireEvent.click(await screen.findByRole("button", { name: "1. Pilot" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Autumn(,|$)/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1\. Pilot(,|$)/ }));
     let taken = true;
     act(() => void (taken = dispatch("play")));
     expect(taken).toBe(false);

@@ -79,10 +79,10 @@ describe("a screen with two reads in flight", () => {
     await asked();
 
     await second();
-    await screen.findByLabelText("Bravo");
+    await screen.findByLabelText(/^Bravo/);
     await first();
-    expect(screen.getByLabelText("Bravo")).toBeTruthy();
-    expect(screen.queryByLabelText("Alpha")).toBeNull();
+    expect(screen.getByLabelText(/^Bravo/)).toBeTruthy();
+    expect(screen.queryByLabelText(/^Alpha/)).toBeNull();
   });
 
   it("shows the second details read though the first answers after it", async () => {
@@ -133,8 +133,8 @@ describe("a screen with two reads in flight", () => {
     await asked();
 
     await second();
-    await screen.findByLabelText("Bravo");
+    await screen.findByLabelText(/^Bravo/);
     await first();
-    expect(screen.getByLabelText("Bravo")).toBeTruthy();
+    expect(screen.getByLabelText(/^Bravo/)).toBeTruthy();
   });
 });

@@ -248,7 +248,7 @@ describe("HomeScreen", () => {
     expect(screen.getByText("Recently added")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
-    fireEvent.click(screen.getByRole("button", { name: "Caminandes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Caminandes(,|$)/ }));
     expect(pushes).toEqual([
       { route: "player", params: { id: movie.id } },
       { route: "detail", params: { id: movie.id } },

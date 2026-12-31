@@ -77,9 +77,11 @@ import {
   PlayKeyScope,
   Tile,
   WatchDot,
+  spoken,
   useOpen,
   usePlay,
   usePlayKey,
+  watchSpoken,
 } from "../tiles";
 import "../browse.css";
 
@@ -598,18 +600,24 @@ function EpisodeRow(p: {
   });
   const state = d.states.get(item.id);
   const minutes = item.metadata?.runtimeMinutes;
+  const step = stepOf(state, minutes);
   return (
     <div
       ref={ref}
       tabIndex={-1}
       role="button"
-      aria-label={episodeHeading(item)}
+      aria-label={spoken(
+        episodeHeading(item),
+        episodeLine(item, state),
+        watchSpoken(step),
+        item.metadata?.overview,
+      )}
       className={"episode" + (p.current ? " current" : "") + (focused ? " focused" : "")}
       onClick={p.onPress}
     >
       <div className="episode-still">
         <Art path={artKey(item, true)} />
-        <WatchDot step={stepOf(state, minutes)} />
+        <WatchDot step={step} />
         <Bar value={playFraction(item, d.states)} />
       </div>
       <div className="episode-text">
