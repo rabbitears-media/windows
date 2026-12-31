@@ -40,6 +40,32 @@ public class ServerConnectionTests
     }
 
     [Fact]
+    public async Task ABadRequestKeepsTheFieldsItNames()
+    {
+        var server = new FakeServer().Json("GET", "/me",
+            """{"code":"bad_request","message":"Refused.","fields":[{"field":"groups.0.conditions.2.text","message":"Enter a value."},{"field":3,"message":"x"},{"field":"order.limit","message":"Too many."}]}""", 400);
+        var failure = await Assert.ThrowsAsync<ApiFailure>(() => server.Connect().Api.Me.GetAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal([new FieldFailure("groups.0.conditions.2.text", "Enter a value."), new FieldFailure("order.limit", "Too many.")], failure.Fields);
+    }
+
+    [Fact]
+    public async Task AFileGoesUpAsItsBytesWithTheTokenAndAFailureThrows()
+    {
+        var id = Guid.NewGuid();
+        var server = new FakeServer().Json("PUT", "/stations/{id}/image", "{}");
+        await server.Connect("t0k").PutBytesAsync($"/api/v2/stations/{id}/image", "PNGDATA"u8.ToArray(), "image/png", TestContext.Current.CancellationToken);
+        var sent = Assert.Single(server.Sent("PUT", "/stations/{id}/image"));
+        Assert.Equal("PNGDATA", sent.Body);
+        Assert.Equal("image/png", sent.Request.Content!.Headers.ContentType!.MediaType);
+        Assert.Equal("Bearer t0k", sent.Request.Headers.Authorization!.ToString());
+
+        server.On("PUT", "/stations/{id}/image", _ => FakeServer.Refusal(403, "forbidden", "Not yours."));
+        var failure = await Assert.ThrowsAsync<ApiFailure>(() =>
+            server.Connect().PutBytesAsync($"/api/v2/stations/{id}/image", [1], "image/png", TestContext.Current.CancellationToken));
+        Assert.Equal(403, failure.Status);
+    }
+
+    [Fact]
     public async Task AProxysPageIsNoSignOut()
     {
         var server = new FakeServer().On("GET", "/me", _ => new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized)

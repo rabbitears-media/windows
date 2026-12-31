@@ -61,6 +61,17 @@ public sealed class ServerConnection : IDisposable
         return await response.Content.ReadAsByteArrayAsync(cancel).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// PUTs a file's bytes to a server-relative URL, as an image upload: the operations the generated
+    /// client takes only as JSON. Throws <see cref="ApiFailure"/> for an error answer.
+    /// </summary>
+    public async Task PutBytesAsync(string relative, byte[] body, string contentType, CancellationToken cancel)
+    {
+        using var content = new ByteArrayContent(body);
+        content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        using var response = await http.PutAsync(new Uri(Endpoint.BaseUri, relative), content, cancel).ConfigureAwait(false);
+    }
+
     /// <summary>A URL the data carries, made absolute for the platform player, which loads media itself.</summary>
     public Uri MediaUri(string relative) => new(Endpoint.MediaBase, relative);
 
