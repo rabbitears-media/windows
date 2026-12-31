@@ -4,9 +4,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   audioLabel,
   detailStep,
+  episodeLine,
   fileSize,
   loadDetail,
+  neighbors,
   playFile,
+  playableHeading,
+  ratingOf,
+  relatedLine,
   seasonTile,
   seasonTitle,
   shows,
@@ -392,6 +397,67 @@ describe("titles", () => {
       "Sprite Fright (2021)",
     );
     expect(withYear(item("movie", { parsedTitle: "Untitled" }))).toBe("Untitled");
+  });
+});
+
+describe("headings", () => {
+  const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 30 };
+  const show = item("show", {
+    parsedTitle: "The Show",
+    metadata: { ...meta, contentRating: "TV-14" },
+  });
+  const season = item("season", { seasonNumber: 1, parsedTitle: "S1" });
+  const ep = item("episode", {
+    seasonNumber: 1,
+    episodeNumber: 5,
+    parsedTitle: "The Pilot",
+    metadata: { ...meta, releaseDate: "2024-03-01", contentRating: "TV-Y" },
+  });
+  const movie = item("movie", {
+    parsedTitle: "Charge",
+    parsedYear: 1999,
+    metadata: { ...meta, runtimeMinutes: 100, contentRating: "R" },
+  });
+  const d = (i: typeof ep, o: Partial<Detail> = {}): Detail => ({
+    item: i,
+    seasons: [],
+    episodes: [],
+    files: [],
+    states: new Map(),
+    ...o,
+  });
+
+  it("rates a movie by its own rating and an episode or season by its show's", () => {
+    expect(ratingOf(movie)).toBe("R");
+    expect(ratingOf(ep, show)).toBe("TV-14");
+    expect(ratingOf(ep)).toBe("TV-Y");
+  });
+
+  it("heads an episode with its show and season, a movie with its year", () => {
+    expect(playableHeading(d(ep, { show, season }))).toEqual({
+      eyebrow: [show, season],
+      title: "5. The Pilot",
+      facts: expect.stringMatching(/^30m · /),
+    });
+    expect(playableHeading(d(movie))).toEqual({ title: "Charge (1999)", facts: "1h 40m" });
+  });
+
+  it("lists Next, then Previous, captioning an episode by its number", () => {
+    const related = { collections: [], next: ep, previous: movie };
+    expect(neighbors(d(ep, { related }))).toEqual([
+      { heading: "Next episode", item: ep, caption: "5. The Pilot" },
+      { heading: "Previous episode", item: movie, caption: "Charge" },
+    ]);
+    expect(neighbors(d(movie, { related: { collections: [], previous: movie } }))).toEqual([
+      { heading: "Previous film", item: movie, caption: "Charge" },
+    ]);
+    expect(neighbors(d(movie))).toEqual([]);
+  });
+
+  it("lines a related movie by runtime and year, and an episode by what is left of it", () => {
+    expect(relatedLine(movie)).toBe("1h 40m · 1999");
+    expect(episodeLine(ep, state(ep.id, { positionMs: 12 * 60000 }))).toMatch(/ · 18m left$/);
+    expect(episodeLine(ep, undefined)).not.toMatch(/left/);
   });
 });
 

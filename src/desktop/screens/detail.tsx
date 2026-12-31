@@ -12,8 +12,6 @@ import {
   type Item,
 } from "@rabbit-ears/core/data";
 import {
-  airDate,
-  episodeSub,
   formatParts,
   join,
   left,
@@ -31,14 +29,18 @@ import {
   audioLabel,
   detailStep,
   episodeHeading,
+  episodeLine,
   fileSize,
   genres,
   loadDetail,
+  neighbors,
   playFile,
+  playableHeading,
+  ratingOf,
+  relatedLine,
   shows,
   seasonTile,
   seasonTitle,
-  toggleWatched,
   videoLine,
   withYear,
   type Detail,
@@ -48,6 +50,7 @@ import { stepOf } from "../../shared/app/home";
 import { yearOf } from "../../shared/app/library";
 import { resumeOrStart, savedEdition } from "../../shared/app/play-key";
 import { useModel } from "../../shared/ui/model-context";
+import { useMarkWatched } from "../../shared/ui/mark-watched";
 import { usePlayability } from "../../shared/ui/playability";
 import { useReady } from "../../shared/ui/ready";
 import { useChanges } from "../../shared/ui/shown";
@@ -109,10 +112,6 @@ export function DetailPage({ params }: { params: Params }) {
 
 /** A season opened by its own route is a Detail of that season. */
 export const SeasonPage = DetailPage;
-
-/** The rating a movie has, which a show's seasons and episodes take from it. */
-const ratingOf = (i: Item, show?: Item) =>
-  (i.kind === "movie" ? i : (show ?? i))?.metadata?.contentRating || undefined;
 
 function Header(p: {
   eyebrow?: Item[];
@@ -177,14 +176,6 @@ function WatchedButton({ step, onPress }: { step: WatchStep; onPress: () => void
   );
 }
 
-function useMarkWatched(d: Detail) {
-  const model = useModel();
-  return () =>
-    toggleWatched(model.viewer, d)
-      .then(() => model.announce({ id: d.item.id, showId: d.show?.id }))
-      .catch((e) => model.fail("detail.watched", e, "Couldn’t save that."));
-}
-
 /** The Audio, Subtitles, Video and File lines; File only where the page is not an episode's. */
 function Specs({ file, episode }: { file: MediaFile; episode: boolean }) {
   const audio = file.tracks.filter((t) => t.kind === "audio");
@@ -223,13 +214,7 @@ function PlayableDetail({ d }: { d: Detail }) {
   const state = d.states.get(item.id);
   const resuming = inProgress(state);
   const minutes = item.metadata?.runtimeMinutes;
-  const heading = episode
-    ? {
-        eyebrow: [d.show, d.season].filter((x): x is Item => !!x),
-        title: episodeHeading(item),
-        facts: join(runtime(minutes), airDate(item.metadata?.releaseDate)),
-      }
-    : { title: withYear(item), facts: join(runtime(minutes), genres(item)) };
+  const heading = playableHeading(d);
   const file = playFile(d);
   const verdict = usePlayability(item.id);
   return (
@@ -301,11 +286,7 @@ function RelatedCard({ item, caption, wide }: { item: Item; caption?: string; wi
   return (
     <Card
       title={caption ?? itemTitle(item)}
-      line={
-        item.kind === "episode"
-          ? episodeSub(item)
-          : join(runtime(item.metadata?.runtimeMinutes), yearOf(item))
-      }
+      line={relatedLine(item)}
       art={artKey(item, wide)}
       shape={wide ? "wide" : "poster"}
       width={wide ? 224 : 120}
@@ -320,26 +301,13 @@ function RelatedCard({ item, caption, wide }: { item: Item; caption?: string; wi
 
 /** Next, then Previous, side by side, each only when there is one. */
 function Neighbors({ d }: { d: Detail }) {
-  const episode = d.item.kind === "episode";
-  const sides = [
-    d.related?.next && { heading: `Next ${episode ? "episode" : "film"}`, item: d.related.next },
-    d.related?.previous && {
-      heading: `Previous ${episode ? "episode" : "film"}`,
-      item: d.related.previous,
-    },
-  ].filter((x): x is { heading: string; item: Item } => !!x);
+  const sides = neighbors(d);
   if (!sides.length) return null;
   return (
     <div className="neighbors">
       {sides.map((s) => (
         <Shelf key={s.heading} title={s.heading}>
-          <RelatedCard
-            wide
-            item={s.item}
-            caption={`${
-              s.item.kind === "episode" && s.item.episodeNumber ? `${s.item.episodeNumber}. ` : ""
-            }${itemTitle(s.item)}`}
-          />
+          <RelatedCard wide item={s.item} caption={s.caption} />
         </Shelf>
       ))}
     </div>
@@ -472,12 +440,7 @@ function EpisodeRow(p: {
         </div>
         <div className="episode-text">
           <div className="episode-title">{heading}</div>
-          <div className="episode-line">
-            {join(
-              episodeSub(item),
-              state && minutes && inProgress(state) && left(minutes, state.positionMs),
-            )}
-          </div>
+          <div className="episode-line">{episodeLine(item, state)}</div>
           {item.metadata?.overview ? (
             <div className="episode-overview">{item.metadata.overview}</div>
           ) : null}

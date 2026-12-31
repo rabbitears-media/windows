@@ -12,8 +12,6 @@ import {
   type Item,
 } from "@rabbit-ears/core/data";
 import {
-  airDate,
-  episodeSub,
   formatParts,
   join,
   left,
@@ -39,14 +37,18 @@ import {
   audioLabel,
   detailStep,
   episodeHeading,
+  episodeLine,
   fileSize,
   genres,
   loadDetail,
+  neighbors,
   playFile,
+  playableHeading,
+  ratingOf,
+  relatedLine,
   seasonTile,
   seasonTitle,
   shows,
-  toggleWatched,
   videoLine,
   withYear,
   type Detail,
@@ -58,6 +60,7 @@ import { resumeOrStart, savedEdition, type PlayRequest } from "../../shared/app/
 import { useChanges } from "../../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "../focus";
 import { Icon, WatchMark } from "../icon";
+import { useMarkWatched } from "../../shared/ui/mark-watched";
 import { usePlayability } from "../../shared/ui/playability";
 import { useModel } from "../model-context";
 import { useNav, type Params } from "../nav";
@@ -145,10 +148,6 @@ function HeaderButton(p: ComponentProps<typeof Button>) {
   );
 }
 
-/** The rating a movie has, which a show's seasons and episodes take from it. */
-const ratingOf = (i: Item, show?: Item) =>
-  (i.kind === "movie" ? i : (show ?? i))?.metadata?.contentRating || undefined;
-
 function Header(p: {
   eyebrow?: Item[];
   title: string;
@@ -234,21 +233,10 @@ function WatchedButton(p: { step: WatchStep; onPress: () => void; autoFocus?: bo
   );
 }
 
-/** The writes a page makes: each tells the screens what changed once the server has it. */
-function useMarks(d: Detail) {
-  const model = useModel();
-  return {
-    watched: () =>
-      toggleWatched(model.viewer, d)
-        .then(() => model.announce({ id: d.item.id, showId: d.show?.id }))
-        .catch((e) => model.fail("detail.watched", e, "Couldn’t save that.")),
-  };
-}
-
 /** A movie or an episode: the things that play. */
 function PlayableDetail({ d }: { d: Detail }) {
   const play = usePlay();
-  const marks = useMarks(d);
+  const markWatched = useMarkWatched(d);
   const { item } = d;
   const episode = item.kind === "episode";
   const state = d.states.get(item.id);
@@ -256,13 +244,7 @@ function PlayableDetail({ d }: { d: Detail }) {
   const minutes = item.metadata?.runtimeMinutes;
   // No position resumes from the server's watch state.
   const start = () => play.request(resumeOrStart(item.id, resuming, savedEdition(state)));
-  const heading = episode
-    ? {
-        eyebrow: [d.show, d.season].filter((x): x is Item => !!x),
-        title: episodeHeading(item),
-        facts: join(runtime(minutes), airDate(item.metadata?.releaseDate)),
-      }
-    : { title: withYear(item), facts: join(runtime(minutes), genres(item)) };
+  const heading = playableHeading(d);
   const file = playFile(d);
   const verdict = usePlayability(item.id);
   const { page, toTop } = usePageTop();
@@ -297,7 +279,7 @@ function PlayableDetail({ d }: { d: Detail }) {
                     onPress={() => play.request(resumeOrStart(item.id, false, savedEdition(state)))}
                   />
                 ) : null}
-                <WatchedButton step={stepOf(state, minutes)} onPress={marks.watched} />
+                <WatchedButton step={stepOf(state, minutes)} onPress={markWatched} />
               </FocusGroup>
               {item.metadata?.overview ? (
                 <p className="detail-overview">{item.metadata.overview}</p>
@@ -336,11 +318,7 @@ function RelatedTile({ item, caption, wide }: { item: Item; caption?: string; wi
   return (
     <Tile
       title={caption ?? itemTitle(item)}
-      line={
-        item.kind === "episode"
-          ? episodeSub(item)
-          : join(runtime(item.metadata?.runtimeMinutes), yearOf(item))
-      }
+      line={relatedLine(item)}
       art={wide && item.kind !== "episode" ? item.backdropUrl : item.posterUrl}
       shape={wide ? "wide" : "poster"}
       onPlayKey={play.title(item)}
@@ -355,14 +333,7 @@ function RelatedTile({ item, caption, wide }: { item: Item; caption?: string; wi
 
 /** Next, then Previous, side by side, each only when there is one. */
 function Neighbors({ d }: { d: Detail }) {
-  const episode = d.item.kind === "episode";
-  const sides = [
-    d.related?.next && { heading: `Next ${episode ? "episode" : "film"}`, item: d.related.next },
-    d.related?.previous && {
-      heading: `Previous ${episode ? "episode" : "film"}`,
-      item: d.related.previous,
-    },
-  ].filter((x): x is { heading: string; item: Item } => !!x);
+  const sides = neighbors(d);
   if (!sides.length) return null;
   return (
     <FocusGroup className="row detail-upnext">
@@ -370,13 +341,7 @@ function Neighbors({ d }: { d: Detail }) {
         <div key={s.heading}>
           <div className="strip-title">{s.heading}</div>
           <div className="strip-list">
-            <RelatedTile
-              wide
-              item={s.item}
-              caption={`${
-                s.item.kind === "episode" && s.item.episodeNumber ? `${s.item.episodeNumber}. ` : ""
-              }${itemTitle(s.item)}`}
-            />
+            <RelatedTile wide item={s.item} caption={s.caption} />
           </div>
         </div>
       ))}
@@ -398,7 +363,7 @@ function useContainerPlay(d: Detail) {
  * Watched. `stacked` gives Play a row of its own, with its episode beneath.
  */
 function ContainerControls(p: { d: Detail; autoFocus?: boolean; stacked?: boolean }) {
-  const marks = useMarks(p.d);
+  const markWatched = useMarkWatched(p.d);
   const { target, run } = useContainerPlay(p.d);
   const step = detailStep(p.d);
   const span = target ? (
@@ -416,7 +381,7 @@ function ContainerControls(p: { d: Detail; autoFocus?: boolean; stacked?: boolea
         />
       ) : null}
       {!p.stacked && span}
-      <WatchedButton step={step} onPress={marks.watched} autoFocus={p.autoFocus && !target} />
+      <WatchedButton step={step} onPress={markWatched} autoFocus={p.autoFocus && !target} />
       {p.stacked && span}
     </FocusGroup>
   );
@@ -576,12 +541,7 @@ function EpisodeRow(p: {
       </div>
       <div className="episode-text">
         <div className="episode-title">{episodeHeading(item)}</div>
-        <div className="episode-line">
-          {join(
-            episodeSub(item),
-            state && minutes && inProgress(state) && left(minutes, state.positionMs),
-          )}
-        </div>
+        <div className="episode-line">{episodeLine(item, state)}</div>
         {item.metadata?.overview ? (
           <div className="episode-line">{item.metadata.overview}</div>
         ) : null}

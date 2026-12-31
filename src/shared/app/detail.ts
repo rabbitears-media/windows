@@ -14,7 +14,15 @@ import {
   type WatchState,
 } from "@rabbit-ears/core/data";
 import { preselect } from "@rabbit-ears/core/editions";
-import { formatParts, join, language } from "@rabbit-ears/core/format";
+import {
+  airDate,
+  episodeSub,
+  formatParts,
+  join,
+  language,
+  left,
+  runtime,
+} from "@rabbit-ears/core/format";
 import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
 import { containerStep, countsOf, markWatched, type WatchStep } from "@rabbit-ears/core/watched";
 import { showStep, stepOf } from "./home";
@@ -178,6 +186,52 @@ export const episodeHeading = (e: Item) =>
   [e.episodeNumber ? `${e.episodeNumber}.` : undefined, itemTitle(e)].filter(Boolean).join(" ");
 
 export const genres = (i: Item) => i.genres?.map((g) => g.name).join(", ");
+
+/** The rating a movie has, which a show's seasons and episodes take from it. */
+export const ratingOf = (i: Item, show?: Item) =>
+  (i.kind === "movie" ? i : (show ?? i))?.metadata?.contentRating || undefined;
+
+/** A movie's or episode's header; an episode's eyebrow names its show and season. */
+export function playableHeading(d: Detail): { eyebrow?: Item[]; title: string; facts: string } {
+  const { item } = d;
+  const minutes = item.metadata?.runtimeMinutes;
+  return item.kind === "episode"
+    ? {
+        eyebrow: [d.show, d.season].filter((x): x is Item => !!x),
+        title: episodeHeading(item),
+        facts: join(runtime(minutes), airDate(item.metadata?.releaseDate)),
+      }
+    : { title: withYear(item), facts: join(runtime(minutes), genres(item)) };
+}
+
+/** The line under a related title's tile. */
+export const relatedLine = (i: Item) =>
+  i.kind === "episode" ? episodeSub(i) : join(runtime(i.metadata?.runtimeMinutes), yearOf(i));
+
+/** Next, then Previous, each only when there is one, with its heading and its tile's caption. */
+export function neighbors(d: Detail) {
+  const episode = d.item.kind === "episode";
+  return [
+    d.related?.next && { heading: `Next ${episode ? "episode" : "film"}`, item: d.related.next },
+    d.related?.previous && {
+      heading: `Previous ${episode ? "episode" : "film"}`,
+      item: d.related.previous,
+    },
+  ]
+    .filter((x): x is { heading: string; item: Item } => !!x)
+    .map((s) => ({
+      ...s,
+      caption: `${
+        s.item.kind === "episode" && s.item.episodeNumber ? `${s.item.episodeNumber}. ` : ""
+      }${itemTitle(s.item)}`,
+    }));
+}
+
+/** An episode row's line, with what is left of it in progress. */
+export function episodeLine(e: Item, w: WatchState | undefined) {
+  const minutes = e.metadata?.runtimeMinutes;
+  return join(episodeSub(e), w && minutes && inProgress(w) && left(minutes, w.positionMs));
+}
 
 /** The file Play uses: the first copy on disk of the preselected edition, else the largest file. */
 export function playFile(d: Pick<Detail, "item" | "files" | "states">): MediaFile | undefined {
