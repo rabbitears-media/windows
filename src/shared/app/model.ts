@@ -21,6 +21,7 @@ import { PLATFORM } from "./link";
 import {
   API_VERSION,
   checked,
+  host,
   leastMe,
   patiently,
   refusedOwn,
@@ -182,9 +183,9 @@ export class AppModel {
   get lastServer(): string {
     const base = this.o.storage.get(KEYS.base);
     if (!base) return "";
-    const host = base.replace(/^https?:\/\//, "");
+    const shown = host(base);
     // A plain-http base without a port was typed with :80, which the address check reads as that port.
-    return base.startsWith("http:") && !/:\d+$/.test(host) ? `${host}:80` : host;
+    return base.startsWith("http:") && !/:\d+$/.test(shown) ? `${shown}:80` : shown;
   }
 
   /** Picks up the kept sign-in: Who's watching when there is one, else the server. */

@@ -2,6 +2,7 @@
 // in; a password is the way out where no other device is at hand.
 import { useEffect, useState } from "react";
 import { codeParts, linkAddress, linkStatus, runLink, type LinkState } from "../../shared/app/link";
+import { host } from "../../shared/app/mismatch";
 import type { Found } from "../../shared/app/server";
 import { serverImage } from "../../shared/ui/image";
 import { Button, Field, FocusGroup } from "../focus";
@@ -144,7 +145,7 @@ function PasswordView({ found, back }: { found: Found; back: () => void }) {
   };
   return (
     <Page title={`Sign in to ${name}`} name={name} error={error}>
-      <p>Server {found.base.replace(/^https?:\/\//, "")}</p>
+      <p>Server {host(found.base)}</p>
       <FocusGroup autoFocus>
         <div className="field-label">Email</div>
         <Field label="Email" value={email} onChange={setEmail} placeholder="Email" type="email" />

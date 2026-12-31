@@ -69,7 +69,7 @@ class Unreadable extends Error {
 }
 
 /** The server at base as a person reads it: without its scheme. */
-const host = (base: string) => base.replace(/^https?:\/\//, "");
+export const host = (base: string) => base.replace(/^https?:\/\//, "");
 
 /** Whether version is older than floor, part by part; a version that ends where another goes on is the older. */
 export function precedes(version: string, floor: string): boolean {

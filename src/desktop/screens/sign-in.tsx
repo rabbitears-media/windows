@@ -3,7 +3,7 @@
 // plain http waits on a warning first.
 import type { Schemas } from "@rabbit-ears/core";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { mismatchDetail, mismatchTitle, type Mismatch } from "../../shared/app/mismatch";
+import { host, mismatchDetail, mismatchTitle, type Mismatch } from "../../shared/app/mismatch";
 import { findServer, type Found } from "../../shared/app/server";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
@@ -18,9 +18,7 @@ function Card({ children }: { children: ReactNode }) {
 
 export function SignInView({ found }: { found?: Found }) {
   const model = useModel();
-  const [address, setAddress] = useState(
-    found ? found.base.replace(/^https?:\/\//, "") : model.lastServer,
-  );
+  const [address, setAddress] = useState(found ? host(found.base) : model.lastServer);
   const [checking, setChecking] = useState(false);
   const [note, setNote] = useState<string>();
   const [email, setEmail] = useState("");
@@ -29,7 +27,7 @@ export function SignInView({ found }: { found?: Found }) {
   const [busy, setBusy] = useState(false);
   useReady(found ? "sign-in" : "server");
   const typed = address.trim();
-  const edited = !found || found.base.replace(/^https?:\/\//, "") !== typed;
+  const edited = !found || host(found.base) !== typed;
   // A check overtaken by a newer one answers into nothing.
   const latest = useRef(0);
   const check = async () => {
@@ -40,7 +38,7 @@ export function SignInView({ found }: { found?: Found }) {
     try {
       const next = await findServer(typed, model.fetch);
       if (mine !== latest.current) return;
-      setAddress(next.base.replace(/^https?:\/\//, ""));
+      setAddress(host(next.base));
       model.chose(next);
     } catch (e) {
       if (mine === latest.current) setNote(e instanceof Error ? e.message : String(e));
@@ -142,8 +140,8 @@ export function UnencryptedView({ found }: { found: Found }) {
     <Card>
       <h1>This connection isn’t encrypted</h1>
       <p>
-        {name} at {found.base.replace(/^https?:\/\//, "")} answers only over plain HTTP. Anyone on
-        this network could read your password and see what you watch.
+        {name} at {host(found.base)} answers only over plain HTTP. Anyone on this network could read
+        your password and see what you watch.
       </p>
       <div className="actions">
         <button onClick={() => model.accept(found)}>Connect without encryption</button>
