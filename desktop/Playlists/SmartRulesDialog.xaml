@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="RabbitEars.Desktop.SmartRulesDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:RabbitEars.Ui"
+    xmlns:local="using:RabbitEars.Desktop"
+    xmlns:playlists="using:RabbitEars.Core.Playlists"
+    Title="{x:Bind ViewModel.Title}"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    IsPrimaryButtonEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
+    Opened="Appear"
+    PrimaryButtonClick="Save"
+    PrimaryButtonText="Save">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">700</x:Double>
+
+        <!-- One row: field, operator, value and unit, remove. Each operator picker has a list of its own,
+             and a row shows the one its field's type needs. -->
+        <DataTemplate x:Key="ConditionTemplate" x:DataType="playlists:SmartConditionDraft">
+            <Grid ColumnSpacing="8" RowSpacing="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <ComboBox
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Field"
+                    DisplayMemberPath="Label"
+                    ItemsSource="{x:Bind local:PlaylistLook.FieldChoices(Kind)}"
+                    SelectedItem="{x:Bind local:PlaylistLook.FieldOf(Kind, Field), Mode=OneWay}"
+                    SelectionChanged="ChooseField"
+                    Tag="{x:Bind}" />
+
+                <Grid Grid.Column="1">
+                    <ComboBox
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Operator"
+                        DisplayMemberPath="Label"
+                        ItemsSource="{x:Bind local:PlaylistLook.TextOperators}"
+                        SelectedItem="{x:Bind local:PlaylistLook.TextOperatorOf(Operator), Mode=OneWay}"
+                        SelectionChanged="ChooseOperator"
+                        Tag="{x:Bind}"
+                        Visibility="{x:Bind local:PlaylistLook.IsText(Type), Mode=OneWay}" />
+                    <ComboBox
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Operator"
+                        DisplayMemberPath="Label"
+                        ItemsSource="{x:Bind local:PlaylistLook.NumberOperators}"
+                        SelectedItem="{x:Bind local:PlaylistLook.NumberOperatorOf(Operator), Mode=OneWay}"
+                        SelectionChanged="ChooseOperator"
+                        Tag="{x:Bind}"
+                        Visibility="{x:Bind local:PlaylistLook.IsNumber(Type), Mode=OneWay}" />
+                    <ComboBox
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Operator"
+                        DisplayMemberPath="Label"
+                        ItemsSource="{x:Bind local:PlaylistLook.BooleanOperators}"
+                        SelectedItem="{x:Bind local:PlaylistLook.BooleanOperatorOf(Operator), Mode=OneWay}"
+                        SelectionChanged="ChooseOperator"
+                        Tag="{x:Bind}"
+                        Visibility="{x:Bind local:PlaylistLook.IsBoolean(Type), Mode=OneWay}" />
+                </Grid>
+
+                <TextBox
+                    Grid.Column="2"
+                    AutomationProperties.Name="Value"
+                    PlaceholderText="{x:Bind local:PlaylistLook.ValueHint(Type), Mode=OneWay}"
+                    Text="{x:Bind Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    Visibility="{x:Bind local:PlaylistLook.HasValue(Type), Mode=OneWay}" />
+                <TextBlock
+                    Grid.Column="3"
+                    VerticalAlignment="Center"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    Text="{x:Bind Unit, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Text(Unit), Mode=OneWay}" />
+                <Button
+                    Grid.Column="4"
+                    AutomationProperties.Name="Remove condition"
+                    Click="RemoveCondition"
+                    Style="{StaticResource TextBlockButtonStyle}"
+                    Tag="{x:Bind}">
+                    <FontIcon
+                        FontFamily="{StaticResource IconFont}"
+                        FontSize="14"
+                        Glyph="&#xE711;" />
+                </Button>
+
+                <TextBlock
+                    Grid.Row="1"
+                    Grid.ColumnSpan="5"
+                    FontSize="12"
+                    Foreground="{StaticResource DangerBrush}"
+                    Text="{x:Bind Error, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind ui:Show.Text(Error), Mode=OneWay}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="GroupTemplate" x:DataType="playlists:SmartGroupDraft">
+            <Border
+                Padding="12"
+                Background="{StaticResource RaisedBrush}"
+                CornerRadius="8">
+                <StackPanel Spacing="10">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock VerticalAlignment="Center" Text="Match" />
+                        <ComboBox
+                            AutomationProperties.Name="Match"
+                            DisplayMemberPath="Label"
+                            ItemsSource="{x:Bind local:PlaylistLook.MatchChoices}"
+                            SelectedItem="{x:Bind local:PlaylistLook.MatchOf(Match), Mode=OneWay}"
+                            SelectionChanged="ChooseGroupMatch"
+                            Tag="{x:Bind}" />
+                        <TextBlock VerticalAlignment="Center" Text="of these conditions" />
+                    </StackPanel>
+                    <ItemsControl ItemTemplate="{StaticResource ConditionTemplate}" ItemsSource="{x:Bind Conditions}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <Button
+                        Click="AddCondition"
+                        Content="Add condition"
+                        Tag="{x:Bind}" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </ContentDialog.Resources>
+
+    <StackPanel Width="620" Spacing="10">
+        <ScrollViewer MaxHeight="480" VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                Margin="0,0,12,0"
+                IsEnabled="{x:Bind local:PlaylistLook.Editable(ViewModel.Ready, ViewModel.Busy), Mode=OneWay}"
+                Spacing="14">
+                <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind local:PlaylistLook.IsReading(ViewModel.Ready, ViewModel.Error), Mode=OneWay}">
+                    <ProgressRing
+                        Width="20"
+                        Height="20"
+                        IsActive="{x:Bind local:PlaylistLook.IsReading(ViewModel.Ready, ViewModel.Error), Mode=OneWay}" />
+                    <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="Reading the rules" />
+                </StackPanel>
+
+                <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.NamesList}">
+                    <TextBox
+                        Header="Name"
+                        Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="{StaticResource DangerBrush}"
+                        Text="{x:Bind ViewModel.NameError, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.NameError), Mode=OneWay}" />
+                </StackPanel>
+
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    Visibility="{x:Bind local:PlaylistLook.Several(ViewModel.Groups.Count), Mode=OneWay}">
+                    <TextBlock VerticalAlignment="Center" Text="Match" />
+                    <ComboBox
+                        AutomationProperties.Name="Match groups"
+                        DisplayMemberPath="Label"
+                        ItemsSource="{x:Bind local:PlaylistLook.MatchChoices}"
+                        SelectedItem="{x:Bind local:PlaylistLook.MatchOf(ViewModel.TopMatch), Mode=OneWay}"
+                        SelectionChanged="ChooseTopMatch" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Text="{x:Bind ViewModel.MatchNoun, Mode=OneWay}" />
+                </StackPanel>
+
+                <ItemsControl ItemTemplate="{StaticResource GroupTemplate}" ItemsSource="{x:Bind ViewModel.Groups}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="10" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <Button Command="{x:Bind ViewModel.AddGroupCommand}" Content="Add group" />
+
+                <Border
+                    Padding="12"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="8">
+                    <StackPanel Spacing="10">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock VerticalAlignment="Center" Text="Order by" />
+                            <ComboBox
+                                AutomationProperties.Name="Order by"
+                                DisplayMemberPath="Label"
+                                ItemsSource="{x:Bind ViewModel.OrderFields}"
+                                SelectedItem="{x:Bind local:PlaylistLook.OrderOf(ViewModel.OrderFields, ViewModel.OrderField), Mode=OneWay}"
+                                SelectionChanged="ChooseOrder" />
+                            <ComboBox
+                                AutomationProperties.Name="Direction"
+                                SelectedIndex="{x:Bind local:PlaylistLook.DirectionIndex(ViewModel.Descending), Mode=OneWay}"
+                                SelectionChanged="ChooseDirection"
+                                Visibility="{x:Bind ui:Show.Some(ViewModel.OrderField), Mode=OneWay}">
+                                <ComboBoxItem Content="{x:Bind local:PlaylistLook.DirectionLabel(ViewModel.Directions, 0), Mode=OneWay}" />
+                                <ComboBoxItem Content="{x:Bind local:PlaylistLook.DirectionLabel(ViewModel.Directions, 1), Mode=OneWay}" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock VerticalAlignment="Center" Text="Keep the first" />
+                            <TextBox
+                                Width="90"
+                                AutomationProperties.Name="Limit"
+                                PlaceholderText="All"
+                                Text="{x:Bind ViewModel.Limit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock VerticalAlignment="Center" Text="titles" />
+                        </StackPanel>
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{StaticResource DangerBrush}"
+                            Text="{x:Bind ViewModel.OrderError, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind ui:Show.Text(ViewModel.OrderError), Mode=OneWay}" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock
+                    FontSize="12"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    Text="{x:Bind PersonalNote}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind ViewModel.UsesPersonal, Mode=OneWay}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <TextBlock
+            Foreground="{StaticResource DangerBrush}"
+            Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+            TextWrapping="Wrap"
+            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}" />
+    </StackPanel>
+</ContentDialog>

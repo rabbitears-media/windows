@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ui:ScreenPage
+    x:Class="RabbitEars.Desktop.CollectionPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:RabbitEars.Ui"
+    xmlns:local="using:RabbitEars.Desktop">
+    <Grid>
+        <GridView
+            Padding="32,0,32,32"
+            ui:Paging.Of="{x:Bind ViewModel}"
+            IsItemClickEnabled="True"
+            ItemClick="OpenCard"
+            ItemContainerStyleSelector="{StaticResource CardSizes}"
+            ItemTemplate="{StaticResource CardTemplate}"
+            ItemsSource="{x:Bind ViewModel.Items}"
+            SelectionMode="None">
+            <GridView.Header>
+                <Grid MinHeight="320" Margin="0,0,0,16">
+                    <Image
+                        ui:Art.Url="{x:Bind ViewModel.Backdrop, Mode=OneWay}"
+                        Margin="-32,0,-32,0"
+                        Stretch="UniformToFill" />
+                    <Rectangle Margin="-32,0,-32,0">
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Offset="0" Color="#66000000" />
+                                <GradientStop Offset="1" Color="{StaticResource GroundColor}" />
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Grid Margin="0,32,0,0" ColumnSpacing="28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid
+                            Width="180"
+                            Height="270"
+                            VerticalAlignment="Top"
+                            Background="{StaticResource RaisedBrush}"
+                            CornerRadius="6">
+                            <Image ui:Art.Url="{x:Bind ViewModel.Poster, Mode=OneWay}" Stretch="UniformToFill" />
+                        </Grid>
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <TextBlock
+                                FontSize="34"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind ViewModel.Name, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind ViewModel.Line, Mode=OneWay}" />
+                            <TextBlock
+                                MaxWidth="720"
+                                HorizontalAlignment="Left"
+                                MaxLines="5"
+                                Text="{x:Bind ViewModel.Overview, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.Overview), Mode=OneWay}" />
+                            <TextBlock
+                                Foreground="{StaticResource GoldBrush}"
+                                Text="{x:Bind ViewModel.PlayLine, Mode=OneWay}"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.PlayLine), Mode=OneWay}" />
+                            <StackPanel
+                                Margin="0,8,0,0"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <Button
+                                    Command="{x:Bind ViewModel.PlayCommand}"
+                                    IsEnabled="{x:Bind ViewModel.CanPlay, Mode=OneWay}"
+                                    Style="{StaticResource AccentButtonStyle}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE768;" />
+                                        <TextBlock Text="{x:Bind ViewModel.PlayLabel, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{x:Bind ViewModel.ShuffleCommand}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE8B1;" />
+                                        <TextBlock Text="Shuffle" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{x:Bind ViewModel.ToggleWatchedCommand}" Content="{x:Bind ViewModel.WatchedLabel, Mode=OneWay}" />
+                                <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
+                                <Button
+                                    Click="AddToPlaylist"
+                                    Content="Add to playlist"
+                                    Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
+                            </StackPanel>
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Spacing="8"
+                                Visibility="{x:Bind ViewModel.HasProgress, Mode=OneWay}">
+                                <Button Command="{x:Bind ViewModel.StartOverProgressCommand}" Content="Start over" />
+                                <Button Command="{x:Bind ViewModel.SkipToNextCommand}" Content="Skip to next" />
+                                <Button Command="{x:Bind ViewModel.ClearProgressCommand}" Content="Clear progress" />
+                            </StackPanel>
+                            <TextBlock
+                                Foreground="{StaticResource DangerBrush}"
+                                Text="{x:Bind ViewModel.Notice, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.Notice), Mode=OneWay}" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </GridView.Header>
+        </GridView>
+
+        <TextBlock
+            Margin="0,420,0,0"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Foreground="{StaticResource SubtleTextBrush}"
+            Text="{x:Bind ViewModel.EmptyText}"
+            Visibility="{x:Bind local:BrowseLook.IsEmpty(ViewModel.Items.Count, ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}" />
+        <TextBlock
+            Margin="0,0,0,8"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Foreground="{StaticResource DangerBrush}"
+            Text="{x:Bind ViewModel.MoreError, Mode=OneWay}"
+            Visibility="{x:Bind ui:Show.Text(ViewModel.MoreError), Mode=OneWay}" />
+
+        <ProgressRing
+            Width="48"
+            Height="48"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+        <StackPanel
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="12"
+            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+            <TextBlock
+                MaxWidth="480"
+                Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                TextAlignment="Center"
+                TextWrapping="Wrap" />
+            <Button
+                HorizontalAlignment="Center"
+                Click="Retry"
+                Content="Retry" />
+        </StackPanel>
+    </Grid>
+</ui:ScreenPage>

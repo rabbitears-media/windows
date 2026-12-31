@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ui:ScreenPage
+    x:Class="RabbitEars.Desktop.PlaylistPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:RabbitEars.Ui"
+    xmlns:local="using:RabbitEars.Desktop"
+    xmlns:playlists="using:RabbitEars.Core.Playlists">
+    <ui:ScreenPage.Resources>
+        <Style x:Key="EntryItem" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+        </Style>
+
+        <!-- An entry: its place, a thumbnail, what it is, and whether it is watched. The row the profile is on is gold. -->
+        <DataTemplate x:Key="EntryTemplate" x:DataType="playlists:EntryRow">
+            <Grid MinHeight="64" ColumnSpacing="12">
+                <Grid.ContextFlyout>
+                    <MenuFlyout Opening="EntryMenuOpening">
+                        <MenuFlyoutItem
+                            Click="PlayFromHere"
+                            Tag="{x:Bind}"
+                            Text="Play from here" />
+                        <MenuFlyoutItem
+                            Click="OpenEntryMenu"
+                            Tag="{x:Bind}"
+                            Text="Open" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem
+                            Click="RemoveEntry"
+                            Tag="{x:Bind}"
+                            Text="Remove" />
+                    </MenuFlyout>
+                </Grid.ContextFlyout>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="36" />
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Rectangle
+                    Grid.ColumnSpan="4"
+                    Fill="#22F2B33D"
+                    RadiusX="6"
+                    RadiusY="6"
+                    Visibility="{x:Bind IsCurrent}" />
+                <TextBlock
+                    Margin="0,0,4,0"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    Text="{x:Bind Number}" />
+                <Grid
+                    Grid.Column="1"
+                    Width="{x:Bind local:PlaylistLook.ThumbWidth(Shape)}"
+                    Height="{x:Bind local:PlaylistLook.ThumbHeight(Shape)}"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="4">
+                    <Image ui:Art.Url="{x:Bind Artwork}" Stretch="UniformToFill" />
+                    <ProgressBar
+                        Height="3"
+                        MinHeight="3"
+                        VerticalAlignment="Bottom"
+                        Background="#80000000"
+                        Foreground="{StaticResource GoldBrush}"
+                        Maximum="100"
+                        Value="{x:Bind WatchStep}"
+                        Visibility="{x:Bind ui:CardLook.Partial(WatchStep)}" />
+                </Grid>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        Foreground="{x:Bind local:PlaylistLook.TitleBrush(IsCurrent)}"
+                        MaxLines="1"
+                        Text="{x:Bind Title}"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        MaxLines="1"
+                        Text="{x:Bind Detail}"
+                        TextTrimming="CharacterEllipsis"
+                        Visibility="{x:Bind ui:CardLook.Shown(Detail)}" />
+                </StackPanel>
+                <FontIcon
+                    Grid.Column="3"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    FontFamily="{StaticResource IconFont}"
+                    FontSize="14"
+                    Foreground="{StaticResource GoldBrush}"
+                    Glyph="&#xE73E;"
+                    Visibility="{x:Bind ui:CardLook.Watched(WatchStep)}" />
+            </Grid>
+        </DataTemplate>
+    </ui:ScreenPage.Resources>
+
+    <Grid>
+        <!-- The list is the page's scroller, so a long playlist virtualizes and pages; the header scrolls with it. -->
+        <ListView
+            Padding="32,24,32,32"
+            AllowDrop="{x:Bind ViewModel.CanEditEntries, Mode=OneWay}"
+            AutomationProperties.Name="Entries"
+            CanDragItems="{x:Bind ViewModel.CanEditEntries, Mode=OneWay}"
+            CanReorderItems="{x:Bind ViewModel.CanEditEntries, Mode=OneWay}"
+            DragItemsCompleted="EntriesMoved"
+            IsItemClickEnabled="True"
+            ItemClick="OpenEntry"
+            ItemContainerStyle="{StaticResource EntryItem}"
+            ItemTemplate="{StaticResource EntryTemplate}"
+            ItemsSource="{x:Bind ViewModel.Entries}"
+            SelectionMode="None"
+            ui:Paging.Of="{x:Bind ViewModel}">
+            <ListView.Header>
+                <StackPanel Margin="0,0,0,16" Spacing="12">
+                    <Grid ColumnSpacing="24">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid
+                            Width="{x:Bind local:PlaylistLook.HeaderArtWidth(ViewModel.Kind), Mode=OneWay}"
+                            Height="{x:Bind local:PlaylistLook.HeaderArtHeight(ViewModel.Kind), Mode=OneWay}"
+                            VerticalAlignment="Top"
+                            Background="{StaticResource RaisedBrush}"
+                            CornerRadius="10">
+                            <FontIcon
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="40"
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Glyph="&#xE8FD;" />
+                            <Image ui:Art.Url="{x:Bind ViewModel.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
+                        </Grid>
+
+                        <StackPanel Grid.Column="1" Spacing="10">
+                            <TextBlock
+                                MaxLines="2"
+                                Style="{StaticResource TitleTextBlockStyle}"
+                                Text="{x:Bind ViewModel.Name, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Foreground="{StaticResource SubtleTextBrush}"
+                                    Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
+                                <Border
+                                    Padding="6,2"
+                                    Background="#24FFFFFF"
+                                    CornerRadius="5"
+                                    Visibility="{x:Bind ViewModel.IsSmart, Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="12"
+                                            Glyph="&#xE945;" />
+                                        <TextBlock FontSize="12" Text="Smart" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind ViewModel.SharedBy, Mode=OneWay}"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.SharedBy), Mode=OneWay}" />
+
+                            <StackPanel
+                                Margin="0,6,0,0"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <Button
+                                    Command="{x:Bind ViewModel.PlayCommand}"
+                                    IsEnabled="{x:Bind ViewModel.CanPlay, Mode=OneWay}"
+                                    Style="{StaticResource AccentButtonStyle}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE768;" />
+                                        <TextBlock Text="{x:Bind ViewModel.PlayLabel, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{x:Bind ViewModel.ShuffleCommand}" IsEnabled="{x:Bind ViewModel.CanPlay, Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE8B1;" />
+                                        <TextBlock Text="Shuffle" />
+                                    </StackPanel>
+                                </Button>
+                                <Button AutomationProperties.Name="More" Visibility="{x:Bind ViewModel.CanManage, Mode=OneWay}">
+                                    <FontIcon
+                                        FontFamily="{StaticResource IconFont}"
+                                        FontSize="14"
+                                        Glyph="&#xE712;" />
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                            <MenuFlyoutItem Click="Rename" Text="Rename" />
+                                            <MenuFlyoutItem Click="ShowShares" Text="Shares" />
+                                            <MenuFlyoutItem
+                                                Click="EditRules"
+                                                Text="Smart rules"
+                                                Visibility="{x:Bind ViewModel.CanEditRules, Mode=OneWay}" />
+                                            <MenuFlyoutSeparator />
+                                            <MenuFlyoutItem Click="Delete" Text="Delete" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind ViewModel.PlaySpan, Mode=OneWay}"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.PlaySpan), Mode=OneWay}" />
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Spacing="8"
+                                Visibility="{x:Bind ViewModel.HasProgress, Mode=OneWay}">
+                                <Button Command="{x:Bind ViewModel.StartOverCommand}" Content="Start over" />
+                                <Button Command="{x:Bind ViewModel.SkipToNextCommand}" Content="Skip to next" />
+                                <Button Command="{x:Bind ViewModel.ClearProgressCommand}" Content="Clear progress" />
+                            </StackPanel>
+                            <TextBlock
+                                Foreground="{StaticResource DangerBrush}"
+                                Text="{x:Bind ViewModel.ActionError, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.ActionError), Mode=OneWay}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock
+                        Margin="0,24,0,0"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind ViewModel.EmptyNote, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.EmptyNote), Mode=OneWay}" />
+                </StackPanel>
+            </ListView.Header>
+        </ListView>
+
+        <ProgressRing
+            Width="48"
+            Height="48"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+        <StackPanel
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="12"
+            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+            <TextBlock
+                MaxWidth="480"
+                Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                TextAlignment="Center"
+                TextWrapping="Wrap" />
+            <Button
+                HorizontalAlignment="Center"
+                Click="Retry"
+                Content="Retry" />
+        </StackPanel>
+    </Grid>
+</ui:ScreenPage>

@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
 using RabbitEars.Core.Shell;
@@ -36,6 +37,22 @@ public sealed partial class ShellPage : ScreenPage
     {
         if (args.IsSettingsInvoked) navigation?.Start(new SettingsRoute());
         else if (args.InvokedItemContainer?.Tag is ShellSection section) navigation?.Start(section.Route);
+        else if (Destination(args.InvokedItemContainer?.Tag) is { } route) navigation?.Start(route);
+    }
+
+    private static Route? Destination(object? tag) => tag switch
+    {
+        "stations" => new StationsRoute(),
+        "playlists" => new PlaylistsRoute(),
+        "favorites" => new FavoritesRoute(),
+        "collections" => new CollectionsRoute(),
+        _ => null,
+    };
+
+    private void OnFind(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        SearchBox.Focus(FocusState.Keyboard);
+        args.Handled = true;
     }
 
     private void OnBackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => navigation?.Back();

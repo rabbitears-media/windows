@@ -1,0 +1,494 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ui:ScreenPage
+    x:Class="RabbitEars.Desktop.ItemPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:RabbitEars.Ui"
+    xmlns:local="using:RabbitEars.Desktop"
+    xmlns:browse="using:RabbitEars.Core.Browse">
+    <ui:ScreenPage.Resources>
+        <!-- One horizontal row of cards. -->
+        <Style x:Key="CardRow" TargetType="GridView">
+            <Setter Property="ItemTemplate" Value="{StaticResource CardTemplate}" />
+            <Setter Property="ItemContainerStyleSelector" Value="{StaticResource CardSizes}" />
+            <Setter Property="IsItemClickEnabled" Value="True" />
+            <Setter Property="SelectionMode" Value="None" />
+            <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Enabled" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+            <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <ItemsStackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StretchedItem" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="8,4" />
+        </Style>
+
+        <!-- A heading, its See all, and its row of cards. -->
+        <DataTemplate x:Key="ShelfTemplate" x:DataType="browse:HomeShelf">
+            <StackPanel Spacing="8">
+                <Grid>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Style="{StaticResource SubtitleTextBlockStyle}"
+                        Text="{x:Bind Title}" />
+                    <Button
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Click="SeeAll"
+                        Content="{x:Bind SeeAllLabel}"
+                        Foreground="{StaticResource GoldBrush}"
+                        Style="{StaticResource TextBlockButtonStyle}"
+                        Tag="{x:Bind SeeAll}"
+                        Visibility="{x:Bind ui:Show.Some(SeeAll)}" />
+                </Grid>
+                <GridView
+                    ItemClick="OpenCard"
+                    ItemsSource="{x:Bind Cards}"
+                    Style="{StaticResource CardRow}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate x:Key="EditionTemplate" x:DataType="browse:EditionChoice">
+            <StackPanel>
+                <TextBlock Text="{x:Bind Name}" />
+                <TextBlock
+                    FontSize="12"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    Text="{x:Bind Line}"
+                    Visibility="{x:Bind ui:Show.Text(Line)}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate x:Key="EpisodeTemplate" x:DataType="browse:EpisodeRow">
+            <Grid ColumnSpacing="16" Padding="0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="168" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid
+                    Width="168"
+                    Height="95"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="6">
+                    <Image ui:Art.Url="{x:Bind Artwork}" Stretch="UniformToFill" />
+                    <ProgressBar
+                        Height="4"
+                        MinHeight="4"
+                        VerticalAlignment="Bottom"
+                        Background="#80000000"
+                        Foreground="{StaticResource GoldBrush}"
+                        Maximum="100"
+                        Value="{x:Bind WatchStep}"
+                        Visibility="{x:Bind ui:CardLook.Partial(WatchStep)}" />
+                    <Border
+                        Width="22"
+                        Height="22"
+                        Margin="6"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Background="{StaticResource GoldBrush}"
+                        CornerRadius="11"
+                        Visibility="{x:Bind ui:CardLook.Watched(WatchStep)}">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="12"
+                            Foreground="{StaticResource GroundBrush}"
+                            Glyph="&#xE73E;" />
+                    </Border>
+                </Grid>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="{StaticResource GoldBrush}"
+                        Text="{x:Bind Code}" />
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        MaxLines="1"
+                        Text="{x:Bind Title}"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind Line}" />
+                    <TextBlock
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        MaxLines="2"
+                        Text="{x:Bind Overview}"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind ui:Show.Text(Overview)}" />
+                </StackPanel>
+                <Button
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Play episode"
+                    Click="PlayEpisode"
+                    IsEnabled="{x:Bind local:BrowseLook.Not(Unavailable)}"
+                    Tag="{x:Bind}">
+                    <FontIcon
+                        FontFamily="{StaticResource IconFont}"
+                        FontSize="14"
+                        Glyph="&#xE768;" />
+                </Button>
+            </Grid>
+        </DataTemplate>
+    </ui:ScreenPage.Resources>
+
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,0,32" Spacing="28">
+
+                <!-- The header: backdrop, poster, title lines, actions. -->
+                <Grid MinHeight="460">
+                    <Image
+                        ui:Art.Url="{x:Bind ViewModel.Backdrop, Mode=OneWay}"
+                        MaxHeight="460"
+                        VerticalAlignment="Top"
+                        Stretch="UniformToFill" />
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Offset="0" Color="#55000000" />
+                                <GradientStop Offset="0.55" Color="#CC000000" />
+                                <GradientStop Offset="1" Color="{StaticResource GroundColor}" />
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Grid
+                        Margin="32,48,32,24"
+                        VerticalAlignment="Bottom"
+                        ColumnSpacing="32">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid
+                            Width="200"
+                            Height="300"
+                            VerticalAlignment="Bottom"
+                            Background="{StaticResource RaisedBrush}"
+                            CornerRadius="6">
+                            <Image ui:Art.Url="{x:Bind ViewModel.Poster, Mode=OneWay}" Stretch="UniformToFill" />
+                        </Grid>
+                        <StackPanel
+                            Grid.Column="1"
+                            VerticalAlignment="Bottom"
+                            Spacing="8">
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource GoldBrush}"
+                                Text="{x:Bind ViewModel.Eyebrow, Mode=OneWay}"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.Eyebrow), Mode=OneWay}" />
+                            <TextBlock
+                                FontSize="34"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind ViewModel.Title, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind ViewModel.Line, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                MaxWidth="720"
+                                HorizontalAlignment="Left"
+                                MaxLines="6"
+                                Text="{x:Bind ViewModel.Overview, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.Overview), Mode=OneWay}" />
+                            <TextBlock
+                                Foreground="{StaticResource GoldBrush}"
+                                Text="{x:Bind ViewModel.PlayLine, Mode=OneWay}"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.PlayLine), Mode=OneWay}" />
+                            <TextBlock
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="Not available: no file on disk."
+                                Visibility="{x:Bind ViewModel.IsUnavailable, Mode=OneWay}" />
+
+                            <StackPanel
+                                Margin="0,8,0,0"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <Button
+                                    Command="{x:Bind ViewModel.PlayCommand}"
+                                    IsEnabled="{x:Bind ViewModel.CanPlay, Mode=OneWay}"
+                                    Style="{StaticResource AccentButtonStyle}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE768;" />
+                                        <TextBlock Text="{x:Bind ViewModel.PlayLabel, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    Command="{x:Bind ViewModel.StartOverCommand}"
+                                    Content="Start over"
+                                    Visibility="{x:Bind ViewModel.CanStartOver, Mode=OneWay}" />
+                                <Button Command="{x:Bind ViewModel.ShuffleCommand}" Visibility="{x:Bind ViewModel.CanShuffle, Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE8B1;" />
+                                        <TextBlock Text="Shuffle" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    Command="{x:Bind ViewModel.DismissCommand}"
+                                    Content="Dismiss"
+                                    Visibility="{x:Bind ViewModel.CanDismiss, Mode=OneWay}" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Command="{x:Bind ViewModel.ToggleWatchedCommand}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE73E;" />
+                                        <TextBlock Text="{x:Bind ViewModel.WatchedLabel, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE734;" />
+                                        <TextBlock Text="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button AutomationProperties.Name="More actions">
+                                    <FontIcon
+                                        FontFamily="{StaticResource IconFont}"
+                                        FontSize="14"
+                                        Glyph="&#xE712;" />
+                                    <Button.Flyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem
+                                                Click="AddToPlaylist"
+                                                Text="Add to playlist"
+                                                Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
+                                            <MenuFlyoutItem
+                                                Command="{x:Bind ViewModel.GoToShowCommand}"
+                                                Text="Go to show"
+                                                Visibility="{x:Bind ViewModel.CanGoToShow, Mode=OneWay}" />
+                                            <MenuFlyoutItem
+                                                Command="{x:Bind ViewModel.GoToSeasonCommand}"
+                                                Text="Go to season"
+                                                Visibility="{x:Bind ViewModel.CanGoToSeason, Mode=OneWay}" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <ComboBox
+                                    MinWidth="220"
+                                    AutomationProperties.Name="Edition"
+                                    ItemTemplate="{StaticResource EditionTemplate}"
+                                    ItemsSource="{x:Bind ViewModel.Editions}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedEdition, Mode=TwoWay}"
+                                    Visibility="{x:Bind ViewModel.HasEditions, Mode=OneWay}" />
+                                <ComboBox
+                                    MinWidth="160"
+                                    DisplayMemberPath="Name"
+                                    Header="For"
+                                    ItemsSource="{x:Bind ViewModel.ForOptions}"
+                                    SelectedItem="{x:Bind local:BrowseLook.ForOf(ViewModel.ForOptions, ViewModel.ForSetting), Mode=OneWay}"
+                                    SelectionChanged="ChooseFor"
+                                    Visibility="{x:Bind ViewModel.CanSetFor, Mode=OneWay}" />
+                            </StackPanel>
+
+                            <TextBlock
+                                Foreground="{StaticResource DangerBrush}"
+                                Text="{x:Bind ViewModel.Notice, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.Notice), Mode=OneWay}" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+
+                <!-- A show's or season's next episode. -->
+                <StackPanel
+                    Margin="32,0"
+                    Spacing="8"
+                    Visibility="{x:Bind ui:Show.Some(ViewModel.NextUp), Mode=OneWay}">
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Up next" />
+                    <Button
+                        HorizontalAlignment="Left"
+                        HorizontalContentAlignment="Stretch"
+                        Click="OpenNextUp"
+                        Padding="8">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="168" />
+                                <ColumnDefinition Width="360" />
+                            </Grid.ColumnDefinitions>
+                            <Grid
+                                Width="168"
+                                Height="95"
+                                Background="{StaticResource RaisedBrush}"
+                                CornerRadius="6">
+                                <Image ui:Art.Url="{x:Bind ViewModel.NextUp.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock
+                                    FontSize="12"
+                                    Foreground="{StaticResource GoldBrush}"
+                                    Text="{x:Bind ViewModel.NextUp.Code, Mode=OneWay}" />
+                                <TextBlock
+                                    FontWeight="SemiBold"
+                                    MaxLines="1"
+                                    Text="{x:Bind ViewModel.NextUp.Title, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    FontSize="12"
+                                    Foreground="{StaticResource SubtleTextBrush}"
+                                    Text="{x:Bind ViewModel.NextUp.Line, Mode=OneWay}" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel
+                    Margin="32,0"
+                    Spacing="8"
+                    Visibility="{x:Bind ui:Show.Any(ViewModel.Seasons.Count), Mode=OneWay}">
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Seasons" />
+                    <GridView
+                        ItemClick="OpenCard"
+                        ItemsSource="{x:Bind ViewModel.Seasons}"
+                        Style="{StaticResource CardRow}" />
+                </StackPanel>
+
+                <StackPanel
+                    Margin="32,0"
+                    Spacing="8"
+                    Visibility="{x:Bind ui:Show.Any(ViewModel.Episodes.Count), Mode=OneWay}">
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Episodes" />
+                    <ListView
+                        IsItemClickEnabled="True"
+                        ItemClick="OpenEpisode"
+                        ItemContainerStyle="{StaticResource StretchedItem}"
+                        ItemTemplate="{StaticResource EpisodeTemplate}"
+                        ItemsSource="{x:Bind ViewModel.Episodes}"
+                        SelectionMode="None" />
+                </StackPanel>
+
+                <StackPanel
+                    Margin="32,0"
+                    Spacing="8"
+                    Visibility="{x:Bind ui:Show.Any(ViewModel.Cast.Count), Mode=OneWay}">
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Cast" />
+                    <GridView
+                        ItemClick="OpenCard"
+                        ItemsSource="{x:Bind ViewModel.Cast}"
+                        Style="{StaticResource CardRow}" />
+                </StackPanel>
+
+                <StackPanel
+                    Margin="32,0"
+                    Spacing="8"
+                    Visibility="{x:Bind ui:Show.Any(ViewModel.Crew.Count), Mode=OneWay}">
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Crew" />
+                    <GridView
+                        ItemClick="OpenCard"
+                        ItemsSource="{x:Bind ViewModel.Crew}"
+                        Style="{StaticResource CardRow}" />
+                </StackPanel>
+
+                <ItemsControl
+                    Margin="32,0"
+                    ItemTemplate="{StaticResource ShelfTemplate}"
+                    ItemsSource="{x:Bind ViewModel.RelatedShelves}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="28" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <ItemsControl
+                    Margin="32,0"
+                    ItemTemplate="{StaticResource ShelfTemplate}"
+                    ItemsSource="{x:Bind ViewModel.OccasionShelves}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="28" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <StackPanel
+                    Margin="32,0"
+                    Orientation="Horizontal"
+                    Spacing="12">
+                    <Button
+                        Click="OpenNeighbor"
+                        Tag="{x:Bind ViewModel.Previous, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Some(ViewModel.Previous), Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="14"
+                                Glyph="&#xE76B;" />
+                            <TextBlock Text="{x:Bind ViewModel.PreviousLabel, Mode=OneWay}" />
+                            <TextBlock
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind ViewModel.Previous.Title, Mode=OneWay}" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Click="OpenNeighbor"
+                        Tag="{x:Bind ViewModel.Next, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Some(ViewModel.Next), Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{x:Bind ViewModel.NextLabel, Mode=OneWay}" />
+                            <TextBlock
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind ViewModel.Next.Title, Mode=OneWay}" />
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="14"
+                                Glyph="&#xE76C;" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <ProgressRing
+            Width="48"
+            Height="48"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+        <StackPanel
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="12"
+            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+            <TextBlock
+                MaxWidth="480"
+                Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                TextAlignment="Center"
+                TextWrapping="Wrap" />
+            <Button
+                HorizontalAlignment="Center"
+                Click="Retry"
+                Content="Retry" />
+        </StackPanel>
+    </Grid>
+</ui:ScreenPage>

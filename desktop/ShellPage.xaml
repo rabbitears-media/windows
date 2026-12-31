@@ -5,6 +5,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="using:RabbitEars.Ui"
     xmlns:shell="using:RabbitEars.Core.Shell">
+    <ui:ScreenPage.KeyboardAccelerators>
+        <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFind" />
+    </ui:ScreenPage.KeyboardAccelerators>
     <NavigationView
         x:Name="Navigation"
         PaneDisplayMode="Left"
@@ -23,8 +26,30 @@
                 </NavigationViewItem>
             </DataTemplate>
         </NavigationView.MenuItemTemplate>
+        <NavigationView.FooterMenuItems>
+            <NavigationViewItem Content="Stations" Tag="stations">
+                <NavigationViewItem.Icon>
+                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE774;" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+            <NavigationViewItem Content="Playlists" Tag="playlists">
+                <NavigationViewItem.Icon>
+                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE8FD;" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+            <NavigationViewItem Content="Favorites" Tag="favorites">
+                <NavigationViewItem.Icon>
+                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE734;" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+            <NavigationViewItem Content="Collections" Tag="collections">
+                <NavigationViewItem.Icon>
+                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE8F1;" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+        </NavigationView.FooterMenuItems>
         <NavigationView.AutoSuggestBox>
-            <AutoSuggestBox PlaceholderText="Search" QueryIcon="Find" QuerySubmitted="OnSearch" />
+            <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search" QueryIcon="Find" QuerySubmitted="OnSearch" />
         </NavigationView.AutoSuggestBox>
         <Frame x:Name="ContentFrame" />
     </NavigationView>

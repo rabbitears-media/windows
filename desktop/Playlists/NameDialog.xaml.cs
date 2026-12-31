@@ -1,0 +1,66 @@
+using Microsoft.UI.Xaml.Controls;
+using RabbitEars.Api.Models;
+using RabbitEars.Core.Playlists;
+using RabbitEars.Ui;
+
+namespace RabbitEars.Desktop;
+
+/// <summary>
+/// Asks for a playlist's name; a new playlist also asks its kind and whether it is smart. Primary runs
+/// <c>submit</c> (kind, name) unless Smart is checked: it returns why that failed, which the dialog
+/// shows and stays open for, or null when done. After ShowAsync, read <see cref="PlaylistName"/>,
+/// <see cref="Kind"/> and <see cref="Smart"/>.
+/// </summary>
+public sealed partial class NameDialog : ContentDialog
+{
+    private readonly Func<PlaylistKind, string, Task<string?>> submit;
+
+    public NameDialog(string title, string confirm, string name, bool isNew, Func<PlaylistKind, string, Task<string?>> submit)
+    {
+        this.submit = submit;
+        IsNew = isNew;
+        InitializeComponent();
+        Title = title;
+        PrimaryButtonText = confirm;
+        NameBox.Text = name;
+        IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(name);
+    }
+
+    /// <summary>A new playlist: its kind and Smart are asked.</summary>
+    public bool IsNew { get; }
+
+    public IReadOnlyList<Choice<PlaylistKind>> Kinds { get; } =
+    [
+        new(PlaylistKind.Movies, "Movies"),
+        new(PlaylistKind.Tv, "TV"),
+        new(PlaylistKind.Music, "Music"),
+        new(PlaylistKind.Youtube, "YouTube"),
+    ];
+
+    public string SmartNote => SmartRulesViewModel.SmartNote;
+
+    public string PlaylistName => NameBox.Text;
+
+    public PlaylistKind Kind => (KindBox.SelectedItem as Choice<PlaylistKind>)?.Value ?? PlaylistKind.Movies;
+
+    public bool Smart => IsNew && SmartBox.IsChecked == true;
+
+    private void NameChanged(object sender, TextChangedEventArgs e) => IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(NameBox.Text);
+
+    private async void Submit(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        if (Smart) return;
+        var deferral = args.GetDeferral();
+        try
+        {
+            var error = await submit(Kind, PlaylistName);
+            ErrorText.Text = error ?? "";
+            ErrorText.Visibility = Show.Text(error);
+            args.Cancel = error is not null;
+        }
+        finally
+        {
+            deferral.Complete();
+        }
+    }
+}
