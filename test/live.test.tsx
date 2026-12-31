@@ -137,6 +137,17 @@ describe("useLive", () => {
     expect(to("/me")).toHaveLength(1);
   });
 
+  it("has every screen, and so a player, read all it shows again on a resync", async () => {
+    const answers = [
+      { cursor: "0", resync: false, events: [] },
+      { cursor: "9", resync: true, events: [] },
+    ];
+    const { heard } = await follow([], {
+      "GET /events": () => answers.shift() ?? new Promise(() => {}),
+    });
+    await waitFor(() => expect(heard).toEqual([[]]));
+  });
+
   it("signs out once the server no longer knows the device", async () => {
     const gone = () => json({ code: "unauthorized", message: "sign in required" }, 401);
     const { model } = await follow([], { "GET /events": gone, "GET /me": gone });

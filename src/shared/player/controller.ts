@@ -72,8 +72,11 @@ export interface ControllerOptions {
   watchGroups?: (onChange: (changed: Partial<Groups>) => void) => () => void;
   /** Calls moved with each session another device takes with Move here, until the function returned is called. */
   onMoved?: (moved: (sessionId: string) => void) => () => void;
-  /** Calls ended with each session that ends, here or on another device, until the function returned is called. */
-  onEnded?: (ended: (sessionId: string) => void) => () => void;
+  /**
+   * Calls ended with each session that ends, here or on another device, and with none when an end
+   * may have gone unheard, until the function returned is called.
+   */
+  onEnded?: (ended: (sessionId?: string) => void) => () => void;
 }
 
 export const NO_WAY = "No way to play this on this device.";
@@ -207,7 +210,7 @@ export class PlayerController {
     this.listen(video);
     for (const off of [
       this.o.onMoved?.((sessionId) => void this.endedBy(sessionId, "Moved to another device")),
-      this.o.onEnded?.((sessionId) => void this.endedBy(sessionId)),
+      this.o.onEnded?.((sessionId) => void this.endedBy(sessionId ?? this.stream?.sessionId)),
     ])
       if (off) this.off.signal.addEventListener("abort", off);
     await this.begin();
@@ -217,8 +220,8 @@ export class PlayerController {
    * sessionId ended: another device took it with Move here, or it ended otherwise. The one in play
    * says why, or fallback when the server can't; an end this player made itself is not read.
    */
-  private async endedBy(sessionId: string, fallback?: string) {
-    if (this.stream?.sessionId !== sessionId || this.closing || this.named) return;
+  private async endedBy(sessionId: string | undefined, fallback?: string) {
+    if (!sessionId || this.stream?.sessionId !== sessionId || this.closing || this.named) return;
     const notice = (await this.pb.notice()) ?? fallback;
     if (notice === undefined || this.phase === "closed") return;
     this.notice = notice;
@@ -519,6 +522,7 @@ export class PlayerController {
     const v = this.video;
     if (!v || v.paused || this.adjusting || this.phase !== "playing") return;
     const b = v.buffered;
+    const sessionId = this.stream!.sessionId;
     const u = await this.pb
       .throughput({
         measuredBitrate: Math.round(this.hls?.bandwidthEstimate || 0),
@@ -529,7 +533,11 @@ export class PlayerController {
         ...rungTelemetry(this.stream!, this.hls?.levels, this.hls?.currentLevel ?? -1),
         positionMs: Math.round(this.positionMs),
       })
-      .catch((e) => this.o.report("player.throughput", e));
+      .catch((e) => {
+        this.o.report("player.throughput", e);
+        // The session ended unheard: another device's Move here or an admin's stop closes the player.
+        if (e instanceof ApiError && e.status === 404) void this.endedBy(sessionId);
+      });
     if (u?.action !== "restart" || this.adjusting || this.phase !== "playing") return;
     this.adjusting = true;
     try {

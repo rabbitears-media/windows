@@ -338,6 +338,19 @@ describe("PlayerPage", () => {
     expect(view.queryByRole("alert")).toBeNull();
   });
 
+  it("closes and tells where it went when the session moved while its end went unheard", async () => {
+    const { view, announce, nav, model } = world(
+      { id: ITEM },
+      { [`GET /playback/sessions/${SESSION}`]: { id: SESSION, movedToDeviceName: "Living Room" } },
+    );
+    await flush();
+    act(() => announce());
+    await flush();
+    expect(nav.back).toHaveBeenCalledOnce();
+    expect(model.tell).toHaveBeenCalledExactlyOnceWith("Moved to Living Room");
+    expect(view.queryByRole("alert")).toBeNull();
+  });
+
   it("closes and tells why when the server's admin stops the session", async () => {
     const { view, announce, calls, nav, model } = world(
       { id: ITEM },

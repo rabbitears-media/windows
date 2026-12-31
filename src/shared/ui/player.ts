@@ -49,8 +49,11 @@ export function controllerOptions(
     played: (title) => model.announce(title),
     onMoved: (moved) =>
       model.onChange((changes) => changes.forEach((c) => c.moved && moved(c.moved))),
+    // A batch that names nothing may follow a time out of view or a resync, whose ends went unheard.
     onEnded: (ended) =>
-      model.onChange((changes) => changes.forEach((c) => c.ended && ended(c.ended))),
+      model.onChange((changes) =>
+        changes.length ? changes.forEach((c) => c.ended && ended(c.ended)) : ended(),
+      ),
   };
 }
 

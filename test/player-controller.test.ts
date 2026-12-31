@@ -1137,6 +1137,45 @@ describe("failure", () => {
     expect(off).toHaveBeenCalledOnce();
   });
 
+  it("reads its session once when an end may have gone unheard, and closes with its notice", async () => {
+    let ended: (sessionId?: string) => void = () => {};
+    let session: object = { id: SESSION };
+    const { c, calls, video } = setup(
+      stream(),
+      { onEnded: (e) => ((ended = e), () => {}) },
+      { [`GET /playback/sessions/${SESSION}`]: () => json(session) },
+    );
+    const reads = () => keys(calls).filter((k) => k === `GET /playback/sessions/${SESSION}`);
+    await c.open(video.v);
+    await video.v.play();
+    ended();
+    await settle();
+    expect(reads()).toHaveLength(1);
+    expect(c.notice).toBeUndefined();
+    expect(c.phase).toBe("playing");
+    session = { id: SESSION, movedToDeviceName: "Living Room" };
+    ended();
+    await settle();
+    expect(reads()).toHaveLength(2);
+    expect(c.notice).toBe("Moved to Living Room");
+  });
+
+  it("reads no session when an end may have gone unheard before one has started", async () => {
+    let ended: (sessionId?: string) => void = () => {};
+    const start = held();
+    const { c, calls, video } = setup(
+      stream(),
+      { onEnded: (e) => ((ended = e), () => {}) },
+      { "POST /playback/sessions": start.answer },
+    );
+    void c.open(video.v);
+    await settle();
+    ended();
+    await settle();
+    expect(keys(calls).filter((k) => k.startsWith("GET /playback/sessions/"))).toEqual([]);
+    expect(c.notice).toBeUndefined();
+  });
+
   it("reads no session for an end it made itself", async () => {
     let ended: (sessionId: string) => void = () => {};
     const { c, calls, video } = setup(
@@ -1756,6 +1795,26 @@ describe("throughput", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(FakeHls.made).toHaveLength(2);
     expect(c.level).toBeUndefined();
+  });
+
+  it("closes with the session's notice once its throughput report finds it gone", async () => {
+    const { c, calls } = await rolling(stream(), {
+      [THROUGHPUT]: () => json({ code: "not_found" }, 404),
+      [`GET /playback/sessions/${SESSION}`]: { id: SESSION, movedToDeviceName: "Living Room" },
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(keys(calls).filter((k) => k === `GET /playback/sessions/${SESSION}`)).toHaveLength(1);
+    expect(c.notice).toBe("Moved to Living Room");
+  });
+
+  it("reads no session when a throughput report fails otherwise", async () => {
+    const { c, calls, report } = await rolling(stream(), {
+      [THROUGHPUT]: () => json({ code: "unavailable" }, 503),
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(report).toHaveBeenCalledWith("player.throughput", expect.anything());
+    expect(keys(calls)).not.toContain(`GET /playback/sessions/${SESSION}`);
+    expect(c.notice).toBeUndefined();
   });
 
   it("plays the stream a throughput answer restarts with", async () => {
