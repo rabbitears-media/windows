@@ -1,0 +1,123 @@
+using System.Globalization;
+using RabbitEars.Api.Models;
+
+namespace RabbitEars.Core.Format;
+
+/// <summary>What the details screens and the player say about a media file and its tracks.</summary>
+public static class MediaText
+{
+    private static readonly Dictionary<int, string> ChannelNames = new() { [1] = "Mono", [2] = "Stereo", [6] = "5.1", [8] = "7.1" };
+
+    /// <summary>"4K", "1080p", "720p" or "SD" by the server's bands (width or height), so 1920x804 reads 1080p; "SD" when neither is known.</summary>
+    public static string Quality(int? width, int? height) => (width ?? 0, height ?? 0) switch
+    {
+        ( >= 3200, _) or (_, >= 2000) => "4K",
+        ( >= 1600, _) or (_, >= 1000) => "1080p",
+        ( >= 1200, _) or (_, >= 700) => "720p",
+        _ => "SD",
+    };
+
+    /// <summary>"640 kb/s", "8 Mb/s", "8.5 Mb/s", "38 Mb/s".</summary>
+    public static string Bitrate(long bitsPerSecond)
+    {
+        if (bitsPerSecond < 1_000_000) return $"{(bitsPerSecond / 1000).ToString(CultureInfo.InvariantCulture)} kb/s";
+        var mbps = bitsPerSecond / 1_000_000.0;
+        return mbps >= 10 || mbps == Math.Round(mbps)
+            ? $"{Math.Round(mbps, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture)} Mb/s"
+            : $"{mbps.ToString("0.0", CultureInfo.InvariantCulture)} Mb/s";
+    }
+
+    /// <summary>A size in decimal units: "512 KB", "38.4 MB", "2.85 GB", "12 bytes"; trailing zeros dropped.</summary>
+    public static string FileSize(long bytes)
+    {
+        if (bytes < 1000) return bytes == 1 ? "1 byte" : $"{Math.Max(0, bytes).ToString(CultureInfo.InvariantCulture)} bytes";
+        string[] units = ["KB", "MB", "GB", "TB"];
+        int[] digits = [0, 1, 2, 2];
+        var value = bytes / 1000.0;
+        var unit = 0;
+        while (unit < units.Length - 1 && Math.Round(value, digits[unit]) >= 1000) { value /= 1000; unit++; }
+        var format = digits[unit] == 0 ? "0" : "0." + new string('#', digits[unit]);
+        return $"{value.ToString(format, CultureInfo.InvariantCulture)} {units[unit]}";
+    }
+
+    /// <summary>The file's name and size: "Dune.mkv · 38.4 GB", the size alone without a path.</summary>
+    public static string FileLine(string? path, long? sizeBytes)
+    {
+        var name = path?[(path.LastIndexOfAny(['/', '\\']) + 1)..];
+        return Words.Join(name, sizeBytes is { } size ? FileSize(size) : null);
+    }
+
+    /// <summary>"4K HDR10 · HEVC · 38 Mb/s": quality, HDR format if any, codec, and the file's bitrate if known; "" for no video track.</summary>
+    public static string VideoLine(Track? video, long? fileBitrate)
+    {
+        if (video is null) return "";
+        var quality = Quality(video.Width, video.Height);
+        if (video.HdrFormat is { } hdr) quality += " " + hdr switch
+        {
+            HdrFormat.Hdr10 => "HDR10",
+            HdrFormat.Hdr10plus => "HDR10+",
+            HdrFormat.Dolby_vision => "Dolby Vision",
+            HdrFormat.Hlg => "HLG",
+            _ => "HDR",
+        };
+        return Words.Join(quality, video.Codec?.ToUpperInvariant(), fileBitrate is { } bitrate ? Bitrate(bitrate) : null);
+    }
+
+    /// <summary>
+    /// "English · 5.1" for audio ("5.1" with no language, else the codec when the channels are
+    /// unknown); "English", "English SDH" or "English (forced)" for subtitles.
+    /// </summary>
+    public static string TrackLabel(Track track)
+    {
+        var language = Language(track.Language);
+        if (track.Kind == TrackKind.Audio)
+        {
+            var channels = track.Channels is { } n ? ChannelNames.GetValueOrDefault(n, $"{n} ch") : track.Codec?.ToUpperInvariant() ?? "";
+            return HasLanguage(track.Language) ? Words.Join(language, channels) : channels;
+        }
+        var label = track.Title is { Length: > 0 } title
+            ? title.Contains(language, StringComparison.OrdinalIgnoreCase) ? title : $"{language} {title}"
+            : language;
+        return track.Forced == true ? $"{label} (forced)" : label;
+    }
+
+    /// <summary>
+    /// The Subtitles line: every distinct label for three tracks or fewer; past that, the English
+    /// labels and a count of the other languages ("English, English SDH, +2 other languages"), or
+    /// the count alone ("5 languages") with no English unless the others are one language. "" for none.
+    /// </summary>
+    public static string SubtitleLine(IEnumerable<Track> tracks)
+    {
+        var subtitles = tracks.Where(t => t.Kind == TrackKind.Subtitle).ToList();
+        var english = subtitles.Where(t => IsEnglish(t.Language)).ToList();
+        var others = subtitles.Where(t => !IsEnglish(t.Language)).Select(t => Language(t.Language)).Distinct().Count();
+        if (subtitles.Count <= 3 || (english.Count == 0 && others == 1)) return Labels(subtitles);
+        if (english.Count == 0) return Words.Count(others, "language");
+        return others == 0 ? Labels(english) : $"{Labels(english)}, +{Words.Count(others, "other language")}";
+    }
+
+    /// <summary>The default audio track, else the first; null for none.</summary>
+    public static Track? DefaultAudio(IEnumerable<Track> tracks)
+    {
+        var audio = tracks.Where(t => t.Kind == TrackKind.Audio).ToList();
+        return audio.FirstOrDefault(t => t.IsDefault == true) ?? audio.FirstOrDefault();
+    }
+
+    /// <summary>The English name of a language code (ISO 639-1 or 639-2, any region dropped): the code in capitals for one not known here, "Unknown" for none or und.</summary>
+    public static string Language(string? code)
+    {
+        var language = BaseLanguage(code);
+        if (language.Length == 0 || language == "und") return "Unknown";
+        return Languages.Names.TryGetValue(language, out var name) ? name : language.ToUpperInvariant();
+    }
+
+    /// <summary>Whether a code names a language (not missing and not und).</summary>
+    public static bool HasLanguage(string? code) => BaseLanguage(code) is { Length: > 0 } language && language != "und";
+
+    private static string BaseLanguage(string? code) =>
+        (code ?? "").Split('-', '_')[0].Trim().ToLowerInvariant();
+
+    private static bool IsEnglish(string? code) => BaseLanguage(code) is "en" or "eng";
+
+    private static string Labels(IEnumerable<Track> tracks) => string.Join(", ", tracks.Select(TrackLabel).Distinct());
+}
