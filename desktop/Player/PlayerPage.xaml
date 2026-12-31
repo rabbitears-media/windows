@@ -515,6 +515,7 @@
                         Command="{x:Bind ViewModel.MoveHereCommand}"
                         Content="Move here"
                         Style="{StaticResource AccentButtonStyle}" />
+                    <Button Command="{x:Bind ViewModel.WatchTogetherCommand}" Content="Watch Together" />
                     <Button Command="{x:Bind ViewModel.CloseCommand}" Content="Cancel" />
                 </StackPanel>
             </StackPanel>
