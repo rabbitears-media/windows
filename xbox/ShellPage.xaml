@@ -10,8 +10,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <!-- The top bar, inside the TV-safe area: the sections, then Search and Settings. -->
-        <StackPanel Margin="96,48,96,0" Orientation="Horizontal" Spacing="12" XYFocusKeyboardNavigation="Enabled">
+        <!-- The top bar, inside the TV-safe area: the sections, then Search and Settings; hidden under a player. -->
+        <StackPanel x:Name="TopBar" Margin="96,48,96,0" Orientation="Horizontal" Spacing="12" XYFocusKeyboardNavigation="Enabled">
             <ListView
                 x:Name="Tabs"
                 ItemsSource="{x:Bind ViewModel.Sections}"
@@ -32,7 +32,33 @@
             </ListView>
             <Button Click="OnSearch" FontSize="30" Padding="16,8" Content="Search" />
             <Button Click="OnSettings" FontSize="30" Padding="16,8" Content="Settings" />
+            <!-- While a song is current: opens Now Playing. -->
+            <Button
+                AutomationProperties.Name="Now Playing"
+                Click="OnNowPlaying"
+                FontSize="30"
+                Padding="16,8"
+                Visibility="{x:Bind ui:Show.If(Music.HasSong), Mode=OneWay, FallbackValue=Collapsed}">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <FontIcon FontFamily="{StaticResource IconFont}" FontSize="26" Glyph="&#xE8D6;" />
+                    <TextBlock MaxWidth="400" Text="{x:Bind Music.Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Button>
         </StackPanel>
         <Frame x:Name="ContentFrame" Grid.Row="1" />
+        <!-- A page's message, as a player's "Moved to Kitchen iPad": shown a few seconds, never focused. -->
+        <Border
+            x:Name="Toast"
+            Grid.RowSpan="2"
+            Margin="96,48"
+            Padding="32,16"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            Background="{StaticResource RaisedBrush}"
+            CornerRadius="16"
+            IsHitTestVisible="False"
+            Visibility="Collapsed">
+            <TextBlock x:Name="ToastText" FontSize="28" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" />
+        </Border>
     </Grid>
 </ui:ScreenPage>
