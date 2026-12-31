@@ -40,7 +40,7 @@
         <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
-    <Style x:Key="SessionLink" TargetType="HyperlinkButton">
+    <Style x:Key="SessionLink" TargetType="HyperlinkButton" BasedOn="{StaticResource DefaultHyperlinkButtonStyle}">
         <Setter Property="Padding" Value="0" />
         <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>

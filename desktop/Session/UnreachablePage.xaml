@@ -11,7 +11,7 @@
                 FontFamily="{StaticResource IconFont}"
                 FontSize="32"
                 Foreground="{StaticResource GoldBrush}"
-                Glyph="&#xEB5E;" />
+                Glyph="&#xE7BA;" />
             <TextBlock Style="{StaticResource SessionTitle}" Text="Can’t reach your server" />
             <TextBlock Style="{StaticResource SessionNote}"><Run Text="{x:Bind ViewModel.ServerName, Mode=OneWay}" /><Run Text=" didn’t answer. Check that it is running and that this PC is online, then try again." /></TextBlock>
             <Button

@@ -86,7 +86,7 @@
         </ScrollViewer>
         <Border Style="{StaticResource SessionCard}" Visibility="{x:Bind ui:Show.Some(ViewModel.PinProfile), Mode=OneWay}">
             <Border.Resources>
-                <Style x:Key="PinKey" TargetType="Button">
+                <Style x:Key="PinKey" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
                     <Setter Property="Width" Value="72" />
                     <Setter Property="Height" Value="56" />
                     <Setter Property="Margin" Value="4" />
