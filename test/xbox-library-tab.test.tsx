@@ -1,0 +1,94 @@
+import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { WebView } from "../src/shared/platform/host";
+import { startFocus } from "../src/xbox/focus";
+import { ModelProvider } from "../src/shared/ui/model-context";
+import { Shell } from "../src/xbox/shell";
+import { PROFILE, browsing, item, page, state } from "./support";
+
+const STATES = `/profiles/${PROFILE}/watch-state`;
+const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 10 };
+
+const global = globalThis as { chrome?: { webview?: WebView } };
+/** Whether the shell lets the system take B, as it last heard. */
+let root: boolean | undefined;
+
+beforeEach(() => {
+  global.chrome = {
+    webview: {
+      addEventListener: () => {},
+      postMessage: (m) => {
+        const r = m as { type?: string; on?: boolean };
+        if (r.type === "root") root = r.on;
+      },
+    },
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  delete global.chrome;
+});
+
+async function shell(home: object[] = []) {
+  startFocus();
+  const movie = item("movie", { parsedTitle: "Sprite Fright", metadata: meta });
+  const s = await browsing({
+    "GET /libraries": page([{ id: "l1", kind: "movies", name: "Movies" }]),
+    [`GET /profiles/${PROFILE}/home`]: { rows: home },
+    "GET /items": page([movie]),
+    [`GET ${STATES}`]: page([]),
+    [`GET ${STATES}/${movie.id}`]: state(movie.id, { watched: true }),
+  });
+  render(
+    <ModelProvider model={s.model}>
+      <Shell />
+    </ModelProvider>,
+  );
+  const tab = async (name: string) =>
+    fireEvent.click(await screen.findByRole("tab", { name, hidden: true }));
+  return { ...s, movie, tab };
+}
+
+describe("a library tab shown again", () => {
+  it("keeps its titles, read once, and reads again only what changed while away", async () => {
+    const { model, movie, to, tab } = await shell();
+    await tab("Movies");
+    const tile = await screen.findByRole("button", { name: "Sprite Fright" });
+    await tab("Home");
+    act(() => model.announce({ id: movie.id }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(to(`${STATES}/${movie.id}`)).toHaveLength(0);
+
+    await tab("Movies");
+    expect(screen.getByRole("button", { name: "Sprite Fright" })).toBe(tile);
+    await waitFor(() => expect(to(`${STATES}/${movie.id}`)).toHaveLength(1));
+    expect(to("/items")).toHaveLength(1);
+    expect(to(STATES)).toHaveLength(1);
+  });
+
+  it("takes no command while hidden, so B on Home stays the system's", async () => {
+    const { tab } = await shell();
+    await tab("Movies");
+    await screen.findByRole("button", { name: "Sprite Fright" });
+    fireEvent.click(screen.getByRole("button", { name: /^Sort:/ }));
+    await screen.findByRole("button", { name: "Reverse order" });
+    await waitFor(() => expect(root).toBe(false));
+    await tab("Home");
+    await waitFor(() => expect(root).toBe(true));
+  });
+
+  it("gives focus entering the tabs' screen to the tab shown, not one kept hidden", async () => {
+    const other = item("movie", { parsedTitle: "Charge", metadata: meta });
+    const { tab } = await shell([{ kind: "recently_added", entries: [{ item: other }] }]);
+    await tab("Movies");
+    const tile = await screen.findByRole("button", { name: "Sprite Fright" });
+    await act(() => setFocus("library-movie"));
+    expect(tile.closest(".tab-content")?.contains(document.activeElement)).toBe(true);
+    await tab("Home");
+    // As Down from the tab bar enters it.
+    await act(() => setFocus("shell-tab-content"));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Charge" }));
+  });
+});

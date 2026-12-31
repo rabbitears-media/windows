@@ -1,6 +1,7 @@
 // Browsing: the top bar of tabs over the tab's screen, and screens pushed over
 // both, each kept, hidden, under the one over it. Focus resting on a tab, or
-// Down from it, shows it.
+// Down from it, shows it. A library tab once shown is kept, hidden, while
+// another shows, so its titles are not read again.
 // Back closes the top pushed screen, then returns to Home, then is the
 // system's; Y opens Search.
 import {
@@ -21,7 +22,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { PageBoundary } from "../shared/ui/page-boundary";
-import { ShownContext } from "../shared/ui/shown";
+import { ShownContext, useShown } from "../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "./focus";
 import { Icon } from "./icon";
 import { useModel } from "../shared/ui/model-context";
@@ -48,6 +49,7 @@ const SETTLE_MS = 300;
 export function Shell() {
   const model = useModel();
   const [tab, setTab] = useState("home");
+  const [visited, setVisited] = useState<string[]>([]);
   const [stack, setStack] = useState<Pushed[]>([]);
   const [kinds, setKinds] = useState<Set<string>>();
   const notice = useSyncExternalStore(
@@ -75,6 +77,7 @@ export function Shell() {
     clearTimeout(resting.current?.timer);
     resting.current = undefined;
     setTab(key);
+    setVisited((v) => (v.includes(key) ? v : [...v, key]));
   }, []);
   useEffect(() => () => clearTimeout(resting.current?.timer), []);
   const nav: Nav = useMemo(
@@ -125,9 +128,15 @@ export function Shell() {
           }}
         />
         <FocusGroup className="tab-content" focusKey={TAB_CONTENT}>
-          <PageBoundary key={shown.key} name={shown.key} onFail={() => refocusTab(shown.key)}>
-            <shown.screen params={{ library: shown.library ?? "" }} />
-          </PageBoundary>
+          {tabs
+            .filter((t) => t === shown || (t.library && visited.includes(t.key)))
+            .map((t) => (
+              <Kept key={t.key} shown={t === shown}>
+                <PageBoundary name={t.key} onFail={() => refocusTab(t.key)}>
+                  <t.screen params={{ library: t.library ?? "" }} />
+                </PageBoundary>
+              </Kept>
+            ))}
         </FocusGroup>
       </Layer>
       {stack.map((p) => {
@@ -166,10 +175,9 @@ function refocusTab(key: string) {
 }
 
 /**
- * A screen of the stack, hidden under a screen pushed over it, and out of the
- * D-pad's reach, which would find hidden controls too. Shown again with the
- * control that had focus gone, it gives focus back to the one it last had in
- * refocus, else in itself.
+ * A screen of the stack, hidden under a screen pushed over it. Shown again
+ * with the control that had focus gone, it gives focus back to the one it last
+ * had in refocus, else in itself.
  */
 function Layer(p: {
   focusKey: string;
@@ -195,13 +203,28 @@ function Layer(p: {
     }
   }, [shown, focusKey, refocus]);
   return (
-    <ShownContext.Provider value={shown}>
+    <Kept className={p.className} focusKey={focusKey} shown={shown} boundary={p.boundary}>
+      {p.children}
+    </Kept>
+  );
+}
+
+/** A screen kept while hidden, doing nothing, and out of the D-pad's reach, which would find hidden controls too. */
+function Kept(p: {
+  focusKey?: string;
+  shown: boolean;
+  className?: string;
+  boundary?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <ShownContext.Provider value={useShown() && p.shown}>
       <FocusGroup
         className={p.className}
-        focusKey={focusKey}
-        focusable={shown}
+        focusKey={p.focusKey}
+        focusable={p.shown}
         boundary={p.boundary}
-        style={shown ? undefined : { display: "none" }}
+        style={p.shown ? undefined : { display: "none" }}
       >
         {p.children}
       </FocusGroup>
