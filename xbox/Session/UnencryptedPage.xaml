@@ -1,0 +1,28 @@
+<Page
+    x:Class="RabbitEars.Xbox.UnencryptedPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{StaticResource GroundBrush}"
+    Loaded="OnLoaded">
+    <StackPanel
+        Width="1300"
+        Margin="96,48"
+        HorizontalAlignment="Left"
+        VerticalAlignment="Center"
+        Spacing="32"
+        XYFocusKeyboardNavigation="Enabled">
+        <TextBlock Style="{StaticResource RootTitle}" Text="{x:Bind WarningTitle}" />
+        <TextBlock Style="{StaticResource RootBody}" Text="{x:Bind ViewModel.WarningDetail, Mode=OneWay}" />
+        <StackPanel Orientation="Horizontal" Spacing="28">
+            <Button
+                x:Name="GoBackButton"
+                Command="{x:Bind ViewModel.DeclineCommand}"
+                Content="Go back"
+                Style="{StaticResource RootPrimaryButton}" />
+            <Button
+                Command="{x:Bind ViewModel.ConnectCommand}"
+                Content="Connect without encryption"
+                Style="{StaticResource RootButton}" />
+        </StackPanel>
+    </StackPanel>
+</Page>

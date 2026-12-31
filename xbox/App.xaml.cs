@@ -7,6 +7,7 @@ using RabbitEars.Windows;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Security.ExchangeActiveSyncProvisioning;
+using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -16,12 +17,19 @@ namespace RabbitEars.Xbox;
 public sealed partial class App : Application
 {
     private readonly Frame root = new();
+    private Type? shownPage;
+    private object? shownModel;
 
     public App()
     {
         InitializeComponent();
         // The controller drives focus; there is no cursor.
         RequiresPointerMode = ApplicationRequiresPointerMode.WhenRequested;
+        // Live updates and polls run only while the app is in the foreground.
+        EnteredBackground += (_, _) => Session.SetForeground(false);
+        Suspending += (_, _) => Session.SetForeground(false);
+        LeavingBackground += (_, _) => Session.SetForeground(true);
+        Resuming += (_, _) => Session.SetForeground(true);
     }
 
     public static AppSession Session { get; } = new(
@@ -37,29 +45,77 @@ public sealed partial class App : Application
             Art.Use(Session);
             Window.Current.Content = root;
             Session.PropertyChanged += OnSessionChanged;
-            Show(Session.Phase);
+            SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
+            Show();
         }
         if (e.PrelaunchActivated) return;
         ApplicationView.GetForCurrentView().TryEnterFullScreenMode();
         Window.Current.Activate();
+        Session.SetForeground(true);
         if (Session.Phase == Phase.Starting) _ = Session.LaunchAsync();
     }
 
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(AppSession.Phase)) Show(Session.Phase);
+        // The view model of the phase shown can be replaced without the phase changing.
+        if (e.PropertyName is nameof(AppSession.Phase) or nameof(AppSession.SignIn) or nameof(AppSession.Link)
+            or nameof(AppSession.Household) or nameof(AppSession.Who) or nameof(AppSession.SignedIn) or nameof(AppSession.Mismatch))
+            Show();
     }
 
-    // The root screen of each phase.
-    private void Show(Phase phase)
+    // The root screen of the phase, with its view model when it has one.
+    private void Show()
     {
-        switch (phase)
+        switch (Session.Phase)
         {
-            case Phase.Ready when Session.SignedIn is { } signedIn:
-                root.Navigate(typeof(ShellPage), new ShellViewModel(signedIn));
-                break;
+            case Phase.Starting: Show(typeof(StartingPage), null); break;
+            case Phase.Server: Show(typeof(ServerPage), Session.Server); break;
+            case Phase.Unencrypted: Show(typeof(UnencryptedPage), Session.Server); break;
+            case Phase.SignIn when Session.SignIn is { } signIn: Show(typeof(SignInPage), signIn); break;
+            case Phase.Link when Session.Link is { } link: Show(typeof(LinkPage), link); break;
+            case Phase.Household when Session.Household is { } household: Show(typeof(HouseholdPage), household); break;
+            case Phase.Who when Session.Who is { } who: Show(typeof(WhoPage), who); break;
+            case Phase.Ready when Session.SignedIn is { } signedIn: Show(typeof(ShellPage), signedIn); break;
+            case Phase.Mismatched when Session.Mismatch is { } mismatch: Show(typeof(MismatchedPage), mismatch); break;
+            case Phase.Unreachable: Show(typeof(UnreachablePage), null); break;
         }
+    }
+
+    private void Show(Type page, object? model)
+    {
+        if (page == shownPage && ReferenceEquals(model, shownModel)) return;
+        (shownPage, shownModel) = (page, model);
+        root.Navigate(page, model is SignedIn signedIn ? new ShellViewModel(signedIn) : model);
+        foreach (var entry in root.BackStack) (entry.Parameter as IDisposable)?.Dispose();
         root.BackStack.Clear();
+    }
+
+    private void OnBackRequested(object? sender, BackRequestedEventArgs e)
+    {
+        if (!e.Handled) e.Handled = GoBack();
+    }
+
+    // Back on a root page that has somewhere to go back to; the signed-in shell handles its own.
+    private static bool GoBack()
+    {
+        switch (Session.Phase)
+        {
+            case Phase.Unencrypted:
+                Session.Server.DeclineCommand.Execute(null);
+                return true;
+            case Phase.Link when Session.Link is { } link:
+                link.ChangeServerCommand.Execute(null);
+                return true;
+            case Phase.SignIn when Session.SignIn is { } signIn:
+                if (signIn.Step == SignInStep.Password) signIn.UseCodeCommand.Execute(null);
+                else signIn.BackToSignInCommand.Execute(null);
+                return true;
+            case Phase.Who when Session.Who is { PinProfile: not null } who:
+                who.CancelPinCommand.Execute(null);
+                return true;
+            default:
+                return false;
+        }
     }
 
     private static string PackageVersion()

@@ -1,0 +1,108 @@
+<!-- Type and controls of the Xbox's root pages and Settings, sized for the 10-foot view. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style x:Key="RootTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="56" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="RootBody" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="30" />
+        <Setter Property="Foreground" Value="{StaticResource SubtleTextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="RootLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="Foreground" Value="{StaticResource SubtleTextBrush}" />
+    </Style>
+    <Style x:Key="RootError" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="RootButton" TargetType="Button">
+        <Setter Property="FontSize" Value="30" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinHeight" Value="76" />
+        <Setter Property="Padding" Value="32,12" />
+        <Setter Property="Background" Value="#1FFFFFFF" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource GoldBrush}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="4" />
+        <Setter Property="FocusVisualSecondaryBrush" Value="{StaticResource GroundBrush}" />
+        <Setter Property="FocusVisualSecondaryThickness" Value="2" />
+    </Style>
+    <Style x:Key="RootPrimaryButton" TargetType="Button" BasedOn="{StaticResource RootButton}">
+        <Setter Property="Background" Value="{StaticResource GoldBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource GroundBrush}" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style x:Key="RootKey" TargetType="Button" BasedOn="{StaticResource RootButton}">
+        <Setter Property="Width" Value="84" />
+        <Setter Property="Height" Value="84" />
+        <Setter Property="MinWidth" Value="84" />
+        <Setter Property="MinHeight" Value="84" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="FontSize" Value="40" />
+        <Setter Property="CornerRadius" Value="42" />
+    </Style>
+    <Style x:Key="RootField" TargetType="TextBox">
+        <Setter Property="FontSize" Value="32" />
+        <Setter Property="MinHeight" Value="80" />
+        <Setter Property="Padding" Value="24,18" />
+        <Setter Property="IsSpellCheckEnabled" Value="False" />
+    </Style>
+    <Style x:Key="RootPassword" TargetType="PasswordBox">
+        <Setter Property="FontSize" Value="32" />
+        <Setter Property="MinHeight" Value="80" />
+        <Setter Property="Padding" Value="24,18" />
+    </Style>
+    <Style x:Key="RootRowItem" TargetType="ListViewItem">
+        <Setter Property="Padding" Value="28,16" />
+        <Setter Property="MinHeight" Value="104" />
+        <Setter Property="Margin" Value="0,0,0,16" />
+        <Setter Property="Background" Value="#1FFFFFFF" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource GoldBrush}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="4" />
+    </Style>
+    <Style x:Key="SettingsHeading" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="36" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+        <Setter Property="Margin" Value="0,40,0,8" />
+    </Style>
+    <Style x:Key="SettingsLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="SettingsDetail" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="Foreground" Value="{StaticResource SubtleTextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="SettingsCombo" TargetType="ComboBox">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="MinWidth" Value="480" />
+        <Setter Property="MinHeight" Value="64" />
+        <Setter Property="Padding" Value="20,8" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource GoldBrush}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="4" />
+    </Style>
+    <Style x:Key="SettingsSwitch" TargetType="ToggleSwitch">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource GoldBrush}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="4" />
+    </Style>
+    <Style x:Key="SettingsColorDisc" TargetType="Button" BasedOn="{StaticResource RootButton}">
+        <Setter Property="Width" Value="72" />
+        <Setter Property="Height" Value="72" />
+        <Setter Property="MinWidth" Value="72" />
+        <Setter Property="MinHeight" Value="72" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="36" />
+    </Style>
+</ResourceDictionary>

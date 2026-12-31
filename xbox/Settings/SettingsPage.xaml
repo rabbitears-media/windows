@@ -1,0 +1,257 @@
+<ui:ScreenPage
+    x:Class="RabbitEars.Xbox.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RabbitEars.Xbox"
+    xmlns:ui="using:RabbitEars.Ui"
+    xmlns:settings="using:RabbitEars.Core.Settings"
+    Background="{StaticResource GroundBrush}"
+    Loaded="OnLoaded">
+    <ScrollViewer Margin="0,24,0,48" VerticalScrollBarVisibility="Hidden">
+        <StackPanel Width="1300" Margin="96,0" HorizontalAlignment="Left" XYFocusKeyboardNavigation="Enabled">
+            <TextBlock Style="{StaticResource RootTitle}" Text="Settings" />
+            <TextBlock Style="{StaticResource RootBody}" Text="{x:Bind ViewModel.ProfileName, Mode=OneWay}" />
+            <TextBlock
+                Margin="0,8,0,0"
+                Style="{StaticResource RootError}"
+                Text="{x:Bind ViewModel.SaveError, Mode=OneWay}"
+                Visibility="{x:Bind ui:Show.Text(ViewModel.SaveError), Mode=OneWay}" />
+
+            <!-- Playback. -->
+            <TextBlock Style="{StaticResource SettingsHeading}" Text="Playback" />
+            <Grid Margin="0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,32,0" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource SettingsLabel}" Text="Autoplay" />
+                    <TextBlock Style="{StaticResource SettingsDetail}" Text="{x:Bind AutoplayDetail}" />
+                </StackPanel>
+                <ToggleSwitch
+                    x:Name="AutoplaySwitch"
+                    Grid.Column="1"
+                    AutomationProperties.Name="Autoplay"
+                    IsOn="{x:Bind ViewModel.Autoplay, Mode=TwoWay}"
+                    Style="{StaticResource SettingsSwitch}" />
+            </Grid>
+            <Grid Margin="0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Margin="0,0,32,0" VerticalAlignment="Center" Style="{StaticResource SettingsLabel}" Text="Skip forward" />
+                <ComboBox
+                    x:Name="SkipForwardBox"
+                    Grid.Column="1"
+                    AutomationProperties.Name="Skip forward"
+                    Style="{StaticResource SettingsCombo}" />
+            </Grid>
+            <Grid Margin="0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Margin="0,0,32,0" VerticalAlignment="Center" Style="{StaticResource SettingsLabel}" Text="Skip back" />
+                <ComboBox
+                    x:Name="SkipBackBox"
+                    Grid.Column="1"
+                    AutomationProperties.Name="Skip back"
+                    Style="{StaticResource SettingsCombo}" />
+            </Grid>
+            <Grid Margin="0,8" Visibility="{x:Bind ViewModel.ShowsSegments, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,32,0" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource SettingsLabel}" Text="Intros" />
+                    <TextBlock Style="{StaticResource SettingsDetail}" Text="{x:Bind IntroDetail}" />
+                </StackPanel>
+                <ComboBox
+                    x:Name="IntroBox"
+                    Grid.Column="1"
+                    AutomationProperties.Name="Intros"
+                    Style="{StaticResource SettingsCombo}" />
+            </Grid>
+            <Grid Margin="0,8" Visibility="{x:Bind ViewModel.ShowsSegments, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,32,0" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource SettingsLabel}" Text="Credits" />
+                    <TextBlock Style="{StaticResource SettingsDetail}" Text="{x:Bind CreditsDetail}" />
+                </StackPanel>
+                <ComboBox
+                    x:Name="CreditsBox"
+                    Grid.Column="1"
+                    AutomationProperties.Name="Credits"
+                    Style="{StaticResource SettingsCombo}" />
+            </Grid>
+            <Grid Margin="0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Margin="0,0,32,0" VerticalAlignment="Center" Style="{StaticResource SettingsLabel}" Text="Audio language" />
+                <ComboBox
+                    x:Name="AudioBox"
+                    Grid.Column="1"
+                    AutomationProperties.Name="Audio language"
+                    Style="{StaticResource SettingsCombo}" />
+            </Grid>
+            <Grid Margin="0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Margin="0,0,32,0" VerticalAlignment="Center" Style="{StaticResource SettingsLabel}" Text="Subtitle language" />
+                <ComboBox
+                    x:Name="SubtitleBox"
+                    Grid.Column="1"
+                    AutomationProperties.Name="Subtitle language"
+                    Style="{StaticResource SettingsCombo}" />
+            </Grid>
+
+            <!-- Browsing. -->
+            <TextBlock Style="{StaticResource SettingsHeading}" Text="Browsing" />
+            <Grid Margin="0,8" Visibility="{x:Bind ViewModel.IsAdult, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,32,0" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource SettingsLabel}" Text="Hide kids’ content" />
+                    <TextBlock Style="{StaticResource SettingsDetail}" Text="{x:Bind HideKidsContentDetail}" />
+                </StackPanel>
+                <ToggleSwitch
+                    Grid.Column="1"
+                    AutomationProperties.Name="Hide kids’ content"
+                    IsOn="{x:Bind ViewModel.HideKidsContent, Mode=TwoWay}"
+                    Style="{StaticResource SettingsSwitch}" />
+            </Grid>
+            <TextBlock Margin="0,16,0,0" Style="{StaticResource SettingsLabel}" Text="Home rows" />
+            <TextBlock Style="{StaticResource SettingsDetail}" Text="{x:Bind HomeRowsNote}" />
+            <ItemsControl ItemsSource="{x:Bind ViewModel.HomeRows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="settings:HomeRowChoice">
+                        <Grid Margin="0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock VerticalAlignment="Center" Style="{StaticResource SettingsLabel}" Text="{x:Bind Label}" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+                                <Button
+                                    MinWidth="160"
+                                    AutomationProperties.Name="{x:Bind Label}"
+                                    Click="OnToggleRow"
+                                    Content="{x:Bind local:SessionLook.Shown(Enabled)}"
+                                    Style="{StaticResource RootButton}" />
+                                <Button
+                                    AutomationProperties.Name="Move up"
+                                    Click="OnMoveRowUp"
+                                    Style="{StaticResource RootButton}">
+                                    <FontIcon FontFamily="{StaticResource IconFont}" FontSize="28" Glyph="&#xE70E;" />
+                                </Button>
+                                <Button
+                                    AutomationProperties.Name="Move down"
+                                    Click="OnMoveRowDown"
+                                    Style="{StaticResource RootButton}">
+                                    <FontIcon FontFamily="{StaticResource IconFont}" FontSize="28" Glyph="&#xE70D;" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Appearance. -->
+            <TextBlock Style="{StaticResource SettingsHeading}" Text="Appearance" />
+            <StackPanel Margin="0,8" Visibility="{x:Bind ViewModel.ShowsColors, Mode=OneWay}">
+                <TextBlock Style="{StaticResource SettingsLabel}" Text="Monogram color" />
+                <StackPanel x:Name="ColorRow" Margin="0,12,0,0" Orientation="Horizontal" Spacing="20" />
+            </StackPanel>
+            <Grid Margin="0,8" Visibility="{x:Bind ViewModel.OffersGravatar, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Margin="0,0,32,0" VerticalAlignment="Center" Style="{StaticResource SettingsLabel}" Text="Use Gravatar" />
+                <ToggleSwitch
+                    Grid.Column="1"
+                    AutomationProperties.Name="Use Gravatar"
+                    IsOn="{x:Bind ViewModel.UseGravatar, Mode=TwoWay}"
+                    Style="{StaticResource SettingsSwitch}" />
+            </Grid>
+
+            <!-- This device, an adult's. -->
+            <StackPanel Visibility="{x:Bind ViewModel.IsAdult, Mode=OneWay}">
+                <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind ViewModel.DeviceTitle}" />
+                <Grid Margin="0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,32,0" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource SettingsLabel}" Text="Remember profile" />
+                        <TextBlock Style="{StaticResource SettingsDetail}" Text="{x:Bind ViewModel.RememberDetail}" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        AutomationProperties.Name="Remember profile"
+                        IsOn="{x:Bind ViewModel.RememberProfile, Mode=TwoWay}"
+                        Style="{StaticResource SettingsSwitch}" />
+                </Grid>
+                <Grid Margin="0,8" Visibility="{x:Bind ViewModel.RememberProfile, Mode=OneWay}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,32,0" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource SettingsLabel}" Text="Skip PIN" />
+                        <TextBlock Style="{StaticResource SettingsDetail}" Text="{x:Bind SkipPinDetail}" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        AutomationProperties.Name="Skip PIN"
+                        IsOn="{x:Bind ViewModel.SkipPin, Mode=TwoWay}"
+                        Style="{StaticResource SettingsSwitch}" />
+                </Grid>
+            </StackPanel>
+
+            <!-- About. -->
+            <TextBlock Style="{StaticResource SettingsHeading}" Text="About" />
+            <ItemsControl ItemsSource="{x:Bind ViewModel.About}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="settings:AboutRow">
+                        <Grid Margin="0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind Label}" />
+                            <TextBlock
+                                Grid.Column="1"
+                                Style="{StaticResource SettingsLabel}"
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind Value}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel Margin="0,48,0,0" Orientation="Horizontal" Spacing="28">
+                <Button
+                    Command="{x:Bind ViewModel.SwitchProfileCommand}"
+                    Content="Switch profile"
+                    Style="{StaticResource RootButton}" />
+                <Button
+                    Command="{x:Bind ViewModel.SignOutCommand}"
+                    Content="Sign out"
+                    Style="{StaticResource RootButton}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</ui:ScreenPage>
