@@ -18,11 +18,14 @@ public static class MusicText
     public static string Songs(int count, long durationMs) =>
         Words.Join(Words.Count(count, "song"), TimeText.Runtime((int)((durationMs + 30_000) / 60_000)));
 
-    /// <summary>A list's count above it: "1,210 albums", or "38 of 1,210 albums" while filtered.</summary>
-    public static string Count(int shown, int total, string noun, bool filtered)
+    /// <summary>
+    /// A list's count above it: "1,210 albums", or "38 of 1,210 albums" while filtered, "200+ of
+    /// 1,210 videos" while more of the filtered list is to come.
+    /// </summary>
+    public static string Count(int shown, int total, string noun, bool filtered, bool more = false)
     {
         var all = total == 1 ? $"1 {noun}" : $"{Thousands(total)} {noun}s";
-        return filtered ? $"{Thousands(shown)} of {all}" : all;
+        return filtered ? $"{Thousands(shown)}{(more ? "+" : "")} of {all}" : all;
     }
 
     /// <summary>An ffprobe codec name as listeners know it: flac is FLAC, pcm_s16le is PCM.</summary>

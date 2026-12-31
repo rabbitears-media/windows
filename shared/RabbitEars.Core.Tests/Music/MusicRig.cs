@@ -15,6 +15,11 @@ internal sealed class MusicRig
     public static readonly Guid Profile = Guid.Parse("01a2cbfa-61b6-774f-9e0a-6dc75db45d6d");
 
     public MusicRig(params string[] features)
+        : this(TimeProvider.System, features)
+    {
+    }
+
+    public MusicRig(TimeProvider time, params string[] features)
     {
         Server.On("POST", "/playback/sessions", s =>
             FakeServer.Answer(201, MusicPlayerTests.Stream(MusicPlayerTests.Session(s.Json.GetProperty("itemId").GetGuid()), s.Json.GetProperty("positionMs").GetInt64())));
@@ -22,7 +27,7 @@ internal sealed class MusicRig
         Server.On("PUT", "/playback/sessions/{id}/position", _ => FakeServer.Answer(204));
         Server.Json("GET", "/genres", Page());
         Server.Json("GET", $"/profiles/{Profile}/music/recently-played", Page());
-        SignedIn = Server.SignIn(new Me { ActiveProfileId = Profile }, features);
+        SignedIn = Server.SignIn(new Me { ActiveProfileId = Profile }, features, time);
         Player = new MusicPlayer(SignedIn, Audio, _ => Task.FromResult(new CapabilitySnapshot()));
         SignedIn.Navigator.Requested += Routes.Add;
     }
