@@ -104,20 +104,22 @@ export function useLoad<T>(context: string, load: () => Promise<T>) {
   const [value, setValue] = useState<T>();
   const [failed, setFailed] = useState(false);
   const run = useRef(load);
+  const latest = useRef(0);
   useEffect(() => {
     run.current = load;
   });
   const reload = useCallback(() => {
     let live = true;
+    const mine = ++latest.current;
     run
       .current()
       .then((v) => {
-        if (!live) return;
+        if (!live || latest.current !== mine) return;
         setValue(v);
         setFailed(false);
       })
       .catch((e) => {
-        if (!live) return;
+        if (!live || latest.current !== mine) return;
         model.fail(context, e);
         setFailed(true);
       });
