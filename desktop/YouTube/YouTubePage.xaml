@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- YouTube: every video, paged in, or every channel, each with its sort and filters. -->
+<ui:ScreenPage
+    x:Class="RabbitEars.Desktop.YouTubePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RabbitEars.Desktop"
+    xmlns:music="using:RabbitEars.Core.Music"
+    xmlns:ui="using:RabbitEars.Ui">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Margin="32,24,32,8" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                VerticalAlignment="Center"
+                Style="{StaticResource TitleTextBlockStyle}"
+                Text="YouTube" />
+            <SelectorBar
+                x:Name="Tabs"
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                SelectionChanged="ChooseTab">
+                <SelectorBarItem Text="Videos" />
+                <SelectorBarItem Text="Channels" />
+            </SelectorBar>
+            <TextBlock
+                Grid.Column="2"
+                VerticalAlignment="Center"
+                Foreground="{StaticResource SubtleTextBrush}"
+                Text="{x:Bind ViewModel.Caption, Mode=OneWay}" />
+            <DropDownButton Grid.Column="3" AutomationProperties.Name="Sort">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{x:Bind ViewModel.Sort.Chosen.Title, Mode=OneWay}" />
+                    <FontIcon
+                        FontFamily="{StaticResource IconFont}"
+                        FontSize="12"
+                        Glyph="&#xE8CB;"
+                        Visibility="{x:Bind ViewModel.Sort.Reversed, Mode=OneWay}" />
+                </StackPanel>
+                <DropDownButton.Flyout>
+                    <MenuFlyout Opening="FillSort" Placement="BottomEdgeAlignedRight" />
+                </DropDownButton.Flyout>
+            </DropDownButton>
+            <DropDownButton
+                Grid.Column="4"
+                AutomationProperties.Name="Filter"
+                Content="Filter">
+                <DropDownButton.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedRight">
+                        <StackPanel Width="260" Spacing="12">
+                            <CheckBox
+                                Content="Unwatched"
+                                IsChecked="{x:Bind ViewModel.Filters.Unwatched, Mode=TwoWay}"
+                                Visibility="{x:Bind ViewModel.Filters.OffersUnwatched, Mode=OneWay}" />
+                            <CheckBox
+                                Content="Favorites only"
+                                IsChecked="{x:Bind ViewModel.Filters.Favorites, Mode=TwoWay}"
+                                Visibility="{x:Bind ViewModel.Filters.OffersFavorites, Mode=OneWay}" />
+                            <ComboBox
+                                HorizontalAlignment="Stretch"
+                                Header="Channel"
+                                ItemsSource="{x:Bind ViewModel.Filters.Choices, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.Filters.Picked, Mode=OneWay}"
+                                SelectionChanged="ChoosePick"
+                                Visibility="{x:Bind ViewModel.Filters.OffersPick, Mode=OneWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="music:ListChoice">
+                                        <TextBlock Text="{x:Bind Name}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                    </Flyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+        </Grid>
+
+        <GridView
+            Grid.Row="1"
+            Padding="32,8,32,32"
+            ui:Paging.Of="{x:Bind ViewModel.Videos}"
+            IsItemClickEnabled="True"
+            ItemClick="OpenCard"
+            ItemContainerStyleSelector="{StaticResource CardSizes}"
+            ItemTemplate="{StaticResource CardTemplate}"
+            ItemsSource="{x:Bind ViewModel.Videos.Items}"
+            SelectionMode="None"
+            Visibility="{x:Bind local:ListLook.On(ViewModel.Tab, 'Videos'), Mode=OneWay}" />
+        <GridView
+            Grid.Row="1"
+            Padding="32,8,32,32"
+            IsItemClickEnabled="True"
+            ItemClick="OpenCard"
+            ItemContainerStyleSelector="{StaticResource CardSizes}"
+            ItemTemplate="{StaticResource CardTemplate}"
+            ItemsSource="{x:Bind ViewModel.Channels}"
+            SelectionMode="None"
+            Visibility="{x:Bind local:ListLook.On(ViewModel.Tab, 'Channels'), Mode=OneWay}" />
+
+        <ProgressRing
+            Grid.Row="1"
+            Width="48"
+            Height="48"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+        <StackPanel
+            Grid.Row="1"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="12"
+            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+            <TextBlock
+                HorizontalAlignment="Center"
+                Foreground="{StaticResource DangerBrush}"
+                Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                TextWrapping="Wrap" />
+            <Button
+                HorizontalAlignment="Center"
+                Click="Retry"
+                Content="Retry" />
+        </StackPanel>
+    </Grid>
+</ui:ScreenPage>

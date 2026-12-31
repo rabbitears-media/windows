@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="using:RabbitEars.Ui"
+    xmlns:local="using:RabbitEars.Desktop"
     xmlns:shell="using:RabbitEars.Core.Shell">
     <ui:ScreenPage.KeyboardAccelerators>
         <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFind" />
@@ -51,6 +52,109 @@
         <NavigationView.AutoSuggestBox>
             <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search" QueryIcon="Find" QuerySubmitted="OnSearch" />
         </NavigationView.AutoSuggestBox>
-        <Frame x:Name="ContentFrame" />
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Frame x:Name="ContentFrame" />
+
+            <!-- The mini player, under every screen but a player, while a song is current. -->
+            <Border x:Name="Dock" Grid.Row="1">
+                <Grid
+                    Padding="16,8"
+                    Background="{StaticResource RaisedBrush}"
+                    ColumnSpacing="16"
+                    Visibility="{x:Bind Music.HasSong, Mode=OneWay}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" MaxWidth="360" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        Padding="0"
+                        AutomationProperties.Name="Now playing"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="OpenNowPlaying">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Grid
+                                Width="48"
+                                Height="48"
+                                Background="{StaticResource GroundBrush}"
+                                CornerRadius="4">
+                                <Image ui:Art.Url="{x:Bind Music.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
+                            </Grid>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock
+                                    FontWeight="SemiBold"
+                                    Text="{x:Bind Music.Title, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    FontSize="12"
+                                    Foreground="{StaticResource SubtleTextBrush}"
+                                    Text="{x:Bind Music.Subtitle, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Button>
+                    <Grid Grid.Column="1" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="{StaticResource SubtleTextBrush}"
+                            Text="{x:Bind Music.PositionText, Mode=OneWay}" />
+                        <Slider
+                            x:Name="MiniSeek"
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Seek"
+                            IsThumbToolTipEnabled="False"
+                            Maximum="0"
+                            StepFrequency="1" />
+                        <TextBlock
+                            Grid.Column="2"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="{StaticResource SubtleTextBrush}"
+                            Text="{x:Bind Music.RemainingText, Mode=OneWay}" />
+                    </Grid>
+                    <StackPanel
+                        Grid.Column="2"
+                        Orientation="Horizontal"
+                        Spacing="4">
+                        <Button
+                            AutomationProperties.Name="{x:Bind Music.PlayPauseLabel, Mode=OneWay}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{x:Bind Music.ToggleCommand}">
+                            <FontIcon FontFamily="{StaticResource IconFont}" Glyph="{x:Bind local:PlayerLook.PlayGlyph(Music.IsPlaying), Mode=OneWay}" />
+                        </Button>
+                        <Button
+                            AutomationProperties.Name="Next"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{x:Bind Music.NextCommand}">
+                            <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE893;" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- What a page left for the shell to say, as a player's "Moved to Kitchen iPad". -->
+            <InfoBar
+                x:Name="Toast"
+                MaxWidth="480"
+                Margin="0,0,0,16"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                IsClosable="True"
+                Severity="Informational" />
+        </Grid>
     </NavigationView>
 </ui:ScreenPage>

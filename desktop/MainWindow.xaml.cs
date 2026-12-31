@@ -61,6 +61,20 @@ public sealed partial class MainWindow : Window
         Activate();
     }
 
+    /// <summary>The window fills its display without its title bar, as the player asks; false puts it back as it was.</summary>
+    public bool FullScreen
+    {
+        get => AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
+        set
+        {
+            if (value == FullScreen) return;
+            AppTitleBar.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            // The window's own overlapped presenter comes back, which the placement and the minimum size follow.
+            if (value) AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+            else AppWindow.SetPresenter(presenter);
+        }
+    }
+
     private double ApplyMinimumSize()
     {
         var scale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
