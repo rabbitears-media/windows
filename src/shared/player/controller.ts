@@ -8,6 +8,7 @@ import type Hls from "hls.js";
 import { ok, serverUrl, type Api, type Schemas } from "@rabbit-ears/core";
 import { epTitle, title as itemTitle, upNext } from "@rabbit-ears/core/data";
 import { join, language } from "@rabbit-ears/core/format";
+import { containerLine, type Container } from "@rabbit-ears/core/progress";
 import { levelIndex, rungTelemetry, type Level, type Stream } from "@rabbit-ears/core/quality";
 import { Skips, skipMode, skipTo, type Segment, type SkipMode } from "@rabbit-ears/core/segments";
 import type { Snapshot } from "./capabilities";
@@ -76,8 +77,8 @@ export class PlayerController {
   line = "";
   /** The video played to its end with nothing to follow: the screen closes. */
   ended = false;
-  /** What plays next, while the phase is up-next. */
-  upNext: { title: string } | undefined;
+  /** What plays next, while the phase is up-next, with its place in the playlist or collection. */
+  upNext: { title: string; line?: string } | undefined;
   /** The picture has started moving since the stream was attached. */
   rolling = false;
   subtitle: SubtitleChoice = "forced";
@@ -398,6 +399,15 @@ export class PlayerController {
     this.o.played?.({ id: cur.itemId, showId: this.showId });
     const ctx = { api: this.o.api, profile: { id: this.o.profileId } };
     const n = await upNext(ctx, cur.itemId, cur).catch((e) => this.o.report("player.next", e));
+    const container: Container | undefined = cur.playlistId
+      ? { kind: "playlist", id: cur.playlistId }
+      : cur.collectionId
+        ? { kind: "collection", id: cur.collectionId }
+        : undefined;
+    const line =
+      n && container
+        ? await containerLine(ctx, container, n).catch((e) => this.o.report("player.place", e))
+        : undefined;
     if (this.phase !== "playing" || this.pb !== pb) return;
     if (!n) {
       this.ended = true;
@@ -411,7 +421,7 @@ export class PlayerController {
       index: n.index,
       collectionId: n.collectionId ?? cur.collectionId,
     };
-    this.upNext = { title: n.title };
+    this.upNext = { title: n.title, line: line || undefined };
     this.phase = "up-next";
     this.changed();
   }

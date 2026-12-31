@@ -869,6 +869,48 @@ describe("up next", () => {
     });
   });
 
+  it("names the next row's place in the playlist", async () => {
+    const { c } = await ends(
+      { askNext: true, playlistId: "p", index: 3 },
+      {
+        [UP_NEXT]: next({ index: 4 }),
+        [`GET /profiles/${PROFILE}/playlists/p`]: json({
+          id: "p",
+          name: "MCU Chronological",
+          itemCount: 27,
+        }),
+      },
+    );
+    expect(c.upNext).toEqual({
+      title: "The Show · S2 E6 · Next",
+      line: "5 of 27 in MCU Chronological",
+    });
+  });
+
+  it("names the next movie's place in the collection", async () => {
+    const { c } = await ends(
+      { askNext: true, collectionId: "c" },
+      {
+        [UP_NEXT]: next({ collectionId: "c" }),
+        "GET /collections/c": json({ id: "c", name: "The Dollars Trilogy" }),
+        "GET /collections/c/movies": json({
+          items: [{ id: ITEM }, { id: NEXT }, { id: "0190a000-0000-7000-8000-00000000000b" }],
+        }),
+      },
+    );
+    expect(c.upNext?.line).toBe("2 of 3 in The Dollars Trilogy");
+  });
+
+  it("offers the next without a place it cannot read, reporting it", async () => {
+    const { c, report } = await ends(
+      { askNext: true, playlistId: "p", index: 3 },
+      { [UP_NEXT]: next({ index: 4 }) },
+    );
+    expect(c.phase).toBe("up-next");
+    expect(c.upNext).toEqual({ title: "The Show · S2 E6 · Next" });
+    expect(report).toHaveBeenCalledWith("player.place", expect.anything());
+  });
+
   it("offers nothing once closed while the server was asked", async () => {
     const later = held();
     const { c } = await ends({ askNext: true }, { [UP_NEXT]: later.answer });

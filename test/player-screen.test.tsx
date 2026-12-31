@@ -335,6 +335,23 @@ describe("PlayerScreen", () => {
       expect(nav.pop).not.toHaveBeenCalled();
     });
 
+    it("names the next row's place in the playlist under its title", async () => {
+      const { video, view } = world(
+        { id: ITEM, playlist: "p", index: "3" },
+        {
+          ...next,
+          [UP_NEXT]: json({ itemId: NEXT, kind: "movie", title: "Next one", index: 4 }),
+          [`GET /profiles/${PROFILE}/playlists/p`]: json({
+            name: "MCU Chronological",
+            itemCount: 27,
+          }),
+        },
+      );
+      await end(video);
+      const title = view.getByText("Next up: Next one");
+      expect(title.nextElementSibling?.textContent).toBe("5 of 27 in MCU Chronological");
+    });
+
     it("waits for Play with the profile's autoplay off, and saves it turned on", async () => {
       const { video, calls, view, model } = world(
         { id: ITEM },

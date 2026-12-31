@@ -274,6 +274,7 @@ export function PlayerScreen({ params }: { params: Params }) {
       {upNext ? (
         <UpNextCard
           title={upNext.title}
+          line={upNext.line}
           autoplay={autoplay}
           onAutoplay={autoplayOn}
           play={playNext}
@@ -390,6 +391,8 @@ function SkipButton(p: { segment: Segment; onPress(): void; onSkip(dir: number):
 /** What plays next, counting down while autoplay is on; Play now, Cancel and the Autoplay switch. */
 function UpNextCard(p: {
   title: string;
+  /** Its place in the playlist or collection. */
+  line?: string;
   autoplay: boolean;
   onAutoplay(on: boolean): void;
   play(): void;
@@ -408,6 +411,7 @@ function UpNextCard(p: {
   return (
     <div className="player-next" role="dialog">
       <div className="player-next-title">{`${NEXT_UP}: ${p.title}`}</div>
+      {p.line ? <div className="player-next-line">{p.line}</div> : null}
       {autoplay ? <div className="player-next-line">{`Plays in ${Math.max(0, left)}s`}</div> : null}
       <FocusGroup className="player-next-row" autoFocus boundary>
         <Button title="Play now" onPress={play} />
