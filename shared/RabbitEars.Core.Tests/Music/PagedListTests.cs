@@ -16,6 +16,17 @@ public class PagedListTests
         };
 
     [Fact]
+    public async Task AListReadsItsNextPageAsAPagedViewAsksIt()
+    {
+        await list.StartAsync(Listing(["a", "b", "c"]), CancellationToken.None);
+        IPaged paged = list;
+        Assert.True(paged.HasMore);
+        await paged.LoadMoreAsync();
+        Assert.Equal(["a", "b", "c"], list.Items);
+        Assert.False(paged.HasMore);
+    }
+
+    [Fact]
     public async Task PagesAppendUntilTheLastAndARefreshRereadsWhatShowsInPlace()
     {
         var asked = new List<int>();
