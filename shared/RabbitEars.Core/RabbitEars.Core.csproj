@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything below the views: API access, models, view models and playback logic. No UI
+       framework and no Windows API, so it builds and tests on Linux and macOS. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RabbitEars.Api/RabbitEars.Api.csproj" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <InternalsVisibleTo Include="RabbitEars.Core.Tests" />
+  </ItemGroup>
+</Project>

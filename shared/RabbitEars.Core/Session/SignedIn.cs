@@ -1,0 +1,32 @@
+using RabbitEars.Api;
+using RabbitEars.Api.Models;
+using RabbitEars.Core.Live;
+using RabbitEars.Core.Server;
+
+namespace RabbitEars.Core.Session;
+
+/// <summary>What every screen behind sign-in works with: the server, as the active profile.</summary>
+public sealed class SignedIn
+{
+    public required ServerConnection Server { get; init; }
+
+    public RabbitEarsApiClient Api => Server.Api;
+
+    public required ServerFeatures Features { get; init; }
+
+    /// <summary>The device's Me as last read; replaced when the household or the active profile changes.</summary>
+    public required Me Me { get; set; }
+
+    public Guid ProfileId => Me.ActiveProfileId ?? throw new InvalidOperationException("Me names no active profile.");
+
+    public Account Profile => Me.Profiles?.FirstOrDefault(p => p.Id == ProfileId)
+        ?? throw new InvalidOperationException("The active profile is not among Me's profiles.");
+
+    public required LiveEvents Live { get; init; }
+
+    public required Navigator Navigator { get; init; }
+
+    public required IAppStore Store { get; init; }
+
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+}

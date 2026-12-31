@@ -1,0 +1,93 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using RabbitEars.Core.Server;
+
+namespace RabbitEars.Core;
+
+/// <summary>
+/// A screen's view model. It loads when first shown. A change it follows reloads it at once while
+/// it is shown, else once it is shown again, never while hidden. A reload keeps what is shown and
+/// shows no spinner.
+/// </summary>
+public abstract partial class ScreenViewModel : ObservableObject, IDisposable
+{
+    private readonly List<IDisposable> follows = [];
+    private CancellationTokenSource? loading;
+    private bool loaded;
+    private bool stale;
+
+    /// <summary>The first load is under way; a reload never sets it.</summary>
+    [ObservableProperty]
+    public partial bool IsLoading { get; private set; }
+
+    /// <summary>Why the last load failed, as a person reads it; null after one that succeeds.</summary>
+    [ObservableProperty]
+    public partial string? Error { get; private set; }
+
+    public bool IsShown { get; private set; }
+
+    public Task AppearAsync()
+    {
+        IsShown = true;
+        if (loaded && !stale) return Task.CompletedTask;
+        return ReloadAsync();
+    }
+
+    public void Disappear() => IsShown = false;
+
+    /// <summary>Loads again now, as Retry does.</summary>
+    public async Task ReloadAsync()
+    {
+        stale = false;
+        loading?.Cancel();
+        var cancel = (loading = new CancellationTokenSource()).Token;
+        IsLoading = !loaded;
+        try
+        {
+            await LoadAsync(cancel);
+            if (cancel.IsCancellationRequested) return;
+            loaded = true;
+            Error = null;
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+        }
+        catch (Exception e) when (!cancel.IsCancellationRequested)
+        {
+            // A reload that fails keeps what the last load showed.
+            if (!loaded) Error = Describe(e);
+        }
+        finally
+        {
+            if (!cancel.IsCancellationRequested) IsLoading = false;
+        }
+    }
+
+    /// <summary>Something this screen shows changed: reload now if shown, else when next shown.</summary>
+    protected void Changed()
+    {
+        if (IsShown) _ = ReloadAsync();
+        else stale = true;
+    }
+
+    /// <summary>Keeps a follow (a live-events subscription) until the screen is disposed.</summary>
+    protected void Follow(IDisposable follow) => follows.Add(follow);
+
+    protected abstract Task LoadAsync(CancellationToken cancel);
+
+    /// <summary>A failure as the screen says it.</summary>
+    public static string Describe(Exception e) => e switch
+    {
+        ApiFailure { Code: not null } f => f.Message,
+        ApiFailure f => $"The server answered {f.Status}.",
+        HttpRequestException or TimeoutException or TaskCanceledException => "The server didn’t answer. Check your connection and try again.",
+        _ => "Something went wrong. Try again.",
+    };
+
+    public virtual void Dispose()
+    {
+        loading?.Cancel();
+        foreach (var follow in follows) follow.Dispose();
+        follows.Clear();
+        GC.SuppressFinalize(this);
+    }
+}
