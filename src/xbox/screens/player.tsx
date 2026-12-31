@@ -12,7 +12,7 @@ import {
 import { NEXT_UP } from "@rabbit-ears/core/copy";
 import { clock } from "@rabbit-ears/core/format";
 import { SKIP_LABEL, type Segment } from "@rabbit-ears/core/segments";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { subtitleLabel } from "../../shared/app/detail";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
 import { usePosition } from "../../shared/player/position";
@@ -154,15 +154,21 @@ export function PlayerScreen({ params }: { params: Params }) {
   // Out of the way of a pending position and the subtitle menu.
   const segment = playing && target === undefined && !menu ? c.segment : undefined;
   const segmentId = segment?.id;
+  // The Shell's notice keeps focus until dismissed; these effects run again as it goes.
+  const noticed = useSyncExternalStore(
+    (l) => model.subscribe(l),
+    () => model.notice !== undefined,
+  );
   // A Skip control takes focus as it shows; gone, focus goes back to the bar.
   useEffect(() => {
+    if (noticed) return;
     if (segmentId) setFocus(SKIP);
     else if (getCurrentFocusKey() === SKIP) setFocus(BAR);
-  }, [segmentId]);
+  }, [segmentId, noticed]);
   // Hidden, Left and Right skip again.
   useEffect(() => {
-    if (!controls && !segmentId) setFocus(BAR);
-  }, [controls, segmentId]);
+    if (!noticed && !controls && !segmentId) setFocus(BAR);
+  }, [controls, segmentId, noticed]);
   useReady(playing && rolling && "player");
   const stream = c.stream;
   // The bar takes focus as the controls first appear, so Left and Right skip at once.

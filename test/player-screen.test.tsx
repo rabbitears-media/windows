@@ -1,8 +1,9 @@
 import { SpatialNavigation, setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppModel, Change } from "../src/shared/app/model";
-import { startFocus } from "../src/xbox/focus";
+import { Button, FocusGroup, startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { NavProvider, dispatch, useCommand, type Nav } from "../src/xbox/nav";
 import { PlayerScreen } from "../src/xbox/screens/player";
@@ -12,6 +13,16 @@ const BASE = "http://192.168.1.20:8096";
 const SESSION = "0190a000-0000-7000-8000-000000000007";
 const ITEM = "0190a000-0000-7000-8000-000000000005";
 const PROFILE = "0190a000-0000-7000-8000-000000000002";
+
+/** The Shell's notice: its OK takes focus as it shows. */
+function NoticeProbe({ model }: { model: AppModel }) {
+  const text = useSyncExternalStore(model.subscribe.bind(model), () => model.notice);
+  return text ? (
+    <FocusGroup focusKey="shell-notice" autoFocus boundary>
+      <Button title="OK" onPress={() => model.tell(undefined)} />
+    </FocusGroup>
+  ) : null;
+}
 
 function world(
   params: Record<string, string>,
@@ -48,6 +59,7 @@ function world(
   });
   const active = { id: PROFILE, skipBackSeconds: 15, skipForwardSeconds: 30, ...profile };
   const heard = new Set<(changes: Change[]) => void>();
+  const watchers = new Set<() => void>();
   const model = {
     api,
     base: BASE,
@@ -55,7 +67,8 @@ function world(
     viewer: { api, profile: active },
     phase: { kind: "browsing" },
     me: undefined,
-    subscribe: () => () => {},
+    notice: undefined as string | undefined,
+    subscribe: (l: () => void) => (watchers.add(l), () => watchers.delete(l)),
     fetch: vi.fn(async () => new Response("WEBVTT")),
     fail: vi.fn(),
     announce: vi.fn(),
@@ -67,6 +80,7 @@ function world(
     <ModelProvider model={model}>
       <NavProvider nav={nav}>
         <PlayerScreen params={params} />
+        <NoticeProbe model={model} />
       </NavProvider>
     </ModelProvider>,
   );
@@ -88,7 +102,12 @@ function world(
     video.dispatchEvent(new Event("pause"));
   });
   const announce = (...changes: Change[]) => heard.forEach((l) => l(changes));
-  return { calls, nav, video, st, view, model, announce };
+  const say = (text: string | undefined) =>
+    act(async () => {
+      model.notice = text;
+      watchers.forEach((l) => l());
+    });
+  return { calls, nav, video, st, view, model, announce, say };
 }
 
 const flush = () => act(() => vi.advanceTimersByTimeAsync(10));
@@ -208,6 +227,19 @@ describe("PlayerScreen", () => {
     await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 38 })));
     expect(overlay.classList).not.toContain("hidden");
     expect(view.getByText("1:30")).toBeTruthy();
+  });
+
+  it("leaves focus on a notice's OK as the controls hide, so A dismisses it", async () => {
+    const { view, video, st, say } = world({ id: ITEM });
+    await flush();
+    await act(async () => void video.dispatchEvent(new Event("playing")));
+    await say("Couldn’t change subtitles.");
+    expect(view.getByRole("button", { name: "OK" }).classList).toContain("focused");
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(view.getByRole("button", { name: "OK" }).classList).toContain("focused");
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 13 })));
+    await flush();
+    expect(st.paused).toBe(false);
   });
 
   it("skips by the profile's amount to a pending position that Play seeks to", async () => {
@@ -658,6 +690,16 @@ describe("PlayerScreen's Skip Intro and Skip Credits", () => {
     expect(focused(view)?.getAttribute("aria-label")).toBe("Position");
     await press(195);
     expect(st.currentTime).toBe(65);
+  });
+
+  it("leaves focus on a notice's OK as a segment starts, until it goes", async () => {
+    const { view, video, st, say } = withSegments();
+    await flush();
+    await say("Couldn’t change subtitles.");
+    await playTo(video, st, 80);
+    expect(view.getByRole("button", { name: "OK" }).classList).toContain("focused");
+    await say(undefined);
+    expect(focused(view)).toBe(view.getByRole("button", { name: "Skip Intro" }));
   });
 
   it("moves between Skip and the bar with Up and Down", async () => {
