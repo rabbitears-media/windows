@@ -107,7 +107,7 @@ describe("launching with a kept sign-in", () => {
     );
     renderScreen(model, <App />);
     expect(model.phase.kind).toBe("starting");
-    expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(screen.getByText("Loading…").closest(".page")).toBeTruthy();
     await act(async () => answer());
     await waitFor(() => expect(model.phase.kind).not.toBe("starting"));
     expect(screen.queryByText("Loading…")).toBeNull();
