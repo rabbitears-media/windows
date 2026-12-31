@@ -310,6 +310,75 @@ public class PlaylistViewModelTests
     }
 
     [Fact]
+    public async Task FavoriteReadsWhetherItIsOneAndTogglesIt()
+    {
+        var (vm, server, _, _) = Open();
+        server.Json("GET", $"/profiles/{Profile}/favorites/{{id}}", $$"""{"itemId":"{{Id(7)}}","kind":"playlist","createdAt":"2026-01-02T03:04:05Z"}""")
+            .Json("PUT", $"/profiles/{Profile}/favorites/{{id}}", "", 204)
+            .Json("DELETE", $"/profiles/{Profile}/favorites/{{id}}", "", 204);
+        await vm.AppearAsync();
+        Assert.Equal((true, "Unfavorite"), (vm.IsFavorite, vm.FavoriteLabel));
+        Assert.Contains(Id(7), Assert.Single(server.Sent("GET", $"/profiles/{Profile}/favorites/{{id}}")).Path);
+
+        await vm.ToggleFavoriteCommand.ExecuteAsync(null);
+        Assert.Single(server.Sent("DELETE", $"/profiles/{Profile}/favorites/{{id}}"));
+        Assert.Equal((false, "Favorite"), (vm.IsFavorite, vm.FavoriteLabel));
+        await vm.ToggleFavoriteCommand.ExecuteAsync(null);
+        Assert.Contains(Id(7), Assert.Single(server.Sent("PUT", $"/profiles/{Profile}/favorites/{{id}}")).Path);
+        Assert.True(vm.IsFavorite);
+    }
+
+    [Fact]
+    public async Task APlaylistThatIsNoFavoriteOffersFavoriteAndARefusalKeepsItAndSaysWhy()
+    {
+        var (vm, server, _, _) = Open();
+        server.On("PUT", $"/profiles/{Profile}/favorites/{{id}}", _ => FakeServer.Refusal(404, "not_found", "No such playlist."));
+        await vm.AppearAsync();
+        Assert.Equal((false, "Favorite"), (vm.IsFavorite, vm.FavoriteLabel));
+        await vm.ToggleFavoriteCommand.ExecuteAsync(null);
+        Assert.Equal((false, "No such playlist."), (vm.IsFavorite, vm.ActionError));
+    }
+
+    [Theory]
+    [InlineData(40, "Mark as Watched", true)]
+    [InlineData(100, "Mark as Unwatched", false)]
+    [InlineData(0, "Mark as Watched", true)]
+    public async Task WatchedMarksEveryRowOfThePlayOrderThroughThePlaylist(int step, string label, bool marks)
+    {
+        var (vm, server, _, _) = Open(Playlist(7, "Weekend", extra: $",\"watchStep\":{step}"));
+        server.Json("PUT", $"/profiles/{Profile}/watch-state/batch", "", 204);
+        await vm.AppearAsync();
+        Assert.Equal((true, label), (vm.CanMarkWatched, vm.WatchedLabel));
+        var reads = server.Sent("GET", $"{Base}/{{id}}").Count;
+
+        await vm.ToggleWatchedCommand.ExecuteAsync(null);
+        var body = JsonDocument.Parse(Assert.Single(server.Sent("PUT", $"/profiles/{Profile}/watch-state/batch")).Body!).RootElement;
+        Assert.Equal([Id(7)], body.GetProperty("itemIds").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(marks, body.GetProperty("watched").GetBoolean());
+        Assert.Equal(reads + 1, server.Sent("GET", $"{Base}/{{id}}").Count);
+    }
+
+    [Theory]
+    [InlineData("music", ",\"watchStep\":40")]
+    [InlineData("movies", "")]
+    public async Task AMusicPlaylistOrOneWithoutAWatchStepOffersNoWatched(string kind, string extra)
+    {
+        var (vm, _, _, _) = Open(Playlist(7, "Weekend", kind, extra: extra));
+        await vm.AppearAsync();
+        Assert.False(vm.CanMarkWatched);
+    }
+
+    [Fact]
+    public async Task AWatchedMarkTheServerRefusesSaysWhy()
+    {
+        var (vm, server, _, _) = Open(Playlist(7, "Weekend", extra: ",\"watchStep\":40"));
+        server.On("PUT", $"/profiles/{Profile}/watch-state/batch", _ => FakeServer.Refusal(400, "invalid", "Nothing to mark."));
+        await vm.AppearAsync();
+        await vm.ToggleWatchedCommand.ExecuteAsync(null);
+        Assert.Equal(("Nothing to mark.", "Mark as Watched"), (vm.ActionError, vm.WatchedLabel));
+    }
+
+    [Fact]
     public async Task AMusicPlaylistHandsItsSongsToThePlayerFromTheTopFromASongOrShuffled()
     {
         var entries = new[] { Entry(1, "x", "song"), Entry(2, "y", "song"), Entry(3, "z", "song") }.Select((e, i) =>

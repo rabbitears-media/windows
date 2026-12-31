@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Browse;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
@@ -19,7 +20,8 @@ public sealed record MusicPlaylistPlay(Guid PlaylistId, string Name, IReadOnlyLi
 
 /// <summary>
 /// A playlist: its entries, paged; Play or Resume, Shuffle, playing from an entry, the profile's
-/// place in it, and for those who may, renaming, deleting, reordering and removing entries.
+/// place in it, Watched and Favorite, and for those who may, renaming, deleting, reordering and
+/// removing entries.
 /// </summary>
 public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
 {
@@ -112,6 +114,24 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     [ObservableProperty]
     public partial bool HasMore { get; private set; }
 
+    /// <summary>A movies, TV or YouTube playlist whose watch step the server sends: Watched applies.</summary>
+    [ObservableProperty]
+    public partial bool CanMarkWatched { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WatchedLabel))]
+    public partial int WatchStep { get; private set; }
+
+    /// <summary>"Mark as Watched", or "Mark as Unwatched" once every row is watched.</summary>
+    public string WatchedLabel => WatchSteps.ButtonLabel(WatchStep);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FavoriteLabel))]
+    public partial bool IsFavorite { get; private set; }
+
+    /// <summary>"Favorite", or "Unfavorite" for one of the profile's favorites.</summary>
+    public string FavoriteLabel => IsFavorite ? "Unfavorite" : "Favorite";
+
     /// <summary>Why the last action failed; null after one that succeeds.</summary>
     [ObservableProperty]
     public partial string? ActionError { get; private set; }
@@ -136,6 +156,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         var api = signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id];
+        var favorite = signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].GetAsync(cancellationToken: cancel).OrNoneAsync();
         var read = await api.GetAsync(cancellationToken: cancel) ?? throw new InvalidOperationException("The server sent no playlist.");
         var want = Math.Max(PageSize, entries.Count);
         var loaded = new List<PlaylistEntry>();
@@ -152,6 +173,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         var count = read.ItemCount ?? 0;
         var index = resumes ? Math.Min(progress!.Index!.Value, Math.Max(0, count - 1)) : 0;
         var row = music || count == 0 ? null : await ReadPlayRowAsync(index, cancel);
+        IsFavorite = await favorite is not null;
         (playlist, place, playRow) = (read, resumes ? progress : null, row);
         entries.Clear();
         entries.AddRange(loaded);
@@ -193,6 +215,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         CanEditEntries = adult && p.Access is PlaylistAccess.Owner or PlaylistAccess.Write && !IsSmart;
         CanManage = adult && p.Access == PlaylistAccess.Owner;
         CanEditRules = CanManage && IsSmart;
+        CanMarkWatched = !IsMusic && p.WatchStep is not null;
+        WatchStep = p.WatchStep ?? WatchSteps.Unwatched;
         HasProgress = place is not null;
         PlayLabel = HasProgress ? "Resume" : "Play";
         CanPlay = IsMusic ? (p.ItemCount ?? 0) > 0 : playRow is not null;
@@ -377,6 +401,24 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         signedIn.Live.Hold(EventKind.Progress, id);
         await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Progress.DeleteAsync();
         await ReloadAsync();
+    });
+
+    /// <summary>Marks every row of its play order watched, or unwatched once all are; its place stays.</summary>
+    [RelayCommand]
+    private Task ToggleWatchedAsync() => Guarded(async () =>
+    {
+        await signedIn.Api.Profiles[signedIn.ProfileId].WatchState.Batch.PutAsync(
+            new WatchStateBatchInput { ItemIds = [id], Watched = WatchSteps.Toggled(WatchStep) });
+        await ReloadAsync();
+    });
+
+    [RelayCommand]
+    private Task ToggleFavoriteAsync() => Guarded(async () =>
+    {
+        var on = !IsFavorite;
+        if (on) await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].PutAsync();
+        else await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].DeleteAsync();
+        IsFavorite = on;
     });
 
     /// <summary>Takes the entry out of the playlist.</summary>
