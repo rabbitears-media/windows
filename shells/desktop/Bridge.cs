@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Windows.ApplicationModel;
 
 namespace RabbitEars;
 
@@ -25,6 +26,14 @@ internal static class Bridge
         // As long as the Apple clients give an API request (apple/api/Sources/RabbitEarsAPI/Connection.swift:118).
         Timeout = TimeSpan.FromSeconds(30),
     };
+
+    // .NET sends no User-Agent of its own, and a proxy or firewall in front of the server may refuse
+    // a request without one. A request that names its own keeps it.
+    static Bridge()
+    {
+        var v = Package.Current.Id.Version;
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd($"RabbitEars/{v.Major}.{v.Minor}.{v.Build}.{v.Revision} (Windows)");
+    }
 
     public sealed record FetchRequest(
         long Id,

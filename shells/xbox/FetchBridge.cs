@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.ApplicationModel;
 using Windows.Data.Json;
 using Windows.Security.Cryptography;
 using Windows.Web.Http;
@@ -41,6 +42,10 @@ namespace RabbitEars.Xbox
             // own heuristics could show watch states and lists that have since changed.
             filter.CacheControl.ReadBehavior = HttpCacheReadBehavior.MostRecent;
             client = new HttpClient(filter);
+            // A proxy or firewall in front of the server may refuse a request without a User-Agent,
+            // which Windows.Web.Http does not set itself.
+            var v = Package.Current.Id.Version;
+            client.DefaultRequestHeaders.UserAgent.TryParseAdd($"RabbitEars/{v.Major}.{v.Minor}.{v.Build}.{v.Revision} (Xbox)");
         }
 
         /// <summary>The reply to a fetch message: the response, or the error that stopped it.</summary>
