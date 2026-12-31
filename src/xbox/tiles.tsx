@@ -6,7 +6,6 @@ import {
   getCurrentFocusKey,
   setFocus,
 } from "@noriginmedia/norigin-spatial-navigation";
-import type { Item } from "@rabbit-ears/core/data";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import {
   createContext,
@@ -17,11 +16,10 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { playParams, titlePlay, type PlayRequest } from "../shared/app/play-key";
 import { Art } from "../shared/ui/image";
+import { opener, usePlayOn } from "../shared/ui/play";
 import { isGroup, useFocusRef } from "./focus";
 import { WatchMark } from "./icon";
-import { useModel } from "./model-context";
 import { useCommand, useNav } from "./nav";
 
 export type Shape = "poster" | "wide";
@@ -150,23 +148,7 @@ export function useFirstFocus(key: string | undefined) {
 }
 
 /** Plays a request, or what a title's Play plays; `alone`, as Search plays, lets nothing follow it. */
-export function usePlay(alone?: boolean) {
-  const model = useModel();
-  const nav = useNav();
-  const request = (r: PlayRequest) => nav.push("player", playParams(r, alone));
-  return {
-    request,
-    title: (item: Pick<Item, "id" | "kind">) => () => {
-      titlePlay(model.viewer, item)
-        .then((r) => r && request(r))
-        .catch((e) => model.fail("play.key", e, "Couldn’t play it."));
-    },
-  };
-}
+export const usePlay = (alone?: boolean) => usePlayOn(useNav(), "play.key", alone);
 
 /** Opens a title's page: a season's own, else its details. */
-export function useOpen() {
-  const nav = useNav();
-  return (item: Pick<Item, "id" | "kind">) =>
-    nav.push(item.kind === "season" ? "season" : "detail", { id: item.id });
-}
+export const useOpen = () => opener(useNav());

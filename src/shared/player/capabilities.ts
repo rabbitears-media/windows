@@ -170,9 +170,10 @@ export function network(env: Env, q: Quality = AUTO): Schemas["NetworkPathCapabi
   };
 }
 
-export async function snapshot(env: Env, q?: Quality): Promise<Snapshot> {
+/** env's snapshot; probe, when given, answers its decoder group. */
+export async function snapshot(env: Env, q?: Quality, probe = decoder(env)): Promise<Snapshot> {
   return {
-    decoder: await decoder(env),
+    decoder: await probe,
     display: display(env),
     audioRoute: audioRoute(env),
     network: network(env, q),
@@ -266,10 +267,5 @@ export async function deviceSnapshot(base: string, quality?: Quality): Promise<S
     // A failed probe is tried again next time.
     probe.catch(() => (decoderProbe = undefined));
   }
-  return {
-    decoder: await decoderProbe,
-    display: display(env),
-    audioRoute: audioRoute(env),
-    network: network(env, quality),
-  };
+  return snapshot(env, quality, decoderProbe);
 }

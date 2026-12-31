@@ -1,12 +1,12 @@
 // The pieces the desktop pages share: icons, server art, the watch mark and
 // progress bar, title cards, and playing or opening a title.
-import type { Item } from "@rabbit-ears/core/data";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import { Play } from "lucide-static";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { playParams, titlePlay, type PlayRequest } from "../shared/app/play-key";
 import { Art } from "../shared/ui/image";
 import { useModel } from "../shared/ui/model-context";
+import { opener, usePlayOn } from "../shared/ui/play";
+import { WatchMark as Mark } from "../shared/ui/watch-mark";
 import { useNav } from "./nav";
 
 export function Svg({ svg, size = 18 }: { svg: string; size?: number }) {
@@ -16,40 +16,10 @@ export function Svg({ svg, size = 18 }: { svg: string; size?: number }) {
   return <span className="svg" aria-hidden dangerouslySetInnerHTML={{ __html: sized }} />;
 }
 
-/**
- * The watched mark: a full dot unwatched, a ring with a filled wedge of what
- * is left partly, the ring alone watched, as the core package's watchIcon names.
- */
-export function WatchMark({ step, size = 16 }: { step: WatchStep; size?: number }) {
-  const r = 10;
-  const left = (100 - step) / 100;
-  const end = 2 * Math.PI * left;
-  const x = 12 + r * Math.sin(end);
-  const y = 12 - r * Math.cos(end);
-  const wedge =
-    step <= 0 || step >= 100
-      ? undefined
-      : `M12 12 L12 ${12 - r} A${r} ${r} 0 ${left > 0.5 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)} Z`;
-  return (
-    <svg
-      className="watch-mark"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      aria-label={step >= 100 ? "Watched" : step <= 0 ? "Unwatched" : `${step}% watched`}
-    >
-      <circle
-        cx="12"
-        cy="12"
-        r={r}
-        fill={step <= 0 ? "currentColor" : "none"}
-        stroke="currentColor"
-        strokeWidth="2.5"
-      />
-      {wedge && <path d={wedge} fill="currentColor" />}
-    </svg>
-  );
-}
+/** The watched mark, in the desktop's stroke. */
+export const WatchMark = ({ step, size }: { step: WatchStep; size: number }) => (
+  <Mark step={step} size={size} stroke={2.5} />
+);
 
 /** The corner mark of how much is watched; none once watched or for what has no state. */
 export function WatchDot({ step }: { step?: WatchStep }) {
@@ -123,26 +93,10 @@ export function PlayButton({ label, onPlay }: { label: string; onPlay: () => voi
 }
 
 /** Plays a request, or what a title's Play plays; `alone`, as Search plays, lets nothing follow it. */
-export function usePlay(alone?: boolean) {
-  const model = useModel();
-  const nav = useNav();
-  const request = (r: PlayRequest) => nav.push("player", playParams(r, alone));
-  return {
-    request,
-    title: (item: Pick<Item, "id" | "kind">) => () => {
-      titlePlay(model.viewer, item)
-        .then((r) => r && request(r))
-        .catch((e) => model.fail("play.title", e, "Couldn’t play it."));
-    },
-  };
-}
+export const usePlay = (alone?: boolean) => usePlayOn(useNav(), "play.title", alone);
 
 /** Opens a title's page: a season's own, else its details. */
-export function useOpen() {
-  const nav = useNav();
-  return (item: Pick<Item, "id" | "kind">) =>
-    nav.push(item.kind === "season" ? "season" : "detail", { id: item.id });
-}
+export const useOpen = () => opener(useNav());
 
 /** What load reads, read again by reload; failed once a read fails, reported under context. */
 export function useLoad<T>(context: string, load: () => Promise<T>) {
