@@ -1,8 +1,8 @@
 name: ci
 
-# The Linux jobs run `make` targets on every push; `checks` runs style and
-# lint together, so one run reports both. The packages need Windows and are
-# made only on `main` and `shell*` branches, once per push.
+# Linux checks shared/ on every push: the API client against the spec,
+# formatting, build and tests. The apps need Windows, whose XAML compilers run
+# nowhere else; they are built and packaged only on `main`, once per push.
 #
 # `branches` is spelled out: a bare `push:` also matches tags.
 on:
@@ -17,56 +17,20 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  shared:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-dotnet@v6
         with:
-          node-version: 24
-          cache: npm
+          dotnet-version: 10.0.x
       - run: make deps
-      - run: make -k style lint
+      - run: make check
 
-  test-unit:
-    needs: checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: make deps
-      - run: make test-unit
-
-  # The web app every shell bundles; the build number counts every commit.
-  build:
-    needs: checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: make deps
-      - run: make build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          path: dist
-          retention-days: 7
-
-  # The one Windows job a push runs: both apps' packages, as a release makes them.
   package:
-    needs: [test-unit, build]
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/shell')
+    needs: shared
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/package.yaml
     secrets:
       WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}

@@ -1,7 +1,7 @@
 name: package
 
-# Both apps' sideload and Store packages, from the calling run's `dist`
-# artifact, uploaded as artifacts of that run: ci.yaml and release.yaml call it.
+# Each app's sideload and Store packages, built from source on Windows and
+# uploaded as artifacts of the calling run: ci.yaml and release.yaml call it.
 on:
   workflow_call:
     secrets:
@@ -15,8 +15,14 @@ permissions:
 
 jobs:
   package:
-    runs-on: windows-2025
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [desktop, xbox]
+    # Visual Studio 2026's MSBuild with the Universal Windows Platform tools builds the Xbox app;
+    # `dotnet build` cannot.
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
     env:
       # Without them, each package.ps1 signs with a throwaway certificate.
       WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
@@ -29,36 +35,18 @@ jobs:
       # Only a release warns: CI's packages are not handed to anyone.
       - if: github.ref_type == 'tag' && env.WINDOWS_SIGNING_PFX_BASE64 == ''
         run: echo "::warning::WINDOWS_SIGNING_PFX_BASE64 is not set, so the sideload packages are signed with a throwaway certificate"
-      - uses: actions/download-artifact@v8
-        with:
-          name: dist
-          path: dist
-      - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode SideloadOnly
+      - run: pwsh -NoProfile -File ${{ matrix.app }}/package.ps1 -Mode SideloadOnly
       - uses: actions/upload-artifact@v7
         with:
-          name: xbox-sideload
-          path: build/xbox
-          if-no-files-found: error
-          retention-days: 7
-      - run: pwsh -NoProfile -File shells/desktop/package.ps1 -Mode SideloadOnly
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-sideload
-          path: build/desktop
+          name: ${{ matrix.app }}-sideload
+          path: build/${{ matrix.app }}
           if-no-files-found: error
           retention-days: 7
       # What Partner Center takes; the Store signs it.
-      - run: pwsh -NoProfile -File shells/xbox/package.ps1 -Mode StoreUpload
+      - run: pwsh -NoProfile -File ${{ matrix.app }}/package.ps1 -Mode StoreUpload
       - uses: actions/upload-artifact@v7
         with:
-          name: xbox-store
-          path: build/xbox/**/*.msixupload
-          if-no-files-found: error
-          retention-days: 7
-      - run: pwsh -NoProfile -File shells/desktop/package.ps1 -Mode StoreUpload
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-store
-          path: build/desktop/*.msixupload
+          name: ${{ matrix.app }}-store
+          path: build/${{ matrix.app }}/**/*.msixupload
           if-no-files-found: error
           retention-days: 7

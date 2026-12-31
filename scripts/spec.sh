@@ -1,18 +1,27 @@
 #!/usr/bin/env bash
-# Writes openapi.yaml, test/resources/watch-step.json and
-# test/resources/possessive.json from the server release VERSION names: its
-# spec, and the watch step and possessive cases every client's tests check.
+# Writes openapi.yaml, the watch step and possessive cases every client's tests
+# check, and the server's recorded answers (current and future) from the
+# server release VERSION names.
 #
 #   spec.sh <server version>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version="${1:?usage: spec.sh <server version>}"
 raw="https://raw.githubusercontent.com/rabbitears-media/server/v$version"
-trap 'rm -f openapi.yaml.new test/resources/watch-step.json.new test/resources/possessive.json.new' EXIT
-curl --fail --silent --show-error --max-time 60 "$raw/server/api/openapi.yaml" -o openapi.yaml.new
-curl --fail --silent --show-error --max-time 60 "$raw/fixtures/watch-step.json" -o test/resources/watch-step.json.new
-curl --fail --silent --show-error --max-time 60 "$raw/fixtures/possessive.json" -o test/resources/possessive.json.new
-mv openapi.yaml.new openapi.yaml
-mv test/resources/watch-step.json.new test/resources/watch-step.json
-mv test/resources/possessive.json.new test/resources/possessive.json
-echo "openapi.yaml and test/resources/{watch-step,possessive}.json are the server's v$version"
+tests=shared/RabbitEars.Core.Tests
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+curl --fail --silent --show-error --max-time 60 "$raw/server/api/openapi.yaml" -o "$work/openapi.yaml"
+curl --fail --silent --show-error --max-time 60 "$raw/fixtures/watch-step.json" -o "$work/watch-step.json"
+curl --fail --silent --show-error --max-time 60 "$raw/fixtures/possessive.json" -o "$work/possessive.json"
+curl --fail --silent --show-error --location --max-time 120 \
+    "https://github.com/rabbitears-media/server/releases/download/v$version/rabbit-ears-contract-fixtures-v$version.tar.gz" \
+    -o "$work/fixtures.tar.gz"
+mkdir "$work/contract"
+# The replica snapshot is for clients that keep one; this one reads the API alone.
+tar xzf "$work/fixtures.tar.gz" -C "$work/contract" --exclude='*.sqlite' --exclude='*.sql'
+mv "$work/openapi.yaml" openapi.yaml
+mv "$work/watch-step.json" "$work/possessive.json" "$tests/Resources/"
+rm -rf "$tests/Contract/current" "$tests/Contract/future"
+mv "$work/contract/current" "$work/contract/future" "$tests/Contract/"
+echo "openapi.yaml, $tests/Resources/ and $tests/Contract/{current,future} are the server's v$version"

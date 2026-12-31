@@ -1,8 +1,11 @@
 build/
-dist/
-node_modules/
-test-results/
-playwright-report/
+bin/
+obj/
+AppPackages/
+BundleArtifacts/
+# Drawn by each app's package.ps1 at build time.
+desktop/Assets/
+xbox/Assets/
 .envrc.local
 .DS_Store
 *.user

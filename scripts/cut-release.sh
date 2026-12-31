@@ -8,9 +8,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SOURCE=package.json
+SOURCE=version.json
 # What ships in a package; What's new reads the changelogs.
-PATHS="src xbox.html desktop.html vite.config.ts package.json package-lock.json shells changelog-xbox.json changelog-windows.json"
+PATHS="shared desktop xbox scripts/package-common.ps1 scripts/sign.ps1 version.json Directory.Build.props Directory.Packages.props changelog-xbox.json changelog-windows.json"
 
 die() { echo "error: $*" >&2; exit 1; }
 

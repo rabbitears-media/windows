@@ -26,7 +26,7 @@ for app in xbox desktop; do
     (cd "build/$app-sideload" && zip -qr "../${zip#build/}" .)
     assets+=("$zip")
     # Partner Center takes only a package with its product identity.
-    manifest="shells/$app/Package.appxmanifest"
+    manifest="$app/Package.appxmanifest"
     if grep -q 'Publisher="CN=replace-me"' "$manifest"; then
         unidentified+=" The $app Store package is left out until $manifest has the Partner Center product identity."
         continue

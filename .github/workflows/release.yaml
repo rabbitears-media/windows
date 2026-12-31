@@ -12,9 +12,9 @@ permissions:
   contents: read
 
 jobs:
-  web:
+  shared:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -22,20 +22,14 @@ jobs:
           persist-credentials: false
       - name: Tag must be the version of its commit
         run: scripts/cut-release.sh --check "$GITHUB_REF_NAME"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-dotnet@v6
         with:
-          node-version: 24
-          cache: npm
+          dotnet-version: 10.0.x
       - run: make deps
-      - run: make test
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          path: dist
-          retention-days: 7
+      - run: make check
 
   windows:
-    needs: web
+    needs: shared
     uses: ./.github/workflows/package.yaml
     secrets:
       WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
