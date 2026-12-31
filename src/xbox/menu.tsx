@@ -12,7 +12,7 @@ export function MenuRow(p: {
   onPress(): void;
 }) {
   return (
-    <Button label={p.title} autoFocus={p.autoFocus} onPress={p.onPress}>
+    <Button label={p.title} checked={p.checked} autoFocus={p.autoFocus} onPress={p.onPress}>
       <span>{p.title}</span>
       {p.checked ? (
         <span className="chosen">

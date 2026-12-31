@@ -88,6 +88,12 @@ describe("DOM focus", () => {
     for (const [options] of focus.mock.calls) expect(options).toEqual({ preventScroll: true });
   });
 
+  it("names the field the D-pad holds, as its label", async () => {
+    renderScreen(app(), <ServerScreen />);
+    const field = await screen.findByRole("group", { name: "Server address" });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+
   it("goes into a text field only when A opens it, and back to the field when it closes", async () => {
     renderScreen(app(), <ServerScreen />);
     const input = screen.getByRole("textbox", { name: "Server address" });

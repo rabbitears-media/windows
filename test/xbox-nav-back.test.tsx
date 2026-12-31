@@ -60,7 +60,7 @@ describe("B in a text field", () => {
       </ModelProvider>,
     );
     expect(root).toBe(true);
-    const input = screen.getByLabelText("Server address");
+    const input = screen.getByRole("textbox", { name: "Server address" });
     act(() => input.focus());
     expect(root).toBe(false);
     fireEvent.keyDown(input, { key: "GamepadB" });

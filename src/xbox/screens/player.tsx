@@ -418,6 +418,7 @@ function SubtitleMenu(p: {
           key={r.key}
           className="player-option"
           label={r.title}
+          checked={r.key === p.choice}
           autoFocus={r.key === checked}
           onPress={() => p.pick(r.key)}
         >

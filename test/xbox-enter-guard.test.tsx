@@ -33,8 +33,11 @@ function silent() {
 
 const signIns = (sent: string[]) => sent.filter((r) => r.endsWith("/auth/sign-in")).length;
 
+// A password has no role of its own: its field wrapper, named as the field is, holds it.
+const field = (label: string) => screen.getByRole("group", { name: label }).querySelector("input")!;
+
 const enter = async (label: string, value?: string) => {
-  const input = screen.getByLabelText(label);
+  const input = field(label);
   if (value !== undefined) fireEvent.change(input, { target: { value } });
   await act(async () => void fireEvent.keyDown(input, { key: "Enter" }));
 };
@@ -50,15 +53,19 @@ describe("Enter in the Xbox password field", () => {
   it("sends nothing while the email or the password is blank", async () => {
     const { sent } = open();
     await enter("Password", "hunter2");
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.c" } });
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "" } });
+    fireEvent.change(field("Email"), {
+      target: { value: "a@b.c" },
+    });
+    fireEvent.change(field("Password"), { target: { value: "" } });
     await enter("Password");
     expect(signIns(sent)).toBe(0);
   });
 
   it("sends one sign-in however often Enter repeats while it is pending", async () => {
     const { sent } = open();
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.c" } });
+    fireEvent.change(field("Email"), {
+      target: { value: "a@b.c" },
+    });
     await enter("Password", "hunter2");
     await enter("Password");
     expect(signIns(sent)).toBe(1);

@@ -260,6 +260,20 @@ describe("PlayerScreen", () => {
     expect(calls.find((c) => c.key.endsWith("/tracks"))?.body).toEqual({});
   });
 
+  it("marks the chosen subtitle row as pressed, for Narrator", async () => {
+    const { view } = world({ id: ITEM });
+    await flush();
+    const press = async (keyCode: number) => {
+      await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode })));
+      await act(async () => void window.dispatchEvent(new KeyboardEvent("keyup", { keyCode })));
+      await act(() => vi.advanceTimersByTimeAsync(200));
+    };
+    await press(38);
+    await press(13);
+    expect(view.getByRole("button", { name: "Off", pressed: false })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Only for non-English", pressed: true })).toBeTruthy();
+  });
+
   it("names a subtitle track by its title when the title names the language", async () => {
     const tracks = [
       { id: "a", kind: "subtitle", language: "eng", title: "English SDH", forced: false },

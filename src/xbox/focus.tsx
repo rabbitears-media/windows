@@ -103,6 +103,8 @@ type ButtonProps = {
   focusKey?: string;
   className?: string;
   label?: string;
+  /** A choice's chosen state, spoken as pressed; absent for a button that is no choice. */
+  checked?: boolean;
   children?: ReactNode;
 };
 
@@ -117,6 +119,7 @@ export function Button(p: ButtonProps) {
       role="button"
       aria-label={p.label ?? p.title}
       aria-disabled={p.disabled || undefined}
+      aria-pressed={p.checked}
       className={cls.filter(Boolean).join(" ") + (focused ? " focused" : "")}
       onClick={() => !p.disabled && p.onPress?.()}
     >
@@ -178,7 +181,13 @@ export function Field(p: {
   // DOM focus goes back to the field, which the D-pad still holds.
   const close = () => fref.current?.focus({ preventScroll: true });
   return (
-    <div ref={fref} tabIndex={-1} className={"field" + (focused ? " focused" : "")}>
+    <div
+      ref={fref}
+      tabIndex={-1}
+      role="group"
+      aria-label={p.label}
+      className={"field" + (focused ? " focused" : "")}
+    >
       <input
         ref={input}
         aria-label={p.label}

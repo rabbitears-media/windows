@@ -45,7 +45,7 @@ async function movieOf(
   return { movie, ...renderScreen(model, <DetailScreen params={{ id: movie.id }} />) };
 }
 
-const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("DetailScreen edition choice", () => {
   it("plays the edition picked, offering Resume only for the one the position was saved in", async () => {
@@ -53,10 +53,10 @@ describe("DetailScreen edition choice", () => {
       [cut("Theatrical", true, "e1"), cut("Extended", false, "e2")],
       { positionMs: 60_000, editionId: "e2" },
     );
-    const edition = await screen.findByRole("button", { name: "Edition" });
+    const edition = await screen.findByRole("button", { name: /^Edition: / });
     expect(edition.textContent?.trim()).toBe("Extended");
     expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
-    press("Edition");
+    press(/^Edition: /);
     expect(screen.getAllByRole("button", { name: /·/ }).map((b) => b.textContent?.trim())).toEqual([
       "Theatrical · 2h · 1080p",
       "Extended · 2h · 1080p",
@@ -95,18 +95,31 @@ describe("DetailScreen edition choice", () => {
       );
     }
     renderScreen(model, <Stacked />);
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Edition" })).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: /^Edition: / })).toHaveLength(2),
+    );
     act(() => pop());
-    const edition = screen.getByRole("button", { name: "Edition" });
-    press("Edition");
+    const edition = screen.getByRole("button", { name: /^Edition: / });
+    press(/^Edition: /);
     press("Extended · 2h · 1080p");
     await waitFor(() => expect(document.activeElement).toBe(edition));
+  });
+
+  it("names the choice shown and marks the chosen row as pressed, for Narrator", async () => {
+    await movieOf([cut("Theatrical", true, "e1"), cut("Extended", false, "e2")], {
+      positionMs: 60_000,
+      editionId: "e2",
+    });
+    await screen.findByRole("button", { name: "Edition: Extended" });
+    press(/^Edition: /);
+    expect(screen.getByRole("button", { name: /^Extended · /, pressed: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Theatrical · /, pressed: false })).toBeTruthy();
   });
 
   it("offers no choice for a title of one edition", async () => {
     await movieOf([cut("Theatrical", true, "e1")]);
     await screen.findByRole("button", { name: "Play" });
-    expect(screen.queryByRole("button", { name: "Edition" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Edition: / })).toBeNull();
   });
 });
 
@@ -137,13 +150,13 @@ describe("DetailScreen audio choice", () => {
         { id: "f-e2", tracks: [audio("b1", "eng", 2, true), audio("b2", "deu", 6, false)] },
       ],
     );
-    const pick = await screen.findByRole("button", { name: "Audio" });
+    const pick = await screen.findByRole("button", { name: /^Audio: / });
     expect(pick.textContent?.trim()).toBe("English · 5.1");
-    press("Audio");
+    press(/^Audio: /);
     press("French · Stereo");
     expect(pick.textContent?.trim()).toBe("French · Stereo");
     press("Play");
-    press("Edition");
+    press(/^Edition: /);
     press("Extended · 2h · 1080p");
     expect(pick.textContent?.trim()).toBe("English · Stereo");
     press("Play");
@@ -153,12 +166,19 @@ describe("DetailScreen audio choice", () => {
     ]);
   });
 
+  it("names the audio shown", async () => {
+    await movieOf([cut("Theatrical", true, "e1")], undefined, [
+      { id: "f-e1", tracks: [audio("a1", "eng", 6, true), audio("a2", "fra", 2, false)] },
+    ]);
+    expect(await screen.findByRole("button", { name: "Audio: English · 5.1" })).toBeTruthy();
+  });
+
   it("offers no choice for a file of one audio track", async () => {
     await movieOf([cut("Theatrical", true, "e1")], undefined, [
       { id: "f-e1", tracks: [audio("a1", "eng", 6, true)] },
     ]);
     await screen.findByRole("button", { name: "Play" });
-    expect(screen.queryByRole("button", { name: "Audio" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Audio: / })).toBeNull();
   });
 });
 

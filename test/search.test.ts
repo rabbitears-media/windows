@@ -211,7 +211,7 @@ describe("SearchScreen", () => {
       [`GET ${STATES}/${movie.id}`]: notFound,
     });
     const { pushes } = renderScreen(s.model, createElement(SearchScreen, { params: {} }));
-    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "spr" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "spr" } });
     await screen.findByText("Sprite Fright", undefined, { timeout: 2000 });
     expect(screen.getByText("Movies")).toBeTruthy();
     // The marker is set in an effect, which may run after the results are drawn.
@@ -223,7 +223,7 @@ describe("SearchScreen", () => {
   it("says when nothing matches", async () => {
     const s = await browsing({ "GET /search": empty });
     renderScreen(s.model, createElement(SearchScreen, { params: {} }));
-    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "zzz" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "zzz" } });
     await screen.findByText("Nothing matches “zzz”.", undefined, { timeout: 2000 });
   });
 
@@ -235,7 +235,7 @@ describe("SearchScreen", () => {
       [`GET ${STATES}/${movie.id}`]: notFound,
     });
     renderScreen(s.model, createElement(SearchScreen, { params: {} }));
-    const field = screen.getByLabelText("Search");
+    const field = screen.getByRole("textbox", { name: "Search" });
     fireEvent.change(field, { target: { value: "ab" } });
     await screen.findByText("Alpha Centauri", undefined, { timeout: 2000 });
     fireEvent.change(field, { target: { value: "abc" } });
@@ -255,7 +255,9 @@ describe("SearchScreen", () => {
       [`GET ${STATES}/${movie.id}`]: notFound,
     });
     renderScreen(s.model, createElement(SearchScreen, { params: {} }));
-    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "beta" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), {
+      target: { value: "beta" },
+    });
     await screen.findByText("Beta Hydri 1", undefined, { timeout: 2000 });
     cleanup();
     renderScreen(s.model, createElement(SearchScreen, { params: {} }));
@@ -278,7 +280,9 @@ describe("SearchScreen", () => {
       },
     });
     renderScreen(s.model, createElement(SearchScreen, { params: {} }));
-    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "delta" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), {
+      target: { value: "delta" },
+    });
     await screen.findByText("Delta Pavonis", undefined, { timeout: 2000 });
     act(() => s.model.announce({ id: "an-episode" }));
     await new Promise((r) => setTimeout(r, 500));
@@ -297,7 +301,9 @@ describe("SearchScreen", () => {
       [`GET ${STATES}/${movie.id}`]: notFound,
     });
     renderScreen(s.model, createElement(SearchScreen, { params: {} }));
-    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "gamma" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), {
+      target: { value: "gamma" },
+    });
     await screen.findByText("Gamma Crucis", undefined, { timeout: 2000 });
     const asked = s.calls.length;
     act(() => s.model.announce({ id: "unrelated" }));

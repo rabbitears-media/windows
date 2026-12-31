@@ -353,7 +353,7 @@ function Choice(p: {
   };
   return (
     <div className="choice">
-      <HeaderButton focusKey={key} label={p.label} onPress={() => setOpen(!open)}>
+      <HeaderButton focusKey={key} label={`${p.label}: ${p.shown}`} onPress={() => setOpen(!open)}>
         {p.icon ? <Icon name={p.icon} /> : null}
         <span>{p.shown}</span>
         <Icon name="chevron-down" />
