@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import { useModel } from "../shared/ui/model-context";
+import { PageBoundary } from "../shared/ui/page-boundary";
 import { ShownContext } from "../shared/ui/shown";
 import { NavContext, TitleContext, type Nav } from "./nav";
 import { FULL_WINDOW, ROUTES, SECTIONS, type Params } from "./routes";
@@ -145,7 +146,9 @@ export function Shell() {
         name={nameTitle}
         className={FULL_WINDOW.has(p.route) ? undefined : "content"}
       >
-        <Page params={p.params} />
+        <PageBoundary name={p.route}>
+          <Page params={p.params} />
+        </PageBoundary>
       </Kept>
     );
   };
@@ -205,7 +208,9 @@ export function Shell() {
               name={nameTitle}
               className="content"
             >
-              <shown.page params={{ library: shown.library ?? "" }} />
+              <PageBoundary name={shown.key}>
+                <shown.page params={{ library: shown.library ?? "" }} />
+              </PageBoundary>
             </Kept>
             {stack.map((p) => !FULL_WINDOW.has(p.route) && page(p))}
           </main>

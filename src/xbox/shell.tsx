@@ -7,6 +7,7 @@ import {
   doesFocusableExist,
   getCurrentFocusKey,
   setFocus,
+  SpatialNavigation,
 } from "@noriginmedia/norigin-spatial-navigation";
 import { ok } from "@rabbit-ears/core";
 import {
@@ -19,6 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import { PageBoundary } from "../shared/ui/page-boundary";
 import { ShownContext } from "../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "./focus";
 import { Icon } from "./icon";
@@ -117,14 +119,18 @@ export function Shell() {
           }}
         />
         <FocusGroup className="tab-content" focusKey={TAB_CONTENT}>
-          <shown.screen key={shown.key} params={{ library: shown.library ?? "" }} />
+          <PageBoundary key={shown.key} name={shown.key} onFail={() => refocusTab(shown.key)}>
+            <shown.screen params={{ library: shown.library ?? "" }} />
+          </PageBoundary>
         </FocusGroup>
       </Layer>
       {stack.map((p) => {
         const Pushed = ROUTES[p.route];
         return (
           <Layer key={p.key} className="pushed" focusKey={pushed(p)} shown={p === top} boundary>
-            <Pushed params={p.params} />
+            <PageBoundary name={p.route}>
+              <Pushed params={p.params} />
+            </PageBoundary>
           </Layer>
         );
       })}
@@ -140,6 +146,18 @@ export function Shell() {
 }
 
 const pushed = (p: Pushed) => `${PUSHED}-${p.key}`;
+
+/** Focus in a tab's screen that failed goes to its tab, in reach of the others. */
+function refocusTab(key: string) {
+  const at = getCurrentFocusKey();
+  // The screen's controls may be gone, or only queued for removal.
+  if (
+    !doesFocusableExist(at) ||
+    at === TAB_CONTENT ||
+    SpatialNavigation.isDescendantOf(at, TAB_CONTENT)
+  )
+    setFocus(`tab-${key}`);
+}
 
 /**
  * A screen of the stack, hidden under a screen pushed over it, and out of the
