@@ -62,7 +62,13 @@ describe("useLive", () => {
       [{ kind: "playback", change: "started", itemId: ITEM, sessionId: SESSION }],
       [{ kind: "watch_state", itemId: OTHER }],
     ]);
-    await waitFor(() => expect(heard).toEqual([[{ id: ITEM }], [{ id: OTHER }]]));
+    await waitFor(() => expect(heard).toEqual([[{ id: ITEM, ended: SESSION }], [{ id: OTHER }]]));
+  });
+
+  it("tells a player of its session's end, with a library's scan too", async () => {
+    const ended = { kind: "playback", change: "ended", itemId: ITEM, sessionId: SESSION } as const;
+    const { heard } = await follow([[{ kind: "library" }, ended]]);
+    await waitFor(() => expect(heard).toEqual([[], [{ id: ITEM, ended: SESSION }]]));
   });
 
   it("has every screen read all it shows again after a library's scan", async () => {

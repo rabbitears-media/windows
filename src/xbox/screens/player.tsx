@@ -86,13 +86,13 @@ export function PlayerScreen({ params }: { params: Params }) {
     void c.close();
     nav.pop();
   }, [ended, c, nav]);
-  const movedTo = c.movedTo;
+  const notice = c.notice;
   useEffect(() => {
-    if (movedTo === undefined) return;
+    if (notice === undefined) return;
     void c.close();
     nav.pop();
-    model.tell(`Moved to ${movedTo}`);
-  }, [movedTo, c, nav, model]);
+    model.tell(notice);
+  }, [notice, c, nav, model]);
 
   const profile = model.profile;
   const behind = (profile?.skipBackSeconds ?? 10) * 1000;

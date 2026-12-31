@@ -118,7 +118,7 @@ export class Playback {
   /**
    * Reports positionMs before playing on after a pause the session may not have outlived, or
    * before a change: one the server ended starts again there, unless another device took it
-   * with Move here. A report that cannot reach the server goes on.
+   * with Move here or the server's admin stopped it. A report that cannot reach the server goes on.
    */
   async resume(positionMs: number, paused = false): Promise<Update | undefined> {
     const status = await this.position(positionMs, paused).catch(() => undefined);
@@ -186,7 +186,7 @@ export class Playback {
   /**
    * A client failure marks this entry bad; undefined when the plan has no entry left. A session
    * the server ended starts again at positionMs, once until the new one answers, unless another
-   * device took it with Move here: that throws "Moved to" the device.
+   * device took it with Move here or the server's admin stopped it: that throws its notice.
    */
   async failed(positionMs: number, reason: string): Promise<Update | undefined> {
     try {
@@ -209,18 +209,26 @@ export class Playback {
     }
   }
 
-  /** The device that took the session with Move here; none when none did, or the server can't say. */
-  movedTo(): Promise<string | undefined> {
+  /**
+   * What the viewer is told of the session's end: where another device took it with Move here, or
+   * that the server's admin stopped it; none for any other end, or when the server can't say.
+   */
+  notice(): Promise<string | undefined> {
     return ok(this.api.GET("/playback/sessions/{sessionId}", this.path)).then(
-      (s) => s.movedToDeviceName,
+      (s) =>
+        s.movedToDeviceName
+          ? `Moved to ${s.movedToDeviceName}`
+          : s.endReason === "admin"
+            ? `Stopped by the server’s admin${s.endMessage ? `: ${s.endMessage}` : "."}`
+            : undefined,
       () => undefined,
     );
   }
 
   private async restart(positionMs: number): Promise<Update | undefined> {
-    // A session another device took with Move here is not started again.
-    const to = await this.movedTo();
-    if (to) throw new Error(`Moved to ${to}`);
+    // A session another device took with Move here, or the server's admin stopped, is not started again.
+    const notice = await this.notice();
+    if (notice) throw new Error(notice);
     if (this.closed) return undefined;
     this.again = true;
     const stream = await this.start(at(positionMs));

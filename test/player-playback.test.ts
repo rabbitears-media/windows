@@ -137,6 +137,28 @@ describe("Playback", () => {
     expect(calls.filter((c) => c.key === "POST /playback/sessions")).toHaveLength(1);
   });
 
+  it.each([
+    [{ endMessage: "Maintenance" }, "Stopped by the server’s admin: Maintenance"],
+    [{}, "Stopped by the server’s admin."],
+  ])("says the server's admin stopped the session, starting none: %o", async (said, notice) => {
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: () => json({ code: "not_found" }, 404),
+      [`POST /playback/sessions/${SESSION}/events`]: () => json({ code: "not_found" }, 404),
+      [`GET /playback/sessions/${SESSION}`]: {
+        id: SESSION,
+        itemId: ITEM,
+        endReason: "admin",
+        ...said,
+      },
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    await expect(pb.resume(700_000)).rejects.toMatchObject({ message: notice });
+    await expect(pb.failed(700_000, "media error")).rejects.toMatchObject({ message: notice });
+    expect(calls.filter((c) => c.key === "POST /playback/sessions")).toHaveLength(1);
+  });
+
   it("plays on without starting again when the session is still open", async () => {
     const { api, calls } = fakeServer({
       "POST /playback/sessions": () => json(stream(), 201),

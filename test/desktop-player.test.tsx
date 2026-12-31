@@ -338,6 +338,28 @@ describe("PlayerPage", () => {
     expect(view.queryByRole("alert")).toBeNull();
   });
 
+  it("closes and tells why when the server's admin stops the session", async () => {
+    const { view, announce, calls, nav, model } = world(
+      { id: ITEM },
+      {
+        [`GET /playback/sessions/${SESSION}`]: {
+          id: SESSION,
+          endReason: "admin",
+          endMessage: "Maintenance",
+        },
+      },
+    );
+    await flush();
+    act(() => announce({ id: ITEM, ended: SESSION }));
+    await flush();
+    expect(nav.back).toHaveBeenCalledOnce();
+    expect(model.tell).toHaveBeenCalledExactlyOnceWith(
+      "Stopped by the server’s admin: Maintenance",
+    );
+    expect(calls.map((c) => c.key)).toContain(`DELETE /playback/sessions/${SESSION}`);
+    expect(view.queryByRole("alert")).toBeNull();
+  });
+
   it("ends the session as the window closes, then lets the shell close it", async () => {
     const posted: unknown[] = [];
     let tell!: (data: unknown) => void;
@@ -467,12 +489,7 @@ describe("PlayerPage", () => {
     await flush();
     await act(async () => fireEvent.click(view.getByRole("button", { name: "Subtitles" })));
     const choices = view.getAllByRole("menuitemradio").map((b) => b.textContent?.trim());
-    expect(choices).toEqual([
-      "Off",
-      "Only for non-English",
-      "English SDH",
-      "English Commentary",
-    ]);
+    expect(choices).toEqual(["Off", "Only for non-English", "English SDH", "English Commentary"]);
   });
 
   it("starts a playlist's row in the playlist, and a collection's movie in the collection", async () => {

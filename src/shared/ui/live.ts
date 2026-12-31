@@ -26,10 +26,12 @@ const page: Visibility = {
 function changed(e: LiveEvent): Change[] {
   if (e.kind === "playback" && e.change === "moved" && e.itemId)
     return [{ id: e.itemId, moved: e.sessionId }];
+  if (e.kind === "playback" && e.change === "ended" && e.itemId)
+    return [{ id: e.itemId, ended: e.sessionId }];
   const id =
     e.kind === "progress"
       ? (e.playlistId ?? e.collectionId)
-      : e.kind === "watch_state" || (e.kind === "playback" && e.change === "ended")
+      : e.kind === "watch_state"
         ? e.itemId
         : undefined;
   return id ? [{ id }] : [];
@@ -40,8 +42,8 @@ function heard(model: AppModel, events: LiveEvent[]) {
   let changes = events.flatMap(changed);
   if (!events.length || events.some((e) => e.kind === "library")) {
     model.announce();
-    // Read again with everything else; a move still closes its player.
-    changes = changes.filter((c) => c.moved);
+    // Read again with everything else; a move or an end still reaches its player.
+    changes = changes.filter((c) => c.moved || c.ended);
   }
   if (changes.length) model.announce(...changes);
 }

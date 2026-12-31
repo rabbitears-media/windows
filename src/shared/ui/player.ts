@@ -49,6 +49,8 @@ export function controllerOptions(
     played: (title) => model.announce(title),
     onMoved: (moved) =>
       model.onChange((changes) => changes.forEach((c) => c.moved && moved(c.moved))),
+    onEnded: (ended) =>
+      model.onChange((changes) => changes.forEach((c) => c.ended && ended(c.ended))),
   };
 }
 

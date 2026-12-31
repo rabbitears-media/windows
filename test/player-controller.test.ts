@@ -1100,14 +1100,76 @@ describe("failure", () => {
     moved("0190a000-0000-7000-8000-0000000000ff");
     await settle();
     expect(c.phase).toBe("playing");
-    expect(c.movedTo).toBeUndefined();
+    expect(c.notice).toBeUndefined();
     moved(SESSION);
     await settle();
-    expect(c.movedTo).toBe("Living Room");
+    expect(c.notice).toBe("Moved to Living Room");
     expect(c.phase).toBe("playing");
     expect(c.error).toBeUndefined();
     await c.close();
     expect(off).toHaveBeenCalledOnce();
+  });
+
+  it("says the server's admin stopped the session in play, and nothing for another end", async () => {
+    let ended: (sessionId: string) => void = () => {};
+    const off = vi.fn();
+    let session: object = { id: SESSION };
+    const { c, calls, video } = setup(
+      stream(),
+      { onEnded: (e) => ((ended = e), off) },
+      { [`GET /playback/sessions/${SESSION}`]: () => json(session) },
+    );
+    await c.open(video.v);
+    await video.v.play();
+    ended("0190a000-0000-7000-8000-0000000000ff");
+    await settle();
+    expect(keys(calls)).not.toContain(`GET /playback/sessions/${SESSION}`);
+    ended(SESSION);
+    await settle();
+    expect(keys(calls)).toContain(`GET /playback/sessions/${SESSION}`);
+    expect(c.notice).toBeUndefined();
+    expect(c.phase).toBe("playing");
+    session = { id: SESSION, endReason: "admin", endMessage: "Maintenance" };
+    ended(SESSION);
+    await settle();
+    expect(c.notice).toBe("Stopped by the server’s admin: Maintenance");
+    await c.close();
+    expect(off).toHaveBeenCalledOnce();
+  });
+
+  it("reads no session for an end it made itself", async () => {
+    let ended: (sessionId: string) => void = () => {};
+    const { c, calls, video } = setup(
+      stream(),
+      { onEnded: (e) => ((ended = e), () => {}) },
+      { [`GET /playback/sessions/${SESSION}`]: { id: SESSION, endReason: "admin" } },
+    );
+    await c.open(video.v);
+    await video.v.play();
+    const closing = c.close();
+    ended(SESSION);
+    await closing;
+    await settle();
+    expect(keys(calls)).not.toContain(`GET /playback/sessions/${SESSION}`);
+    expect(c.notice).toBeUndefined();
+  });
+
+  it("starts no new session for one the server's admin stopped once its stream fails", async () => {
+    const { c, calls, video } = setup(
+      stream(),
+      {},
+      {
+        [`POST /playback/sessions/${SESSION}/events`]: () => json({ code: "not_found" }, 404),
+        [`GET /playback/sessions/${SESSION}`]: { id: SESSION, endReason: "admin" },
+      },
+    );
+    await c.open(video.v);
+    Object.defineProperty(video.v, "error", { value: { code: 2, message: "network" } });
+    video.fire("error");
+    await settle();
+    expect(c.phase).toBe("failed");
+    expect(c.error).toBe("Stopped by the server’s admin.");
+    expect(keys(calls).filter((k) => k === "POST /playback/sessions")).toHaveLength(1);
   });
 
   it("says so when no entry is left", async () => {

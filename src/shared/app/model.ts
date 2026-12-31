@@ -92,6 +92,8 @@ export interface Change {
   showId?: string;
   /** The session of it another device took with Move here. */
   moved?: string;
+  /** The session of it that ended, here or on another device. */
+  ended?: string;
 }
 
 /** Which of the server's clients this app is, by the spec's `device` security scheme. */

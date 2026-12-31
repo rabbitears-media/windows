@@ -368,6 +368,28 @@ describe("PlayerScreen", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("closes and tells why when the server's admin stops the session", async () => {
+    const { announce, calls, nav, model } = world(
+      { id: ITEM },
+      {
+        [`GET /playback/sessions/${SESSION}`]: {
+          id: SESSION,
+          endReason: "admin",
+          endMessage: "Maintenance",
+        },
+      },
+    );
+    await flush();
+    act(() => announce({ id: ITEM, ended: SESSION }));
+    await flush();
+    expect(nav.pop).toHaveBeenCalledOnce();
+    expect(model.tell).toHaveBeenCalledExactlyOnceWith(
+      "Stopped by the server’s admin: Maintenance",
+    );
+    expect(calls.map((c) => c.key)).toContain(`DELETE /playback/sessions/${SESSION}`);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("keeps Y from the Shell, which would close the player for Search", async () => {
     const search = vi.fn();
     function Shell() {

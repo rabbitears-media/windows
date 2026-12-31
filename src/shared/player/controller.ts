@@ -72,6 +72,8 @@ export interface ControllerOptions {
   watchGroups?: (onChange: (changed: Partial<Groups>) => void) => () => void;
   /** Calls moved with each session another device takes with Move here, until the function returned is called. */
   onMoved?: (moved: (sessionId: string) => void) => () => void;
+  /** Calls ended with each session that ends, here or on another device, until the function returned is called. */
+  onEnded?: (ended: (sessionId: string) => void) => () => void;
 }
 
 export const NO_WAY = "No way to play this on this device.";
@@ -96,8 +98,11 @@ export class PlayerController {
   line = "";
   /** The video played to its end with nothing to follow: the screen closes. */
   ended = false;
-  /** The device another one took the session in play to with Move here: the screen closes and says so. */
-  movedTo: string | undefined;
+  /**
+   * Why the session in play ended without this player: another device took it with Move here, or
+   * the server's admin stopped it. The screen closes and says so.
+   */
+  notice: string | undefined;
   /** What plays next, while the phase is up-next, with its place in the playlist or collection. */
   upNext: { title: string; line?: string } | undefined;
   /** The picture has started moving since the stream was attached. */
@@ -200,17 +205,23 @@ export class PlayerController {
   async open(video: HTMLVideoElement) {
     this.video = video;
     this.listen(video);
-    const off = this.o.onMoved?.((sessionId) => void this.moved(sessionId));
-    if (off) this.off.signal.addEventListener("abort", off);
+    for (const off of [
+      this.o.onMoved?.((sessionId) => void this.endedBy(sessionId, "Moved to another device")),
+      this.o.onEnded?.((sessionId) => void this.endedBy(sessionId)),
+    ])
+      if (off) this.off.signal.addEventListener("abort", off);
     await this.begin();
   }
 
-  /** Another device took sessionId with Move here: the one in play names where it went. */
-  private async moved(sessionId: string) {
-    if (this.stream?.sessionId !== sessionId) return;
-    const to = await this.pb.movedTo();
-    if (this.phase === "closed") return;
-    this.movedTo = to ?? "another device";
+  /**
+   * sessionId ended: another device took it with Move here, or it ended otherwise. The one in play
+   * says why, or fallback when the server can't; an end this player made itself is not read.
+   */
+  private async endedBy(sessionId: string, fallback?: string) {
+    if (this.stream?.sessionId !== sessionId || this.closing || this.named) return;
+    const notice = (await this.pb.notice()) ?? fallback;
+    if (notice === undefined || this.phase === "closed") return;
+    this.notice = notice;
     this.changed();
   }
 
