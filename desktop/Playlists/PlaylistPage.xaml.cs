@@ -59,6 +59,13 @@ public sealed partial class PlaylistPage : ScreenPage
     private async Task<string?> RenameAsync(PlaylistKind kind, string name) =>
         (await ViewModel.RenameAsync(name)) ? null : ViewModel.ActionError ?? "Enter a name.";
 
+    private async void SetImage(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.CreateImageEditor() is not { } image) return;
+        await new PlaylistImageDialog(image) { XamlRoot = XamlRoot }.ShowAsync();
+        image.Dispose();
+    }
+
     private async void ShowShares(object sender, RoutedEventArgs e)
     {
         if (ViewModel.CreateShares() is not { } shares) return;

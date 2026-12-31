@@ -67,8 +67,8 @@
                         Background="#80000000"
                         Foreground="{StaticResource GoldBrush}"
                         Maximum="100"
-                        Value="{x:Bind WatchStep}"
-                        Visibility="{x:Bind ui:CardLook.Partial(WatchStep)}" />
+                        Value="{x:Bind Progress}"
+                        Visibility="{x:Bind ui:Show.If(HasProgress)}" />
                 </Grid>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                     <TextBlock
@@ -193,6 +193,11 @@
                                         <TextBlock Text="Shuffle" />
                                     </StackPanel>
                                 </Button>
+                                <Button
+                                    Command="{x:Bind ViewModel.ToggleWatchedCommand}"
+                                    Content="{x:Bind ViewModel.WatchedLabel, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.CanMarkWatched, Mode=OneWay}" />
+                                <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
                                 <Button AutomationProperties.Name="More" Visibility="{x:Bind ViewModel.CanManage, Mode=OneWay}">
                                     <FontIcon
                                         FontFamily="{StaticResource IconFont}"
@@ -201,6 +206,11 @@
                                     <Button.Flyout>
                                         <MenuFlyout Placement="BottomEdgeAlignedLeft">
                                             <MenuFlyoutItem Click="Rename" Text="Rename" />
+                                            <MenuFlyoutItem Click="SetImage" Text="Set image…" />
+                                            <MenuFlyoutItem
+                                                Command="{x:Bind ViewModel.RemoveImageCommand}"
+                                                Text="Remove image"
+                                                Visibility="{x:Bind ViewModel.HasImage, Mode=OneWay}" />
                                             <MenuFlyoutItem Click="ShowShares" Text="Shares" />
                                             <MenuFlyoutItem
                                                 Click="EditRules"
