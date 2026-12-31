@@ -2,7 +2,7 @@
 // image, and polls until an adult approves it elsewhere, which signs it in.
 import { API_BASE, ApiError, ok, tooMany, type Api, type Schemas } from "@rabbit-ears/core";
 import { clock } from "@rabbit-ears/core/format";
-import { MismatchError, checked, usableLink, usablePoll, type Mismatch } from "./mismatch";
+import { MismatchError, checked, host, usableLink, usablePoll, type Mismatch } from "./mismatch";
 
 export type LinkState =
   | { kind: "starting" }
@@ -100,8 +100,7 @@ export function runLink(o: LinkOptions): () => void {
 export function linkAddress(base: string, publicUrl?: string): string {
   const url = publicUrl || base;
   return (
-    url
-      .replace(/^https?:\/\//, "")
+    host(url)
       .replace(/\/+$/, "")
       .replace(/:443$|:80$/, "") + "/link"
   );

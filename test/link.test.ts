@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { linkStatus, runLink, type LinkState } from "../src/shared/app/link";
+import { linkAddress, linkStatus, runLink, type LinkState } from "../src/shared/app/link";
 import { fakeServer, json, notFound } from "./support";
 
 const EXPIRES = "2026-12-25T00:10:00Z";
@@ -112,5 +112,16 @@ describe("linkStatus", () => {
     expect(linkStatus(waiting, 65.7)).toBe("Waiting for approval. This code expires in 1:05.");
     expect(linkStatus(waiting, 3_725)).toBe("Waiting for approval. This code expires in 1:02:05.");
     expect(linkStatus(waiting, 0)).toBe("This code expired.");
+  });
+});
+
+describe("linkAddress", () => {
+  it("shows the server without its scheme, trailing slash and default port", () => {
+    expect(linkAddress("https://media.example.com")).toBe("media.example.com/link");
+    expect(linkAddress("http://media.lan:8477")).toBe("media.lan:8477/link");
+    expect(linkAddress("https://media.example.com:443/", undefined)).toBe("media.example.com/link");
+    expect(linkAddress("http://media.lan:8477", "https://tv.example.com/")).toBe(
+      "tv.example.com/link",
+    );
   });
 });
