@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { ModelProvider } from "../src/shared/ui/model-context";
-import { useLoad } from "../src/desktop/ui";
+import { useLoad } from "../src/shared/ui/load";
 import { browsing } from "./support";
 
 async function loading() {

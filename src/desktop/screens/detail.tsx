@@ -53,6 +53,7 @@ import { resumeOrStart, savedEdition } from "../../shared/app/play-key";
 import { useModel } from "../../shared/ui/model-context";
 import { useMarkWatched } from "../../shared/ui/mark-watched";
 import { usePlayability } from "../../shared/ui/playability";
+import { useLoad } from "../../shared/ui/load";
 import { useReady } from "../../shared/ui/ready";
 import { useChanges } from "../../shared/ui/shown";
 import { useNav, usePageTitle } from "../nav";
@@ -66,7 +67,6 @@ import {
   Svg,
   WatchDot,
   WatchMark,
-  useLoad,
   useOpen,
   usePlay,
 } from "../ui";

@@ -14,10 +14,11 @@ import {
   type Sort,
 } from "../../shared/app/library";
 import { useModel } from "../../shared/ui/model-context";
+import { useLoad } from "../../shared/ui/load";
 import { useReady } from "../../shared/ui/ready";
 import { useChanges, useShown } from "../../shared/ui/shown";
 import type { Params } from "../routes";
-import { Card, Message, Svg, useLoad, useOpen, usePlay } from "../ui";
+import { Card, Message, Svg, useOpen, usePlay } from "../ui";
 
 export function LibraryPage({ params }: { params: Params }) {
   const model = useModel();
