@@ -21,7 +21,7 @@ public readonly record struct QualityChoice(bool IsAuto, long? MaxBitrate)
 /// The capability snapshot every play request carries. Windows' AdaptiveMediaSource does not play
 /// fMP4 HLS (EXT-X-MAP), so HLS comes as MPEG-TS; text subtitles come as WebVTT or SRT sidecars.
 /// </summary>
-internal static class Capabilities
+public static class Capabilities
 {
     public static CapabilitySnapshot Snapshot(DecoderSupport decoders, DeviceFacts device, bool local, QualityChoice quality) => new()
     {

@@ -68,7 +68,8 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
     /// <summary>The decoders this device has, asked once for the app's life.</summary>
     public Task<DecoderSupport> ProbeDecodersAsync() => decoders ??= ProbeAsync();
 
-    private static async Task<DecoderSupport> ProbeAsync()
+    /// <summary>The decoders this device has beyond H.264, AAC and MP3, as a play request declares them.</summary>
+    public static async Task<DecoderSupport> ProbeAsync()
     {
         var query = new CodecQuery();
         async Task<bool> Has(CodecKind kind, string subtype) => (await query.FindAllAsync(kind, CodecCategory.Decoder, subtype)).Count > 0;

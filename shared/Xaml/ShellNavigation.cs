@@ -25,12 +25,16 @@ public sealed class ShellNavigation
     {
         (this.frame, this.session, this.pageFor) = (frame, session, pageFor);
         signedIn = session.SignedIn ?? throw new InvalidOperationException("No profile is browsing.");
+        Music = new MusicSession(signedIn, session.Client);
         frame.Navigated += HandNavigator;
         signedIn.Navigator.Requested += Go;
         signedIn.Navigator.BackRequested += Back;
     }
 
     public Route? Current { get; private set; }
+
+    /// <summary>The profile's music player, which outlives every screen but the shell.</summary>
+    public MusicSession Music { get; }
 
     private void HandNavigator(object sender, NavigationEventArgs e)
     {
@@ -56,7 +60,7 @@ public sealed class ShellNavigation
         if (frame.CanGoBack) frame.GoBack();
     }
 
-    /// <summary>Stops following the navigator and disposes every screen, as at sign-out or a change of profile.</summary>
+    /// <summary>Stops following the navigator, disposes every screen and ends the music, as at sign-out or a change of profile.</summary>
     public void Close()
     {
         signedIn.Navigator.Requested -= Go;
@@ -66,5 +70,6 @@ public sealed class ShellNavigation
         frame.BackStack.Clear();
         (frame.Content as ScreenPage)?.Screen?.Dispose();
         frame.Content = null;
+        _ = Music.CloseAsync();
     }
 }
