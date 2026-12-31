@@ -186,6 +186,17 @@ public class OtherScreensTests
         Assert.Equal([("Movies", "Lantern"), ("Collections", "Saga")], favorites.Sections.Select(s => (s.Title, s.Cards.Single().Title)));
     }
 
+    [Fact]
+    public async Task AFavoritePlaylistShowsItsOwnersImageBeforeItsPoster()
+    {
+        var server = Base()
+            .Json("GET", "/profiles/{id}/favorites", B.Page([$$"""{"itemId":"{{B.Id(700)}}","kind":"playlist"}"""]))
+            .Json("GET", "/profiles/{id}/playlists/{id}", $$"""{"id":"{{B.Id(700)}}","name":"Mix","kind":"movies","itemCount":2,"posterUrl":"/p","imageUrl":"/i?v=1"}""");
+        var favorites = new FavoritesViewModel(B.SignIn(server), new FavoritesRoute());
+        await favorites.AppearAsync();
+        Assert.Equal("/i?v=1", favorites.Sections.Single().Cards.Single().Artwork);
+    }
+
     // Search.
 
     private static (FakeServer, SearchViewModel) Search(string? query = null)
