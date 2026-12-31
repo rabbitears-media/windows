@@ -22,8 +22,7 @@ public sealed class LiveEvents(RabbitEarsApiClient api, TimeProvider? time = nul
     private CancellationTokenSource? running;
     private string? cursor;
 
-    /// <summary>The server could not continue from the last cursor: whatever is shown is reloaded.</summary>
-    public event Action? Resync;
+    private readonly List<Action> resyncs = [];
 
     public bool Running => running is not null;
 
@@ -33,6 +32,13 @@ public sealed class LiveEvents(RabbitEarsApiClient api, TimeProvider? time = nul
         var follower = new Follower(this, kind, handle);
         followers.Add(follower);
         return follower;
+    }
+
+    /// <summary>Calls reload when the server could not continue from the last cursor: whatever is shown reloads.</summary>
+    public IDisposable OnResync(Action reload)
+    {
+        resyncs.Add(reload);
+        return new Unfollow(() => resyncs.Remove(reload));
     }
 
     /// <summary>
@@ -80,7 +86,8 @@ public sealed class LiveEvents(RabbitEarsApiClient api, TimeProvider? time = nul
                 if (cancel.IsCancellationRequested) return;
                 failures = 0;
                 cursor = page?.Cursor ?? cursor;
-                if (page?.Resync == true && after is not null) Resync?.Invoke();
+                if (page?.Resync == true && after is not null)
+                    foreach (var reload in resyncs.ToArray()) reload();
                 foreach (var e in page?.Events ?? []) Dispatch(e);
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
@@ -118,6 +125,11 @@ public sealed class LiveEvents(RabbitEarsApiClient api, TimeProvider? time = nul
     private static bool Names(Event e, Guid id) =>
         e.ItemId == id || e.PlaylistId == id || e.StationId == id || e.CollectionId == id
         || e.SessionId == id || e.WatchTogetherId == id || e.LibraryId == id;
+
+    private sealed class Unfollow(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
 
     private sealed class Follower(LiveEvents owner, EventKind kind, Action<Event> handle) : IDisposable
     {

@@ -72,7 +72,7 @@ public class LiveEventsTests
             """{"cursor":"c2","resync":true,"events":[]}""");
         var live = new LiveEvents(server.Connect().Api);
         var resyncs = 0;
-        live.Resync += () => resyncs++;
+        using var follow = live.OnResync(() => resyncs++);
         live.Start();
         await Until(() => afters.Count == 3);
         live.Stop();

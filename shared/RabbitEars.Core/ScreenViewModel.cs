@@ -1,4 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using RabbitEars.Api.Models;
+using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
 
 namespace RabbitEars.Core;
@@ -71,6 +73,19 @@ public abstract partial class ScreenViewModel : ObservableObject, IDisposable
 
     /// <summary>Keeps a follow (a live-events subscription) until the screen is disposed.</summary>
     protected void Follow(IDisposable follow) => follows.Add(follow);
+
+    /// <summary>
+    /// Reloads this screen (as <see cref="Changed"/>) for each event of kind that applies to what it
+    /// shows, and when the server asks every client to resync.
+    /// </summary>
+    protected void FollowLive(LiveEvents live, EventKind kind, Func<Event, bool> applies)
+    {
+        Follow(live.On(kind, e =>
+        {
+            if (applies(e)) Changed();
+        }));
+        Follow(live.OnResync(Changed));
+    }
 
     protected abstract Task LoadAsync(CancellationToken cancel);
 
