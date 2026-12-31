@@ -13,6 +13,9 @@ public static class Pages
         [typeof(PersonRoute)] = typeof(PersonPage),
         [typeof(OccasionRoute)] = typeof(OccasionPage),
         [typeof(CollectionsRoute)] = typeof(CollectionsPage),
+        [typeof(CollectionRoute)] = typeof(CollectionPage),
+        [typeof(FavoritesRoute)] = typeof(FavoritesPage),
+        [typeof(SearchRoute)] = typeof(SearchPage),
     };
 
     public static Type For(Route route) =>
