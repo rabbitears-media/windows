@@ -331,6 +331,17 @@ export function Shell() {
 }
 
 /**
+ * Puts a page's scroll back as it shows. A layout effect of the page itself would run after those
+ * of the children, which measure the page's scroll by then (useRows), so this is drawn ahead of them.
+ */
+function Scrolled({ shown, restore }: { shown: boolean; restore: () => void }) {
+  useLayoutEffect(() => {
+    if (shown) restore();
+  }, [shown, restore]);
+  return null;
+}
+
+/**
  * A page of the stack, hidden under a page pushed over it; shown again, it is scrolled where it was,
  * and, if focus was lost with the page that covered it, the control that last had focus in it has it
  * again. A page drawn anew has no such control, so it takes focus itself when `takeLost` says it was
@@ -349,9 +360,9 @@ function Kept(p: {
   const box = useRef<HTMLDivElement>(null);
   const scrolled = useRef(0);
   const focused = useRef<EventTarget | null>(null);
-  useLayoutEffect(() => {
-    if (shown && box.current) box.current.scrollTop = scrolled.current;
-  }, [shown]);
+  const restore = useCallback(() => {
+    if (box.current) box.current.scrollTop = scrolled.current;
+  }, []);
   useLayoutEffect(() => {
     const page = box.current;
     const was = focused.current;
@@ -376,6 +387,7 @@ function Kept(p: {
             if (shown) scrolled.current = e.currentTarget.scrollTop;
           }}
         >
+          <Scrolled shown={shown} restore={restore} />
           {p.children}
         </div>
       </TitleContext.Provider>

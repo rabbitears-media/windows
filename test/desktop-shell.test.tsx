@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ROUTES } from "../src/desktop/routes";
 import { Shell } from "../src/desktop/shell";
 import { ModelProvider } from "../src/shared/ui/model-context";
-import { PROFILE, browsing, item, notFound, state } from "./support";
+import { PROFILE, browsing, item, notFound, state, stubGrid } from "./support";
 
 const movie = item("movie", { parsedTitle: "Sprite Fright" });
 /** The card's name: its watch mark, then its title. */
@@ -594,6 +594,59 @@ describe("Shell's sections", () => {
     await waitFor(() => expect(sidebar.textContent).toContain("Movies"));
     expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
     expect(toolbarTitle()).toBe("Home");
+  });
+
+  it("show a library returned to at its scroll with the rows there, not those at the top", async () => {
+    const all = Array.from({ length: 100 }, (_, i) =>
+      item("movie", {
+        parsedTitle: `M${String(i).padStart(3, "0")}`,
+        addedAt: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
+      }),
+    );
+    const s = await browsing({
+      "GET /libraries": { items: [{ id: "l1", kind: "movies", name: "Movies" }] },
+      [`GET ${HOME}`]: { rows: [] },
+      "GET /items": { items: all },
+      [`GET ${STATES}`]: { items: [] },
+    });
+    // The scroller's offset, which a browser loses as it is hidden.
+    let scrolled = 0;
+    const undo = stubGrid(() => scrolled);
+    try {
+      render(
+        <ModelProvider model={s.model}>
+          <Shell />
+        </ModelProvider>,
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("navigation", { name: "Sections" }).textContent).toContain(
+          "Movies",
+        ),
+      );
+      await key("2", { ctrlKey: true });
+      const first = await screen.findByText("M000");
+      const box = first.closest<HTMLElement>(".content")!;
+      Object.defineProperty(box, "scrollTop", {
+        configurable: true,
+        get: () => scrolled,
+        set: (v: number) => (scrolled = v),
+      });
+      scrolled = 12 * 240;
+      await act(() => void fireEvent.scroll(box));
+      const names = () => [...box.querySelectorAll(".tile-title")].map((t) => t.textContent);
+      const kept = screen.getByText("M072");
+      expect(names()).toContain("M072");
+      expect(names()).not.toContain("M000");
+
+      await key("1", { ctrlKey: true });
+      scrolled = 0;
+      await key("2", { ctrlKey: true });
+      expect(scrolled).toBe(12 * 240);
+      expect(names()).not.toContain("M000");
+      expect(screen.getByText("M072")).toBe(kept);
+    } finally {
+      undo();
+    }
   });
 
   it("draw only the section shown anew on Ctrl+R", async () => {
