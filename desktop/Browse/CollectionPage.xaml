@@ -172,7 +172,7 @@
                                 </Button>
                                 <Button Command="{x:Bind ViewModel.ToggleWatchedCommand}" Content="{x:Bind ViewModel.WatchedLabel, Mode=OneWay}" />
                                 <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
-                                <Button AutomationProperties.Name="More actions">
+                                <Button AutomationProperties.Name="More actions" Visibility="{x:Bind local:ListLook.More(Together.CanOpen), Mode=OneWay}">
                                     <FontIcon
                                         FontFamily="{StaticResource IconFont}"
                                         FontSize="14"

@@ -15,7 +15,7 @@ public static class ListLook
     /// <summary>Gold for the song playing, or a control that is on.</summary>
     public static Brush Accent(bool on) => (Brush)Application.Current.Resources[on ? "GoldBrush" : "TextBrush"];
 
-    /// <summary>A channel's More shows while it has a row: Watch Together, or an adult's adds.</summary>
+    /// <summary>A collection's or channel's More shows while it has a row: Watch Together, or an adult's adds.</summary>
     public static Visibility More(bool canOpen) => Show.If(canOpen || AddMenu.IsAdult);
 
     public static string RepeatGlyph(RepeatMode mode) => mode == RepeatMode.One ? "\uE8ED" : "\uE8EE";
