@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { caption, grid, loadTitles, patch, reread, type Title } from "../src/shared/app/library";
 import { LibraryScreen } from "../src/xbox/screens/library";
-import { PROFILE, browsing, fakeServer, item, page, renderScreen, state } from "./support";
+import { PROFILE, browsing, fakeServer, item, json, page, renderScreen, state } from "./support";
 
 describe("loadTitles", () => {
   it("lists movies with their own watch states", async () => {
@@ -100,6 +100,16 @@ describe("reread", () => {
     const [again] = await reread(old.ctx, titles, [{ id: other.id }]);
     expect(old.calls.map((c) => c.path)).toEqual([`${PROGRESS}/${other.id}`, PROGRESS]);
     expect(again).toMatchObject({ id: other.id, unwatched: 4, step: 60 });
+  });
+
+  it("fails as one show's progress fails other than not found, reading no other show's", async () => {
+    const show = t("a-show", { kind: "show" });
+    const s = fakeServer({
+      [`GET ${PROGRESS}/${show.id}`]: () => json({ message: "boom" }, 503),
+      [`GET ${PROGRESS}`]: page([]),
+    });
+    await expect(reread(s.ctx, [show], [{ id: show.id }])).rejects.toMatchObject({ status: 503 });
+    expect(s.calls.map((c) => c.path)).toEqual([`${PROGRESS}/${show.id}`]);
   });
 });
 

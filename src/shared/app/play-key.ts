@@ -2,7 +2,7 @@
 // focused tile: the same as the title's detail page Play or Resume. A movie or
 // episode resumes where it has progress, else plays from the start; a show or
 // season plays the episode its Play picks.
-import type { Schemas } from "@rabbit-ears/core";
+import { ApiError, type Schemas } from "@rabbit-ears/core";
 import {
   episodesOf,
   inProgress,
@@ -82,7 +82,10 @@ export const episodesIn = async (ctx: ViewerCtx, seasons: Item[]) =>
 
 /** A show's progress with each season's; none from a server without one show's (before 0.59.0). */
 export const showProgressOf = async (ctx: ViewerCtx, showId: string) => {
-  const p = await oneShowProgress(ctx, showId).catch(() => undefined);
+  const p = await oneShowProgress(ctx, showId).catch((e) => {
+    if (!(e instanceof ApiError && e.status === 404)) throw e;
+    return undefined;
+  });
   return p?.seasonProgress ? p : undefined;
 };
 

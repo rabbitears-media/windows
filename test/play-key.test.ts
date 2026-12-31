@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { episodesIn, playParams, showSeasons, titlePlay } from "../src/shared/app/play-key";
-import { PROFILE, fakeServer, item, notFound, page, state, type Call } from "./support";
+import { PROFILE, fakeServer, item, json, notFound, page, state, type Call } from "./support";
 
 const STATES = `/profiles/${PROFILE}/watch-state`;
 const PROGRESS = `/profiles/${PROFILE}/show-progress`;
@@ -167,6 +167,15 @@ describe("titlePlay", () => {
       });
       expect(await titlePlay(s.ctx, show)).toBeUndefined();
       expect(s.calls.filter((c) => c.query.get("kind") === "episode")).toEqual([]);
+    });
+
+    it("fails as its progress fails other than not found, reading no episode", async () => {
+      const s = fakeServer({
+        ...routes({}),
+        [`GET ${PROGRESS}/${show.id}`]: () => json({ message: "boom" }, 503),
+      });
+      await expect(titlePlay(s.ctx, show)).rejects.toMatchObject({ status: 503 });
+      expect(asked(s)).toEqual([`${PROGRESS}/${show.id}`]);
     });
   });
 });
