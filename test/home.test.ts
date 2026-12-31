@@ -55,6 +55,22 @@ describe("loadHome", () => {
     expect(rows.map((r) => r.kind)).toEqual(["continue_watching", "recently_added"]);
     expect(rows[0].entries).toEqual([{ item: movie }]);
   });
+
+  it("leaves out an item of a kind a newer server adds, and a row left empty by it", async () => {
+    const movie = item("movie");
+    const future = { ...item("movie"), kind: "future-value" } as unknown as Schemas["Item"];
+    const s = fakeServer({
+      [`GET /profiles/${PROFILE}/home`]: {
+        rows: [
+          { kind: "continue_watching", entries: [{ item: future }, { item: movie }] },
+          { kind: "next_up", entries: [{ item: future }] },
+        ],
+      },
+    });
+    const rows = await loadHome(s.ctx, () => "2026-12-24");
+    expect(rows.map((r) => r.kind)).toEqual(["continue_watching"]);
+    expect(rows[0].entries).toEqual([{ item: movie }]);
+  });
 });
 
 describe("rowName", () => {

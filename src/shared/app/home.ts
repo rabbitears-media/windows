@@ -1,6 +1,7 @@
 // Home's rows as the server decides them for the profile, read fresh on each
 // visit. Of the entries, the titles show: the YouTube videos, stations and
-// Watch Together rows this client does not yet play are left out.
+// Watch Together rows this client does not yet play, and an item of a kind a
+// newer server adds, are left out.
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { artKey } from "@rabbit-ears/core/artwork";
 import { CONTINUE_WATCHING, NEXT_UP } from "@rabbit-ears/core/copy";
@@ -23,6 +24,9 @@ type Kind = Schemas["HomeRowKind"];
 
 /** The rows of titles; on_now holds stations and new_videos YouTube videos. */
 const SHOWN: Kind[] = ["continue_watching", "next_up", "occasion", "recently_added"];
+
+/** The item kinds a tile and its detail page handle. */
+const KINDS: Schemas["Item"]["kind"][] = ["movie", "show", "season", "episode"];
 
 const rowLabel = (kind: Kind): string =>
   ({
@@ -48,7 +52,7 @@ export async function loadHome(ctx: ViewerCtx, today: () => string = localDay): 
   );
   return home.rows
     .filter((r) => SHOWN.includes(r.kind))
-    .map((r) => ({ ...r, entries: r.entries.filter((e) => e.item) }))
+    .map((r) => ({ ...r, entries: r.entries.filter((e) => e.item && KINDS.includes(e.item.kind)) }))
     .filter((r) => r.entries.length > 0);
 }
 
