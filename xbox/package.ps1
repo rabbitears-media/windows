@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-Packages the web app in dist/ as the Xbox app, into build/xbox/. Windows only.
+Builds and packages the Xbox app into build/xbox/. Windows only.
 
 .DESCRIPTION
-SideloadOnly: a signed, timestamped .msix with its .cer and the dependency
+SideloadOnly: a signed, timestamped .msix with its .cer and any dependency
 packages, which Device Portal installs together. It signs with the PFX in
 WINDOWS_SIGNING_PFX_BASE64 (password WINDOWS_SIGNING_PFX_PASSWORD) when set, and
 the package's Publisher becomes the certificate's subject; else with a
@@ -11,7 +11,7 @@ throwaway self-signed certificate for the manifest's Publisher.
 
 StoreUpload: the unsigned .msixupload Partner Center takes; the Store signs it.
 
-The manifest Version is M.m.N.0: M.m from package.json, N the commit count.
+The manifest Version is M.m.N.0: M.m from version.json, N the commit count.
 #>
 param(
     [Parameter(Mandatory)]
@@ -22,21 +22,14 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-StrictMode -Version Latest
-. (Join-Path $PSScriptRoot '../sign.ps1')
-. (Join-Path $PSScriptRoot '../package-common.ps1')
+. (Join-Path $PSScriptRoot '../scripts/sign.ps1')
+. (Join-Path $PSScriptRoot '../scripts/package-common.ps1')
 
 $shell = $PSScriptRoot
-$repo = (Resolve-Path (Join-Path $shell '../..')).Path
-$dist = Join-Path $repo 'dist'
+$repo = (Resolve-Path (Join-Path $shell '..')).Path
 $out = Join-Path $repo 'build\xbox'
 $project = Join-Path $shell 'RabbitEars.Xbox.csproj'
 $manifest = Join-Path $shell 'Package.appxmanifest'
-
-if (-not (Test-Path (Join-Path $dist 'xbox.html'))) {
-    throw "dist/xbox.html is missing: build the web app first (make build)"
-}
-
-Copy-Dist $dist (Join-Path $shell 'web')
 
 $assets = Join-Path $shell 'Assets'
 New-Item $assets -ItemType Directory -Force | Out-Null
@@ -98,8 +91,8 @@ Get-ChildItem $out -Recurse -File | ForEach-Object {
 if ($Mode -eq 'SideloadOnly') {
     $package = Get-ChildItem $out -Recurse -Filter 'RabbitEars.Xbox_*.msix' | Select-Object -First 1
     if (-not $package) { throw "No package in $out" }
-    $dependencies = Get-ChildItem $out -Recurse -Include *.appx, *.msix | Where-Object FullName -ne $package.FullName
-    if (-not $dependencies) { throw "No dependency packages beside $($package.Name)" }
+    Get-ChildItem $out -Recurse -Include *.appx, *.msix | Where-Object FullName -ne $package.FullName |
+        ForEach-Object { Write-Host "Dependency $($_.Name)" }
 
     $signTool = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin\10.*\x64\signtool.exe') |
         Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1 -ExpandProperty FullName

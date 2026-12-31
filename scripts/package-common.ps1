@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-The packaging steps both shells' package.ps1 share; each dot-sources it.
+The packaging steps both apps' package.ps1 share; each dot-sources it.
 
 .DESCRIPTION
-The product's logo, the M.m.N.0 package version, the copy of dist/ into a
-shell's web/ folder, and the build-time stamp of Package.appxmanifest.
+The product's logo, the M.m.N.0 package version and the build-time stamp of
+Package.appxmanifest.
 #>
 
 # The product's TV mark, a screen with antennas from its top center, in the brand's gold on the
@@ -39,18 +39,12 @@ function New-Logo([string] $Path, [int] $Width, [int] $Height, [double] $Mark = 
     }
 }
 
-# M.m.N.0: M.m from package.json, N the commit count.
+# M.m.N.0: M.m from version.json, N the commit count.
 function Get-PackageVersion([string] $Root) {
-    $package = Get-Content (Join-Path $Root 'package.json') -Raw | ConvertFrom-Json
+    $package = Get-Content (Join-Path $Root 'version.json') -Raw | ConvertFrom-Json
     $majorMinor = ($package.version -split '\.')[0..1] -join '.'
     $commits = (git -C $Root rev-list --count HEAD).Trim()
     "$majorMinor.$commits.0"
-}
-
-# The shell's web/ folder holds the page, which the package serves to its WebView2.
-function Copy-Dist([string] $Dist, [string] $Web) {
-    Remove-Item $Web -Recurse -Force -ErrorAction SilentlyContinue
-    Copy-Item $Dist $Web -Recurse
 }
 
 # Runs $Build with the manifest stamped with $Version and, given a $Certificate, its Publisher. The

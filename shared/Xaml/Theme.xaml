@@ -1,0 +1,15 @@
+<!-- The brand's colors and type, linked into both apps. Only resources both XAML stacks have. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Color x:Key="GroundColor">#FF1C1C1E</Color>
+    <Color x:Key="RaisedColor">#FF2C2C2E</Color>
+    <Color x:Key="GoldColor">#FFF2B33D</Color>
+    <Color x:Key="TextColor">#FFF5F5F7</Color>
+    <Color x:Key="SubtleTextColor">#FFA1A1A6</Color>
+    <SolidColorBrush x:Key="GroundBrush" Color="{StaticResource GroundColor}" />
+    <SolidColorBrush x:Key="RaisedBrush" Color="{StaticResource RaisedColor}" />
+    <SolidColorBrush x:Key="GoldBrush" Color="{StaticResource GoldColor}" />
+    <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextColor}" />
+    <SolidColorBrush x:Key="SubtleTextBrush" Color="{StaticResource SubtleTextColor}" />
+</ResourceDictionary>

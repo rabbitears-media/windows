@@ -1,11 +1,11 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-Packages the web app in dist/ in the desktop shell, into build/desktop/.
+Builds and packages the desktop app into build/desktop/. Windows only.
 
 .DESCRIPTION
 Builds one MSIX per architecture (x64, arm64) and bundles them, at version
-M.m.N.0: M.m from package.json, N the commit count.
+M.m.N.0: M.m from version.json, N the commit count.
 
 SideloadOnly signs the bundle, with a timestamp, with the PFX in
 WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PFX_PASSWORD when set, and the
@@ -27,16 +27,16 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-StrictMode -Version Latest
-. (Join-Path $PSScriptRoot '../sign.ps1')
-. (Join-Path $PSScriptRoot '../package-common.ps1')
+. (Join-Path $PSScriptRoot '../scripts/sign.ps1')
+. (Join-Path $PSScriptRoot '../scripts/package-common.ps1')
 
-$Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $Shell = $PSScriptRoot
-$Dist = Join-Path $Root 'dist'
 $Out = Join-Path $Root 'build/desktop'
 $Stage = Join-Path $Shell 'obj/package'
 $Manifest = Join-Path $Shell 'Package.appxmanifest'
 $Name = 'RabbitEars'
+$Project = 'RabbitEars.Desktop.csproj'
 $Architectures = @(
     @{ Arch = 'x64'; Platform = 'x64' },
     @{ Arch = 'arm64'; Platform = 'ARM64' }
@@ -71,10 +71,6 @@ function New-Assets([string] $Folder) {
     New-Logo "$Folder/TitleBarIcon.png" 48 48 0.95 $false
 }
 
-if (-not (Test-Path (Join-Path $Dist 'desktop.html'))) {
-    throw "dist/desktop.html is missing: run 'make build' first."
-}
-
 $Version = Get-PackageVersion $Root
 
 $makeAppx = Find-SdkTool 'makeappx.exe'
@@ -93,7 +89,6 @@ if ($Mode -eq 'SideloadOnly') {
 Remove-Item $Out, $Stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item $Out, $Stage -ItemType Directory | Out-Null
 
-Copy-Dist $Dist (Join-Path $Shell 'web')
 New-Assets (Join-Path $Shell 'Assets')
 
 $bundleDir = Join-Path $Stage 'bundle'
@@ -105,7 +100,7 @@ Use-StampedManifest $Manifest $Version $certificate {
         Write-Host ".NET SDK $(dotnet --version)"
         foreach ($target in $Architectures) {
             $packageDir = Join-Path $Stage $target.Arch
-            dotnet build "$Name.csproj" --nologo -c Release -r "win-$($target.Arch)" `
+            dotnet build $Project --nologo -c Release -r "win-$($target.Arch)" `
                 "-p:Platform=$($target.Platform)" `
                 -p:GenerateAppxPackageOnBuild=true `
                 -p:UapAppxPackageBuildMode=SideloadOnly `
@@ -113,7 +108,7 @@ Use-StampedManifest $Manifest $Version $certificate {
                 -p:AppxPackageSigningEnabled=false `
                 -p:AppxSymbolPackageEnabled=false `
                 "-p:AppxPackageDir=$($packageDir -replace '\\', '/')/"
-            $msix = @(Get-ChildItem $packageDir -Recurse -Filter "${Name}_${Version}_$($target.Arch).msix")
+            $msix = @(Get-ChildItem $packageDir -Recurse -Filter "*_${Version}_$($target.Arch).msix")
             if ($msix.Count -ne 1) { throw "Expected one $($target.Arch) package in $packageDir, found $($msix.Count)." }
             Copy-Item $msix[0].FullName $bundleDir
         }
@@ -139,11 +134,11 @@ if ($Mode -eq 'SideloadOnly') {
     [IO.File]::WriteAllBytes((Join-Path $Out "$Name.cer"), $certificate.Cer)
 
     # Framework-dependent: a machine without this Windows App Runtime installs it first.
-    [xml]$project = Get-Content (Join-Path $Shell "$Name.csproj") -Raw
-    $sdkVersion = $project.SelectSingleNode("//PackageReference[@Include='Microsoft.WindowsAppSDK.Runtime']").GetAttribute('Version')
-    $packages = ((dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', '').Trim()
+    [xml]$packages = Get-Content (Join-Path $Root 'Directory.Packages.props') -Raw
+    $sdkVersion = $packages.SelectSingleNode("//PackageVersion[@Include='Microsoft.WindowsAppSDK.Runtime']").GetAttribute('Version')
+    $cache = ((dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', '').Trim()
     foreach ($target in $Architectures) {
-        $runtime = Join-Path $packages "microsoft.windowsappsdk.runtime/$sdkVersion/tools/MSIX/win10-$($target.Arch)"
+        $runtime = Join-Path $cache "microsoft.windowsappsdk.runtime/$sdkVersion/tools/MSIX/win10-$($target.Arch)"
         $destination = Join-Path $Out "Dependencies/$($target.Arch)"
         New-Item $destination -ItemType Directory | Out-Null
         Copy-Item (Join-Path $runtime 'Microsoft.WindowsAppRuntime.2.msix') $destination

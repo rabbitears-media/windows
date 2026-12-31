@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Signs a sideload package; both shells' package.ps1 dot-source it.
+Signs a sideload package; both apps' package.ps1 dot-source it.
 
 .DESCRIPTION
 A sideload package's Publisher must be its signing certificate's subject: the

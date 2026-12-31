@@ -3,11 +3,11 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 
-namespace RabbitEars;
+namespace RabbitEars.Desktop;
 
 // Replaces the XAML-generated Main (DISABLE_XAML_GENERATED_MAIN in the project) so a second launch
-// can hand its activation to the running instance instead of opening a second window on the same
-// WebView2 profile.
+// can hand its activation to the running instance instead of opening a second window, and a second
+// player, on the same sign-in.
 public static class Program
 {
     [STAThread]

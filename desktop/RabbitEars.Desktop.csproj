@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>RabbitEars.Desktop</RootNamespace>
+    <AssemblyName>RabbitEars</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <!-- A packaged app carries its own .NET; the Windows App SDK stays a framework package. -->
+    <SelfContained>true</SelfContained>
+    <!-- The app uses nothing from the runtime's Main and Singleton packages, so it starts with
+         the framework package alone, as a sideloading machine may have it. -->
+    <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <!-- Program.cs supplies Main, to single-instance the app. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Manifest Include="$(ApplicationManifest)" />
+    <Page Include="../shared/Xaml/*.xaml" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../shared/Xaml/*.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../shared/RabbitEars.Core/RabbitEars.Core.csproj" />
+    <ProjectReference Include="../shared/RabbitEars.Windows/RabbitEars.Windows.csproj" />
+    <!-- WinUI and the framework package, not the whole SDK, whose AI and ML components
+         would put their own binaries in the package. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" />
+  </ItemGroup>
+</Project>

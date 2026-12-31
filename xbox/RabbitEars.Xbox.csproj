@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A UWP app on modern .NET, compiled ahead of time; built with Visual Studio's MSBuild, which
+       the UWP XAML compiler needs, not `dotnet build`. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <UseUwp>true</UseUwp>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <PublishAot>true</PublishAot>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <RootNamespace>RabbitEars.Xbox</RootNamespace>
+    <AssemblyName>RabbitEars.Xbox</AssemblyName>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <DefineConstants>$(DefineConstants);UWP</DefineConstants>
+    <!-- package.ps1 signs the sideload package; the Store signs uploads itself. -->
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <AppxBundle>Never</AppxBundle>
+    <GenerateAppInstallerFile>false</GenerateAppInstallerFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Page Include="../shared/Xaml/*.xaml" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../shared/Xaml/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <!-- Drawn by package.ps1 before the build. -->
+    <Content Include="Assets/*.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../shared/RabbitEars.Core/RabbitEars.Core.csproj" />
+    <ProjectReference Include="../shared/RabbitEars.Windows/RabbitEars.Windows.csproj" />
+  </ItemGroup>
+</Project>
