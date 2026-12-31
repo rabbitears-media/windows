@@ -75,3 +75,10 @@ describe("a link in a season's side column", () => {
     expect(link.transform).toBe("none");
   });
 });
+
+describe("a row of tiles", () => {
+  it("scrolls a focused tile to the gutter, not the screen's edge", () => {
+    const s = drawn(`<div class="strip-list"></div>`);
+    expect(s.getPropertyValue("scroll-padding-inline")).toBe("96px");
+  });
+});

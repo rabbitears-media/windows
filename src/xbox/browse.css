@@ -140,6 +140,8 @@
   /* Room for a tile's lift, which the row would clip. */
   padding: 28px var(--gutter);
   overflow-x: auto;
+  /* A focused tile scrolls in to the gutter, inside the TV-safe area, its lift unclipped. */
+  scroll-padding-inline: var(--gutter);
   scrollbar-width: none;
 }
 
