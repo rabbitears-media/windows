@@ -24,9 +24,11 @@ public sealed partial class MainWindow : Window
     // The origin counts as secure, for the APIs only secure contexts get. Hardware media
     // keys and the System Media Transport Controls follow the page's media session; that
     // is Chromium's default on Windows, named here so a changed default cannot drop it.
+    // AudioVideoTracks exposes the audioTracks the page picks a direct-played file's audio with.
     private const string BrowserArguments =
         "--unsafely-treat-insecure-origin-as-secure=http://" + Host
-        + " --enable-features=HardwareMediaKeyHandling";
+        + " --enable-features=HardwareMediaKeyHandling"
+        + " --enable-blink-features=AudioVideoTracks";
 
     // The names WebView2 gives the commands of a text field's own menu.
     private static readonly HashSet<string> EditingCommands =

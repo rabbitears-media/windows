@@ -43,6 +43,8 @@ export interface ControllerOptions {
   editionId?: string;
   /** Absent leaves the audio track to the server; a title that follows always does. */
   audioTrackId?: string;
+  /** The playing profile's audio language; a file played whole plays its first track in it. */
+  audioLanguage?: () => string | undefined;
   /** The playlist it plays in, at row index of its play order. */
   playlistId?: string;
   index?: number;
@@ -117,6 +119,8 @@ export class PlayerController {
   subtitle: SubtitleChoice = "forced";
   /** The full subtitle tracks of the file in play, for the menu. */
   subtitleTracks: Schemas["Track"][] = [];
+  // The file's audio tracks in stream order, once read: the order the browser lists them in.
+  private fileAudio: Schemas["Track"][] | undefined;
   /** The intro or credits whose Skip control shows. */
   segment: Segment | undefined;
   /** The variant hls.js has switched to in the stream in play, once it has. */
@@ -340,6 +344,7 @@ export class PlayerController {
     this.poster = undefined;
     this.runtimeMs = undefined;
     this.subtitleTracks = [];
+    this.fileAudio = undefined;
     this.skips = undefined;
     this.segment = undefined;
     this.fileMs = undefined;
@@ -659,6 +664,9 @@ export class PlayerController {
           },
           { once: true },
         );
+      video.addEventListener("loadedmetadata", () => mine === this.gen && this.pickAudio(), {
+        once: true,
+      });
     }
     this.sidecars(s);
     this.stopGroups = this.o.watchGroups?.((changed) => void this.groups(changed));
@@ -737,6 +745,10 @@ export class PlayerController {
     this.subtitleTracks = file.tracks.filter(
       (t) => t.kind === "subtitle" && !(t.forced ?? t.isForced),
     );
+    this.fileAudio = file.tracks
+      .filter((t) => t.kind === "audio")
+      .sort((a, b) => a.streamIndex - b.streamIndex);
+    if (this.video && this.video.readyState >= HTMLMediaElement.HAVE_METADATA) this.pickAudio();
     this.fileMs = file.durationMs;
     // A Watch together is not played here, so auto always skips.
     this.skips = new Skips(
@@ -745,6 +757,30 @@ export class PlayerController {
       () => false,
     );
     this.changed();
+  }
+
+  /**
+   * On a file played whole, where the browser lists its audio (HTMLMediaElement.audioTracks),
+   * plays the track picked, else the first in the profile's language; else the file's default
+   * plays. The browser lists the file's audio in stream order; a list of another length is not
+   * trusted by place, so the picked track's language stands in.
+   */
+  private pickAudio() {
+    const list = (
+      this.video as { audioTracks?: ArrayLike<{ language: string; enabled: boolean }> } | undefined
+    )?.audioTracks;
+    const audio = this.fileAudio;
+    if (!list || !audio || this.stream?.streamKind !== "file") return;
+    const tracks = Array.from(list);
+    const picked = audio.findIndex((t) => t.id === this.cur.audioTrackId);
+    const lang = (picked >= 0 ? audio[picked].language : this.o.audioLanguage?.())?.toLowerCase();
+    const want =
+      picked >= 0 && tracks.length === audio.length
+        ? tracks[picked]
+        : lang
+          ? tracks.find((t) => t.language.toLowerCase() === lang)
+          : undefined;
+    if (want) for (const t of tracks) t.enabled = t === want;
   }
 
   /** Picks subtitles: the server sends the track's sidecar, or burns a picture-based one in. */

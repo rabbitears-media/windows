@@ -21,11 +21,13 @@ namespace RabbitEars.Xbox
             // Read when the WebView2 starts, the only way to pass browser
             // arguments through the WinUI 2 control. The bundled page is plain
             // http so it may load the server's http LAN media; treating its
-            // origin as secure gives it a secure context all the same.
+            // origin as secure gives it a secure context all the same. AudioVideoTracks
+            // exposes the audioTracks the page picks a direct-played file's audio with.
             Environment.SetEnvironmentVariable(
                 "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
                 "--unsafely-treat-insecure-origin-as-secure=" + MainPage.Origin +
-                " --autoplay-policy=no-user-gesture-required");
+                " --autoplay-policy=no-user-gesture-required" +
+                " --enable-blink-features=AudioVideoTracks");
             Environment.SetEnvironmentVariable("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "FF1C1C1E");
         }
 

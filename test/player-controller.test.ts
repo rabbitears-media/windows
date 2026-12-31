@@ -248,6 +248,95 @@ describe("starting", () => {
   });
 });
 
+describe("the audio of a file played whole", () => {
+  const FILE = "GET /media-files/0190a000-0000-7000-8000-000000000009";
+  // Listed out of order and among other kinds, as a file's tracks are.
+  const FILE_TRACKS = [
+    { id: "sub", kind: "subtitle", streamIndex: 4, language: "eng" },
+    { id: "jpn", kind: "audio", streamIndex: 2, language: "jpn" },
+    { id: "vid", kind: "video", streamIndex: 0 },
+    { id: "eng", kind: "audio", streamIndex: 1, language: "eng" },
+    { id: "com", kind: "audio", streamIndex: 3, language: "eng" },
+  ];
+  // The browser's list, in the file's audio order: eng, jpn, eng commentary.
+  const listed = (...languages: string[]) =>
+    languages.map((language, i) => ({ language, enabled: i === 0 }));
+  const enabled = (list: { enabled: boolean }[]) => list.map((t) => t.enabled);
+
+  async function playing(
+    list: { language: string; enabled: boolean }[] | undefined,
+    over: Partial<ControllerOptions> = {},
+    start = stream(),
+    answers: Record<string, Answer> = { [FILE]: () => json({ tracks: FILE_TRACKS }) },
+  ) {
+    const s = setup(start, over, answers);
+    if (list) Object.defineProperty(s.video.v, "audioTracks", { value: list });
+    await s.c.open(s.video.v);
+    await settle();
+    s.video.fire("loadedmetadata");
+    return s;
+  }
+
+  it("plays the track picked, by its place among the file's audio, not by its language", async () => {
+    const list = listed("eng", "jpn", "eng");
+    await playing(list, { audioTrackId: "com" });
+    expect(enabled(list)).toEqual([false, false, true]);
+  });
+
+  it("plays the first track in the profile's language, ignoring case, when none is picked", async () => {
+    const list = listed("eng", "jpn", "eng");
+    await playing(list, { audioLanguage: () => "JPN" });
+    expect(enabled(list)).toEqual([false, true, false]);
+  });
+
+  it("prefers the track picked to the profile's language", async () => {
+    const list = listed("eng", "jpn", "eng");
+    await playing(list, { audioTrackId: "com", audioLanguage: () => "jpn" });
+    expect(enabled(list)).toEqual([false, false, true]);
+  });
+
+  it("falls to the picked track's language when the browser lists another number of tracks", async () => {
+    const list = listed("jpn", "eng");
+    await playing(list, { audioTrackId: "com" });
+    expect(enabled(list)).toEqual([false, true]);
+  });
+
+  it("leaves the file's default when no track is picked and the profile's language is not in the file", async () => {
+    const list = listed("eng", "jpn", "eng");
+    await playing(list, { audioLanguage: () => "fra" });
+    expect(enabled(list)).toEqual([true, false, false]);
+    const none = listed("eng", "jpn", "eng");
+    await playing(none);
+    expect(enabled(none)).toEqual([true, false, false]);
+  });
+
+  it("chooses once the file's tracks arrive when the metadata came first", async () => {
+    const list = listed("eng", "jpn", "eng");
+    const tracks = held();
+    const { c, video } = setup(stream(), { audioTrackId: "jpn" }, { [FILE]: tracks.answer });
+    Object.defineProperty(video.v, "audioTracks", { value: list });
+    await c.open(video.v);
+    video.st.readyState = 1;
+    video.fire("loadedmetadata");
+    expect(enabled(list)).toEqual([true, false, false]);
+    tracks.give(json({ tracks: FILE_TRACKS }));
+    await settle();
+    expect(enabled(list)).toEqual([false, true, false]);
+  });
+
+  it("leaves a browser without audioTracks to the file's default", async () => {
+    const { c, report } = await playing(undefined, { audioTrackId: "jpn" });
+    expect(c.phase).toBe("playing");
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("leaves an HLS stream's audio to the server", async () => {
+    const list = listed("eng", "jpn", "eng");
+    await playing(list, { audioTrackId: "jpn" }, hlsStream());
+    expect(enabled(list)).toEqual([true, false, false]);
+  });
+});
+
 describe("subtitles", () => {
   it("reads the session's sidecar through the device and shows it from a blob", async () => {
     const { c, video, fetchText } = setup(
