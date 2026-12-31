@@ -1071,6 +1071,20 @@ describe("failure", () => {
     expect(c.phase).toBe("failed");
     expect(c.error).toBe(NO_WAY);
   });
+
+  it("says there is no way to play a title the server refuses to start", async () => {
+    const { c, video } = setup(
+      stream(),
+      {},
+      {
+        "POST /playback/sessions": () =>
+          json({ code: "conflict", message: "the title is unavailable" }, 409),
+      },
+    );
+    await c.open(video.v);
+    expect(c.phase).toBe("failed");
+    expect(c.error).toBe(NO_WAY);
+  });
 });
 
 describe("up next", () => {

@@ -5,7 +5,7 @@
 // the session on close, skipping intros and credits by the profile's modes.
 // The screen draws its state and calls its methods.
 import type Hls from "hls.js";
-import { ok, serverUrl, type Api, type Schemas } from "@rabbit-ears/core";
+import { ApiError, ok, serverUrl, type Api, type Schemas } from "@rabbit-ears/core";
 import { epTitle, title as itemTitle, upNext } from "@rabbit-ears/core/data";
 import { join, language } from "@rabbit-ears/core/format";
 import { containerLine, type Container } from "@rabbit-ears/core/progress";
@@ -75,6 +75,10 @@ export interface ControllerOptions {
 }
 
 export const NO_WAY = "No way to play this on this device.";
+
+/** What the player says when e stopped it: a 409 is the server finding no way to play the title. */
+const cannotPlay = (e: unknown) =>
+  e instanceof ApiError && e.status === 409 ? NO_WAY : (e as Error).message || NO_WAY;
 
 /**
  * The waits before each new read of a sidecar whose read failed: the server's first read of a
@@ -223,7 +227,7 @@ export class PlayerController {
       await this.attach(s, s.positionMs);
     } catch (e) {
       this.o.report("player.start", e);
-      this.failed((e as Error).message || NO_WAY);
+      this.failed(cannotPlay(e));
     }
   }
 
@@ -734,7 +738,7 @@ export class PlayerController {
       else this.failed(NO_WAY);
     } catch (e) {
       this.o.report("player.failure", e);
-      this.failed((e as Error).message || NO_WAY);
+      this.failed(cannotPlay(e));
     } finally {
       this.adjusting = false;
     }
@@ -750,7 +754,7 @@ export class PlayerController {
       if (u) await this.apply(u);
     } catch (e) {
       this.o.report("player.resume", e);
-      return this.failed((e as Error).message || NO_WAY);
+      return this.failed(cannotPlay(e));
     } finally {
       this.adjusting = false;
     }
