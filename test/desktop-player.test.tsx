@@ -294,6 +294,14 @@ describe("PlayerPage", () => {
     expect(handlers.get("play")).toBeNull();
   });
 
+  it("names the subtitle choices as the Mac does", async () => {
+    const { view } = world();
+    await flush();
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "Subtitles" })));
+    const choices = view.getAllByRole("menuitemradio").map((b) => b.textContent?.trim());
+    expect(choices).toEqual(["Off", "Only for other languages"]);
+  });
+
   it("starts a playlist's row in the playlist, and a collection's movie in the collection", async () => {
     const start = (sent: { key: string; body: unknown }[]) =>
       sent.find((c) => c.key === "POST /playback/sessions")!.body;
