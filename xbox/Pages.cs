@@ -19,6 +19,7 @@ public static class Pages
         [typeof(StationsRoute)] = typeof(StationsPage),
         [typeof(StationRoute)] = typeof(StationPage),
         [typeof(PlaylistsRoute)] = typeof(PlaylistsPage),
+        [typeof(PlaylistRoute)] = typeof(PlaylistPage),
     };
 
     public static Type For(Route route) =>
