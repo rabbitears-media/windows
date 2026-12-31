@@ -2,9 +2,9 @@
 // hero, with Resume and Details; the rest of Continue watching follows wide
 // under Also in progress, then the other rows.
 import { artKey } from "@rabbit-ears/core/artwork";
-import { CONTINUE_WATCHING, TRY_AGAIN } from "@rabbit-ears/core/copy";
+import { CONTINUE_WATCHING } from "@rabbit-ears/core/copy";
 import { join } from "@rabbit-ears/core/format";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   entryStep,
   entrySub,
@@ -19,12 +19,14 @@ import {
 } from "../../shared/app/home";
 import { useChanges } from "../../shared/ui/shown";
 import { Button, FocusGroup } from "../focus";
+import { useLoad } from "../../shared/ui/load";
 import { useModel } from "../../shared/ui/model-context";
 import type { Params } from "../nav";
 import { useReady } from "../../shared/ui/ready";
 import {
   Art,
   Bar,
+  Failed,
   PlayKeyScope,
   Tile,
   useFirstFocus,
@@ -39,25 +41,9 @@ const PAGE = "home-page";
 
 export function HomeScreen(_: { params: Params }) {
   const model = useModel();
-  const [rows, setRows] = useState<HomeRow[]>();
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(
-    () =>
-      loadHome(model.viewer)
-        .then((r) => {
-          setRows(r);
-          setFailed(false);
-        })
-        .catch((e) => {
-          model.fail("home.load", e);
-          setFailed(true);
-        }),
-    [model],
-  );
-  useEffect(() => {
-    load();
-  }, [load]);
-  useChanges(load);
+  const { value: rows, failed, reload } = useLoad("home.load", () => loadHome(model.viewer));
+  useEffect(() => reload(), [reload]);
+  useChanges(reload);
   // With no tile to take first focus, the tab bar takes it, else the D-pad reaches nothing.
   useFirstFocus(failed || rows?.length === 0 ? "tab-home" : undefined);
   useReady(rows && "home");
@@ -67,7 +53,7 @@ export function HomeScreen(_: { params: Params }) {
         <FocusGroup focusKey={PAGE}>
           {!rows ? (
             failed ? (
-              <Failed retry={load} />
+              <Failed text="Home isn’t available right now." retry={reload} />
             ) : (
               <div className="message">Loading…</div>
             )
@@ -81,17 +67,6 @@ export function HomeScreen(_: { params: Params }) {
         </FocusGroup>
       </PlayKeyScope>
     </div>
-  );
-}
-
-function Failed({ retry }: { retry: () => void }) {
-  return (
-    <>
-      <div className="message">Home isn’t available right now.</div>
-      <FocusGroup className="message-row">
-        <Button title={TRY_AGAIN} onPress={retry} />
-      </FocusGroup>
-    </>
   );
 }
 

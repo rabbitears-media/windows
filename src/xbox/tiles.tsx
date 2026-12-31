@@ -6,6 +6,7 @@ import {
   getCurrentFocusKey,
   setFocus,
 } from "@noriginmedia/norigin-spatial-navigation";
+import { TRY_AGAIN } from "@rabbit-ears/core/copy";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import {
   createContext,
@@ -18,7 +19,7 @@ import {
 } from "react";
 import { Art } from "../shared/ui/image";
 import { opener, usePlayOn } from "../shared/ui/play";
-import { isGroup, useFocusRef } from "./focus";
+import { Button, FocusGroup, isGroup, useFocusRef } from "./focus";
 import { WatchMark } from "./icon";
 import { useCommand, useNav } from "./nav";
 
@@ -159,3 +160,23 @@ export const usePlay = (alone?: boolean) => usePlayOn(useNav(), "play.key", alon
 
 /** Opens a title's details. */
 export const useOpen = () => opener(useNav());
+
+/** What a screen says when its read failed, and Try again. */
+export function Failed({
+  text,
+  retry,
+  autoFocus,
+}: {
+  text: string;
+  retry: () => void;
+  autoFocus?: boolean;
+}) {
+  return (
+    <>
+      <div className="message">{text}</div>
+      <FocusGroup className="message-row" autoFocus={autoFocus}>
+        <Button title={TRY_AGAIN} onPress={retry} />
+      </FocusGroup>
+    </>
+  );
+}

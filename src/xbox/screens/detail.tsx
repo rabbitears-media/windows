@@ -3,7 +3,7 @@
 // A season's page lists its episodes down the right. Back pops the page.
 import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { artKey } from "@rabbit-ears/core/artwork";
-import { MARK_UNWATCHED, MARK_WATCHED, TRY_AGAIN } from "@rabbit-ears/core/copy";
+import { MARK_UNWATCHED, MARK_WATCHED } from "@rabbit-ears/core/copy";
 import {
   epCode,
   epTitle,
@@ -25,7 +25,6 @@ import type { Schemas } from "@rabbit-ears/core";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useId,
@@ -60,6 +59,7 @@ import {
 import { stepOf } from "../../shared/app/home";
 import { yearOf } from "../../shared/app/library";
 import { resumeOrStart, savedEdition, type PlayRequest } from "../../shared/app/play-key";
+import { useLoad } from "../../shared/ui/load";
 import { useChanges } from "../../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "../focus";
 import { Icon, WatchMark, type IconName } from "../icon";
@@ -69,49 +69,42 @@ import { usePlayability } from "../../shared/ui/playability";
 import { useModel } from "../../shared/ui/model-context";
 import { useNav, type Params } from "../nav";
 import { useReady } from "../../shared/ui/ready";
-import { Art, Bar, PlayKeyScope, Tile, WatchDot, useOpen, usePlay, usePlayKey } from "../tiles";
+import {
+  Art,
+  Bar,
+  Failed,
+  PlayKeyScope,
+  Tile,
+  WatchDot,
+  useOpen,
+  usePlay,
+  usePlayKey,
+} from "../tiles";
 import "../browse.css";
 
 /** One title's page for the active profile, read again after a change to what it shows. */
 function useDetail(id: string) {
   const model = useModel();
-  const [d, setD] = useState<Detail>();
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(
-    () =>
-      loadDetail(model.viewer, id, (c, e) => model.fail(c, e))
-        .then((x) => {
-          setD(x);
-          setFailed(false);
-        })
-        .catch((e) => {
-          model.fail("detail.load", e);
-          setFailed(true);
-        }),
-    [model, id],
-  );
-  useEffect(() => {
-    load();
-  }, [load]);
+  const {
+    value: d,
+    failed,
+    reload,
+  } = useLoad("detail.load", () => loadDetail(model.viewer, id, (c, e) => model.fail(c, e)));
+  useEffect(() => reload(), [reload]);
   useChanges((changes) => {
-    if (d && changes.some((c) => shows(d, c))) load();
+    if (d && changes.some((c) => shows(d, c))) reload();
   });
-  return { d, failed, load };
+  return { d, failed, reload };
 }
 
 export function DetailScreen({ params }: { params: Params }) {
-  const { d, failed, load } = useDetail(params.id);
+  const { d, failed, reload } = useDetail(params.id);
   useReady(d && `detail ${itemTitle(d.item)}`);
   if (!d)
     return (
       <div className="page browse">
         {failed ? (
-          <>
-            <div className="message">Not available</div>
-            <FocusGroup className="message-row" autoFocus>
-              <Button title={TRY_AGAIN} onPress={load} />
-            </FocusGroup>
-          </>
+          <Failed text="Not available" retry={reload} autoFocus />
         ) : (
           <div className="message">Loading…</div>
         )}

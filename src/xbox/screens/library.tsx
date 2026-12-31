@@ -5,8 +5,7 @@ import {
   setFocus,
   type NextFocusResolver,
 } from "@noriginmedia/norigin-spatial-navigation";
-import { TRY_AGAIN } from "@rabbit-ears/core/copy";
-import { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { memo, useEffect, useId, useMemo, useState } from "react";
 import {
   SORTS,
   caption,
@@ -23,10 +22,11 @@ import { useChanges } from "../../shared/ui/shown";
 import { Button, FocusGroup } from "../focus";
 import { Icon } from "../icon";
 import { ChoiceMenu, MenuRow } from "../menu";
+import { useLoad } from "../../shared/ui/load";
 import { useModel } from "../../shared/ui/model-context";
 import type { Params } from "../nav";
 import { useReady } from "../../shared/ui/ready";
-import { PlayKeyScope, Tile, useOpen, usePlay } from "../tiles";
+import { Failed, PlayKeyScope, Tile, useOpen, usePlay } from "../tiles";
 import "../browse.css";
 
 // Six to a line: six tiles and the gaps between them fill the width between the gutters.
@@ -37,33 +37,22 @@ export function LibraryScreen({ params }: { params: Params }) {
   const kind: ItemKind = params.library === "tv" ? "show" : "movie";
   const page = `library-${kind}`;
   const kept = choices(model.profile!.id, kind);
-  const [titles, setTitles] = useState<Title[]>();
-  const [failed, setFailed] = useState(false);
+  const {
+    value: titles,
+    failed,
+    reload,
+    set,
+  } = useLoad("library.load", () => loadTitles(model.viewer, kind, (c, e) => model.fail(c, e)));
+  useEffect(() => reload(), [reload]);
   const [sort, setSort] = useState(kept.sort);
   const [reversed, setReversed] = useState(kept.reversed);
   const [unwatched, setUnwatched] = useState(kept.filters.unwatched);
   const [menu, setMenu] = useState(false);
   const sortKey = useId();
-  const load = useCallback(
-    () =>
-      loadTitles(model.viewer, kind, (c, e) => model.fail(c, e))
-        .then((t) => {
-          setTitles(t);
-          setFailed(false);
-        })
-        .catch((e) => {
-          model.fail("library.load", e);
-          setFailed(true);
-        }),
-    [model, kind],
-  );
-  useEffect(() => {
-    load();
-  }, [load]);
   useChanges((changes) => {
     if (!titles) return;
     reread(model.viewer, titles, changes)
-      .then((fresh) => setTitles((all) => all && patch(all, fresh)))
+      .then((fresh) => set((all) => all && patch(all, fresh)))
       .catch((e) => model.fail("library.reread", e));
   });
   useEffect(() => {
@@ -129,12 +118,7 @@ export function LibraryScreen({ params }: { params: Params }) {
           </FocusGroup>
           {!shown ? (
             failed ? (
-              <>
-                <div className="message">Your library isn’t available right now.</div>
-                <FocusGroup className="message-row">
-                  <Button title={TRY_AGAIN} onPress={load} />
-                </FocusGroup>
-              </>
+              <Failed text="Your library isn’t available right now." retry={reload} />
             ) : (
               <div className="message">Loading…</div>
             )
