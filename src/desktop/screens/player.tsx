@@ -25,7 +25,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-static";
-import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
 import { usePosition } from "../../shared/player/position";
 import { closeWithWindow } from "../../shared/platform/host";
@@ -325,7 +325,6 @@ export function PlayerPage({ params }: { params: Params }) {
                       max={1}
                       step={0.05}
                       value={muted ? 0 : volume}
-                      style={{ "--fill": `${(muted ? 0 : volume) * 100}%` } as CSSProperties}
                       onChange={(e) => setLevel(Number(e.target.value))}
                     />
                   </div>
