@@ -118,6 +118,41 @@ describe("loadDetail", () => {
     expect(s.to(STATES)).toHaveLength(1);
   });
 
+  it("derives the steps of related titles from a server that sends no watchStep", async () => {
+    const movie = item("movie");
+    const watched = item("movie");
+    const half = item("movie", {
+      metadata: { provider: "tmdb", status: "matched", runtimeMinutes: 10 },
+    });
+    const unseen = item("movie");
+    const show = item("show");
+    const s = fakeServer({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: notFound,
+      [`GET /items/${movie.id}/related`]: {
+        collections: [
+          { collection: { id: "c1", name: "Sprites" }, items: [watched, half, unseen, show] },
+        ],
+      },
+      [`GET ${STATES}`]: page([
+        state(watched.id, { watched: true }),
+        state(half.id, { positionMs: 300000 }),
+      ]),
+      [`GET ${PROGRESS}`]: page([
+        {
+          showId: show.id,
+          seasons: 1,
+          episodes: 4,
+          unwatched: 1,
+          inProgress: true,
+          seasonProgress: [],
+        },
+      ]),
+    });
+    const d = await loadDetail(s.ctx, movie.id, none);
+    expect([watched, half, unseen, show].map((i) => d.steps?.get(i.id))).toEqual([100, 50, 0, 75]);
+  });
+
   it("reads the steps of an episode's neighbors", async () => {
     const ep = item("episode");
     const next = item("episode");

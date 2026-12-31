@@ -7,6 +7,7 @@ import {
   title as itemTitle,
   playTarget,
   seasonStep,
+  showProgress,
   watchState,
   watchStates,
   type Item,
@@ -26,13 +27,7 @@ import {
   subtitles,
 } from "@rabbit-ears/core/format";
 import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
-import {
-  containerStep,
-  countsOf,
-  markWatched,
-  stepsOf,
-  type WatchStep,
-} from "@rabbit-ears/core/watched";
+import { containerStep, countsOf, markWatched, type WatchStep } from "@rabbit-ears/core/watched";
 import { showStep, stepOf, yearOf } from "./home";
 import type { Change } from "./model";
 import { episodeCount, episodesIn, seasonEpisodes, showProgressOf, showSeasons } from "./play-key";
@@ -96,8 +91,18 @@ async function relatedSteps(
   const items = relatedItems(rel);
   if (!items.length) return undefined;
   try {
-    const step = await stepsOf(ctx, items);
-    return new Map(items.map((i) => [i.id, step(i)]));
+    const [ws, progress] = await Promise.all([
+      items.some((i) => i.kind !== "show") ? watchStates(ctx) : undefined,
+      items.some((i) => i.kind === "show") ? showProgress(ctx) : undefined,
+    ]);
+    return new Map(
+      items.map((i) => [
+        i.id,
+        i.kind === "show"
+          ? showStep(progress?.get(i.id))
+          : stepOf(ws?.get(i.id), i.metadata?.runtimeMinutes),
+      ]),
+    );
   } catch (e) {
     report("detail.steps", e);
     return undefined;
