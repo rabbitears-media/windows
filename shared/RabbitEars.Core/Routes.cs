@@ -88,3 +88,18 @@ public sealed record PlayRequest(Guid ItemId)
     /// <summary>The Watch together this plays in.</summary>
     public Guid? WatchTogetherId { get; init; }
 }
+
+/// <summary>Settings' Household: its name and members, and for an adult whose own it is, its offers.</summary>
+public sealed record HouseholdSettingsRoute : Route;
+
+/// <summary>Settings' Friends: the adult's friends and friend requests.</summary>
+public sealed record FriendsRoute : Route;
+
+/// <summary>Settings' Credits: the services the server uses.</summary>
+public sealed record CreditsRoute : Route;
+
+/// <summary>Settings' Troubleshooting: this device's details, for the server's admin.</summary>
+public sealed record TroubleshootingRoute : Route;
+
+/// <summary>Settings' What's new: the app's own changelog.</summary>
+public sealed record WhatsNewRoute : Route;

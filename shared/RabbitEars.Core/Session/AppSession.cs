@@ -267,6 +267,39 @@ public sealed partial class AppSession : ObservableObject
         signedIn.Me = me;
     }
 
+    /// <summary>The device household renamed, as renameHousehold answered it: replaced in Me, which every screen following <see cref="SignedIn.MeChanged"/> takes.</summary>
+    internal void UpdateHousehold(Household household)
+    {
+        if (me is null || SignedIn is not { } signedIn) return;
+        me.Household = household;
+        signedIn.Me = me;
+    }
+
+    /// <summary>
+    /// The visiting adult browsing leaves the device household. The server signs out their own
+    /// devices there, so this one signs out when it is theirs; another goes back to Who's watching.
+    /// </summary>
+    internal async Task LeaveHouseholdAsync()
+    {
+        if (SignedIn is not { } signedIn || connection is not { } from) return;
+        var visitor = signedIn.ProfileId;
+        await signedIn.Api.Profiles[visitor].DeleteAsync();
+        if (visitor == me?.Account?.Id)
+        {
+            await SignOutAsync();
+            return;
+        }
+        try
+        {
+            if (Readable(await from.Api.Me.GetAsync()) is { } fresh && from == connection) me = fresh;
+        }
+        catch (Exception)
+        {
+            // Who's watching shows what Me last said; the server refuses the profile that left.
+        }
+        if (from == connection && me is not null) ShowWho(null);
+    }
+
     /// <summary>Switches the server's active profile on this device and starts browsing as it; the server checks the PIN.</summary>
     internal async Task ChooseAsync(Account profile, string? pin, CancellationToken cancel)
     {
