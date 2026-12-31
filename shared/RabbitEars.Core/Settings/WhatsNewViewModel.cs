@@ -4,7 +4,11 @@ using System.Text.Json;
 namespace RabbitEars.Core.Settings;
 
 /// <summary>One day of the changelog: the day in long form, the same in every time zone, and what changed.</summary>
-public sealed record ChangelogDay(string Date, IReadOnlyList<string> Changes, bool Newest);
+public sealed record ChangelogDay(string Date, IReadOnlyList<string> Changes, bool Newest)
+{
+    /// <summary>The changes as one bulleted block, for a page that shows them in one text.</summary>
+    public string Lines => string.Join("\n", Changes.Select(c => $"\u2022 {c}"));
+}
 
 /// <summary>
 /// Settings' What's new: the app's own changelog, which the build embeds from the repository's
@@ -18,8 +22,6 @@ public sealed class WhatsNewViewModel(ClientInfo client) : ScreenViewModel
     public IReadOnlyList<ChangelogDay> Days { get; } = Bundled(client.Name);
 
     public bool IsEmpty => Days.Count == 0;
-
-    public string Version => client.AppVersion;
 
     protected override Task LoadAsync(CancellationToken cancel) => Task.CompletedTask;
 

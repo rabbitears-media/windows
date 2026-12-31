@@ -25,9 +25,13 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
     /// <summary>The last errors this device reported this launch, newest first.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasErrors))]
+    [NotifyPropertyChangedFor(nameof(ErrorLines))]
     public partial IReadOnlyList<string> Errors { get; private set; } = [];
 
     public bool HasErrors => Errors.Count > 0;
+
+    /// <summary><see cref="Errors"/> as one block, a line each.</summary>
+    public string ErrorLines => string.Join("\n", Errors);
 
     /// <summary>What sending or copying came to, as a person reads it.</summary>
     [ObservableProperty]

@@ -44,6 +44,7 @@ public class AboutPagesTests
         Assert.EndsWith(" home: Failure 12", troubleshooting.Errors[0]);
         Assert.EndsWith(" home: Failure 3", troubleshooting.Errors[9]);
         Assert.Matches(@"^\d{1,2}/\d{1,2}/\d{4}, \d{1,2}:\d{2}:\d{2} [AP]M ", troubleshooting.Errors[0]);
+        Assert.Equal(string.Join("\n", troubleshooting.Errors), troubleshooting.ErrorLines);
         Assert.StartsWith("Rabbit Ears troubleshooting\nApp: 0.1.0\nServer: ", troubleshooting.Text);
         Assert.Contains("\n\nRecent errors\n", troubleshooting.Text);
     }
@@ -82,13 +83,13 @@ public class AboutPagesTests
         var whatsNew = new WhatsNewViewModel(new ClientInfo(name, "1.2.3", "Test"));
 
         Assert.False(whatsNew.IsEmpty);
-        Assert.Equal("1.2.3", whatsNew.Version);
         Assert.Equal(
             json.RootElement.EnumerateArray().Select(e => e.GetProperty("changes").EnumerateArray().Select(c => c.GetString()!).ToList()),
             whatsNew.Days.Select(d => d.Changes.ToList()));
         var first = DateOnly.ParseExact(json.RootElement[0].GetProperty("date").GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         Assert.Equal(first.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture), whatsNew.Days[0].Date);
         Assert.Equal([true, .. Enumerable.Repeat(false, whatsNew.Days.Count - 1)], whatsNew.Days.Select(d => d.Newest));
+        Assert.Equal(string.Join("\n", whatsNew.Days[0].Changes.Select(c => "\u2022 " + c)), whatsNew.Days[0].Lines);
     }
 
     [Theory]
