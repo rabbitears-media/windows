@@ -104,7 +104,7 @@ export function LibraryScreen({ params }: { params: Params }) {
     const below = Math.min(i + COLUMNS, shown!.length - 1);
     const to = {
       left: i % COLUMNS ? i - 1 : -1,
-      right: (i + 1) % COLUMNS ? i + 1 : -1,
+      right: (i + 1) % COLUMNS && i + 1 < shown!.length ? i + 1 : -1,
       up: i - COLUMNS,
       // The nearest tile in the row below, which may be short.
       down: row(below) > row(i) ? below : -1,

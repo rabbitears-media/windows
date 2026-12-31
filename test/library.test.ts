@@ -313,6 +313,7 @@ describe("LibraryScreen", () => {
     });
     renderScreen(s.model, createElement(LibraryScreen, { params: { library: "movies" } }));
     await screen.findByRole("button", { name: "M0" });
+    return all;
   }
 
   it("keeps each tile as it was across the sort menu, a sort, a reversal and the filter", async () => {
@@ -331,6 +332,27 @@ describe("LibraryScreen", () => {
       expect(tiles).toEqual([]);
     } finally {
       updated.mockRestore();
+    }
+  });
+
+  it("raises no error on Right from the last tile of a short last row", async () => {
+    // Newest first, so M0 is the last of the 8: the second of the short row.
+    const all = await movies(8);
+    const lost: unknown[] = [];
+    const record = (e: unknown) => void lost.push(e);
+    process.on("unhandledRejection", record);
+    try {
+      await act(() => setFocus(`library-movie-${all[0].id}`));
+      await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("M0"));
+      await new Promise((r) => setTimeout(r, 100));
+      await act(
+        async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 39 })),
+      );
+      await act(async () => void window.dispatchEvent(new KeyboardEvent("keyup", { keyCode: 39 })));
+      await new Promise((r) => setTimeout(r, 100));
+      expect(lost).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", record);
     }
   });
 
