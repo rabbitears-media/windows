@@ -903,7 +903,7 @@ describe("failure", () => {
     expect(keys(calls).filter((k) => k === "POST /playback/sessions")).toHaveLength(1);
   });
 
-  it("stops and says where it went when another device takes the session in play", async () => {
+  it("names where it went when another device takes the session in play, and plays on until closed", async () => {
     let moved: (sessionId: string) => void = () => {};
     const off = vi.fn();
     const { c, video } = setup(
@@ -918,11 +918,12 @@ describe("failure", () => {
     moved("0190a000-0000-7000-8000-0000000000ff");
     await settle();
     expect(c.phase).toBe("playing");
+    expect(c.movedTo).toBeUndefined();
     moved(SESSION);
     await settle();
-    expect(c.phase).toBe("failed");
-    expect(c.error).toBe("Moved to Living Room");
-    expect(video.st.paused).toBe(true);
+    expect(c.movedTo).toBe("Living Room");
+    expect(c.phase).toBe("playing");
+    expect(c.error).toBeUndefined();
     await c.close();
     expect(off).toHaveBeenCalledOnce();
   });

@@ -87,6 +87,8 @@ export class PlayerController {
   line = "";
   /** The video played to its end with nothing to follow: the screen closes. */
   ended = false;
+  /** The device another one took the session in play to with Move here: the screen closes and says so. */
+  movedTo: string | undefined;
   /** What plays next, while the phase is up-next, with its place in the playlist or collection. */
   upNext: { title: string; line?: string } | undefined;
   /** The picture has started moving since the stream was attached. */
@@ -191,11 +193,13 @@ export class PlayerController {
     await this.begin();
   }
 
-  /** Another device took sessionId with Move here: the one in play stops and says where it went. */
+  /** Another device took sessionId with Move here: the one in play names where it went. */
   private async moved(sessionId: string) {
     if (this.stream?.sessionId !== sessionId) return;
     const to = await this.pb.movedTo();
-    this.failed(`Moved to ${to ?? "another device"}`);
+    if (this.phase === "closed") return;
+    this.movedTo = to ?? "another device";
+    this.changed();
   }
 
   private async begin() {

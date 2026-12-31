@@ -60,6 +60,7 @@ function world(
     fetch: vi.fn(async () => new Response("WEBVTT")),
     fail: vi.fn(),
     announce: vi.fn(),
+    tell: vi.fn(),
     onChange: (l: (changes: Change[]) => void) => (heard.add(l), () => heard.delete(l)),
   } as unknown as AppModel;
   const nav: Nav = { push: vi.fn(), back: vi.fn(), section: vi.fn() };
@@ -295,15 +296,18 @@ describe("PlayerPage", () => {
     expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
   });
 
-  it("stops and says where it went when another device takes the session with Move here", async () => {
-    const { view, announce } = world(
+  it("closes and tells where it went when another device takes the session with Move here", async () => {
+    const { view, announce, calls, nav, model } = world(
       { id: ITEM },
       { [`GET /playback/sessions/${SESSION}`]: { id: SESSION, movedToDeviceName: "Living Room" } },
     );
     await flush();
     act(() => announce({ id: ITEM, moved: SESSION }));
     await flush();
-    expect(view.getByRole("alert").textContent).toContain("Moved to Living Room");
+    expect(nav.back).toHaveBeenCalledOnce();
+    expect(model.tell).toHaveBeenCalledExactlyOnceWith("Moved to Living Room");
+    expect(calls.map((c) => c.key)).toContain(`DELETE /playback/sessions/${SESSION}`);
+    expect(view.queryByRole("alert")).toBeNull();
   });
 
   it("ends the session as the window closes, then lets the shell close it", async () => {

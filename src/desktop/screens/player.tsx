@@ -87,6 +87,12 @@ export function PlayerPage({ params }: { params: Params }) {
   useEffect(() => {
     if (ended) leave();
   }, [ended, leave]);
+  const movedTo = c.movedTo;
+  useEffect(() => {
+    if (movedTo === undefined) return;
+    leave();
+    model.tell(`Moved to ${movedTo}`);
+  }, [movedTo, leave, model]);
 
   useEffect(() => {
     const on = () => setFull(!!document.fullscreenElement);
