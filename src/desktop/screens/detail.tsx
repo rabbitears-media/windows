@@ -26,6 +26,7 @@ import { Captions, CircleCheck, Monitor, Play, RotateCcw, Sun, Volume2, Zap } fr
 import { useEffect, useState, type ReactNode } from "react";
 import {
   audioLabel,
+  audioPick,
   detailStep,
   episodeHeading,
   episodeLine,
@@ -44,6 +45,7 @@ import {
   withYear,
   type Detail,
   type MediaFile,
+  type Track,
 } from "../../shared/app/detail";
 import { stepOf } from "../../shared/app/home";
 import { yearOf } from "../../shared/app/library";
@@ -173,13 +175,11 @@ function WatchedButton({ step, onPress }: { step: WatchStep; onPress: () => void
 }
 
 /** The Audio, Subtitles, Video and File lines; File only where the page is not an episode's. */
-function Specs({ file, episode }: { file: MediaFile; episode: boolean }) {
-  const audio = file.tracks.filter((t) => t.kind === "audio");
-  const main = audio.find((t) => t.isDefault) ?? audio[0];
+function Specs({ file, audio, episode }: { file: MediaFile; audio?: Track; episode: boolean }) {
   const subs = file.tracks.filter((t) => t.kind === "subtitle");
   const name = file.path.split(/[\\/]/).pop();
   const rows: [string, string | undefined][] = [
-    ["Audio", main && audioLabel(main)],
+    ["Audio", audio && audioLabel(audio)],
     ["Subtitles", subs.length ? subtitles(subs) : undefined],
     ["Video", videoLine(file)],
     ["File", episode ? undefined : join(name, fileSize(file.sizeBytes))],
@@ -216,6 +216,8 @@ function PlayableDetail({ d }: { d: Detail }) {
   const minutes = item.metadata?.runtimeMinutes;
   const heading = playableHeading(d);
   const file = playFile(d, editionId);
+  const [audioPicked, pickAudio] = useState<string>();
+  const audio = audioPick(file, audioPicked);
   const verdict = usePlayability(item.id);
   return (
     <>
@@ -235,7 +237,9 @@ function PlayableDetail({ d }: { d: Detail }) {
           <div className="detail-actions">
             <button
               className="primary"
-              onClick={() => play.request(resumeOrStart(item.id, resuming, editionId))}
+              onClick={() =>
+                play.request(resumeOrStart(item.id, resuming, editionId, audio.audioTrackId))
+              }
             >
               <Svg svg={Play} size={14} />
               {resuming ? "Resume" : "Play"}
@@ -245,7 +249,9 @@ function PlayableDetail({ d }: { d: Detail }) {
                 className="square"
                 aria-label="Start over"
                 title="Start over"
-                onClick={() => play.request(resumeOrStart(item.id, false, editionId))}
+                onClick={() =>
+                  play.request(resumeOrStart(item.id, false, editionId, audio.audioTrackId))
+                }
               >
                 <Svg svg={RotateCcw} size={16} />
               </button>
@@ -259,12 +265,25 @@ function PlayableDetail({ d }: { d: Detail }) {
                 ))}
               </select>
             ) : null}
+            {audio.tracks.length && audio.shown ? (
+              <select
+                aria-label="Audio"
+                value={audio.shown.id}
+                onChange={(e) => pickAudio(e.target.value)}
+              >
+                {audio.tracks.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {audioLabel(t)}
+                  </option>
+                ))}
+              </select>
+            ) : null}
             <WatchedButton step={stepOf(state, minutes)} onPress={markWatched} />
           </div>
           {item.metadata?.overview ? <p className="overview">{item.metadata.overview}</p> : null}
         </div>
       </div>
-      {file ? <Specs file={file} episode={episode} /> : null}
+      {file ? <Specs file={file} audio={audio.shown} episode={episode} /> : null}
       {!episode
         ? (d.related?.collections ?? []).map((r) => (
             <Shelf key={r.collection.id} title={r.collection.name}>

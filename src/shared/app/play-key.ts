@@ -31,8 +31,13 @@ export interface PlayRequest {
   collectionId?: string;
 }
 
-export const resumeOrStart = (id: string, resumes: boolean, editionId?: string): PlayRequest =>
-  resumes ? { id, editionId } : { id, positionMs: 0, editionId };
+export const resumeOrStart = (
+  id: string,
+  resumes: boolean,
+  editionId?: string,
+  audioTrackId?: string,
+): PlayRequest =>
+  resumes ? { id, editionId, audioTrackId } : { id, positionMs: 0, editionId, audioTrackId };
 
 /** The edition a saved position belongs to; a Resume or Start over plays that one. */
 export const savedEdition = (w?: WatchState) => (inProgress(w) ? w?.editionId : undefined);

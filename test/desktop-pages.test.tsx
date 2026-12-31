@@ -339,6 +339,66 @@ describe("DetailPage edition choice", () => {
   });
 });
 
+describe("DetailPage audio choice", () => {
+  const audio = (id: string, language: string, channels: number, isDefault: boolean) => ({
+    id,
+    streamIndex: 1,
+    kind: "audio" as const,
+    codec: "aac",
+    language,
+    channels,
+    isDefault,
+    forced: false,
+    isForced: false,
+  });
+
+  async function movieOf(tracks: ReturnType<typeof audio>[]) {
+    const movie = item("movie", {
+      parsedTitle: "Sprite Fright",
+      editions: [
+        {
+          id: "e1",
+          name: "Theatrical",
+          isDefault: true,
+          copies: [{ mediaFileId: "f1", quality: "1080p" }],
+        },
+      ],
+    });
+    const { model } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([
+        { id: "f1", path: "/m/a.mkv", sizeBytes: 1e9, tracks, chapters: [] },
+      ]),
+    });
+    return { movie, ...show(model, <DetailPage params={{ id: movie.id }} />) };
+  }
+
+  it("plays the audio track picked, the file's default shown until one is", async () => {
+    const { movie, pushes } = await movieOf([
+      audio("a1", "eng", 6, true),
+      audio("a2", "fra", 2, false),
+    ]);
+    const picker = (await screen.findByRole("combobox", { name: "Audio" })) as HTMLSelectElement;
+    expect(picker.value).toBe("a1");
+    expect([...picker.options].map((o) => o.text)).toEqual(["English · 5.1", "French · Stereo"]);
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    fireEvent.change(picker, { target: { value: "a2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    expect(pushes).toEqual([
+      { route: "player", params: { id: movie.id, positionMs: "0" } },
+      { route: "player", params: { id: movie.id, positionMs: "0", audio: "a2" } },
+    ]);
+  });
+
+  it("offers no choice for a file of one audio track", async () => {
+    await movieOf([audio("a1", "eng", 6, true)]);
+    await screen.findByRole("button", { name: "Play" });
+    expect(screen.queryByRole("combobox", { name: "Audio" })).toBeNull();
+  });
+});
+
 describe("DetailPage playability", () => {
   it("says how this device would play the title, as the Mac's detail page does", async () => {
     const movie = item("movie", { parsedTitle: "Sprite Fright" });

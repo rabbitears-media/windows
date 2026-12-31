@@ -35,6 +35,7 @@ import {
 } from "react";
 import {
   audioLabel,
+  audioPick,
   detailStep,
   episodeHeading,
   episodeLine,
@@ -53,6 +54,7 @@ import {
   withYear,
   type Detail,
   type MediaFile,
+  type Track,
 } from "../../shared/app/detail";
 import { stepOf } from "../../shared/app/home";
 import { yearOf } from "../../shared/app/library";
@@ -189,15 +191,18 @@ function Header(p: {
 }
 
 /** The Audio, Subtitles, Video and File lines under a page's overview; File only where the page is not an episode's. */
-function Specs(p: { file: MediaFile; episode: boolean; verdict?: Schemas["Verdict"] }) {
+function Specs(p: {
+  file: MediaFile;
+  audio?: Track;
+  episode: boolean;
+  verdict?: Schemas["Verdict"];
+}) {
   const { file, episode } = p;
-  const audio = file.tracks.filter((t) => t.kind === "audio");
-  const main = audio.find((t) => t.isDefault) ?? audio[0];
   const subs = file.tracks.filter((t) => t.kind === "subtitle");
   const video = videoLine(file);
   const how = p.verdict && VERDICT[p.verdict];
   const rows: [string, string | undefined][] = [
-    ["Audio", main && audioLabel(main)],
+    ["Audio", p.audio && audioLabel(p.audio)],
     ["Subtitles", subs.length ? subtitles(subs) : undefined],
     ["Video", video && join(video, how && `${how} on this device`)],
     ["File", episode ? undefined : fileSize(file.sizeBytes)],
@@ -243,10 +248,12 @@ function PlayableDetail({ d }: { d: Detail }) {
   const editionId = eds.length > 1 ? (picked ?? preselect(eds, state).id) : savedEdition(state);
   const resuming = resumes(eds, state, editionId);
   const minutes = item.metadata?.runtimeMinutes;
-  // No position resumes from the server's watch state.
-  const start = () => play.request(resumeOrStart(item.id, resuming, editionId));
   const heading = playableHeading(d);
   const file = playFile(d, editionId);
+  const [audioPicked, pickAudio] = useState<string>();
+  const audio = audioPick(file, audioPicked);
+  // No position resumes from the server's watch state.
+  const start = () => play.request(resumeOrStart(item.id, resuming, editionId, audio.audioTrackId));
   const verdict = usePlayability(item.id);
   const { page, toTop } = usePageTop();
   return (
@@ -277,7 +284,9 @@ function PlayableDetail({ d }: { d: Detail }) {
                   <HeaderButton
                     icon="rotate-ccw"
                     title="Start over"
-                    onPress={() => play.request(resumeOrStart(item.id, false, editionId))}
+                    onPress={() =>
+                      play.request(resumeOrStart(item.id, false, editionId, audio.audioTrackId))
+                    }
                   />
                 ) : null}
                 {eds.length > 1 && editionId ? (
@@ -290,12 +299,25 @@ function PlayableDetail({ d }: { d: Detail }) {
                     pick={pick}
                   />
                 ) : null}
+                {audio.tracks.length && audio.shown ? (
+                  <Choice
+                    label="Audio"
+                    focusKey="detail-audio"
+                    icon="volume-2"
+                    value={audio.shown.id}
+                    shown={audioLabel(audio.shown)}
+                    options={audio.tracks.map((t) => ({ key: t.id, title: audioLabel(t) }))}
+                    pick={pickAudio}
+                  />
+                ) : null}
                 <WatchedButton step={stepOf(state, minutes)} onPress={markWatched} />
               </FocusGroup>
               {item.metadata?.overview ? (
                 <p className="detail-overview">{item.metadata.overview}</p>
               ) : null}
-              {file ? <Specs file={file} episode={episode} verdict={verdict} /> : null}
+              {file ? (
+                <Specs file={file} audio={audio.shown} episode={episode} verdict={verdict} />
+              ) : null}
             </div>
           </div>
           {!episode

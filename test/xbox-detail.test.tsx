@@ -1,4 +1,4 @@
-// A movie's Xbox details page: its Edition pick beside Play, as tvOS's.
+// A movie's Xbox details page: its Edition and Audio picks beside Play, as tvOS's.
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { DetailScreen } from "../src/xbox/screens/detail";
@@ -14,16 +14,31 @@ const cut = (name: string, isDefault: boolean, id: string) => ({
   copies: [{ mediaFileId: `f-${id}`, quality: "1080p" }],
 });
 
+const audio = (id: string, language: string, channels: number, isDefault: boolean) => ({
+  id,
+  streamIndex: 1,
+  kind: "audio" as const,
+  codec: "aac",
+  language,
+  channels,
+  isDefault,
+  forced: false,
+  isForced: false,
+});
+
 async function movieOf(
   editions: ReturnType<typeof cut>[],
   saved?: { positionMs: number; editionId: string },
+  files: { id: string; tracks: ReturnType<typeof audio>[] }[] = [],
 ) {
   const movie = item("movie", { parsedTitle: "Sprite Fright", editions });
   const { model } = await browsing({
     [`GET /items/${movie.id}`]: movie,
     [`GET ${STATES}/${movie.id}`]: saved ? state(movie.id, saved) : () => notFound(),
     [`GET /items/${movie.id}/related`]: { collections: [] },
-    "GET /media-files": page([]),
+    "GET /media-files": page(
+      files.map((f) => ({ ...f, path: `/m/${f.id}.mkv`, sizeBytes: 1e9, chapters: [] })),
+    ),
   });
   return { movie, ...renderScreen(model, <DetailScreen params={{ id: movie.id }} />) };
 }
@@ -60,5 +75,40 @@ describe("DetailScreen edition choice", () => {
     await movieOf([cut("Theatrical", true, "e1")]);
     await screen.findByRole("button", { name: "Play" });
     expect(screen.queryByRole("button", { name: "Edition" })).toBeNull();
+  });
+});
+
+describe("DetailScreen audio choice", () => {
+  it("plays the audio track picked from the chosen edition's file, its default shown until one is", async () => {
+    const { movie, pushes } = await movieOf(
+      [cut("Theatrical", true, "e1"), cut("Extended", false, "e2")],
+      undefined,
+      [
+        { id: "f-e1", tracks: [audio("a1", "eng", 6, true), audio("a2", "fra", 2, false)] },
+        { id: "f-e2", tracks: [audio("b1", "eng", 2, true), audio("b2", "deu", 6, false)] },
+      ],
+    );
+    const pick = await screen.findByRole("button", { name: "Audio" });
+    expect(pick.textContent?.trim()).toBe("English · 5.1");
+    press("Audio");
+    press("French · Stereo");
+    expect(pick.textContent?.trim()).toBe("French · Stereo");
+    press("Play");
+    press("Edition");
+    press("Extended · 2h · 1080p");
+    expect(pick.textContent?.trim()).toBe("English · Stereo");
+    press("Play");
+    expect(pushes).toEqual([
+      { route: "player", params: { id: movie.id, positionMs: "0", edition: "e1", audio: "a2" } },
+      { route: "player", params: { id: movie.id, positionMs: "0", edition: "e2" } },
+    ]);
+  });
+
+  it("offers no choice for a file of one audio track", async () => {
+    await movieOf([cut("Theatrical", true, "e1")], undefined, [
+      { id: "f-e1", tracks: [audio("a1", "eng", 6, true)] },
+    ]);
+    await screen.findByRole("button", { name: "Play" });
+    expect(screen.queryByRole("button", { name: "Audio" })).toBeNull();
   });
 });

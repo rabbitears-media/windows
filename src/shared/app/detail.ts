@@ -257,6 +257,21 @@ export function playFile(
   );
 }
 
+/**
+ * The audio tracks of the file Play uses that a play may pick from, none unless it has two or
+ * more; the one the page names, picked or else the file's default; and the pick a play sends, none
+ * for a track of another file.
+ */
+export function audioPick(f: MediaFile | undefined, picked?: string) {
+  const tracks = f?.tracks.filter((t) => t.kind === "audio") ?? [];
+  const pick = tracks.find((t) => t.id === picked);
+  return {
+    tracks: tracks.length > 1 ? tracks : [],
+    shown: pick ?? tracks.find((t) => t.isDefault) ?? tracks[0],
+    audioTrackId: pick?.id,
+  };
+}
+
 const CHANNELS: Record<number, string> = { 1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1" };
 
 /** `English · 5.1`; a track with no language shows only its sound. */
