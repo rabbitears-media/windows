@@ -174,7 +174,7 @@ export class Playback {
    * Ends the session, recording positionMs as its final position when given. Nothing starts again
    * after; a session already ended is not ended twice.
    */
-  async end(positionMs?: number, keepalive = false) {
+  async end(positionMs?: number) {
     this.closed = true;
     const id = this.stream?.sessionId;
     if (!id || id === this.endedId) return;
@@ -182,7 +182,6 @@ export class Playback {
     const query = positionMs === undefined ? {} : { positionMs: at(positionMs) };
     await this.api.DELETE("/playback/sessions/{sessionId}", {
       params: { path: { sessionId: id }, query },
-      keepalive,
     });
   }
 }
