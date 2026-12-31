@@ -323,7 +323,8 @@ function TabButton(p: {
 
 function ProfileButton() {
   const model = useModel();
-  const { ref: fref, focused } = useFocusRef({ onPress: () => model.switchProfile() });
+  const press = () => void model.switchProfile();
+  const { ref: fref, focused } = useFocusRef({ onPress: press });
   return (
     <div
       ref={fref}
@@ -331,6 +332,7 @@ function ProfileButton() {
       role="button"
       aria-label={`Profile: ${model.profile!.name}`}
       className={"profile-button" + (focused ? " focused" : "")}
+      onClick={press}
     >
       <Face profile={model.profile!} size={80} />
     </div>

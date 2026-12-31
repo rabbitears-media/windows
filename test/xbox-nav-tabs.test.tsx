@@ -52,6 +52,7 @@ async function shell() {
   );
   await act(() => setFocus("tab-home"));
   expect(mounts).toEqual(["home"]);
+  return model;
 }
 
 const selected = () =>
@@ -122,5 +123,13 @@ describe("the profile button", () => {
   it("is named for the active profile", async () => {
     await shell();
     expect(screen.getByRole("button", { name: "Profile: Avery" })).toBeTruthy();
+  });
+
+  it("opens Who's watching on a click, as A does", async () => {
+    const model = await shell();
+    await act(
+      async () => void fireEvent.click(screen.getByRole("button", { name: "Profile: Avery" })),
+    );
+    expect(model.phase.kind).toBe("who");
   });
 });
