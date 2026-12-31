@@ -35,6 +35,16 @@ describe("a card's play button", () => {
     expect(play.some((r) => /opacity:\s*1;/.test(r.body))).toBe(true);
     expect(play.filter(blurred)).toEqual([]);
   });
+
+  it("takes a click or tap only where it shows, so a tap on unrevealed art opens the title", () => {
+    const takes = (r: { body: string }) => /pointer-events:\s*auto;/.test(r.body);
+    const play = rules.filter(isPlay);
+    const hidden = play.filter((r) => /opacity:\s*0;/.test(r.body));
+    const shown = play.filter((r) => /opacity:\s*1;/.test(r.body));
+    expect(hidden.every((r) => /pointer-events:\s*none;/.test(r.body))).toBe(true);
+    expect(shown.every(takes)).toBe(true);
+    expect(noHover.filter(isPlay).every(takes)).toBe(true);
+  });
 });
 
 describe("the player's Play button", () => {

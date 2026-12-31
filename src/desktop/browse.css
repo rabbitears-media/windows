@@ -345,7 +345,7 @@ select:focus-visible,
 }
 
 .tile-play {
-  pointer-events: auto;
+  pointer-events: none;
   width: 44px;
   height: 44px;
   padding: 0;
@@ -363,12 +363,13 @@ select:focus-visible,
   color: #000;
 }
 
-/* Blurred only while shown, as a backdrop filter may be drawn even at opacity 0. */
+/* Clickable and blurred only while shown: opacity 0 still takes hits and may draw a backdrop filter. */
 .tile:hover .tile-play,
 .tile:focus-within .tile-play,
 .tile.plays .tile-play,
 .episode:hover .tile-play,
 .episode:focus-within .tile-play {
+  pointer-events: auto;
   opacity: 1;
   backdrop-filter: blur(6px);
 }
@@ -1042,6 +1043,7 @@ option {
 /* A touch screen: no hover to reveal the play buttons, and fingers for pointers. */
 @media (hover: none) {
   .tile-play {
+    pointer-events: auto;
     opacity: 1;
   }
 }
