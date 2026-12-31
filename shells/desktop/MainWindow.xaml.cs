@@ -66,18 +66,36 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
 
         presenter = (OverlappedPresenter)AppWindow.Presenter;
-        var scale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
-        presenter.PreferredMinimumWidth = (int)(MinimumWidth * scale);
-        presenter.PreferredMinimumHeight = (int)(MinimumHeight * scale);
+        var scale = ApplyMinimumSize();
         placement = new WindowPlacement(AppWindow, presenter);
         if (!placement.Restore())
             CenterOnPrimaryDisplay(scale);
+        // Restoring may have moved the window to a display of another scale.
+        ApplyMinimumSize();
         AppWindow.Closing += OnClosing;
-        AppWindow.Changed += (_, _) => HideWhileMinimized();
+        AppWindow.Changed += (_, _) =>
+        {
+            HideWhileMinimized();
+            ApplyMinimumSize();
+        };
 
         // Mica shows through until the page paints.
         WebView.DefaultBackgroundColor = Colors.Transparent;
         _ = StartAsync();
+    }
+
+    // The presenter's minimum is in physical pixels and does not follow the window to a display of
+    // another scale, so it is set again whenever the window changes, which includes a move between displays.
+    private double ApplyMinimumSize()
+    {
+        var scale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
+        var width = (int)(MinimumWidth * scale);
+        var height = (int)(MinimumHeight * scale);
+        if (presenter.PreferredMinimumWidth != width)
+            presenter.PreferredMinimumWidth = width;
+        if (presenter.PreferredMinimumHeight != height)
+            presenter.PreferredMinimumHeight = height;
+        return scale;
     }
 
     // A minimized window, full-screen or not, is restored, as Activate alone leaves it minimized.
