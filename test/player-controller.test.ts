@@ -299,6 +299,8 @@ describe("subtitles", () => {
             tracks: [
               { id: "full", kind: "subtitle", forced: false, language: "eng" },
               { id: "frc", kind: "subtitle", forced: true, language: "eng" },
+              // A server before 0.55.1 sends only isForced.
+              { id: "old", kind: "subtitle", isForced: true, language: "eng" },
               { id: "aud", kind: "audio", forced: false },
             ],
           }),

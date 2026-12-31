@@ -700,7 +700,9 @@ export class PlayerController {
       this.o.api.GET("/media-files/{mediaFileId}", { params: { path: { mediaFileId } } }),
     ).catch((e) => this.o.report("player.tracks", e));
     if (!file || this.stream?.mediaFileId !== mediaFileId) return;
-    this.subtitleTracks = file.tracks.filter((t) => t.kind === "subtitle" && !t.forced);
+    this.subtitleTracks = file.tracks.filter(
+      (t) => t.kind === "subtitle" && !(t.forced ?? t.isForced),
+    );
     this.fileMs = file.durationMs;
     // A Watch together is not played here, so auto always skips.
     this.skips = new Skips(
