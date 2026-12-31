@@ -67,8 +67,8 @@ export function Shell() {
       .then((libs) => live && setKinds(new Set(libs.items.map((l) => l.kind))))
       .catch((e) => {
         model.fail("shell.libraries", e);
-        // Unknown, so every library tab shows, and its screen says it failed, with Try again.
-        if (live) setKinds(new Set(TABS.flatMap((t) => t.library ?? [])));
+        // Unknown before any read, so every library tab shows, and its screen says it failed, with Try again.
+        if (live) setKinds((k) => k ?? new Set(TABS.flatMap((t) => t.library ?? [])));
       });
     return () => {
       live = false;
