@@ -120,4 +120,14 @@ public class AddToStationViewModelTests
         Assert.Equal(Id(902), Body(server).GetProperty("editionId").GetString());
         Assert.Equal((false, true), (vm.AsksEdition, vm.AsksReschedule));
     }
+
+    [Fact]
+    public void NewStationOpensTheEditorMadeForTheTitle()
+    {
+        var server = new FakeServer();
+        var signedIn = server.SignIn(Adult());
+        var trail = new Trail(signedIn);
+        new AddToStationViewModel(signedIn, PlaylistKind.Movies, P(50), editionId: P(901)).NewStationCommand.Execute(null);
+        Assert.Equal(new StationEditRoute(null, new AddTarget(PlaylistKind.Movies, P(50), EditionId: P(901))), Assert.Single(trail.Routes));
+    }
 }

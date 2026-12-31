@@ -81,6 +81,10 @@ public sealed partial class AddToStationViewModel : ScreenViewModel
     [RelayCommand]
     private Task AddAsync(StationChoice station) => Run(() => AddToAsync(station));
 
+    /// <summary>New station…: the station editor, made for the title, which goes in once the station is made.</summary>
+    [RelayCommand]
+    private void NewStation() => signedIn.Navigator.Go(new StationEditRoute(null, target));
+
     /// <summary>Adds the title as the edition picked to the station it was meant for.</summary>
     [RelayCommand]
     private Task ChooseEditionAsync(EditionChoice edition) => Run(async () =>

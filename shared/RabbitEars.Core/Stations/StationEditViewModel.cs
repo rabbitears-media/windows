@@ -75,7 +75,8 @@ internal static class Clock
 /// <summary>
 /// The station editor: a new station, or its owner's changes. The kind is chosen once, when the
 /// station is made. Saving an edit asks <see cref="StationText.RescheduleQuestion"/> (see
-/// <see cref="AsksReschedule"/>); making one opens it.
+/// <see cref="AsksReschedule"/>); making one opens it, or, made for what the route adds, puts that in
+/// it and closes, asking "Which edition?" first (<see cref="AsksEdition"/>) when the server will not choose.
 /// </summary>
 public sealed partial class StationEditViewModel : ScreenViewModel
 {
@@ -89,13 +90,17 @@ public sealed partial class StationEditViewModel : ScreenViewModel
     private readonly SignedIn signedIn;
     private readonly Guid? id;
     private Station? station;
+    private AddTarget? adds;
+    private Station? made;
 
     public StationEditViewModel(SignedIn signedIn, StationEditRoute route)
     {
         this.signedIn = signedIn;
         id = route.StationId;
+        adds = id is null ? route.Adds : null;
         Days = [.. Enum.GetValues<Weekday>().Select(d => new DayChoice(d))];
-        Timing = DefaultTiming(PlaylistKind.Movies);
+        Kind = adds?.Kind ?? PlaylistKind.Movies;
+        Timing = DefaultTiming(Kind);
     }
 
     public static IReadOnlyList<Choice<PlaylistKind>> Kinds { get; } =
@@ -185,12 +190,20 @@ public sealed partial class StationEditViewModel : ScreenViewModel
     [ObservableProperty]
     public partial bool AsksReschedule { get; private set; }
 
+    /// <summary>The editions to pick from while <see cref="AsksEdition"/>.</summary>
+    public ObservableCollection<EditionChoice> Editions { get; } = [];
+
+    /// <summary>The station is made and "Which edition?" is asked of what it was made for: show <see cref="Editions"/>; <see cref="ChooseEditionCommand"/> puts it in and closes.</summary>
+    [ObservableProperty]
+    public partial bool AsksEdition { get; private set; }
+
     /// <summary>"Delete “Name”?" for the page's confirmation, which shows <see cref="DeleteMessage"/>.</summary>
     public string DeleteQuestion => $"Delete “{station?.Name}”?";
 
     public bool CanDelete => !IsNew && station?.Mine == true && !Busy;
 
-    public bool CanSave => !string.IsNullOrWhiteSpace(Name) && !Busy && signedIn.IsAdult();
+    /// <summary>False once a new station is made, so another Save never makes a second one.</summary>
+    public bool CanSave => !string.IsNullOrWhiteSpace(Name) && !Busy && made is null && signedIn.IsAdult();
 
     partial void OnNameChanged(string value) => OnPropertyChanged(nameof(CanSave));
 
@@ -290,9 +303,15 @@ public sealed partial class StationEditViewModel : ScreenViewModel
             }
             else
             {
-                var made = await signedIn.Api.Stations.PostAsync(input, cancellationToken: cancel);
-                signedIn.Navigator.Back();
-                if (made?.Id is { } madeId) signedIn.Navigator.Go(new StationRoute(madeId));
+                var created = await signedIn.Api.Stations.PostAsync(input, cancellationToken: cancel);
+                if (adds is null)
+                {
+                    signedIn.Navigator.Back();
+                    if (created?.Id is { } madeId) signedIn.Navigator.Go(new StationRoute(madeId));
+                    return;
+                }
+                made = created ?? throw new InvalidOperationException("The server sent no station.");
+                await AddMadeAsync();
             }
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -303,6 +322,40 @@ public sealed partial class StationEditViewModel : ScreenViewModel
         {
             Busy = false;
         }
+    }
+
+    /// <summary>Puts what the new station was made for in it as the edition picked, and closes.</summary>
+    [RelayCommand]
+    private async Task ChooseEditionAsync(EditionChoice edition)
+    {
+        if (adds is null || made is null) return;
+        adds = adds with { EditionId = edition.Id };
+        AsksEdition = false;
+        Busy = true;
+        try
+        {
+            await AddMadeAsync();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            FormError = Describe(e);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task AddMadeAsync()
+    {
+        var playlist = made?.PlaylistId ?? throw new InvalidOperationException("The server sent no station playlist.");
+        if (await EntryAdd.AddAsync(signedIn, playlist, adds!) is { } editions)
+        {
+            Editions.Patch(editions, e => e.Id);
+            AsksEdition = true;
+            return;
+        }
+        signedIn.Navigator.Back();
     }
 
     /// <summary>The answer to the reschedule question: Now asks the server to rebuild the schedule, Later does nothing; either way the editor closes.</summary>
