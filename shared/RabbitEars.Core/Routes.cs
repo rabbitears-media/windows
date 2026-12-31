@@ -71,6 +71,9 @@ public sealed record PlayRequest(Guid ItemId)
     /// <summary>An edition of the item; null plays the default.</summary>
     public Guid? EditionId { get; init; }
 
+    /// <summary>An audio track of the edition's file, picked on details; null plays the file's default and lets the server pick the copy.</summary>
+    public Guid? AudioTrackId { get; init; }
+
     /// <summary>Where to start; null resumes from the profile's watch state, 0 starts over.</summary>
     public long? PositionMs { get; init; }
 

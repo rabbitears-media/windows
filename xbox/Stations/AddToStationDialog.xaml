@@ -1,0 +1,83 @@
+<ContentDialog
+    x:Class="RabbitEars.Xbox.AddToStationDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:RabbitEars.Ui"
+    xmlns:local="using:RabbitEars.Xbox"
+    xmlns:playlists="using:RabbitEars.Core.Playlists"
+    xmlns:stations="using:RabbitEars.Core.Stations"
+    Title="Add to station"
+    CloseButtonText="Close"
+    FontSize="26">
+    <ContentDialog.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <local:BrowseStyles />
+            </ResourceDictionary.MergedDictionaries>
+            <DataTemplate x:Key="StationTemplate" x:DataType="stations:StationChoice">
+                <StackPanel Padding="0,8">
+                    <TextBlock FontSize="30" FontWeight="SemiBold" Text="{x:Bind Name}" />
+                    <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="{x:Bind VisibilityLabel}" />
+                </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:Key="EditionTemplate" x:DataType="playlists:EditionChoice">
+                <TextBlock Padding="0,8" FontSize="28" Text="{x:Bind Label}" TextWrapping="Wrap" />
+            </DataTemplate>
+        </ResourceDictionary>
+    </ContentDialog.Resources>
+    <Grid MinWidth="800" MaxHeight="720" XYFocusKeyboardNavigation="Enabled">
+        <ProgressRing
+            Width="64"
+            Height="64"
+            HorizontalAlignment="Center"
+            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+            Visibility="{x:Bind ui:Show.If(ViewModel.IsLoading), Mode=OneWay}" />
+        <StackPanel Spacing="16" Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+            <TextBlock Style="{StaticResource ErrorText}" Text="{x:Bind ViewModel.Error, Mode=OneWay}" />
+            <Button Command="{x:Bind ui:ScreenState.Retry(ViewModel)}" Content="Retry" Style="{StaticResource TvButton}" />
+        </StackPanel>
+        <ScrollViewer Visibility="{x:Bind ui:ScreenState.Ready(ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}">
+            <StackPanel Spacing="16">
+                <StackPanel Spacing="16" Visibility="{x:Bind ChoosesStation(ViewModel.AsksEdition, ViewModel.AsksReschedule), Mode=OneWay}">
+                    <TextBlock Style="{StaticResource LineText}" Text="No stations yet." Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Stations.Count), Mode=OneWay}" />
+                    <ListView
+                        IsItemClickEnabled="True"
+                        ItemClick="OnStation"
+                        ItemContainerStyle="{StaticResource RowItem}"
+                        ItemTemplate="{StaticResource StationTemplate}"
+                        ItemsSource="{x:Bind ViewModel.Stations}"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectionMode="None" />
+                </StackPanel>
+                <StackPanel Spacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.AsksEdition), Mode=OneWay}">
+                    <TextBlock Style="{StaticResource HeadingText}" Text="Which edition?" />
+                    <ListView
+                        IsItemClickEnabled="True"
+                        ItemClick="OnEdition"
+                        ItemContainerStyle="{StaticResource RowItem}"
+                        ItemTemplate="{StaticResource EditionTemplate}"
+                        ItemsSource="{x:Bind ViewModel.Editions}"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectionMode="None" />
+                </StackPanel>
+                <StackPanel Spacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.AsksReschedule), Mode=OneWay}">
+                    <TextBlock Style="{StaticResource LineText}" Text="{x:Bind ViewModel.Message, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource HeadingText}" Text="{x:Bind RescheduleQuestion}" />
+                    <TextBlock Style="{StaticResource LineText}" Text="{x:Bind RescheduleAnswers}" />
+                    <StackPanel Orientation="Horizontal" Spacing="16" XYFocusKeyboardNavigation="Enabled">
+                        <Button
+                            x:Name="Now"
+                            Command="{x:Bind ViewModel.RescheduleNowCommand}"
+                            Content="Now"
+                            Style="{StaticResource PrimaryButton}" />
+                        <Button Command="{x:Bind ViewModel.RescheduleLaterCommand}" Content="Later" Style="{StaticResource TvButton}" />
+                    </StackPanel>
+                </StackPanel>
+                <TextBlock
+                    Style="{StaticResource ErrorText}"
+                    Text="{x:Bind ViewModel.AddError, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Text(ViewModel.AddError), Mode=OneWay}" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</ContentDialog>

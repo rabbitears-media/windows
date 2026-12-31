@@ -84,6 +84,61 @@ public class ItemViewModelTests
     }
 
     [Fact]
+    public async Task AudioOffersTheTracksOfTheChosenEditionsFileAndPlaySendsOnlyAPick()
+    {
+        const string cuts = """
+            "editions":[{"id":"01a2c383-0000-7000-8000-000000000701","name":"Theatrical","isDefault":true,"copies":[{"mediaFileId":"01a2c383-0000-7000-8000-000000000801"}]},
+            {"id":"01a2c383-0000-7000-8000-000000000702","name":"Director’s Cut","copies":[{"mediaFileId":"01a2c383-0000-7000-8000-000000000802"}]}]
+            """;
+        const string files = """
+            {"items":[
+             {"id":"01a2c383-0000-7000-8000-000000000802","tracks":[{"id":"01a2c383-0000-7000-8000-000000000813","kind":"audio","streamIndex":1,"language":"eng","channels":2}]},
+             {"id":"01a2c383-0000-7000-8000-000000000801","tracks":[
+               {"id":"01a2c383-0000-7000-8000-000000000810","kind":"video","streamIndex":0},
+               {"id":"01a2c383-0000-7000-8000-000000000812","kind":"audio","streamIndex":2,"language":"fra","channels":2},
+               {"id":"01a2c383-0000-7000-8000-000000000811","kind":"audio","streamIndex":1,"language":"eng","channels":6,"isDefault":true},
+               {"id":"01a2c383-0000-7000-8000-000000000814","kind":"subtitle","streamIndex":3,"language":"eng"}]}]}
+            """;
+        var server = Server(10, B.Movie(10, "Lantern", 2001, 100, cuts)).Json("GET", "/media-files", files);
+        var (vm, routes, _) = Open(server, 10);
+        await vm.AppearAsync();
+
+        Assert.Contains("itemId=" + B.Id(10), server.Sent("GET", "/media-files")[0].Query);
+        Assert.True(vm.HasAudioChoices);
+        Assert.Equal(["English · 5.1", "French · Stereo"], vm.AudioTracks.Select(a => a.Label));
+        Assert.Equal(B.Id(811), vm.SelectedAudio!.Id);
+        vm.PlayCommand.Execute(null);
+        Assert.Null(Assert.IsType<PlayerRoute>(routes[^1]).Request.AudioTrackId);
+
+        vm.SelectedAudio = vm.AudioTracks[1];
+        vm.PlayCommand.Execute(null);
+        Assert.Equal(B.Id(812), Assert.IsType<PlayerRoute>(routes[^1]).Request.AudioTrackId);
+
+        // A pick names a track of one edition's file: another edition drops it.
+        vm.SelectedEdition = vm.Editions[1];
+        Assert.False(vm.HasAudioChoices);
+        Assert.Empty(vm.AudioTracks);
+        vm.PlayCommand.Execute(null);
+        var cut = Assert.IsType<PlayerRoute>(routes[^1]).Request;
+        Assert.Equal((Directors, (Guid?)null), (cut.EditionId, cut.AudioTrackId));
+        vm.SelectedEdition = vm.Editions[0];
+        Assert.Equal(B.Id(811), vm.SelectedAudio!.Id);
+        vm.PlayCommand.Execute(null);
+        Assert.Null(Assert.IsType<PlayerRoute>(routes[^1]).Request.AudioTrackId);
+    }
+
+    [Fact]
+    public async Task AFileListThatCannotBeReadOffersNoAudio()
+    {
+        var server = Server(10, B.Movie(10, "Lantern")).On("GET", "/media-files", _ => FakeServer.Refusal(500, "internal"));
+        var (vm, _, _) = Open(server, 10);
+        await vm.AppearAsync();
+        Assert.Null(vm.Error);
+        Assert.Equal("Lantern", vm.Title);
+        Assert.False(vm.HasAudioChoices);
+    }
+
+    [Fact]
     public async Task AMovieWithNoFileCannotPlay()
     {
         var (vm, _, _) = Open(Server(10, B.Movie(10, "Gone", extra: """ "unavailable":true """)), 10);

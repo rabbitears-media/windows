@@ -1,6 +1,7 @@
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Stations;
 using RabbitEars.Ui;
 using Windows.UI.Xaml;
 
@@ -24,5 +25,12 @@ public sealed partial class CollectionPage : ScreenPage
         if (App.Session.SignedIn is not { } signedIn) return;
         var add = new AddToPlaylistViewModel(signedIn, PlaylistKind.Movies, collectionId: ViewModel.CollectionId);
         await new AddToPlaylistDialog(add).ShowAsync();
+    }
+
+    private async void OnAddToStation(object sender, RoutedEventArgs e)
+    {
+        if (App.Session.SignedIn is not { } signedIn) return;
+        var add = new AddToStationViewModel(signedIn, PlaylistKind.Movies, collectionId: ViewModel.CollectionId);
+        await new AddToStationDialog(add).ShowAsync();
     }
 }

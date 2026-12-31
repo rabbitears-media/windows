@@ -49,6 +49,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     public PlayerViewModel(SignedIn signedIn, PlayerRoute route) : base(signedIn)
     {
         request = route.Request;
+        AudioTrackId = request.AudioTrackId;
         if (request.WatchTogetherId is { } id) Together = new WatchTogetherSync(signedIn, id, this);
     }
 

@@ -276,6 +276,26 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task TheAudioPickedOnDetailsIsSentAtTheStartAndPlayedOverTheProfilesLanguage()
+    {
+        var server = Server(Stream(kind: "file"));
+        var player = new FakePlayer();
+        var vm = await Open(server.SignIn(Me(p => p.AudioLanguage = "en")), player, new PlayRequest(Guid.Parse(Movie)) { AudioTrackId = Guid.Parse(French) });
+        Assert.Equal(French, Body(server, "POST", "/playback/sessions").GetProperty("audioTrackId").GetString());
+        await Wait.Until(() => vm.AudioOptions.Count == 2);
+        Assert.Equal((1, 2), player.Audio);
+        Assert.True(vm.AudioOptions[1].Selected);
+    }
+
+    [Fact]
+    public async Task WithoutAPickNoAudioIsSent()
+    {
+        var server = Server();
+        await Open(server.SignIn(Me()), new FakePlayer());
+        Assert.False(Body(server, "POST", "/playback/sessions").TryGetProperty("audioTrackId", out _));
+    }
+
+    [Fact]
     public async Task SkipIntroShowsInTheIntroAndSkipsToItsEnd()
     {
         var server = Server();
@@ -395,6 +415,19 @@ public class PlayerViewModelTests
         Assert.Equal(Next, Body(server, "POST", "/playback/sessions", 1).GetProperty("itemId").GetString());
         Assert.Equal(2, player.Opened.Count);
         Assert.True(vm.HasNext);
+    }
+
+    [Fact]
+    public async Task AShufflesUpNextNamesTheTitleButNoPlaceAsApplesDoes()
+    {
+        var server = Server();
+        var player = new FakePlayer { DurationMs = 5400000 };
+        var vm = await Open(server.SignIn(Me(), time: new ManualTime(Start)), player, new PlayRequest(Guid.Parse(Movie)) { Queue = [Guid.Parse(Next)] });
+        player.End();
+        await Wait.Until(() => vm.ShowsUpNext);
+        Assert.Equal("Up next: Lantern", vm.UpNextTitle);
+        Assert.Null(vm.UpNextLine);
+        Assert.Empty(server.Sent("GET", "/profiles/{id}/up-next/{id}"));
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Ui;
 
 namespace RabbitEars.Desktop;
 
@@ -28,6 +29,9 @@ public static class StationLook
     public static double RowOpacity(bool isPast) => isPast ? 0.45 : 1.0;
 
     public static bool Not(bool value) => !value;
+
+    /// <summary>Add to station's list shows until an edition or the reschedule is asked, or the add is done.</summary>
+    public static Visibility ChoosesStation(bool asksEdition, bool asksReschedule, bool done) => Show.If(!asksEdition && !asksReschedule && !done);
 
     /// <summary>The editor's form shows once its station is read; a failed read must not leave a form whose Save would overwrite it.</summary>
     public static Visibility FormShown(bool loading, string? error) =>

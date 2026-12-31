@@ -67,6 +67,10 @@
             </StackPanel>
         </DataTemplate>
 
+        <DataTemplate x:Key="AudioTemplate" x:DataType="browse:AudioChoice">
+            <TextBlock Text="{x:Bind Label}" />
+        </DataTemplate>
+
         <DataTemplate x:Key="EpisodeTemplate" x:DataType="browse:EpisodeRow">
             <Grid ColumnSpacing="16" Padding="0,6">
                 <Grid.ColumnDefinitions>
@@ -280,6 +284,10 @@
                                                 Text="Add to playlist"
                                                 Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
                                             <MenuFlyoutItem
+                                                Click="AddToStation"
+                                                Text="Add to station"
+                                                Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
+                                            <MenuFlyoutItem
                                                 Command="{x:Bind ViewModel.GoToShowCommand}"
                                                 Text="Go to show"
                                                 Visibility="{x:Bind ViewModel.CanGoToShow, Mode=OneWay}" />
@@ -300,6 +308,13 @@
                                     ItemsSource="{x:Bind ViewModel.Editions}"
                                     SelectedItem="{x:Bind ViewModel.SelectedEdition, Mode=TwoWay}"
                                     Visibility="{x:Bind ViewModel.HasEditions, Mode=OneWay}" />
+                                <ComboBox
+                                    MinWidth="180"
+                                    Header="Audio"
+                                    ItemTemplate="{StaticResource AudioTemplate}"
+                                    ItemsSource="{x:Bind ViewModel.AudioTracks}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedAudio, Mode=TwoWay}"
+                                    Visibility="{x:Bind ViewModel.HasAudioChoices, Mode=OneWay}" />
                                 <ComboBox
                                     MinWidth="160"
                                     DisplayMemberPath="Name"
