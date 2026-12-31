@@ -1,4 +1,4 @@
-import { SpatialNavigation } from "@noriginmedia/norigin-spatial-navigation";
+import { SpatialNavigation, setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { createApi } from "@rabbit-ears/core";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -390,6 +390,53 @@ describe("PlayerScreen", () => {
       expect(nav.pop).toHaveBeenCalledOnce();
       expect(calls.some((c) => c.key === UP_NEXT)).toBe(false);
     });
+  });
+});
+
+describe("PlayerScreen's Next button", () => {
+  const NEXT = "0190a000-0000-7000-8000-00000000000a";
+  const UP_NEXT = `GET /profiles/${PROFILE}/up-next/${ITEM}`;
+  const next = {
+    [UP_NEXT]: json({ itemId: NEXT, kind: "movie", title: "Next one" }),
+    [`GET /items/${NEXT}`]: json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
+  };
+  const starts = (calls: Call[]) =>
+    calls.filter((c) => c.key === "POST /playback/sessions").map((c) => c.body);
+
+  it("shows while a title follows, and plays it from its start, ending this one where it is", async () => {
+    const { view, calls, video, st } = world({ id: ITEM }, next);
+    await flush();
+    st.currentTime = 90;
+    await act(async () => void video.dispatchEvent(new Event("timeupdate")));
+    await act(async () => void view.getByRole("button", { name: "Next" }).click());
+    await flush();
+    expect(calls.find((c) => c.key === `DELETE /playback/sessions/${SESSION}`)?.query).toEqual({
+      positionMs: "90000",
+    });
+    expect(starts(calls).at(-1)).toMatchObject({ itemId: NEXT, positionMs: 0 });
+    expect(starts(calls)).toHaveLength(2);
+  });
+
+  it("takes focus from the D-pad, and focus returns to the bar as the next title plays", async () => {
+    const { view } = world({ id: ITEM }, next);
+    await flush();
+    const button = view.getByRole("button", { name: "Next" });
+    await act(async () => void setFocus("player-next"));
+    expect(button.classList).toContain("focused");
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 13 })));
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keyup", { keyCode: 13 })));
+    await flush();
+    expect(view.getByRole("slider").classList).toContain("focused");
+  });
+
+  it("is absent with nothing following, and for a play alone", async () => {
+    const none = world({ id: ITEM });
+    await flush();
+    expect(none.view.queryByRole("button", { name: "Next" })).toBeNull();
+    cleanup();
+    const alone = world({ id: ITEM, alone: "1" }, next);
+    await flush();
+    expect(alone.view.queryByRole("button", { name: "Next" })).toBeNull();
   });
 });
 

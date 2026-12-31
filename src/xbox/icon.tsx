@@ -2,7 +2,7 @@
 // the watched mark every client draws.
 import { ChevronLeft, Pause, Play, RotateCcw, Search } from "lucide-static";
 import { ArrowUpDown, Check, ChevronDown } from "lucide-static";
-import { Captions } from "lucide-static";
+import { Captions, SkipForward } from "lucide-static";
 import { Monitor, Sun, Volume2 } from "lucide-static";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import { WatchMark as Mark } from "../shared/ui/watch-mark";
@@ -17,6 +17,7 @@ const ICONS = {
   check: Check,
   "chevron-down": ChevronDown,
   captions: Captions,
+  "skip-forward": SkipForward,
   monitor: Monitor,
   sun: Sun,
   "volume-2": Volume2,

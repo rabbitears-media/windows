@@ -1,6 +1,6 @@
 // The video player: the picture with its subtitles, and over it, while the
-// controller is in use, the title, seek bar and Subtitles. Left and right skip
-// by the profile's amounts, pausing on a pending position A or Play plays from;
+// controller is in use, the title, seek bar, Subtitles and, while a title follows, Next.
+// Left and right skip by the profile's amounts, pausing on a pending position A or Play plays from;
 // Back closes what is open, then the player, ending the session where it is.
 // In an intro or credits, Skip Intro or Skip Credits shows and takes focus, so
 // A skips it. At the end, unless it plays alone, a card offers what plays next.
@@ -28,6 +28,7 @@ import "../player.css";
 const IDLE_MS = 5000;
 const BAR = "player-bar";
 const SUBTITLES = "player-subtitles";
+const NEXT = "player-next";
 const SKIP = "player-skip";
 
 export function PlayerScreen({ params }: { params: Params }) {
@@ -196,13 +197,24 @@ export function PlayerScreen({ params }: { params: Params }) {
                   </div>
                   {c.line ? <div className="player-line">{c.line}</div> : null}
                 </div>
-                <Button
-                  title="Subtitles"
-                  icon="captions"
-                  focusKey={SUBTITLES}
-                  className="player-button"
-                  onPress={() => setMenu(true)}
-                />
+                <div className="player-buttons">
+                  <Button
+                    title="Subtitles"
+                    icon="captions"
+                    focusKey={SUBTITLES}
+                    className="player-button"
+                    onPress={() => setMenu(true)}
+                  />
+                  {c.hasNext ? (
+                    <Button
+                      title="Next"
+                      icon="skip-forward"
+                      focusKey={NEXT}
+                      className="player-button"
+                      onPress={() => void c.skipToNext()}
+                    />
+                  ) : null}
+                </div>
               </div>
             ) : null}
             <SeekBar
