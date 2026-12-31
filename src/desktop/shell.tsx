@@ -184,17 +184,23 @@ export function Shell() {
       };
     });
   };
+  // A full-window page hides the toolbar, so its error would leave no way back.
+  const leaveFailed = () => {
+    nav.back();
+    model.tell("Couldn’t play it.");
+  };
   const page = (p: Pushed) => {
     const Page = ROUTES[p.route];
+    const fullWindow = FULL_WINDOW.has(p.route);
     return (
       <Kept
         key={p.key}
         shown={p === top}
         at={p.key}
         name={nameTitle}
-        className={FULL_WINDOW.has(p.route) ? undefined : "content"}
+        className={fullWindow ? undefined : "content"}
       >
-        <PageBoundary name={p.route}>
+        <PageBoundary name={p.route} onFail={fullWindow ? leaveFailed : undefined}>
           <Page params={p.params} />
         </PageBoundary>
       </Kept>

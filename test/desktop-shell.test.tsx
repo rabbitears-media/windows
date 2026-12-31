@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { ROUTES } from "../src/desktop/routes";
 import { Shell } from "../src/desktop/shell";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { PROFILE, browsing, item, notFound, state } from "./support";
@@ -184,6 +185,24 @@ describe("Shell", () => {
     expect(document.querySelector("video")).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Search" })).toBeNull();
+  });
+
+  it("leaves a player that fails to draw for the page under it, and says so", async () => {
+    const { model } = await shell();
+    const player = ROUTES.player;
+    ROUTES.player = () => {
+      throw new Error("bad track");
+    };
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Play" }));
+      await waitFor(() => expect(model.notice).toBe("Couldn’t play it."));
+      expect(screen.getByRole("navigation", { name: "Sections" })).toBeTruthy();
+      expect(toolbarTitle()).toBe("Sprite Fright");
+      expect(screen.queryByText("bad track")).toBeNull();
+    } finally {
+      ROUTES.player = player;
+    }
   });
 });
 
