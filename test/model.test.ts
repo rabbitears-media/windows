@@ -194,6 +194,15 @@ describe("the last server", () => {
     expect(asked).toEqual(["https://media.lan:80", "http://media.lan"]);
   });
 
+  it("is not the plain-http server the person declined, which the Server field keeps", () => {
+    const m = model();
+    m.decline({ base: "http://media.lan", encrypted: false, health: {} } as never);
+    expect(m.phase).toEqual({ kind: "server", address: "media.lan:80" });
+    expect(m.serverField).toBe("media.lan:80");
+    expect(m.lastServer).toBe("");
+    expect(kept.size).toBe(0);
+  });
+
   it("stays when the server no longer takes the token", async () => {
     kept.set("server", "https://media.example.com");
     kept.set("token", "revoked");

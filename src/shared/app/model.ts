@@ -42,7 +42,8 @@ export interface Storage {
 
 export type Phase =
   | { kind: "starting" }
-  | { kind: "server" }
+  /** address: what the Server field starts at when the person declined plain http there. */
+  | { kind: "server"; address?: string }
   /** The server answered only plain http, which the person must accept. */
   | { kind: "unencrypted"; found: Found }
   | { kind: "sign-in"; found: Found }
@@ -52,6 +53,13 @@ export type Phase =
   | { kind: "browsing" }
   /** The server answered the launch with what this build can't use; the sign-in is kept. */
   | { kind: "mismatched"; mismatch: Mismatch };
+
+/** A base as the Server field reads it. */
+function address(base: string): string {
+  const shown = host(base);
+  // A plain-http base without a port was typed with :80, which the address check reads as that port.
+  return base.startsWith("http:") && !/:\d+$/.test(shown) ? `${shown}:80` : shown;
+}
 
 export type Profile = Schemas["Account"];
 
@@ -182,10 +190,12 @@ export class AppModel {
   /** The server last signed in to, as the Server field reads it; empty before a first sign-in. */
   get lastServer(): string {
     const base = this.o.storage.get(KEYS.base);
-    if (!base) return "";
-    const shown = host(base);
-    // A plain-http base without a port was typed with :80, which the address check reads as that port.
-    return base.startsWith("http:") && !/:\d+$/.test(shown) ? `${shown}:80` : shown;
+    return base ? address(base) : "";
+  }
+
+  /** What the Server field starts at: the address just declined, else the last server. */
+  get serverField(): string {
+    return (this.phase.kind === "server" && this.phase.address) || this.lastServer;
   }
 
   /** Picks up the kept sign-in: Who's watching when there is one, else the server. */
@@ -219,6 +229,11 @@ export class AppModel {
   /** A server found: plain http waits for the person to accept it. */
   chose(found: Found) {
     this.go(found.encrypted ? { kind: "sign-in", found } : { kind: "unencrypted", found });
+  }
+
+  /** The person's no to plain http: back to the Server field, the address kept and nothing stored. */
+  decline(found: Found) {
+    this.go({ kind: "server", address: address(found.base) });
   }
 
   accept(found: Found) {

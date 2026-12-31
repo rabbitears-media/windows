@@ -18,7 +18,7 @@ function Card({ children }: { children: ReactNode }) {
 
 export function SignInView({ found }: { found?: Found }) {
   const model = useModel();
-  const [address, setAddress] = useState(found ? host(found.base) : model.lastServer);
+  const [address, setAddress] = useState(found ? host(found.base) : model.serverField);
   const [checking, setChecking] = useState(false);
   const [note, setNote] = useState<string>();
   const [email, setEmail] = useState("");
@@ -145,7 +145,7 @@ export function UnencryptedView({ found }: { found: Found }) {
       </p>
       <div className="actions">
         <button onClick={() => model.accept(found)}>Connect without encryption</button>
-        <button className="primary" autoFocus onClick={() => model.signOut()}>
+        <button className="primary" autoFocus onClick={() => model.decline(found)}>
           Cancel
         </button>
       </div>

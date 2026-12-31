@@ -1,12 +1,12 @@
 // After a sign-out the Server field starts at the server last signed in to, on
 // both apps, as the Apple apps' does.
 import { Reporter } from "@rabbit-ears/core/report";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "../src/desktop/app";
 import { AppModel, type ClientName } from "../src/shared/app/model";
 import { ModelProvider } from "../src/shared/ui/model-context";
-import { ServerScreen } from "../src/xbox/screens/server";
+import { ServerScreen, UnencryptedScreen } from "../src/xbox/screens/server";
 import { fakeServer, renderScreen } from "./support";
 
 const found = {
@@ -67,5 +67,48 @@ describe("the Server field after a sign-out", () => {
     });
     renderScreen(model, <ServerScreen />);
     expect(screen.getByRole("textbox", { name: "Server address" })).toHaveProperty("value", "");
+  });
+});
+
+describe("the Server field after declining plain http", () => {
+  const plain = {
+    base: "http://192.168.1.20:8080",
+    encrypted: false,
+    health: { version: "0.61.1", status: "ok" },
+  } as never;
+  const model = (client: ClientName) =>
+    new AppModel({
+      storage: { get: () => undefined, set: () => {} },
+      reporter: new Reporter(),
+      deviceModel: "Test",
+      client,
+    });
+
+  it("keeps the address on the desktop", async () => {
+    const m = model("windows");
+    render(
+      <ModelProvider model={m}>
+        <App />
+      </ModelProvider>,
+    );
+    act(() => m.chose(plain));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("textbox", { name: "Server" })).toHaveProperty(
+      "value",
+      "192.168.1.20:8080",
+    );
+  });
+
+  it("keeps the address on the Xbox", async () => {
+    const m = model("xbox");
+    m.chose(plain);
+    renderScreen(m, <UnencryptedScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "Choose another server" }));
+    expect(m.phase.kind).toBe("server");
+    renderScreen(m, <ServerScreen />);
+    expect(screen.getByRole("textbox", { name: "Server address" })).toHaveProperty(
+      "value",
+      "192.168.1.20:8080",
+    );
   });
 });

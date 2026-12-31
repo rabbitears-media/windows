@@ -9,7 +9,7 @@ import { Page } from "./page";
 
 export function ServerScreen() {
   const model = useModel();
-  const [address, setAddress] = useState(model.lastServer);
+  const [address, setAddress] = useState(model.serverField);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string>();
   useReady("server");
@@ -71,7 +71,7 @@ export function UnencryptedScreen() {
   const phase = model.phase;
   useReady(phase.kind === "unencrypted" && "unencrypted");
   useCommand("back", () => {
-    model.signOut();
+    if (phase.kind === "unencrypted") model.decline(phase.found);
   });
   if (phase.kind !== "unencrypted") return null;
   return (
@@ -81,7 +81,11 @@ export function UnencryptedScreen() {
       </p>
       <FocusGroup className="row">
         <Button title="Use it anyway" onPress={() => model.accept(phase.found)} />
-        <Button title="Choose another server" autoFocus onPress={() => model.signOut()} />
+        <Button
+          title="Choose another server"
+          autoFocus
+          onPress={() => model.decline(phase.found)}
+        />
       </FocusGroup>
     </Page>
   );
