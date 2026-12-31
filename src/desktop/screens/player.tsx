@@ -147,9 +147,13 @@ export function PlayerPage({ params }: { params: Params }) {
       const action = playerAction(e);
       // Up next leaves every key but Escape to its controls.
       if (!action || (c.phase === "up-next" && action !== "escape")) return;
-      // A focused slider keeps its own arrows, as the volume's.
-      const t = e.target as HTMLElement | null;
-      if (t instanceof HTMLInputElement && e.key.startsWith("Arrow")) return;
+      // A focused control keeps its own keys: Space presses a button, the volume and the menu take
+      // the arrows.
+      const t = e.target;
+      if (e.key === " " && t instanceof HTMLButtonElement) return;
+      const own =
+        t instanceof HTMLInputElement || (t instanceof Element && t.closest("[role=menu]"));
+      if (own && e.key.startsWith("Arrow")) return;
       e.preventDefault();
       e.stopPropagation();
       if (action === "escape") {
@@ -527,7 +531,20 @@ function SubtitleMenu(p: {
     return () => window.removeEventListener("pointerdown", away);
   }, []);
   return (
-    <div className="player-menu" role="menu" aria-label="Subtitles" ref={box}>
+    <div
+      className="player-menu"
+      role="menu"
+      aria-label="Subtitles"
+      ref={box}
+      onKeyDown={(e) => {
+        const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+        if (!by) return;
+        e.preventDefault();
+        const items = [...e.currentTarget.querySelectorAll("button")];
+        const at = items.indexOf(document.activeElement as HTMLButtonElement);
+        items[(at + by + items.length) % items.length]?.focus();
+      }}
+    >
       {rows.map((r) => (
         <button
           key={r.key}

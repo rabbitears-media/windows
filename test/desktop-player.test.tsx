@@ -346,6 +346,33 @@ describe("PlayerPage", () => {
     expect(handlers.get("play")).toBeNull();
   });
 
+  it("leaves Space to a focused button, and Space and Up and Down to the subtitle menu", async () => {
+    const { view, video, st } = world();
+    await flush();
+    const key = async (el: Element, k: string) => {
+      const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+      await act(async () => void el.dispatchEvent(e));
+      return e.defaultPrevented;
+    };
+    const subtitles = view.getByRole("button", { name: "Subtitles" });
+    subtitles.focus();
+    expect(await key(subtitles, " ")).toBe(false);
+    expect(st.paused).toBe(false);
+    await act(async () => fireEvent.click(subtitles));
+    const [off, forced] = view.getAllByRole("menuitemradio");
+    expect(document.activeElement).toBe(forced);
+    expect(await key(forced, " ")).toBe(false);
+    expect(st.paused).toBe(false);
+    await key(forced, "ArrowDown");
+    expect(document.activeElement).toBe(off);
+    await key(off, "ArrowUp");
+    expect(document.activeElement).toBe(forced);
+    expect(video.volume).toBe(1);
+    // The seek bar is no button: Space there plays and pauses.
+    expect(await key(view.getByRole("slider", { name: "Seek" }), " ")).toBe(true);
+    expect(st.paused).toBe(true);
+  });
+
   it("names the subtitle choices as the Mac does", async () => {
     const { view } = world();
     await flush();
