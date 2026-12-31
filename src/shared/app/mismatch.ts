@@ -113,6 +113,9 @@ export async function serverMismatch(
 /** The server's own unauthorized, in its error format; a proxy's 401 page has no code. */
 export const unauthorized = (e: unknown) => e instanceof ApiError && e.code === "unauthorized";
 
+/** The server's answer to all but a few operations on a device locked at Who's watching. */
+export const deviceLocked = (e: unknown) => e instanceof ApiError && e.code === "device_locked";
+
 /**
  * The server's own refusal, in its error format, that a launch's read takes
  * as a mismatch: below 500, and neither unauthorized nor internal.

@@ -2,9 +2,8 @@
 // shows in place of the page, while the shell around it stays usable. A
 // failure because the device was signed out signs out, and one because it was
 // locked opens Who's watching.
-import { ApiError } from "@rabbit-ears/core";
 import { Component, useEffect, type ReactNode } from "react";
-import { unauthorized } from "../app/mismatch";
+import { deviceLocked, unauthorized } from "../app/mismatch";
 import { useModel } from "./model-context";
 
 class Boundary extends Component<
@@ -23,14 +22,10 @@ class Boundary extends Component<
 function PageError({ name, error, onFail }: { name: string; error: unknown; onFail?: () => void }) {
   const model = useModel();
   const signedOut = unauthorized(error);
-  const locked = error instanceof ApiError && error.code === "device_locked";
+  const locked = deviceLocked(error);
   useEffect(() => {
-    if (signedOut) model.signOut();
-    else if (locked) void model.switchProfile();
-    else {
-      model.fail(`${name}.render`, error);
-      onFail?.();
-    }
+    model.fail(`${name}.render`, error);
+    if (!signedOut && !locked) onFail?.();
   }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
   if (signedOut || locked) return null;
   return (

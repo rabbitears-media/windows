@@ -760,6 +760,30 @@ describe("profiles", () => {
     expect(sent.filter((s) => s.path === "/auth/sign-out")).toHaveLength(1);
   });
 
+  it("opens Who's watching once, telling nothing, when reads fail because the device was locked", async () => {
+    const reporter = new Reporter();
+    const m = new AppModel({ storage, reporter, fetch, deviceModel: "Xbox", client: "xbox" });
+    await m.signedIn(found, { token: "t", me } as never);
+    await m.choose(avery as never);
+    const e = await failedRead(m, () =>
+      json({ code: "device_locked", message: "pick a profile" }, 403),
+    );
+    routes["GET /me"] = () => json(me);
+    sent = [];
+    m.fail("home.load", e, "Couldn’t play it.");
+    m.fail("library.load", e);
+    expect(m.phase.kind).toBe("who");
+    expect(m.profile).toBeUndefined();
+    await vi.waitFor(() => expect(sent.map((s) => s.path)).toEqual(["/me/lock", "/me"]));
+    expect(m.notice).toBeUndefined();
+    expect(reporter.recent).toEqual([]);
+    expect(kept.get("token")).toBe("t");
+    // At Who's watching already: a late failed read locks no more.
+    m.fail("title.load", e);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(sent.map((s) => s.path)).toEqual(["/me/lock", "/me"]);
+  });
+
   it("keeps the sign-in when a read fails with a proxy's 401, which has no code", async () => {
     const m = await signedIn();
     await m.choose(avery as never);

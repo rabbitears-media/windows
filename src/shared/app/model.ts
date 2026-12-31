@@ -21,6 +21,7 @@ import { PLATFORM } from "./link";
 import {
   API_VERSION,
   checked,
+  deviceLocked,
   host,
   leastMe,
   patiently,
@@ -385,9 +386,15 @@ export class AppModel {
   /**
    * Reports e, and shows message when given. The server's own unauthorized,
    * a device it no longer knows, signs out instead; a proxy's 401 does not.
+   * A device the server locked opens Who's watching instead, once: the
+   * reads already sent fail the same way, which is no fault to report.
    */
   fail(context: string, e: unknown, message?: string) {
     if (unauthorized(e) && this.client) return this.signOut();
+    if (deviceLocked(e)) {
+      if (this.phase.kind === "browsing") void this.switchProfile();
+      return;
+    }
     this.o.reporter.report(context, e);
     if (message) this.tell(message);
   }
