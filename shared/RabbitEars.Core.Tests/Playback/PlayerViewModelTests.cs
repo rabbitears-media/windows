@@ -417,6 +417,19 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task AShufflesUpNextNamesTheTitleButNoPlaceAsApplesDoes()
+    {
+        var server = Server();
+        var player = new FakePlayer { DurationMs = 5400000 };
+        var vm = await Open(server.SignIn(Me(), time: new ManualTime(Start)), player, new PlayRequest(Guid.Parse(Movie)) { Queue = [Guid.Parse(Next)] });
+        player.End();
+        await Wait.Until(() => vm.ShowsUpNext);
+        Assert.Equal("Up next: Lantern", vm.UpNextTitle);
+        Assert.Null(vm.UpNextLine);
+        Assert.Empty(server.Sent("GET", "/profiles/{id}/up-next/{id}"));
+    }
+
+    [Fact]
     public async Task AYouTubeVideoIsNamedWithItsChannel()
     {
         var server = Server()
