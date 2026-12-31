@@ -84,7 +84,7 @@ export function DetailPage({ params }: { params: Params }) {
     value: d,
     failed,
     reload,
-  } = useLoad("detail.load", () => loadDetail(model.viewer, params.id));
+  } = useLoad("detail.load", () => loadDetail(model.viewer, params.id, (c, e) => model.fail(c, e)));
   useEffect(() => reload(), [reload]);
   useChanges((changes) => {
     if (d && changes.some((c) => shows(d, c))) reload();

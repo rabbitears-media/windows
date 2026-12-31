@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   audioLabel,
   detailStep,
@@ -39,6 +39,7 @@ import {
 } from "./support";
 
 const STATES = `/profiles/${PROFILE}/watch-state`;
+const none = () => {};
 const PROGRESS = `/profiles/${PROFILE}/show-progress`;
 
 let streams = 0;
@@ -85,7 +86,7 @@ describe("loadDetail", () => {
       [`GET ${STATES}/${movie.id}`]: state(movie.id, { positionMs: 5000, watchStep: 10 }),
       [`GET /items/${movie.id}/related`]: { collections: [], next },
     });
-    const d = await loadDetail(s.ctx, movie.id);
+    const d = await loadDetail(s.ctx, movie.id, none);
     expect(d.item).toEqual(movie);
     expect(d.related?.next).toEqual(next);
     expect(detailStep(d)).toBe(10);
@@ -102,21 +103,28 @@ describe("loadDetail", () => {
       [`GET /items/${movie.id}/related`]: { collections: [] },
       "GET /media-files": page([f]),
     });
-    const d = await loadDetail(s.ctx, movie.id);
+    const d = await loadDetail(s.ctx, movie.id, none);
     expect(d.files).toEqual([f]);
     expect(s.to("/media-files")[0].query.get("itemId")).toBe(movie.id);
   });
 
-  it("shows a movie whose related titles the server cannot read", async () => {
+  it("shows a movie whose related titles and files the server cannot read, reporting each", async () => {
     const movie = item("movie");
     const s = fakeServer({
       [`GET /items/${movie.id}`]: movie,
       [`GET ${STATES}/${movie.id}`]: notFound,
       [`GET /items/${movie.id}/related`]: () => json({ message: "boom" }, 500),
+      "GET /media-files": () => json({ message: "boom" }, 503),
     });
-    const d = await loadDetail(s.ctx, movie.id);
+    const report = vi.fn();
+    const d = await loadDetail(s.ctx, movie.id, report);
     expect(d.related).toBeUndefined();
+    expect(d.files).toEqual([]);
     expect(detailStep(d)).toBe(0);
+    expect(report.mock.calls).toEqual([
+      ["detail.related", expect.objectContaining({ status: 500 })],
+      ["detail.files", expect.objectContaining({ status: 503 })],
+    ]);
   });
 
   it("reads a show's every episode and state, from a server without one show's progress", async () => {
@@ -134,7 +142,7 @@ describe("loadDetail", () => {
           : page(c.query.get("parentId") === s1.id ? [e2, e1] : [sp]),
       [`GET ${STATES}`]: page([state(e1.id, { watched: true })]),
     });
-    const d = await loadDetail(s.ctx, show.id);
+    const d = await loadDetail(s.ctx, show.id, none);
     expect(s.to(`${PROGRESS}/${show.id}`)).toHaveLength(1);
     expect(d.seasons.map((x) => x.id)).toEqual([s1.id, specials.id]);
     expect(d.episodes.map((x) => x.id)).toEqual([e1.id, e2.id, sp.id]);
@@ -200,7 +208,7 @@ describe("loadDetail", () => {
           },
         ),
       );
-      const d = await loadDetail(s.ctx, show.id);
+      const d = await loadDetail(s.ctx, show.id, none);
       // Season 3 has no year of its own, so its first episode gives it.
       expect(listed(s)).toEqual([`${show.id}:season`, `${s3.id}:episode`]);
       expect(s.to(STATES)).toEqual([]);
@@ -228,7 +236,7 @@ describe("loadDetail", () => {
 
     it("plays the first episode from the start when it has no next one, as with every one watched", async () => {
       const s = fakeServer(routes({ unwatched: 0, inProgress: false, watchStep: 100 }));
-      const d = await loadDetail(s.ctx, show.id);
+      const d = await loadDetail(s.ctx, show.id, none);
       // Season 2 is the first with an episode.
       expect(listed(s)).toEqual([`${show.id}:season`, `${s2.id}:episode`, `${s3.id}:episode`]);
       expect(d.target).toEqual({ episode: e21, resume: false });
@@ -259,7 +267,7 @@ describe("loadDetail", () => {
           },
         ),
       );
-      const d = await loadDetail(s.ctx, show.id);
+      const d = await loadDetail(s.ctx, show.id, none);
       expect(listed(s)).toEqual([
         `${show.id}:season`,
         `${s2.id}:episode`,
@@ -284,7 +292,7 @@ describe("loadDetail", () => {
       [`GET ${STATES}/${ep.id}`]: state(ep.id, { watched: true }),
       [`GET /items/${ep.id}/related`]: { collections: [] },
     });
-    const d = await loadDetail(s.ctx, ep.id);
+    const d = await loadDetail(s.ctx, ep.id, none);
     expect(d.season).toEqual(season);
     expect(d.show).toEqual(show);
     expect(detailStep(d)).toBe(100);

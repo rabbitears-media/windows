@@ -151,8 +151,8 @@ describe.each(SETS)("the %s server's answers", (set) => {
 
   it("read a movie's page, a show's with its seasons, progress and episodes, and one not found", async () => {
     const ctx = (await browsing(set)).viewer;
-    expect((await loadDetail(ctx, idOf("getItem-movie.json"))).item.kind).toBe("movie");
-    const show = await loadDetail(ctx, idOf("getItem-show.json"));
+    expect((await loadDetail(ctx, idOf("getItem-movie.json"), raise)).item.kind).toBe("movie");
+    const show = await loadDetail(ctx, idOf("getItem-show.json"), raise);
     expect(show.item.kind).toBe("show");
     expect(show.seasons.length).toBeGreaterThan(0);
     expect(show.progress?.seasonProgress?.map((p) => p.seasonId)).toEqual(
@@ -161,7 +161,7 @@ describe.each(SETS)("the %s server's answers", (set) => {
     expect(show.target).toBeDefined();
     expect(show.episodes.length).toBeGreaterThan(0);
     known([...show.seasons, ...show.episodes].map((i) => i.id));
-    const missing = await loadDetail(ctx, idOf("getItem-404.json")).catch((e: unknown) => e);
+    const missing = await loadDetail(ctx, idOf("getItem-404.json"), raise).catch((e: unknown) => e);
     expect(missing).toBeInstanceOf(ApiError);
     expect((missing as ApiError).status).toBe(404);
   });

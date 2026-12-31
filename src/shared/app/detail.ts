@@ -62,22 +62,29 @@ export type Track = Schemas["Track"];
 const getItem = (ctx: ViewerCtx, itemId: string) =>
   ok(ctx.api.GET("/items/{itemId}", { params: { path: { itemId } } }));
 
-/** What relates is extra to the page: a read that fails leaves it out. */
-const related = (ctx: ViewerCtx, itemId: string) =>
-  ok(ctx.api.GET("/items/{itemId}/related", { params: { path: { itemId } } })).catch(
-    () => undefined,
-  );
+type Report = (context: string, e: unknown) => void;
+
+/** What relates is extra to the page: a read that fails is reported and left out. */
+const related = (ctx: ViewerCtx, itemId: string, report: Report) =>
+  ok(ctx.api.GET("/items/{itemId}/related", { params: { path: { itemId } } })).catch((e) => {
+    report("detail.related", e);
+    return undefined;
+  });
 
 const one = (w: WatchState | undefined) => new Map(w ? [[w.itemId, w]] : []);
 
 /** The files are extra to the page too. */
-const files = (ctx: ViewerCtx, itemId: string) =>
+const files = (ctx: ViewerCtx, itemId: string, report: Report) =>
   ok(ctx.api.GET("/media-files", { params: { query: { itemId } } })).then(
     (p) => p.items,
-    () => [],
+    (e) => {
+      report("detail.files", e);
+      return [];
+    },
   );
 
-export async function loadDetail(ctx: ViewerCtx, id: string): Promise<Detail> {
+/** The page of title id; its related titles and files, when they can't be read, are reported and left out. */
+export async function loadDetail(ctx: ViewerCtx, id: string, report: Report): Promise<Detail> {
   const item = await getItem(ctx, id);
   const base = {
     item,
@@ -135,16 +142,16 @@ export async function loadDetail(ctx: ViewerCtx, id: string): Promise<Detail> {
         watchState(ctx, id),
         item.parentId ? getItem(ctx, item.parentId) : undefined,
         item.showId ? getItem(ctx, item.showId) : undefined,
-        related(ctx, id),
-        files(ctx, id),
+        related(ctx, id, report),
+        files(ctx, id, report),
       ]);
       return { ...base, states: one(state), season, show, related: rel, files: fs };
     }
     default: {
       const [state, rel, fs] = await Promise.all([
         watchState(ctx, id),
-        related(ctx, id),
-        files(ctx, id),
+        related(ctx, id, report),
+        files(ctx, id, report),
       ]);
       return { ...base, states: one(state), related: rel, files: fs };
     }

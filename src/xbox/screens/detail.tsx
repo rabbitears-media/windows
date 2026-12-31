@@ -79,7 +79,7 @@ function useDetail(id: string) {
   const [failed, setFailed] = useState(false);
   const load = useCallback(
     () =>
-      loadDetail(model.viewer, id)
+      loadDetail(model.viewer, id, (c, e) => model.fail(c, e))
         .then((x) => {
           setD(x);
           setFailed(false);
