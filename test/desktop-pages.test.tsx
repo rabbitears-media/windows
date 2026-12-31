@@ -688,3 +688,29 @@ describe("SearchPage", () => {
     expect(calls).toHaveLength(asked);
   });
 });
+
+describe("DetailPage related titles", () => {
+  it("pushes a collection card over the page and replaces it for Next", async () => {
+    const movie = item("movie", { parsedTitle: "Sprite Fright" });
+    const sibling = item("movie", { parsedTitle: "Charge" });
+    const next = item("movie", { parsedTitle: "Finale" });
+    const { model } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}/related`]: {
+        collections: [{ collection: { id: "c1", name: "Sprites" }, items: [sibling] }],
+        next,
+      },
+      "GET /media-files": page([]),
+    });
+    const { pushes } = show(model, <DetailPage params={{ id: movie.id }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Charge" }));
+    expect(pushes).toEqual([{ route: "detail", params: { id: sibling.id } }]);
+    pushes.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Finale" }));
+    expect(pushes).toEqual([
+      { route: "back", params: {} },
+      { route: "detail", params: { id: next.id } },
+    ]);
+  });
+});
