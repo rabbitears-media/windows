@@ -41,3 +41,20 @@ describe("a primary button", () => {
     );
   });
 });
+
+describe("a detail page's title", () => {
+  it("takes its own weight and spacing over a page's heading", () => {
+    drawn(`<div class="page"><h1 class="detail-title">Arrival</h1></div>`);
+    const title = getComputedStyle(document.querySelector("h1")!);
+    expect(title.fontSize).toBe("72px");
+    expect(title.fontWeight).toBe("600");
+    expect(title.marginBottom).toBe("0px");
+  });
+
+  it("is smaller in a season's side column", () => {
+    drawn(
+      `<div class="page season"><div class="season-side"><h1 class="detail-title">Fall</h1></div></div>`,
+    );
+    expect(getComputedStyle(document.querySelector("h1")!).fontSize).toBe("52px");
+  });
+});

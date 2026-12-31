@@ -367,7 +367,7 @@
   font-weight: 600;
 }
 
-.detail-title {
+.page .detail-title {
   font-size: var(--title);
   font-weight: 600;
   line-height: 1.15;
@@ -511,7 +511,7 @@
   font-weight: 600;
 }
 
-.detail-title {
+.season-side .detail-title {
   font-size: 52px;
 }
 
