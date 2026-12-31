@@ -101,6 +101,15 @@ export const usePlay = (alone?: boolean) => usePlayOn(useNav(), "play.title", al
 /** Opens a title's details. */
 export const useOpen = () => opener(useNav());
 
+/** An error line, announced as it appears; mounted always, as a screen reader needs, and hidden while there is none. */
+export function ErrorLine({ message, as: Tag = "p" }: { message?: string; as?: "p" | "small" }) {
+  return (
+    <Tag className="error" role="alert" hidden={!message}>
+      {message}
+    </Tag>
+  );
+}
+
 export function Message({ text, retry }: { text: string; retry?: () => void }) {
   return (
     <div className="message">

@@ -7,6 +7,7 @@ import { host, mismatchDetail, mismatchTitle, type Mismatch } from "../../shared
 import { findServer, type Found } from "../../shared/app/server";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
+import { ErrorLine } from "../ui";
 
 function Card({ children }: { children: ReactNode }) {
   return (
@@ -79,8 +80,8 @@ export function SignInView({ found }: { found?: Found }) {
               onBlur={check}
             />
           </div>
-          {checking && <small>Checking {address}…</small>}
-          {note && <small className="error">{note}</small>}
+          {checking && <small role="status">Checking {address}…</small>}
+          <ErrorLine as="small" message={note} />
         </label>
         <label>
           <span>Email</span>
@@ -105,7 +106,7 @@ export function SignInView({ found }: { found?: Found }) {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
-        {error && <p className="error">{error}</p>}
+        <ErrorLine message={error} />
         <button className="primary wide" type="submit" disabled={busy || checking || !typed}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
@@ -175,7 +176,7 @@ export function HouseholdView({ households }: { households: Schemas["HouseholdCh
           </button>
         ))}
       </div>
-      {error && <p className="error">{error}</p>}
+      <ErrorLine message={error} />
     </Card>
   );
 }

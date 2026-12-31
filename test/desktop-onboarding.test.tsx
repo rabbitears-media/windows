@@ -281,3 +281,101 @@ describe("a notice", () => {
     }
   });
 });
+
+describe("an error on a sign-in screen", () => {
+  const found = { base: "http://s", encrypted: true, health: { version: "0.61.1", status: "ok" } };
+
+  it("is announced when the server check finds no server", async () => {
+    app();
+    const server = await screen.findByRole("textbox", { name: "Server" });
+    expect(screen.getAllByRole("alert", { hidden: true })).toHaveLength(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(server, { target: { value: "nowhere.lan" } });
+    fireEvent.blur(server);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "No Rabbit Ears server answered at nowhere.lan.",
+    );
+  });
+
+  it("is announced when the password is wrong", async () => {
+    const { model } = app({
+      "GET /health": { status: "ok", version: "0.61.1" },
+      "POST /auth/sign-in": () => json({ code: "unauthorized", message: "no" }, 401),
+    });
+    const server = await screen.findByRole("textbox", { name: "Server" });
+    fireEvent.change(server, { target: { value: "media.lan" } });
+    fireEvent.blur(server);
+    await waitFor(() => expect(model.phase.kind).toBe("sign-in"));
+    expect(screen.getAllByRole("alert", { hidden: true })).toHaveLength(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "avery@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Sign in" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Email or password is wrong.");
+  });
+
+  it("is announced when the household choice is refused", async () => {
+    const { model } = app({
+      "PUT /me/household": () => json({ code: "internal", message: "The server broke." }, 500),
+    });
+    await act(() =>
+      model.signedIn(
+        found as never,
+        {
+          token: "t",
+          me: { profiles: [] },
+          households: [
+            { id: "h1", name: "The Den" },
+            { id: "h2", name: "Away" },
+          ],
+        } as never,
+      ),
+    );
+    expect(screen.getByRole("alert", { hidden: true }).textContent).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Away" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("The server broke.");
+  });
+
+  it("is announced when a PIN is wrong, and the hint is not", async () => {
+    const kit = { id: "0190a000-0000-7000-8000-00000000000b", name: "Kit", hasPin: true };
+    const { model } = app({
+      [`POST /profiles/${kit.id}/unlock`]: () =>
+        json({ code: "forbidden", message: "wrong PIN" }, 403),
+    });
+    await act(() =>
+      model.signedIn(found as never, { token: "t", me: { profiles: [kit] } } as never),
+    );
+    fireEvent.click(screen.getByTestId("profile-Kit"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    screen.getByText("Forgot it? An adult in your household can reset it.");
+    fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "1234" } });
+    expect((await screen.findByRole("alert")).textContent).toBe("Wrong PIN.");
+    expect(screen.queryByText(/Forgot it/)).toBeNull();
+  });
+
+  it("is announced when a profile without a PIN is refused", async () => {
+    const kit = { id: "0190a000-0000-7000-8000-00000000000b", name: "Kit", hasPin: false };
+    const { model } = app({
+      [`POST /profiles/${kit.id}/unlock`]: () =>
+        json({ code: "internal", message: "The server broke." }, 500),
+    });
+    await act(() =>
+      model.signedIn(found as never, { token: "t", me: { profiles: [kit] } } as never),
+    );
+    fireEvent.click(screen.getByTestId("profile-Kit"));
+    expect((await screen.findByRole("alert")).textContent).toBe("The server broke.");
+  });
+
+  it("says the server is being checked as a status", async () => {
+    let answer!: () => void;
+    const answered = new Promise<void>((r) => (answer = r));
+    app({ "GET /health": { status: "ok", version: "0.61.1" } }, (req) =>
+      req.url.includes("//media.lan") ? answered : Promise.resolve(),
+    );
+    const server = await screen.findByRole("textbox", { name: "Server" });
+    fireEvent.change(server, { target: { value: "media.lan" } });
+    fireEvent.blur(server);
+    expect((await screen.findByRole("status")).textContent).toBe("Checking media.lan…");
+    await act(async () => answer());
+  });
+});

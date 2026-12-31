@@ -149,6 +149,10 @@ button.link {
   color: var(--error);
 }
 
+.error[hidden] {
+  display: none;
+}
+
 .center {
   min-height: 100%;
   display: flex;

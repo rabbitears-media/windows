@@ -8,7 +8,7 @@ import { pinError, type Profile } from "../../shared/app/model";
 import { ImageOr } from "../../shared/ui/image";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
-import { Svg } from "../ui";
+import { ErrorLine, Svg } from "../ui";
 
 export function Avatar({ profile, size }: { profile: Profile; size: number }) {
   return (
@@ -90,15 +90,14 @@ export function WhoView() {
             value={pin}
             onChange={(e) => type(e.target.value)}
           />
-          <p className={error ? "error" : undefined}>
-            {error ? pinError(error) : "Forgot it? An adult in your household can reset it."}
-          </p>
+          {!error && <p>Forgot it? An adult in your household can reset it.</p>}
+          <ErrorLine message={error ? pinError(error) : undefined} />
           <div className="actions">
             <button onClick={() => ask()}>Cancel</button>
           </div>
         </div>
       )}
-      {!pinFor && error ? <p className="error">{pinError(error)}</p> : null}
+      <ErrorLine message={!pinFor && error ? pinError(error) : undefined} />
       <p className="household">
         {`This device is in ${model.householdLabel}.`}{" "}
         <button className="link" onClick={() => model.signOut()}>
