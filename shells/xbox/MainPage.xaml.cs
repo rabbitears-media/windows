@@ -270,7 +270,16 @@ namespace RabbitEars.Xbox
                 return;
             }
             e.Handled = !root;
-            if (e.Handled) view?.CoreWebView2?.PostWebMessageAsJson("{\"type\":\"back\"}");
+            if (!e.Handled) return;
+            try
+            {
+                view?.CoreWebView2?.PostWebMessageAsJson("{\"type\":\"back\"}");
+            }
+            catch (Exception ex)
+            {
+                // The page is gone, as while a failed browser process is replaced.
+                Debug.WriteLine("Back not passed on: " + ex);
+            }
         }
     }
 }
