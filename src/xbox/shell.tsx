@@ -64,7 +64,18 @@ export function Shell() {
   useEffect(() => {
     let live = true;
     ok(model.api.GET("/libraries"))
-      .then((libs) => live && setKinds(new Set(libs.items.map((l) => l.kind))))
+      .then((libs) => {
+        if (!live) return;
+        const read = new Set<string>(libs.items.map((l) => l.kind));
+        setKinds(read);
+        // A vanished library's tab goes with it and does not return with the library.
+        const gone = (key: string) => {
+          const library = TABS.find((t) => t.key === key)?.library;
+          return !!library && !read.has(library);
+        };
+        setTab((t) => (gone(t) ? "home" : t));
+        setVisited((v) => v.filter((k) => !gone(k)));
+      })
       .catch((e) => {
         model.fail("shell.libraries", e);
         // Unknown before any read, so every library tab shows, and its screen says it failed, with Try again.
