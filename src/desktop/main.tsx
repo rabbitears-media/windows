@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { AppModel } from "../shared/app/model";
-import { hostFetch } from "../shared/platform/host";
+import { answerShellClosing, hostFetch } from "../shared/platform/host";
 import { appReporter } from "../shared/platform/report";
 import { localStore } from "../shared/platform/storage";
 import { ModelProvider } from "../shared/ui/model-context";
@@ -14,6 +14,7 @@ const model = new AppModel({
   deviceModel: "Windows",
   client: "windows",
 });
+answerShellClosing();
 createRoot(document.getElementById("root")!).render(
   <ModelProvider model={model}>
     <App />

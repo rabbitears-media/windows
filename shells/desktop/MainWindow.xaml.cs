@@ -41,6 +41,10 @@ public sealed partial class MainWindow : Window
     private TaskCompletionSource browserExited = new();
     private bool minimized;
 
+    // The page has been asked to finish before the window closes; the window is closing for good.
+    private bool askedToClose;
+    private bool leaving;
+
     // The signed-in server and the device's token, as the page last named them; none after sign-out.
     private Uri? imageServer;
     private string? imageToken;
@@ -62,7 +66,7 @@ public sealed partial class MainWindow : Window
         placement = new WindowPlacement(AppWindow, presenter);
         if (!placement.Restore())
             CenterOnPrimaryDisplay(scale);
-        AppWindow.Closing += (_, _) => placement.Save();
+        AppWindow.Closing += OnClosing;
         AppWindow.Changed += (_, _) => HideWhileMinimized();
 
         // Mica shows through until the page paints.
@@ -95,6 +99,46 @@ public sealed partial class MainWindow : Window
         WebView.Visibility = now ? Visibility.Collapsed : Visibility.Visible;
         if (!now)
             WebView.Focus(FocusState.Programmatic);
+    }
+
+    // The app exits with its window, cutting off any request the bridge still has out. The first close
+    // waits for the page to finish, as an open player ends its session, and the page answers with exit;
+    // a second close, or a page that does not answer in time, closes it anyway.
+    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs e)
+    {
+        if (!askedToClose && !leaving && !failed && WebView.CoreWebView2 is { } core)
+        {
+            try
+            {
+                core.PostWebMessageAsJson("{\"type\":\"closing\"}");
+                askedToClose = true;
+                e.Cancel = true;
+                _ = LeaveSoonAsync();
+                return;
+            }
+            catch (Exception)
+            {
+                // The page is gone, as while a failed browser process is replaced; nothing waits.
+            }
+        }
+        leaving = true;
+        placement.Save();
+    }
+
+    private async Task LeaveSoonAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        Leave();
+    }
+
+    // Window.Close destroys the window without raising AppWindow.Closing.
+    private void Leave()
+    {
+        if (leaving)
+            return;
+        leaving = true;
+        placement.Save();
+        Close();
     }
 
     private void CenterOnPrimaryDisplay(double scale)
@@ -238,7 +282,7 @@ public sealed partial class MainWindow : Window
             var type = message.RootElement.GetProperty("type").GetString();
             if (type == "exit")
             {
-                Close();
+                Leave();
                 return;
             }
             if (type == "server")

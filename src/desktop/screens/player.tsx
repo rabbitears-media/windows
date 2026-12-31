@@ -28,6 +28,7 @@ import { useCallback, useEffect, useReducer, useRef, useState, type CSSPropertie
 import { deviceSnapshot, hlsLibrarySupported } from "../../shared/player/capabilities";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
 import { usePosition } from "../../shared/player/position";
+import { closeWithWindow } from "../../shared/platform/host";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
 import { useNav } from "../nav";
@@ -90,9 +91,11 @@ export function PlayerPage({ params }: { params: Params }) {
 
   useEffect(() => {
     const off = c.subscribe(redraw);
+    const kept = closeWithWindow(() => c.close());
     void c.open(video.current!);
     return () => {
       off();
+      kept();
       void c.close();
     };
   }, [c]);

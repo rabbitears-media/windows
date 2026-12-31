@@ -5,6 +5,7 @@ import { NavContext, type Nav } from "../src/desktop/nav";
 import { PlayerPage } from "../src/desktop/screens/player";
 import type { AppModel } from "../src/shared/app/model";
 import { LONG_PAUSE_MS } from "../src/shared/player/playback";
+import { answerShellClosing } from "../src/shared/platform/host";
 import { ModelProvider } from "../src/shared/ui/model-context";
 
 const BASE = "http://192.168.1.20:8477";
@@ -261,6 +262,26 @@ describe("PlayerPage", () => {
     expect(nav.back).toHaveBeenCalled();
     expect(calls).toContain(`DELETE /playback/sessions/${SESSION}`);
     expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
+  });
+
+  it("ends the session as the window closes, then lets the shell close it", async () => {
+    const posted: unknown[] = [];
+    let tell!: (data: unknown) => void;
+    vi.stubGlobal("chrome", {
+      webview: {
+        addEventListener: (_: string, l: (e: { data: unknown }) => void) =>
+          (tell = (data) => l({ data })),
+        postMessage: (m: unknown) => posted.push(m),
+      },
+    });
+    answerShellClosing();
+    const { calls, model } = world();
+    await flush();
+    await act(async () => tell({ type: "closing" }));
+    await flush();
+    expect(calls).toContain(`DELETE /playback/sessions/${SESSION}`);
+    expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
+    expect(posted).toEqual([{ type: "exit" }]);
   });
 
   it("names the title on Windows' media controls, whose keys play, pause and skip", async () => {

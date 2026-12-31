@@ -2,7 +2,9 @@ import { Reporter } from "@rabbit-ears/core/report";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppModel } from "../src/shared/app/model";
 import {
+  answerShellClosing,
   bridgeFetch,
+  closeWithWindow,
   fromBase64,
   keepAwake,
   toBase64,
@@ -169,6 +171,46 @@ describe("telling the shell whose images to read with the device's token", () =>
     expect(told()).toEqual([
       { type: "server", origin: "https://media.example.com:8443", token: "t3" },
     ]);
+  });
+});
+
+describe("closing the desktop window", () => {
+  const global = globalThis as { chrome?: { webview?: WebView } };
+  let sent: unknown[];
+  let tell: (data: unknown) => void;
+
+  beforeEach(() => {
+    sent = [];
+    global.chrome = {
+      webview: {
+        addEventListener: (_, l) => (tell = (data) => l({ data })),
+        postMessage: (m) => sent.push(m),
+      },
+    };
+    answerShellClosing();
+  });
+  afterEach(() => delete global.chrome);
+
+  it("lets the shell close it once each kept close has settled, one that fails too", async () => {
+    let finish!: () => void;
+    const slow = closeWithWindow(() => new Promise<void>((r) => (finish = r)));
+    const failing = closeWithWindow(() => Promise.reject(new Error("offline")));
+    tell({ type: "closing" });
+    await new Promise((r) => setTimeout(r));
+    expect(sent).toEqual([]);
+    finish();
+    await vi.waitFor(() => expect(sent).toEqual([{ type: "exit" }]));
+    slow();
+    failing();
+  });
+
+  it("closes nothing let go of, letting the shell close it at once", async () => {
+    const close = vi.fn(async () => {});
+    closeWithWindow(close)();
+    tell({ type: "fetch", id: 1, error: "x" });
+    tell({ type: "closing" });
+    await vi.waitFor(() => expect(sent).toEqual([{ type: "exit" }]));
+    expect(close).not.toHaveBeenCalled();
   });
 });
 

@@ -112,6 +112,27 @@ export function exitApp() {
   webView()?.postMessage({ type: "exit" });
 }
 
+// What the desktop window waits for as it closes, as an open player ending its session.
+const closings = new Set<() => Promise<void>>();
+
+/** Has the desktop window's close wait for close until the returned function lets go of it. */
+export function closeWithWindow(close: () => Promise<void>): () => void {
+  closings.add(close);
+  return () => void closings.delete(close);
+}
+
+/**
+ * Answers the desktop shell's closing, which it sends as the person first closes the window and
+ * holds the close for: once every closeWithWindow has settled, exit lets the shell close it. The
+ * app's exit would cut off a request still on its way through the shell.
+ */
+export function answerShellClosing() {
+  webView()?.addEventListener("message", (e) => {
+    if ((e.data as { type?: string })?.type !== "closing") return;
+    void Promise.allSettled([...closings].map((close) => close())).then(() => exitApp());
+  });
+}
+
 /** While on, the shell keeps the screen from dimming, which it cannot tell video playing from idle. */
 export function keepAwake(on: boolean) {
   webView()?.postMessage({ type: "awake", on });
