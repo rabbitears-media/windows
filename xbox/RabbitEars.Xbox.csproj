@@ -12,6 +12,7 @@
     <Platforms>x64</Platforms>
     <!-- Xbox is x64 only; ahead-of-time compilation needs the one runtime named. -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
     <RootNamespace>RabbitEars.Xbox</RootNamespace>
     <AssemblyName>RabbitEars.Xbox</AssemblyName>
     <DefaultLanguage>en-US</DefaultLanguage>
