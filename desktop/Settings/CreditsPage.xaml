@@ -6,7 +6,7 @@
     xmlns:settings="using:RabbitEars.Core.Settings"
     xmlns:ui="using:RabbitEars.Ui">
     <Grid>
-        <ScrollViewer Visibility="{x:Bind ui:ScreenState.Ready(ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}">
+        <ScrollViewer Visibility="{x:Bind ui:Show.Unless(ViewModel.IsLoading), Mode=OneWay}">
             <StackPanel
                 MaxWidth="720"
                 Margin="40,32,40,40"
@@ -17,6 +17,12 @@
                     FontWeight="SemiBold"
                     Foreground="{StaticResource TextBrush}"
                     Text="{x:Bind PageTitle}" />
+                <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+                    <TextBlock
+                        Style="{StaticResource SessionError}"
+                        Text="{x:Bind ViewModel.Error, Mode=OneWay}" />
+                    <Button Click="Retry" Content="Retry" />
+                </StackPanel>
                 <TextBlock
                     Style="{StaticResource SettingsHeading}"
                     Text="{x:Bind SourcesCaption}"
@@ -39,6 +45,26 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <TextBlock
+                    Style="{StaticResource SettingsHeading}"
+                    Text="{x:Bind PackagesCaption}"
+                    Visibility="{x:Bind ui:Show.Any(ViewModel.Packages.Count)}" />
+                <ListView
+                    IsItemClickEnabled="True"
+                    ItemClick="OnPackage"
+                    ItemsSource="{x:Bind ViewModel.Packages}"
+                    ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                    ScrollViewer.VerticalScrollMode="Disabled"
+                    SelectionMode="None">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="settings:OpenSourcePackage">
+                            <StackPanel Padding="0,6" Spacing="2">
+                                <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Name}" />
+                                <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind Detail}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
             </StackPanel>
         </ScrollViewer>
 
@@ -49,20 +75,5 @@
             VerticalAlignment="Center"
             IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
             Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
-        <StackPanel
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Spacing="12"
-            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
-            <TextBlock
-                MaxWidth="480"
-                Text="{x:Bind ViewModel.Error, Mode=OneWay}"
-                TextAlignment="Center"
-                TextWrapping="Wrap" />
-            <Button
-                HorizontalAlignment="Center"
-                Click="Retry"
-                Content="Retry" />
-        </StackPanel>
     </Grid>
 </ui:ScreenPage>
