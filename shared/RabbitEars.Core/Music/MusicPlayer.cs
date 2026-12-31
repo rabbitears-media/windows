@@ -327,6 +327,9 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     [RelayCommand]
     public void DismissAlert() => Alert = null;
 
+    /// <summary>Shows why a screen's Play played nothing, as the player's own alerts show.</summary>
+    internal void Tell(string alert) => Alert = alert;
+
     /// <summary>A transport button of the system's. Stop pauses, so the queue stays for Play.</summary>
     public Task HandleAsync(RemoteButton button) => button switch
     {
@@ -571,6 +574,9 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     private void Publish()
     {
         var song = queue.Current?.Song;
+        // Ahead of the song's ids, so what OnSongChanged calls reads the new song's artist and album.
+        ArtistId = song?.AlbumArtistId;
+        AlbumId = song?.AlbumId;
         HasSong = song is not null;
         CurrentSongId = song?.Id;
         PlayingSongId = stream is null ? null : song?.Id;
@@ -579,8 +585,6 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
         Album = song?.AlbumTitle ?? "";
         Subtitle = Words.Join(song?.ArtistName, song?.AlbumTitle);
         Artwork = song?.PosterUrl;
-        ArtistId = song?.AlbumArtistId;
-        AlbumId = song?.AlbumId;
         IsPlaying = playing;
         PlayPauseLabel = playing ? "Pause" : "Play";
         Shuffled = queue.Shuffled;

@@ -82,13 +82,13 @@ public class MusicPlayerTests
     }
 
     /// <summary>Each song's session id: its own id with the first digit changed, so a test can tell them apart.</summary>
-    private static Guid Session(Guid? song) => Guid.Parse("5" + song!.Value.ToString()[1..]);
+    internal static Guid Session(Guid? song) => Guid.Parse("5" + song!.Value.ToString()[1..]);
 
-    private static string Stream(Guid session, long positionMs) =>
+    internal static string Stream(Guid session, long positionMs) =>
         $$$"""{"sessionId":"{{{session}}}","mediaFileId":"01a2cbfa-621d-7522-965c-4e69deb1c5d9","entry":{"position":0,"verdict":"direct_play","videoAction":"copy","audioAction":"copy","subtitleAction":"none","bad":false},"streamUrl":"/api/v2/streams/{{{session:N}}}/0/file","streamKey":"{{{session:N}}}","streamKind":"file","positionMs":{{{positionMs}}},"negotiated":{"verdict":"direct_play","width":0,"height":0,"bitrate":0,"audioCodec":"flac","lossless":true},"rungs":[],"sidecars":[],"audio":{"source":{"codec":"flac","lossless":true},"delivered":{"verdict":"direct_play","codec":"flac","lossless":true}},"newField":1}""";
 
     /// <summary>Waits, at most five seconds, for work the player does off this thread.</summary>
-    private static async Task Until(Func<bool> done)
+    internal static async Task Until(Func<bool> done)
     {
         for (var i = 0; i < 500 && !done(); i++) await Task.Delay(10);
         Assert.True(done());

@@ -1,0 +1,117 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using RabbitEars.Api.Models;
+using RabbitEars.Core.Session;
+
+namespace RabbitEars.Core.Music;
+
+/// <summary>An album: its songs by disc and track, Play and Shuffle, and More by its artist.</summary>
+public sealed partial class AlbumViewModel : ScreenViewModel
+{
+    private const int MoreCount = 20;
+
+    private readonly SignedIn signedIn;
+    private readonly MusicPlayer player;
+    private readonly Guid id;
+    private List<MusicSong> songs = [];
+    private Guid? libraryId;
+    private Guid? artistId;
+
+    public AlbumViewModel(SignedIn signedIn, AlbumRoute route, MusicPlayer player)
+    {
+        this.signedIn = signedIn;
+        this.player = player;
+        id = route.AlbumId;
+        FollowLive(signedIn.Live, EventKind.Library, e => e.LibraryId is null || e.LibraryId == libraryId);
+        Follow(player.OnSongChanged(() => MusicCards.MarkPlaying(Tracks, player.PlayingSongId)));
+    }
+
+    [ObservableProperty]
+    public partial string Title { get; private set; } = "";
+
+    /// <summary>The album artist, a link to their page.</summary>
+    [ObservableProperty]
+    public partial string ArtistName { get; private set; } = "";
+
+    /// <summary>"2007", or null when unknown.</summary>
+    [ObservableProperty]
+    public partial string? Year { get; private set; }
+
+    /// <summary>"10 songs · 42m".</summary>
+    [ObservableProperty]
+    public partial string Line { get; private set; } = "";
+
+    /// <summary>Shows the "Lossless" tag.</summary>
+    [ObservableProperty]
+    public partial bool Lossless { get; private set; }
+
+    [ObservableProperty]
+    public partial string? Overview { get; private set; }
+
+    [ObservableProperty]
+    public partial string? Artwork { get; private set; }
+
+    /// <summary>"More by Radiohead".</summary>
+    [ObservableProperty]
+    public partial string MoreTitle { get; private set; } = "";
+
+    public ObservableCollection<SongRow> Tracks { get; } = [];
+
+    /// <summary>The artist's other albums, newest first, as the desktop shows them under the songs.</summary>
+    public ObservableCollection<Card> MoreByArtist { get; } = [];
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task PlayAsync() => songs.Count == 0 ? Task.CompletedTask : player.PlayAsync(songs, 0, Title);
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ShuffleAsync() => songs.Count == 0 ? Task.CompletedTask : player.PlayAsync(songs, 0, Title, shuffled: true);
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task PlaySongAsync(SongRow row) =>
+        player.PlayAsync(songs, Math.Max(0, songs.FindIndex(s => s.Id == row.Id)), Title);
+
+    [RelayCommand]
+    private void OpenArtist()
+    {
+        if (artistId is { } artist) signedIn.Navigator.Go(new ArtistRoute(artist));
+    }
+
+    [RelayCommand]
+    private void Open(Card card) => signedIn.Navigator.Go(card.Route);
+
+    protected override async Task LoadAsync(CancellationToken cancel)
+    {
+        var api = signedIn.Api.Music;
+        var tracks = Pages.AllAsync(async offset =>
+        {
+            // Without a sort, an album's songs come in disc and track order.
+            var page = await api.Songs.GetAsync(q =>
+            {
+                q.QueryParameters.AlbumId = id;
+                (q.QueryParameters.Limit, q.QueryParameters.Offset) = (MusicViewModel.PageSize, offset);
+            }, cancel);
+            return (page?.Items, page?.NextOffset);
+        });
+        var album = await api.Albums[id].GetAsync(cancellationToken: cancel) ?? throw new InvalidOperationException("The server sent no album.");
+        var more = album.ArtistId is { } artist
+            ? await api.Albums.GetAsync(q =>
+            {
+                (q.QueryParameters.ArtistId, q.QueryParameters.Sort, q.QueryParameters.Limit) = (artist, MusicAlbumSort.Year, MoreCount + 1);
+            }, cancel)
+            : null;
+        songs = await tracks;
+        (libraryId, artistId) = (album.LibraryId, album.ArtistId);
+        Title = album.Title ?? "";
+        ArtistName = album.ArtistName ?? "";
+        Year = album.Year?.ToString(CultureInfo.InvariantCulture);
+        Line = MusicText.Songs(album.SongCount ?? songs.Count, album.DurationMs ?? songs.Sum(s => s.DurationMs ?? 0));
+        Lossless = album.Lossless == true;
+        Overview = album.Overview;
+        Artwork = album.PosterUrl;
+        MoreTitle = $"More by {ArtistName}";
+        Tracks.Patch(MusicCards.Tracks(songs, player.PlayingSongId), r => r.Key);
+        MoreByArtist.Patch((more?.Items ?? []).Where(a => a.Id != id).Take(MoreCount).Select(a => MusicCards.Album(a)).ToList(), c => c.Key);
+    }
+}
