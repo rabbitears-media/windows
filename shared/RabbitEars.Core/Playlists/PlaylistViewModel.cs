@@ -18,6 +18,9 @@ namespace RabbitEars.Core.Playlists;
 public sealed record EntryRow(Guid Id, string Number, string Title, string Detail, string? Artwork, CardShape Shape, int WatchStep, double Progress, bool IsCurrent, Route? Route)
 {
     public bool HasProgress => Progress > 0;
+
+    /// <summary>What its menu's Add to playlist and Add to station add: what the entry stands for, in the edition the server chooses; null for a kind this client does not know.</summary>
+    public AddTarget? Add { get; init; }
 }
 
 /// <summary>A music playlist to play: Screens hands it to the session's music player.</summary>
@@ -291,8 +294,21 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         };
         var entryId = e.Id ?? Guid.Empty;
         return new EntryRow(entryId, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), PlaylistText.EntryTitle(e), PlaylistText.EntryDetail(e),
-            string.IsNullOrEmpty(art) ? null : art, shape, e.WatchStep ?? 0, Progress(e), place?.EntryId is { } current && current == entryId, route);
+            string.IsNullOrEmpty(art) ? null : art, shape, e.WatchStep ?? 0, Progress(e), place?.EntryId is { } current && current == entryId, route)
+        {
+            Add = Adds(e),
+        };
     }
+
+    private static AddTarget? Adds(PlaylistEntry e) => (e.Kind, e.ItemId) switch
+    {
+        (PlaylistEntryKind.Collection, _) => (e.CollectionId ?? e.Collection?.Id) is { } collection ? new(PlaylistKind.Movies, CollectionId: collection) : null,
+        (PlaylistEntryKind.Movie, { } item) => new(PlaylistKind.Movies, item),
+        (PlaylistEntryKind.Show or PlaylistEntryKind.Season or PlaylistEntryKind.Episode, { } item) => new(PlaylistKind.Tv, item),
+        (PlaylistEntryKind.Song or PlaylistEntryKind.Album or PlaylistEntryKind.Artist, { } item) => new(PlaylistKind.Music, item),
+        (PlaylistEntryKind.Video or PlaylistEntryKind.Channel, { } item) => new(PlaylistKind.Youtube, item),
+        _ => null,
+    };
 
     private double Progress(PlaylistEntry e)
     {

@@ -119,6 +119,9 @@ public sealed partial class SearchViewModel : ScreenViewModel
     private static Card? Song(MusicSong song) =>
         song is { Id: { } id, AlbumId: { } album }
             ? new Card(id.ToString(), song.Title ?? "", Words.Join(song.ArtistName, song.AlbumTitle), song.PosterUrl, CardShape.Square, WatchSteps.Watched, new AlbumRoute(album))
+            {
+                Add = new(PlaylistKind.Music, id),
+            }
             : null;
 
     private static Card? Album(MusicAlbum album) =>

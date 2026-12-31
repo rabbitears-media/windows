@@ -29,7 +29,10 @@ public static class Cards
             Wide(item, kind),
             episode ? CardShape.Landscape : CardShape.Poster,
             watchStep,
-            new ItemRoute(id));
+            new ItemRoute(id))
+        {
+            Add = new(kind == ItemKind.Movie ? PlaylistKind.Movies : PlaylistKind.Tv, id),
+        };
     }
 
     internal static Card? Item(Item item, IReadOnlyDictionary<Guid, Mark> marks, bool inContext = false)
