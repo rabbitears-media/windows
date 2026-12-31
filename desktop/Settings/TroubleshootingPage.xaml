@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ui:ScreenPage
+    x:Class="RabbitEars.Desktop.TroubleshootingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:settings="using:RabbitEars.Core.Settings"
+    xmlns:ui="using:RabbitEars.Ui">
+    <ScrollViewer>
+        <StackPanel
+            MaxWidth="720"
+            Margin="40,32,40,40"
+            HorizontalAlignment="Left"
+            Spacing="12">
+            <TextBlock
+                FontSize="34"
+                FontWeight="SemiBold"
+                Foreground="{StaticResource TextBrush}"
+                Text="{x:Bind PageTitle}" />
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="settings:AboutRow">
+                        <Grid Padding="0,4" ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="160" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind Label}" />
+                            <TextBlock
+                                Grid.Column="1"
+                                Foreground="{StaticResource TextBrush}"
+                                IsTextSelectionEnabled="True"
+                                Text="{x:Bind Value}"
+                                TextWrapping="Wrap" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.If(ViewModel.HasErrors), Mode=OneWay}">
+                <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind ErrorsCaption}" />
+                <TextBlock
+                    Foreground="{StaticResource TextBrush}"
+                    IsTextSelectionEnabled="True"
+                    Text="{x:Bind ViewModel.ErrorLines, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Margin="0,12,0,0" Orientation="Horizontal" Spacing="12">
+                <Button Click="OnCopy" Content="{x:Bind CopyText}" />
+                <Button Command="{x:Bind ViewModel.SendCommand}" Content="{x:Bind SendText}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Style="{StaticResource SessionNote}"
+                    Text="{x:Bind ViewModel.Status, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Text(ViewModel.Status), Mode=OneWay}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</ui:ScreenPage>

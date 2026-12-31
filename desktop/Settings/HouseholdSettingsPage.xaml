@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ui:ScreenPage
+    x:Class="RabbitEars.Desktop.HouseholdSettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RabbitEars.Desktop"
+    xmlns:settings="using:RabbitEars.Core.Settings"
+    xmlns:ui="using:RabbitEars.Ui">
+    <ui:ScreenPage.Resources>
+        <!-- A member: their face, their name, and Invited until they join. -->
+        <DataTemplate x:Key="MemberTemplate" x:DataType="settings:MemberRow">
+            <StackPanel Padding="0,4" Orientation="Horizontal" Spacing="12">
+                <Grid
+                    Width="36"
+                    Height="36"
+                    Background="{x:Bind local:SessionLook.Fill(Color)}"
+                    CornerRadius="18">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Foreground="White"
+                        Text="{x:Bind Initial}" />
+                    <Image ui:Art.Url="{x:Bind AvatarUrl}" Stretch="UniformToFill" />
+                </Grid>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontWeight="SemiBold"
+                    Foreground="{StaticResource TextBrush}"
+                    Text="{x:Bind Name}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Style="{StaticResource SessionNote}"
+                    Text="Invited"
+                    Visibility="{x:Bind ui:Show.If(Invited)}" />
+            </StackPanel>
+        </DataTemplate>
+    </ui:ScreenPage.Resources>
+    <ScrollViewer>
+        <StackPanel
+            MaxWidth="720"
+            Margin="40,32,40,40"
+            HorizontalAlignment="Left"
+            Spacing="12">
+            <TextBlock
+                FontSize="34"
+                FontWeight="SemiBold"
+                Foreground="{StaticResource TextBrush}"
+                Text="{x:Bind PageTitle}" />
+
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" Text="{x:Bind NameLabel}" />
+                <TextBlock
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    Text="{x:Bind ViewModel.Name, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Unless(ViewModel.Manages), Mode=OneWay}" />
+                <StackPanel
+                    Grid.Column="1"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.Manages), Mode=OneWay}">
+                    <TextBox
+                        Width="240"
+                        AutomationProperties.Name="Household name"
+                        PlaceholderText="Household name"
+                        local:Submit.To="{x:Bind ViewModel.RenameCommand}"
+                        Text="{x:Bind ViewModel.NewName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button Command="{x:Bind ViewModel.RenameCommand}" Content="{x:Bind RenameText}" />
+                </StackPanel>
+            </Grid>
+            <TextBlock
+                Style="{StaticResource SessionError}"
+                Text="{x:Bind ViewModel.RenameError, Mode=OneWay}"
+                Visibility="{x:Bind ui:Show.Text(ViewModel.RenameError), Mode=OneWay}" />
+
+            <TextBlock
+                Style="{StaticResource SessionNote}"
+                Text="{x:Bind AdultsCaption}"
+                Visibility="{x:Bind ui:Show.Any(ViewModel.Adults.Count), Mode=OneWay}" />
+            <ItemsControl ItemTemplate="{StaticResource MemberTemplate}" ItemsSource="{x:Bind ViewModel.Adults}" />
+            <TextBlock
+                Style="{StaticResource SessionNote}"
+                Text="{x:Bind KidsCaption}"
+                Visibility="{x:Bind ui:Show.Any(ViewModel.Kids.Count), Mode=OneWay}" />
+            <ItemsControl ItemTemplate="{StaticResource MemberTemplate}" ItemsSource="{x:Bind ViewModel.Kids}" />
+
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="12"
+                Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Style="{StaticResource SessionError}"
+                    Text="{x:Bind ViewModel.Error, Mode=OneWay}" />
+                <Button Click="Retry" Content="Retry" />
+            </StackPanel>
+            <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.If(ViewModel.ShowsOffers), Mode=OneWay}">
+                <TextBlock
+                    Style="{StaticResource SessionNote}"
+                    Text="{x:Bind OffersCaption}"
+                    Visibility="{x:Bind ui:Show.Any(ViewModel.ReceivedOffers.Count), Mode=OneWay}" />
+                <ItemsControl ItemsSource="{x:Bind ViewModel.ReceivedOffers}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="settings:OfferRow">
+                            <Grid Padding="0,6" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid
+                                    Width="36"
+                                    Height="36"
+                                    Background="{x:Bind local:SessionLook.Fill(Color)}"
+                                    CornerRadius="18">
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        FontSize="16"
+                                        FontWeight="SemiBold"
+                                        Foreground="White"
+                                        Text="{x:Bind Initial}" />
+                                </Grid>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Name}" />
+                                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind Text}" />
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    Click="OnDecline"
+                                    Content="Decline"
+                                    Tag="{x:Bind}" />
+                                <Button
+                                    Grid.Column="3"
+                                    VerticalAlignment="Center"
+                                    Click="OnAccept"
+                                    Content="Accept"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Tag="{x:Bind}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock
+                    Style="{StaticResource SessionNote}"
+                    Text="{x:Bind ViewModel.SentOffersTitle, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Any(ViewModel.SentOffers.Count), Mode=OneWay}" />
+                <ItemsControl ItemsSource="{x:Bind ViewModel.SentOffers}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="settings:SentOfferRow">
+                            <Grid Padding="0,6" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.ContextFlyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem Click="OnWithdraw" Tag="{x:Bind}" Text="Withdraw" />
+                                    </MenuFlyout>
+                                </Grid.ContextFlyout>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Email}" />
+                                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind Dates}" />
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Click="OnWithdraw"
+                                    Content="Withdraw"
+                                    Tag="{x:Bind}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+            <TextBlock
+                Style="{StaticResource SessionNote}"
+                Text="{x:Bind ViewModel.Notice, Mode=OneWay}"
+                Visibility="{x:Bind ui:Show.Text(ViewModel.Notice), Mode=OneWay}" />
+            <TextBlock
+                Style="{StaticResource SessionError}"
+                Text="{x:Bind ViewModel.ActionError, Mode=OneWay}"
+                Visibility="{x:Bind ui:Show.Text(ViewModel.ActionError), Mode=OneWay}" />
+
+            <Button
+                Click="OnShare"
+                Content="{x:Bind ShareText}"
+                Visibility="{x:Bind ui:Show.If(ViewModel.OffersShare), Mode=OneWay}" />
+            <HyperlinkButton
+                Content="{x:Bind WebText}"
+                NavigateUri="{x:Bind ViewModel.WebUrl, Mode=OneWay}"
+                Style="{StaticResource SessionLink}"
+                Visibility="{x:Bind ui:Show.Some(ViewModel.WebUrl), Mode=OneWay}" />
+        </StackPanel>
+    </ScrollViewer>
+</ui:ScreenPage>
