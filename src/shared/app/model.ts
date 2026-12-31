@@ -50,7 +50,8 @@ export type Phase =
   | { kind: "sign-in"; found: Found }
   /** A password sign-in of an adult in several households: which one this device is in. */
   | { kind: "household"; households: Schemas["HouseholdChoice"][] }
-  | { kind: "who" }
+  /** pin: the profile last used here, whose PIN the desktop's launch asks for at once. */
+  | { kind: "who"; pin?: Profile }
   | { kind: "browsing" }
   /** The server answered the launch with what this build can't use; the sign-in is kept. */
   | { kind: "mismatched"; mismatch: Mismatch };
@@ -402,7 +403,8 @@ export class AppModel {
   /**
    * Once a launch has its Me, the desktop browses as the profile last used here while it is still in
    * the household, as the Mac and the web do: at once when the server still holds it unlocked here,
-   * PIN or not, else after unlocking it when it has no PIN. Else, and on the Xbox, Who's watching.
+   * PIN or not, else after unlocking it when it has no PIN, else at Who's watching asking its PIN.
+   * Else, and on the Xbox, Who's watching.
    * An unlock that answers after the launch's patience changes nothing.
    */
   private async finishLaunch() {
@@ -420,12 +422,13 @@ export class AppModel {
         }
       }
     }
-    if (this.client && this.phase.kind === "starting") await this.showWho();
+    if (this.client && this.phase.kind === "starting")
+      await this.showWho(this.o.client === "windows" && last?.hasPin ? last : undefined);
   }
 
   /** Opens Who's watching and locks the device there; a lock that fails leaves the device as it was. */
-  private async showWho() {
-    this.go({ kind: "who" });
+  private async showWho(pin?: Profile) {
+    this.go({ kind: "who", pin });
     await (this.locking = ok(this.api.POST("/me/lock")).catch(() => {}));
   }
 

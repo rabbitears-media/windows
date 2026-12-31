@@ -143,11 +143,11 @@ describe("launch", () => {
       expect(m.profile).toBeUndefined();
     });
 
-    it("opens Who's watching, asking no unlock, when the last profile has a PIN on a locked device", async () => {
+    it("opens Who's watching at its PIN, asking no unlock, when the last profile has a PIN on a locked device", async () => {
       meSays(kit.id, true);
       const m = launch("windows", kit.id);
       await m.start();
-      expect(m.phase.kind).toBe("who");
+      expect(m.phase).toEqual({ kind: "who", pin: kit });
       expect(asked()).not.toContain(`POST /profiles/${kit.id}/unlock`);
     });
 
@@ -161,10 +161,10 @@ describe("launch", () => {
       expect(m.profile?.id).toBe(avery.id);
     });
 
-    it("opens Who's watching when the last profile has a PIN", async () => {
+    it("opens Who's watching at its PIN when the last profile has a PIN another profile holds the device from", async () => {
       const m = launch("windows", kit.id);
       await m.start();
-      expect(m.phase.kind).toBe("who");
+      expect(m.phase).toEqual({ kind: "who", pin: kit });
       expect(asked()).not.toContain(`POST /profiles/${kit.id}/unlock`);
       expect(asked()).toContain("POST /me/lock");
     });
@@ -188,12 +188,19 @@ describe("launch", () => {
       expect(asked()).not.toContain(`POST /profiles/${avery.id}/unlock`);
     });
 
-    it("opens Who's watching when the unlock fails", async () => {
+    it("opens Who's watching without a PIN on the Xbox when the last profile has one", async () => {
+      meSays(kit.id, true);
+      const m = launch("xbox", kit.id);
+      await m.start();
+      expect(m.phase).toEqual({ kind: "who" });
+    });
+
+    it("opens Who's watching without a PIN when the unlock fails", async () => {
       meSays(avery.id, true);
       routes[`POST /profiles/${avery.id}/unlock`] = () => json({ message: "boom" }, 500);
       const m = launch("windows");
       await m.start();
-      expect(m.phase.kind).toBe("who");
+      expect(m.phase).toEqual({ kind: "who" });
       expect(asked()).toContain("POST /me/lock");
     });
 
@@ -207,13 +214,13 @@ describe("launch", () => {
       expect(asked()).not.toContain("POST /me/lock");
     });
 
-    it("does not resume after a sign-in or switching profile", async () => {
-      const m = launch("windows");
+    it("does not resume or ask a PIN at once after a sign-in or switching profile", async () => {
+      const m = launch("windows", kit.id);
       await m.signedIn(found, { token: "t", me } as never);
-      expect(m.phase.kind).toBe("who");
-      await m.choose(avery as never);
+      expect(m.phase).toEqual({ kind: "who" });
+      await m.choose(kit as never, "1234");
       await m.switchProfile();
-      expect(m.phase.kind).toBe("who");
+      expect(m.phase).toEqual({ kind: "who" });
     });
   });
 

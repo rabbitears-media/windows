@@ -79,10 +79,14 @@ describe("launching with a kept profile", () => {
     expect(calls.map((c) => c.key)).not.toContain("POST /me/lock");
   });
 
-  it("shows Who's watching when that profile has a PIN", async () => {
+  it("shows Who's watching asking that profile's PIN when it has one, which Escape leaves for its button", async () => {
     const { model } = launch(profiles[1].id);
-    await screen.findByTestId("profile-Kit");
+    await screen.findByText("Enter Kit’s PIN");
     expect(model.phase.kind).toBe("who");
+    expect(document.activeElement).toBe(screen.getByLabelText("PIN"));
+    fireEvent.keyDown(screen.getByLabelText("PIN"), { key: "Escape" });
+    expect(screen.queryByLabelText("PIN")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("profile-Kit"));
   });
 });
 

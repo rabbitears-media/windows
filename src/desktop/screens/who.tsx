@@ -29,10 +29,12 @@ export function Avatar({ profile, size }: { profile: Profile; size: number }) {
 
 export function WhoView() {
   const model = useModel();
-  const [pinFor, setPinFor] = useState<Profile>();
+  const [pinFor, setPinFor] = useState(() =>
+    model.phase.kind === "who" ? model.phase.pin : undefined,
+  );
   const [pin, setPin] = useState("");
   const [error, setError] = useState<unknown>();
-  const opener = useRef<Element | null>(null);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
   useReady(!pinFor && model.profiles.length > 0 && "who");
   const choose = async (profile: Profile, code?: string) => {
     setError(undefined);
@@ -46,9 +48,7 @@ export function WhoView() {
   };
   const ask = (profile?: Profile) => {
     // The card goes with the profile's button, which takes focus back.
-    if (profile) opener.current = document.activeElement;
-    else if (opener.current instanceof HTMLElement && opener.current.isConnected)
-      opener.current.focus();
+    if (!profile && pinFor) buttons.current.get(pinFor.id)?.focus();
     setPinFor(profile);
     setPin("");
     setError(undefined);
@@ -66,6 +66,7 @@ export function WhoView() {
         {model.profiles.map((p) => (
           <button
             key={p.id}
+            ref={(b) => void (b ? buttons.current.set(p.id, b) : buttons.current.delete(p.id))}
             className="profile"
             data-testid={`profile-${p.name}`}
             aria-label={p.hasPin ? `${p.name}, PIN required` : undefined}
