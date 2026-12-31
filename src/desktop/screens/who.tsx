@@ -14,6 +14,7 @@ export function Avatar({ profile, size }: { profile: Profile; size: number }) {
   return (
     <span
       className="avatar"
+      aria-hidden="true"
       style={{
         width: size,
         height: size,

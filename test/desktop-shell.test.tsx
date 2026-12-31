@@ -151,6 +151,13 @@ describe("Shell", () => {
     expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
   });
 
+  it("names the sidebar's profile button by the profile's name, not its monogram", async () => {
+    await shell();
+    const sidebar = screen.getByRole("navigation", { name: "Sections" });
+    const profile = within(sidebar).getByRole("button", { name: "Avery" });
+    expect(profile.getAttribute("title")).toBe("Switch profile");
+  });
+
   it("goes forward on the mouse's forward button", async () => {
     await shell();
     fireEvent.click(screen.getByRole("button", { name: CARD }));

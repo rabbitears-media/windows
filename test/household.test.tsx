@@ -80,6 +80,16 @@ describe("the household Who's watching names", () => {
     screen.getByText(/^This device is in The Den\./);
   });
 
+  it("names a profile on the desktop by its name alone, not its monogram", async () => {
+    render(
+      <ModelProvider model={await signedIn(DEN)}>
+        <WhoView />
+      </ModelProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Ada" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Chris" })).toBeTruthy();
+  });
+
   it("shows on the Xbox", async () => {
     renderScreen(await signedIn(DEN), <WhoScreen />);
     screen.getByText("This Xbox is in The Den.");
