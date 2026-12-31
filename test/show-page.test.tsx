@@ -165,6 +165,23 @@ describe.each(["xbox", "desktop"] as const)("a show's page on %s", (app) => {
     expect(s.to(`${STATES}/${e12.id}`)).toHaveLength(1);
   });
 
+  it("resumes the episode in progress in the edition its position was saved in", async () => {
+    const { show, e12, routes } = caminandes("some");
+    const saved = state(e12.id, { positionMs: 10 * 60000, editionId: "extended" });
+    for (const withProgress of [true, false]) {
+      const r = routes(withProgress);
+      const states = (r[`GET ${STATES}`] as { items: Schemas["WatchState"][] }).items;
+      const s = await draw(app, show.id, {
+        ...r,
+        [`GET ${STATES}/${e12.id}`]: saved,
+        [`GET ${STATES}`]: page(states.map((w) => (w.itemId === e12.id ? saved : w))),
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+      expect(s.played).toEqual([{ route: "player", params: { id: e12.id, edition: "extended" } }]);
+      cleanup();
+    }
+  });
+
   it("plays the first episode from the start with every one watched", async () => {
     const { show, e11, routes } = caminandes("all");
     const full = (await draw(app, show.id, routes(false))).html;

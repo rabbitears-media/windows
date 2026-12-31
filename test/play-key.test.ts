@@ -71,6 +71,18 @@ describe("titlePlay", () => {
     expect(s.to(`/profiles/${PROFILE}/watch-state`)[0].query.get("parentId")).toBe(show.id);
   });
 
+  it("resumes a season's episode in the edition its position was saved in", async () => {
+    const season = item("season", { seasonNumber: 2 });
+    const e1 = item("episode", { seasonNumber: 2, episodeNumber: 1 });
+    const s = fakeServer({
+      "GET /items": page([e1]),
+      [`GET /profiles/${PROFILE}/watch-state`]: page([
+        state(e1.id, { positionMs: 60000, editionId: "extended" }),
+      ]),
+    });
+    expect(await titlePlay(s.ctx, season)).toEqual({ id: e1.id, editionId: "extended" });
+  });
+
   it("starts a season's episode after the last watched one from the start", async () => {
     const season = item("season", { seasonNumber: 2 });
     const e1 = item("episode", { seasonNumber: 2, episodeNumber: 1 });
@@ -127,6 +139,14 @@ describe("titlePlay", () => {
       const s = fakeServer(routes({ nextEpisodeId: e22.id }));
       expect(await titlePlay(s.ctx, show)).toEqual({ id: e22.id });
       expect(asked(s)).toEqual([`${PROGRESS}/${show.id}`, `${STATES}/${e22.id}`]);
+    });
+
+    it("resumes its next episode in the edition its position was saved in", async () => {
+      const s = fakeServer({
+        ...routes({ nextEpisodeId: e22.id }),
+        [`GET ${STATES}/${e22.id}`]: state(e22.id, { positionMs: 60000, editionId: "extended" }),
+      });
+      expect(await titlePlay(s.ctx, show)).toEqual({ id: e22.id, editionId: "extended" });
     });
 
     it("starts its next episode not begun from the start", async () => {

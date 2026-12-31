@@ -365,7 +365,15 @@ function GroupDetail({ d }: { d: Detail }) {
               <>
                 <button
                   className="primary"
-                  onClick={() => play.request(resumeOrStart(target.episode.id, target.resume))}
+                  onClick={() =>
+                    play.request(
+                      resumeOrStart(
+                        target.episode.id,
+                        target.resume,
+                        savedEdition(d.states.get(target.episode.id)),
+                      ),
+                    )
+                  }
                 >
                   <Svg svg={Play} size={14} />
                   {target.resume ? "Resume" : "Play"}

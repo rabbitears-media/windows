@@ -354,7 +354,8 @@ function useContainerPlay(d: Detail) {
   const play = usePlay();
   const target = d.target;
   const request: PlayRequest | undefined =
-    target && resumeOrStart(target.episode.id, target.resume);
+    target &&
+    resumeOrStart(target.episode.id, target.resume, savedEdition(d.states.get(target.episode.id)));
   return { target, run: () => request && play.request(request) };
 }
 

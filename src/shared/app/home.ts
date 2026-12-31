@@ -7,7 +7,6 @@ import { CONTINUE_WATCHING, NEXT_UP } from "@rabbit-ears/core/copy";
 import {
   epCode,
   epTitle,
-  inProgress,
   resumeFraction,
   title,
   today as localDay,
@@ -16,7 +15,7 @@ import {
 import { episodeSubOut, join, left, movieSub, runtime, showSub } from "@rabbit-ears/core/format";
 import { placeIn } from "@rabbit-ears/core/progress";
 import { containerStep, titleStep, type WatchStep } from "@rabbit-ears/core/watched";
-import type { PlayRequest } from "./play-key";
+import { savedEdition, type PlayRequest } from "./play-key";
 
 export type HomeRow = Schemas["HomeRow"];
 export type HomeEntry = Schemas["HomeEntry"];
@@ -133,7 +132,7 @@ export function progressing(e: HomeEntry, named: boolean): Progressing | undefin
   const where = containerOf(e);
   const runtimeMin = item.metadata?.runtimeMinutes;
   // A playlist's row leaves its edition to the server; a collection's movie resumes in its own.
-  const editionId = inProgress(w) ? w?.editionId : undefined;
+  const editionId = savedEdition(w);
   const play: PlayRequest =
     e.playlist && e.playlistProgress
       ? { id: item.id, playlistId: e.playlist.id, index: e.playlistProgress.index }

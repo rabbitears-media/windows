@@ -93,7 +93,10 @@ export async function titlePlay(
   const progress = item.kind === "show" ? await showProgressOf(ctx, item.id) : undefined;
   if (progress) {
     const next = progress.nextEpisodeId;
-    if (next) return resumeOrStart(next, inProgress(await watchState(ctx, next)));
+    if (next) {
+      const w = await watchState(ctx, next);
+      return resumeOrStart(next, inProgress(w), savedEdition(w));
+    }
     // No next one, as with every episode watched: the first plays from the start.
     const seasons = await showSeasons(ctx, item.id);
     const first = seasons.find((s) => episodeCount(progress, s.id) > 0);
@@ -108,7 +111,10 @@ export async function titlePlay(
       watchStates(ctx, item.id),
     ]);
     const target = playTarget(episodes, states);
-    return target && resumeOrStart(target.episode.id, target.resume);
+    return (
+      target &&
+      resumeOrStart(target.episode.id, target.resume, savedEdition(states.get(target.episode.id)))
+    );
   }
   const w = await watchState(ctx, item.id);
   return resumeOrStart(item.id, inProgress(w), savedEdition(w));
