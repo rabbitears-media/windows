@@ -1,8 +1,10 @@
 #if UWP
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 #else
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 #endif
 using RabbitEars.Core;
@@ -58,7 +60,7 @@ public static class InitialFocus
         private void Try(object? sender, object e)
         {
             if (screen.IsLoading) return;
-            if (++passes > Passes || FocusManager.FindFirstFocusableElement(scope) is UIElement { } target && target.Focus(FocusState.Programmatic))
+            if (++passes > Passes || FocusManager.FindFirstFocusableElement(scope) is Control target && target.Focus(FocusState.Programmatic))
                 Done();
         }
 
