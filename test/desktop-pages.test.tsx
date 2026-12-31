@@ -1,5 +1,5 @@
 import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { NavContext, type Nav } from "../src/desktop/nav";
@@ -48,7 +48,7 @@ describe("HomePage", () => {
     });
     const { pushes } = show(model, <HomePage params={{}} />);
     expect(await screen.findByText("Recently added")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unwatched Sprite Fright" }));
     expect(pushes).toEqual([{ route: "detail", params: { id: movie.id } }]);
     fireEvent.click(screen.getByRole("button", { name: "Play Sprite Fright" }));
     // In progress: no position, so the player resumes from the watch state.
@@ -89,8 +89,8 @@ describe("LibraryPage", () => {
     show(model, <LibraryPage params={{ library: "movies" }} />);
     const names = () =>
       screen
-        .getAllByRole("button", { name: /^(Alpha|Bravo)$/ })
-        .map((e) => e.getAttribute("aria-label"));
+        .getAllByRole("button", { name: /^(Unwatched )?(Alpha|Bravo)$/ })
+        .map((e) => e.textContent?.trim());
     await screen.findByText("2 movies");
     expect(names()).toEqual(["Bravo", "Alpha"]);
     fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
@@ -112,8 +112,8 @@ describe("LibraryPage", () => {
     show(model, <LibraryPage params={{ library: "tv" }} />);
     const names = () =>
       screen
-        .getAllByRole("button", { name: /^(Alpha|Bravo)$/ })
-        .map((e) => e.getAttribute("aria-label"));
+        .getAllByRole("button", { name: /^(Unwatched )?(Alpha|Bravo)$/ })
+        .map((e) => e.textContent?.trim());
     await screen.findByText("2 shows");
     fireEvent.click(screen.getByRole("button", { name: "Default order" }));
     expect(names()).toEqual(["Alpha", "Bravo"]);
@@ -148,6 +148,79 @@ describe("LibraryPage of shows", () => {
     aMinuteOn();
     act(() => model.announce({ id: "another-episode" }));
     await waitFor(() => expect(to(PROGRESS)).toHaveLength(2));
+  });
+});
+
+describe("Cards and rows", () => {
+  const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 10 };
+
+  it("names a card by its watch state, progress, title and line", async () => {
+    const movie = item("movie", {
+      parsedTitle: "Alpha",
+      metadata: { ...meta, releaseDate: "2019-05-01" },
+    });
+    const { model } = await browsing({
+      "GET /items": page([movie]),
+      [`GET ${STATES}`]: page([state(movie.id, { positionMs: 4 * 60000 })]),
+    });
+    show(model, <LibraryPage params={{ library: "movies" }} />);
+    expect(
+      await screen.findByRole("button", {
+        name: "40% watched 40 percent watched Alpha 10m · 2019",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("names a row of the episodes by its line, marks, and the one Play plays", async () => {
+    const season = item("season", { seasonNumber: 1 });
+    const at = (n: number, title: string) =>
+      item("episode", {
+        parsedTitle: title,
+        seasonNumber: 1,
+        episodeNumber: n,
+        parentId: season.id,
+        metadata: { ...meta, overview: "It happens." },
+      });
+    const [one, two] = [at(1, "Charge"), at(2, "Finale")];
+    const { model } = await browsing({
+      [`GET /items/${season.id}`]: season,
+      "GET /items": page([one, two]),
+      [`GET ${STATES}`]: page([
+        state(one.id, { watched: true }),
+        state(two.id, { positionMs: 4 * 60000 }),
+      ]),
+    });
+    show(model, <DetailPage params={{ id: season.id }} />);
+    const episodes = await screen.findByRole("region", { name: "Episodes" });
+    const open = (name: string) => within(episodes).getByRole("button", { name });
+    expect(open("1. Charge 10m It happens.").getAttribute("aria-current")).toBeNull();
+    const current = open("40% watched 40 percent watched 2. Finale 10m · 6m left It happens.");
+    expect(current.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("names a row of what is also in progress by its line and progress", async () => {
+    const [a, b] = [
+      item("movie", { parsedTitle: "Alpha", metadata: meta }),
+      item("movie", { parsedTitle: "Bravo", metadata: meta }),
+    ];
+    const { model } = await browsing({
+      [`GET /profiles/${PROFILE}/home`]: {
+        rows: [
+          {
+            kind: "continue_watching",
+            entries: [
+              { item: a, watchState: state(a.id, { positionMs: 120_000 }) },
+              { item: b, watchState: state(b.id, { positionMs: 300_000 }) },
+            ],
+          },
+        ],
+      },
+    });
+    show(model, <HomePage params={{}} />);
+    const also = await screen.findByRole("region", { name: "Also in progress" });
+    expect(
+      within(also).getByRole("button", { name: "50% watched Bravo 5m left 50 percent watched" }),
+    ).toBeTruthy();
   });
 });
 
@@ -192,8 +265,7 @@ describe("LibraryPage's grid", () => {
       await screen.findByText(/^(50 of )?100 movies$/);
       if (filter.getAttribute("aria-pressed") === "true") fireEvent.click(filter);
       const grid = document.querySelector<HTMLElement>(".grid")!;
-      const cards = () =>
-        [...grid.querySelectorAll(".tile-open")].map((c) => c.getAttribute("aria-label"));
+      const cards = () => [...grid.querySelectorAll(".tile-title")].map((c) => c.textContent);
       // 216 px a row, 768 px of window and 3 rows past it: rows 0 to 7 of 25.
       expect(cards()).toHaveLength(28);
       expect(cards()[0]).toBe("M000");
@@ -261,10 +333,11 @@ describe("DetailPage", () => {
       [`GET ${STATES}`]: page([state(ep.id, { positionMs: 4 * 60000 })]),
     });
     show(model, <DetailPage params={{ id: movie.id }} />);
-    expect(await screen.findByLabelText("30% watched")).toBeTruthy();
+    const mark = await screen.findByRole("button", { name: "Mark as watched" });
+    expect(within(mark).getByLabelText("30% watched")).toBeTruthy();
     cleanup();
     show(model, <DetailPage params={{ id: season.id }} />);
-    expect(await screen.findByLabelText("40% watched")).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "40% watched" })).toBeTruthy();
   });
 
   it("reads its title again after a change to anything", async () => {
@@ -511,7 +584,7 @@ describe("a page's first read", () => {
     });
     show(model, <LibraryPage params={{ library: "movies" }} />);
     screen.getByText("Loading…");
-    await screen.findByRole("button", { name: "Alpha" });
+    await screen.findByRole("button", { name: "Unwatched Alpha" });
     expect(screen.queryByText("Loading…")).toBeNull();
   });
 

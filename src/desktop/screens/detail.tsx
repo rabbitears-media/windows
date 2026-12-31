@@ -475,7 +475,7 @@ function EpisodeRow(p: {
   const heading = episodeHeading(item);
   return (
     <div className={"episode" + (p.current ? " current" : "")}>
-      <button className="episode-open" aria-label={heading} onClick={p.onOpen}>
+      <button className="episode-open" aria-current={p.current || undefined} onClick={p.onOpen}>
         <div className="episode-still">
           <Art path={artKey(item, true)} />
           <WatchDot step={stepOf(state, minutes)} />

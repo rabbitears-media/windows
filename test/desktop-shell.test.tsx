@@ -6,6 +6,8 @@ import { ModelProvider } from "../src/shared/ui/model-context";
 import { PROFILE, browsing, item, notFound, state } from "./support";
 
 const movie = item("movie", { parsedTitle: "Sprite Fright" });
+/** The card's name: its watch mark, then its title. */
+const CARD = "Unwatched Sprite Fright";
 
 async function shell() {
   const s = await browsing({
@@ -25,7 +27,7 @@ async function shell() {
       <Shell />
     </ModelProvider>,
   );
-  await screen.findByRole("button", { name: "Sprite Fright" });
+  await screen.findByRole("button", { name: CARD });
   // The sections come from their own request, which may answer after Home's.
   await waitFor(() =>
     expect(screen.getByRole("navigation", { name: "Sections" }).textContent).toContain("Movies"),
@@ -41,7 +43,7 @@ const toolbarTitle = () => document.querySelector(".page-title")?.textContent;
 describe("Shell", () => {
   it("goes back from a pushed page on Backspace, but not while typing in Search", async () => {
     await shell();
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: CARD }));
     await screen.findByRole("button", { name: "Play" });
     await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
     const field = screen.getByRole("textbox", { name: "Search" });
@@ -88,7 +90,7 @@ describe("Shell", () => {
 
   it("labels Back with the page it returns to, not the section", async () => {
     await shell();
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: CARD }));
     await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
     fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "s" } });
     const back = await screen.findByRole("button", { name: "Back to Sprite Fright" });
@@ -99,7 +101,7 @@ describe("Shell", () => {
 
   it("goes forward again to a page left by Back, until another page is opened", async () => {
     await shell();
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: CARD }));
     await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
     await key("ArrowLeft", { altKey: true });
     expect(toolbarTitle()).toBe("Home");
@@ -114,7 +116,7 @@ describe("Shell", () => {
     expect(toolbarTitle()).toBe("Movies");
 
     await key("1", { ctrlKey: true });
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: CARD }));
     await key("ArrowLeft", { altKey: true });
     fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "s" } });
     await key("ArrowRight", { altKey: true });
@@ -125,7 +127,7 @@ describe("Shell", () => {
     await shell();
     const row = (name: string) =>
       within(screen.getByRole("navigation", { name: "Sections" })).getByRole("button", { name });
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: CARD }));
     await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
     fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "s" } });
     await key("ArrowLeft", { altKey: true });
@@ -151,7 +153,7 @@ describe("Shell", () => {
 
   it("goes forward on the mouse's forward button", async () => {
     await shell();
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: CARD }));
     await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
     fireEvent.mouseUp(window, { button: 3 });
     expect(toolbarTitle()).toBe("Home");
@@ -208,7 +210,7 @@ describe("Shell", () => {
 
   it("gives the player the whole window", async () => {
     await shell();
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: CARD }));
     fireEvent.click(await screen.findByRole("button", { name: "Play" }));
     expect(document.querySelector("video")).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
@@ -222,7 +224,7 @@ describe("Shell", () => {
       throw new Error("bad track");
     };
     try {
-      fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+      fireEvent.click(screen.getByRole("button", { name: CARD }));
       fireEvent.click(await screen.findByRole("button", { name: "Play" }));
       await waitFor(() => expect(model.notice).toBe("Couldn’t play it."));
       expect(screen.getByRole("navigation", { name: "Sections" })).toBeTruthy();
@@ -276,15 +278,15 @@ describe("Shell's pages under a pushed page", () => {
       </ModelProvider>,
     );
     const requests = () => calls.map((c) => `${c.method} ${c.path}`);
-    fireEvent.click(await screen.findByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(await screen.findByRole("button", { name: CARD }));
     await screen.findByRole("button", { name: "Resume" });
     let before = requests().length;
     fireEvent.click(screen.getByRole("button", { name: "Back to Home" }));
-    expect(screen.getByRole("button", { name: "Sprite Fright" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: CARD })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 50));
     expect(requests().slice(before)).toEqual([]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: CARD }));
     const resume = await screen.findByRole("button", { name: "Resume" });
     fireEvent.click(resume);
     await waitFor(() => expect(document.querySelector("video")?.getAttribute("src")).toBeTruthy());
@@ -307,7 +309,7 @@ describe("Shell's pages under a pushed page", () => {
 
   it("are kept on Ctrl+R, which draws only the page shown anew", async () => {
     const { to } = await shell();
-    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(screen.getByRole("button", { name: CARD }));
     await screen.findByRole("button", { name: "Play" });
     await key("r", { ctrlKey: true });
     await waitFor(() => expect(to(`/items/${movie.id}`)).toHaveLength(2));
@@ -340,7 +342,7 @@ describe("Shell's pages under a pushed page", () => {
       expect(screen.getByRole("navigation", { name: "Sections" }).textContent).toContain("Movies"),
     );
     await key("2", { ctrlKey: true });
-    fireEvent.click(await screen.findByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(await screen.findByRole("button", { name: CARD }));
     fireEvent.click(await screen.findByRole("button", { name: "Mark as watched" }));
     await waitFor(() => expect(requests()).toContain(`PUT ${STATES}/batch`));
     const shown = requests().length;
@@ -373,7 +375,7 @@ describe("Shell's sections", () => {
       expect(screen.getByRole("navigation", { name: "Sections" }).textContent).toContain("Movies"),
     );
     await key("2", { ctrlKey: true });
-    const card = await screen.findByRole("button", { name: "Sprite Fright" });
+    const card = await screen.findByRole("button", { name: CARD });
     return { ...s, card };
   }
 
@@ -383,7 +385,7 @@ describe("Shell's sections", () => {
     expect(card.closest(".content")?.getAttribute("style")).toContain("display: none");
     await key("2", { ctrlKey: true });
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.getByRole("button", { name: "Sprite Fright" })).toBe(card);
+    expect(screen.getByRole("button", { name: CARD })).toBe(card);
     expect(to("/items")).toHaveLength(1);
     expect(to(STATES)).toHaveLength(1);
   });
@@ -510,7 +512,7 @@ describe("Shell's sections", () => {
     const sidebar = screen.getByRole("navigation", { name: "Sections" });
     await waitFor(() => expect(sidebar.textContent).toContain("Movies"));
     await key("2", { ctrlKey: true });
-    fireEvent.click(await screen.findByRole("button", { name: "Sprite Fright" }));
+    fireEvent.click(await screen.findByRole("button", { name: CARD }));
     await screen.findByRole("button", { name: "Back to Movies" });
     kinds = [];
     await key("r", { ctrlKey: true });

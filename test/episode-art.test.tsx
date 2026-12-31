@@ -80,7 +80,7 @@ describe.each(["xbox", "desktop"] as const)("an episode's art on %s", (app) => {
       [`GET ${STATES}`]: page([]),
     });
     draw(s.model, season.id);
-    await screen.findByRole("button", { name: /^1\. /, hidden: true });
+    await screen.findByRole("button", { name: /^(Unwatched )?1\. /, hidden: true });
     await waitFor(() => expect(drawn(s.calls).length).toBeGreaterThanOrEqual(2));
     const art = drawn(s.calls);
     expect(art).toContain(e1.posterUrl);

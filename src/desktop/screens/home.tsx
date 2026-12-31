@@ -110,11 +110,7 @@ function InProgressRow({ entry }: { entry: HomeEntry }) {
   const card = progressing(entry, false);
   if (!card) return null;
   return (
-    <button
-      className="in-progress"
-      aria-label={`Play ${card.title}`}
-      onClick={() => play.request(card.play)}
-    >
+    <button className="in-progress" onClick={() => play.request(card.play)}>
       <div className="thumb">
         <Art path={card.art} />
         <WatchDot step={card.step} />

@@ -1,6 +1,6 @@
 // The pieces the desktop pages share: icons, server art, the watch mark and
 // progress bar, title cards, and playing or opening a title.
-import type { WatchStep } from "@rabbit-ears/core/watched";
+import { stepLabel, type WatchStep } from "@rabbit-ears/core/watched";
 import { Play } from "lucide-static";
 import type { CSSProperties } from "react";
 import { Art } from "../shared/ui/image";
@@ -24,7 +24,7 @@ export const WatchMark = ({ step, size }: { step: WatchStep; size: number }) => 
 export function WatchDot({ step }: { step?: WatchStep }) {
   if (step === undefined || step >= 100) return null;
   return (
-    <span className="watch-dot">
+    <span className="watch-dot" role="img" aria-label={stepLabel(step)}>
       <WatchMark step={step} size={12} />
     </span>
   );
@@ -33,7 +33,11 @@ export function WatchDot({ step }: { step?: WatchStep }) {
 export function Bar({ value }: { value?: number }) {
   if (!value) return null;
   return (
-    <div className="bar">
+    <div
+      className="bar"
+      role="img"
+      aria-label={`${Math.round(Math.min(1, value) * 100)} percent watched`}
+    >
       <div style={{ width: `${Math.min(1, value) * 100}%` }} />
     </div>
   );
@@ -66,7 +70,7 @@ export function Card(p: CardProps) {
   const style: CSSProperties | undefined = p.width ? { width: p.width } : undefined;
   return (
     <div className={`tile tile-${shape}` + (p.plays ? " plays" : "")} style={style}>
-      <button className="tile-open" aria-label={p.title} onClick={p.onOpen}>
+      <button className="tile-open" onClick={p.onOpen}>
         <div className="tile-art">
           <Art path={p.art} />
           <WatchDot step={p.step} />
