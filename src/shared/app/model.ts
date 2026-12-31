@@ -108,6 +108,8 @@ export class AppModel {
   private client: Api | undefined;
   private listeners = new Set<() => void>();
   private watchers = new Set<(change: Change) => void>();
+  /** The lock Who's watching last sent; an unlock waits for it, as a lock answered after would undo it. */
+  private locking: Promise<unknown> = Promise.resolve();
 
   constructor(private o: ModelOptions) {}
 
@@ -182,14 +184,14 @@ export class AppModel {
     this.connect(base, token);
     if (me) this.me = JSON.parse(me);
     await this.refreshMe();
-    if (this.client && this.phase.kind === "starting") this.go({ kind: "who" });
+    if (this.client && this.phase.kind === "starting") await this.showWho();
   }
 
   /** Asks the server again from a mismatch, going on as a launch does once its Me can be used. */
   async retry() {
     this.go({ kind: "starting" });
     await this.refreshMe();
-    if (this.client && this.phase.kind === "starting") this.go({ kind: "who" });
+    if (this.client && this.phase.kind === "starting") await this.showWho();
   }
 
   /**
@@ -244,7 +246,7 @@ export class AppModel {
     this.keepMe(result.me);
     const households = result.households ?? [];
     if (households.length > 1) return this.go({ kind: "household", households });
-    this.go({ kind: "who" });
+    await this.showWho();
   }
 
   /** Puts the device in the household picked; a refusal leaves the choice showing. */
@@ -264,7 +266,7 @@ export class AppModel {
         return this.signOutOrThrow(e);
       }
     }
-    this.go({ kind: "who" });
+    await this.showWho();
   }
 
   /** The profile Who's watching offers first: the last one chosen here. */
@@ -274,6 +276,7 @@ export class AppModel {
 
   /** Makes profile the server's active one; the server checks the PIN. */
   async choose(profile: Profile, pin?: string) {
+    await this.locking;
     try {
       await ok(
         this.api.POST("/profiles/{profileId}/unlock", {
@@ -295,9 +298,8 @@ export class AppModel {
    */
   async switchProfile() {
     this.profile = undefined;
-    this.go({ kind: "who" });
     const api = this.api;
-    await ok(api.POST("/me/lock")).catch(() => {});
+    await this.showWho();
     try {
       const me = await ok(api.GET("/me"));
       // Signed out meanwhile: nothing of it is kept.
@@ -335,6 +337,12 @@ export class AppModel {
     if (unauthorized(e) && this.client) return this.signOut();
     this.o.reporter.report(context, e);
     if (message) this.tell(message);
+  }
+
+  /** Opens Who's watching and locks the device there; a lock that fails leaves the device as it was. */
+  private async showWho() {
+    this.go({ kind: "who" });
+    await (this.locking = ok(this.api.POST("/me/lock")).catch(() => {}));
   }
 
   /** Signs out on the server's own unauthorized, a device it no longer knows; else throws e. */

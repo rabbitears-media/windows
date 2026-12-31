@@ -60,6 +60,8 @@ async function signedIn(ui: ReactElement) {
     { base: "http://media.lan:8477", encrypted: false, health: { version: "0.61.1" } } as never,
     { token: "t", me: { profiles: [], account: { name: "Avery" } } } as never,
   );
+  // The art's reads alone, not the sign-in's lock.
+  requests.length = 0;
   render(<ModelProvider model={model}>{ui}</ModelProvider>);
   return { requests, img: () => document.querySelector("img") };
 }

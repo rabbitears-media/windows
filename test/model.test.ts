@@ -94,7 +94,37 @@ describe("launch", () => {
     answer(json({ status: "ok", version: "0.61.1", serverName: "Den" }));
     await started;
     await vi.waitFor(() => expect(m.health?.serverName).toBe("Den"));
-    expect(sent.map((s) => s.path)).toEqual(["/me", "/health"]);
+    expect(sent.map((s) => s.path)).toEqual(["/me", "/health", "/me/lock"]);
+  });
+
+  it("locks the device as Who's watching opens, at launch and on a retry", async () => {
+    kept.set("server", BASE);
+    kept.set("token", "t");
+    const m = model();
+    await m.start();
+    expect(m.phase.kind).toBe("who");
+    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual([
+      "GET /me",
+      "GET /health",
+      "POST /me/lock",
+    ]);
+    sent = [];
+    await m.retry();
+    expect(m.phase.kind).toBe("who");
+    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual([
+      "GET /me",
+      "GET /health",
+      "POST /me/lock",
+    ]);
+  });
+
+  it("shows Who's watching when the lock fails", async () => {
+    kept.set("server", BASE);
+    kept.set("token", "t");
+    routes["POST /me/lock"] = () => json({ message: "boom" }, 500);
+    const m = model();
+    await m.start();
+    expect(m.phase.kind).toBe("who");
   });
 
   it("goes to Who's watching when Health can't be read", async () => {
@@ -163,6 +193,11 @@ describe("sign-in", () => {
     expect(kept.get("server")).toBe(BASE);
     expect(kept.get("token")).toBe("device-token");
     expect(m.phase.kind).toBe("who");
+    expect(sent.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/me/lock",
+      auth: "Bearer device-token",
+    });
     // The Health the server was found by, which Who's watching names it from.
     expect(m.health).toEqual({ version: "0.61.1", status: "ok" });
     expect(sent.filter((s) => s.path === "/health")).toEqual([]);
@@ -196,11 +231,18 @@ describe("sign-in", () => {
     ];
     await m.signedIn(found, { token: "t", me, households } as never);
     expect(m.phase).toEqual({ kind: "household", households });
+    // Moving takes an unlocked device: the lock waits for Who's watching.
+    expect(sent).toEqual([]);
     await m.chooseHousehold(households[1]);
     expect(JSON.parse(sent.find((s) => s.path === "/me/household")!.body)).toEqual({
       householdId: "h2",
     });
     expect(m.phase.kind).toBe("who");
+    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual([
+      "PUT /me/household",
+      "GET /me",
+      "POST /me/lock",
+    ]);
   });
 
   it("says a wrong email or password in words, keeping nothing", async () => {
@@ -236,7 +278,7 @@ describe("sign-in", () => {
     ];
     await m.signedIn(found, { token: "t", me, households } as never);
     await m.chooseHousehold(households[0]);
-    expect(sent.some((s) => s.path === "/me/household")).toBe(false);
+    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["POST /me/lock"]);
   });
 
   const households = [
@@ -319,6 +361,22 @@ describe("profiles", () => {
     await expect(m.choose(avery as never)).rejects.toThrow();
     expect(m.phase.kind).toBe("who");
     expect(kept.get("token")).toBe("t");
+  });
+
+  it("unlocks a profile only once the lock Who's watching sent is answered", async () => {
+    let answer = (_: Response) => {};
+    routes["POST /me/lock"] = (() => new Promise((r) => (answer = r))) as never;
+    const m = model();
+    const signed = m.signedIn(found, { token: "t", me } as never);
+    expect(m.phase.kind).toBe("who");
+    const chosen = m.choose(avery as never);
+    await vi.waitFor(() => expect(sent.at(-1)?.path).toBe("/me/lock"));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(sent.at(-1)?.path).toBe("/me/lock");
+    answer(new Response(null, { status: 204 }));
+    await Promise.all([signed, chosen]);
+    expect(sent.at(-1)?.path).toBe(`/profiles/${avery.id}/unlock`);
+    expect(m.phase.kind).toBe("browsing");
   });
 
   it("locks the device when switching profiles, then reads the household's profiles again", async () => {
@@ -451,6 +509,7 @@ describe("requests", () => {
       expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual([
         "GET /me",
         "GET /health",
+        "POST /me/lock",
         "GET /health",
         "GET /health",
       ]);
