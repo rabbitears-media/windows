@@ -71,6 +71,12 @@ public sealed class ServerConnection : IDisposable
     /// </summary>
     internal Func<ServerEndpoint, CancellationToken, Task<bool>>? Lost { get; set; }
 
+    /// <summary>
+    /// Asked, as <see cref="Lost"/> is, when a request carrying the token got an answer it can't use
+    /// at from: whether Health there proves the server, or null before its id and key are known.
+    /// </summary>
+    internal Func<ServerEndpoint, CancellationToken, Task<bool?>>? Proves { get; set; }
+
     /// <summary>Raised for every error answer before it throws: a sign-out, a lock or a refusal of this build ends up here.</summary>
     public event Action<ApiFailure>? Refused;
 
@@ -107,15 +113,15 @@ public sealed class ServerConnection : IDisposable
         else context.Post(_ => Refused?.Invoke(failure), null);
     }
 
-    private Task<bool> FindAsync(Func<ServerEndpoint, CancellationToken, Task<bool>> lost, ServerEndpoint from, CancellationToken cancel)
+    private Task<T> AskAsync<T>(Func<ServerEndpoint, CancellationToken, Task<T>> ask, ServerEndpoint from, CancellationToken cancel)
     {
-        if (context is null) return lost(from, cancel);
-        var found = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (context is null) return ask(from, cancel);
+        var found = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         context.Post(async _ =>
         {
             try
             {
-                found.SetResult(await lost(from, cancel));
+                found.SetResult(await ask(from, cancel));
             }
             catch (Exception e)
             {
@@ -126,9 +132,12 @@ public sealed class ServerConnection : IDisposable
     }
 
     /// <summary>
-    /// Last before the network, so what it sends again is the request as every handler made it. Only
-    /// a request to the connection's own origin is sent again, and only where <see cref="Lost"/>
-    /// moved the connection; a caller that gave up is never followed.
+    /// Last before the network, so what it sends again is the request as every handler made it, and
+    /// it sees an error answer before <see cref="Refusals"/> does. No answer, or one that is not the
+    /// server's, is lost: only a request to the connection's own origin is sent again, and only
+    /// where <see cref="Lost"/> moved the connection. Anything else fails as no answer, as does a
+    /// POST something other than the server answered, which may have passed it on. A caller that
+    /// gave up is never followed.
     /// </summary>
     private sealed class Reroute(ServerConnection connection) : DelegatingHandler
     {
@@ -139,18 +148,37 @@ public sealed class ServerConnection : IDisposable
                 return await base.SendAsync(request, cancel).ConfigureAwait(false);
             // A body is read as it is sent; buffered, it can be sent a second time.
             if (request.Content is { } body) await body.LoadIntoBufferAsync(cancel).ConfigureAwait(false);
+            var answered = false;
             try
             {
-                return await base.SendAsync(request, cancel).ConfigureAwait(false);
+                var answer = await base.SendAsync(request, cancel).ConfigureAwait(false);
+                if (await StandsAsync(answer, request, from, cancel).ConfigureAwait(false)) return answer;
+                answer.Dispose();
+                answered = true;
             }
             catch (Exception e) when (e is HttpRequestException or OperationCanceledException && !cancel.IsCancellationRequested)
             {
-                if (!await connection.FindAsync(lost, from, cancel).ConfigureAwait(false)) throw;
+                if (!await connection.AskAsync(lost, from, cancel).ConfigureAwait(false)) throw;
             }
+            if (answered && (!await connection.AskAsync(lost, from, cancel).ConfigureAwait(false) || request.Method == HttpMethod.Post))
+                throw new HttpRequestException(HttpRequestError.ConnectionError, $"Something other than the server answered at {from.Display}.");
             var to = connection.Endpoint.BaseUri;
             request.RequestUri = new UriBuilder(request.RequestUri!) { Scheme = to.Scheme, Host = to.Host, Port = to.Port }.Uri;
             return await base.SendAsync(request, cancel).ConfigureAwait(false);
         }
+
+        /// <summary>Whether answer is the server's: one the caller can use, else one at a base whose Health proves the server.</summary>
+        private async Task<bool> StandsAsync(HttpResponseMessage answer, HttpRequestMessage request, ServerEndpoint from, CancellationToken cancel) =>
+            Usable(answer, request) || cancel.IsCancellationRequested || connection.Proves is not { } proves
+            || await connection.AskAsync(proves, from, cancel).ConfigureAwait(false) != false;
+
+        /// <summary>A 2xx whose Content-Type, when it names one, the request's Accept, when it has one, takes; a proxy's or captive portal's page is not.</summary>
+        private static bool Usable(HttpResponseMessage answer, HttpRequestMessage request) =>
+            answer.IsSuccessStatusCode
+            && (answer.Content.Headers.ContentType?.MediaType is not { } type || request.Headers.Accept.Count == 0
+                || request.Headers.Accept.Any(range => range.MediaType is "*/*"
+                    || string.Equals(range.MediaType, type, StringComparison.OrdinalIgnoreCase)
+                    || range.MediaType!.EndsWith("/*", StringComparison.Ordinal) && type.StartsWith(range.MediaType[..^1], StringComparison.OrdinalIgnoreCase)));
 
         private static bool SameOrigin(Uri a, Uri b) =>
             a.Scheme == b.Scheme && a.Port == b.Port && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase);

@@ -526,6 +526,7 @@ public sealed partial class AppSession : ObservableObject
         var signedIn = new ServerConnection(endpoint, Client, token, transport);
         signedIn.Refused += failure => Refused(signedIn, failure);
         signedIn.Lost = (from, cancel) => LostAsync(signedIn, from, cancel);
+        signedIn.Proves = ProvesAsync;
         connection = signedIn;
         live = new LiveEvents(signedIn.Api, Time);
         live.On(EventKind.Household, e => _ = RereadAsync());
@@ -609,6 +610,7 @@ public sealed partial class AppSession : ObservableObject
         pinPrompt = null;
         locking = Task.CompletedTask;
         searching = null;
+        proofs.Clear();
         restUntil = default;
         fruitless = 0;
         features = ServerFeatures.None;
