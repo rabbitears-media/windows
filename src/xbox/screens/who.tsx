@@ -26,6 +26,8 @@ export function WhoScreen() {
   const serverName = useServerName();
   const [pinFor, setPinFor] = useState<Profile>();
   const [error, setError] = useState<unknown>();
+  // The profile whose PIN pad closed, which the list takes focus on as it is drawn anew.
+  const [back, setBack] = useState<string>();
   useReady(!pinFor && model.profiles.length > 0 && "who");
   const choose = async (profile: Profile, pin?: string) => {
     setError(undefined);
@@ -37,6 +39,7 @@ export function WhoScreen() {
     }
   };
   const ask = (profile?: Profile) => {
+    if (!profile) setBack(pinFor?.id);
     setPinFor(profile);
     setError(undefined);
   };
@@ -72,7 +75,7 @@ export function WhoScreen() {
           <ProfileTile
             key={p.id}
             profile={p}
-            preferred={last ? p.id === last : i === 0}
+            preferred={back ? p.id === back : last ? p.id === last : i === 0}
             onPress={() => (p.hasPin ? ask(p) : choose(p))}
           />
         ))}

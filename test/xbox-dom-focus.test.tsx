@@ -47,11 +47,11 @@ function app() {
   });
 }
 
-async function who() {
+async function who(profiles = [AVERY, BLAKE]) {
   const model = app();
   await model.signedIn(FOUND, {
     token: "t",
-    me: { profiles: [AVERY, BLAKE], account: { name: "Avery" } },
+    me: { profiles, account: { name: "Avery" } },
   } as never);
   renderScreen(model, <WhoScreen />);
 }
@@ -107,6 +107,20 @@ describe("DOM focus", () => {
     await press(KEY.enter);
     expect(document.activeElement).toBe(input);
     expect(input).toHaveProperty("value", "den");
+  });
+});
+
+describe("Who's watching", () => {
+  it("returns focus to the profile whose PIN was asked when the pad closes", async () => {
+    await who([
+      { ...AVERY, hasPin: false },
+      { ...BLAKE, hasPin: true },
+    ]);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("profile-Avery")));
+    fireEvent.click(screen.getByTestId("profile-Blake"));
+    await screen.findByRole("heading", { name: "Enter Blake’s PIN" });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("profile-Blake")));
   });
 });
 
