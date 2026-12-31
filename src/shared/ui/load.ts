@@ -3,8 +3,8 @@ import { useModel } from "./model-context";
 
 /**
  * What load reads, read again by reload; failed once a read fails, reported
- * under context. refresh applies a partial read to what is loaded, unless a
- * reload or a newer refresh has started since.
+ * under context. refresh applies a partial read to what is loaded, after
+ * every refresh started before it, unless a reload has started since.
  */
 export function useLoad<T>(context: string, load: () => Promise<T>) {
   const model = useModel();
@@ -12,7 +12,7 @@ export function useLoad<T>(context: string, load: () => Promise<T>) {
   const [failed, setFailed] = useState(false);
   const run = useRef(load);
   const latest = useRef(0);
-  const refreshed = useRef(0);
+  const applied = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
     run.current = load;
   });
@@ -37,11 +37,12 @@ export function useLoad<T>(context: string, load: () => Promise<T>) {
   }, [model, context]);
   const refresh = useCallback(<R>(read: Promise<R>, apply: (v: T, r: R) => T) => {
     const reloads = latest.current;
-    const mine = ++refreshed.current;
-    return read.then((r) => {
-      if (latest.current !== reloads || refreshed.current !== mine) return;
-      setValue((v) => v && apply(v, r));
+    // Each read names only its own titles, so an older one still applies, before a newer one.
+    const done = Promise.all([read, applied.current]).then(([r]) => {
+      if (latest.current === reloads) setValue((v) => v && apply(v, r));
     });
+    applied.current = done.catch(() => {});
+    return done;
   }, []);
   return { value, failed, reload, refresh };
 }

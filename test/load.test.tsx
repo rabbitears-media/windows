@@ -67,7 +67,7 @@ describe("useLoad", () => {
       return { read: new Promise<string>((r) => (ok = r)), ok };
     };
 
-    it("applies the newest refresh even when an older one answers after it", async () => {
+    it("applies every refresh in the order they started, whichever answers first", async () => {
       const { view } = await holding();
       const [a, b] = [later(), later()];
       const apply = (v: string, r: string) => `${v}>${r}`;
@@ -76,8 +76,9 @@ describe("useLoad", () => {
         void view.result.current.refresh(b.read, apply);
       });
       await act(async () => b.ok("new"));
+      expect(view.result.current.value).toBe("base");
       await act(async () => a.ok("old"));
-      expect(view.result.current.value).toBe("base>new");
+      expect(view.result.current.value).toBe("base>old>new");
     });
 
     it("ignores a refresh that a newer reload overtook", async () => {
