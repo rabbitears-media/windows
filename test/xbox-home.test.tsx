@@ -10,6 +10,7 @@ import { PROFILE, browsing, item, json, page, renderScreen, state, type Answer }
 
 const HOME = `GET /profiles/${PROFILE}/home`;
 const RIGHT = 39;
+const ENTER = 13;
 
 /** A controller press, past the navigation's key throttle, and the moves it settles into. */
 async function press(keyCode: number) {
@@ -98,5 +99,25 @@ describe("Home rows", () => {
     await screen.findByRole("button", { name: "Resume" });
     expect(screen.getByRole("button", { name: "Bravo" })).toBe(bravo);
     expect(document.activeElement).toBe(bravo);
+  });
+});
+
+describe("A on the Search tab", () => {
+  it("focuses the search field, drawn first if the tab was only focused", async () => {
+    startFocus();
+    const { model } = await browsing({
+      "GET /libraries": page([]),
+      [HOME]: () => ({ rows: [] }),
+    });
+    render(
+      <ModelProvider model={model}>
+        <Shell />
+      </ModelProvider>,
+    );
+    await screen.findByText("Nothing here yet.");
+    await act(() => setFocus("tab-search"));
+    await press(ENTER);
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("search-field"));
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Search" }));
   });
 });

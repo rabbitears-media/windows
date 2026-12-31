@@ -4,12 +4,14 @@
 // takes tabIndex -1. A text field takes the key events only after A opens it,
 // so the D-pad keeps moving between controls until then.
 import {
+  clearLastFocusedChild,
   FocusContext,
   init,
   pause,
   type NextFocusResolver,
   resume,
   setKeyMap,
+  SpatialNavigation,
   useFocusable,
   type UseFocusableConfig,
 } from "@noriginmedia/norigin-spatial-navigation";
@@ -39,6 +41,12 @@ const groups = new Set<string>();
 
 /** Whether key is a FocusGroup's: holding focus on one leaves no control focused. */
 export const isGroup = (key: string) => groups.has(key);
+
+/** Makes the group at key, and each group under it, forget the control last focused in it. */
+export function forgetFocus(key: string) {
+  for (const g of groups)
+    if (g === key || SpatialNavigation.isDescendantOf(g, key)) clearLastFocusedChild(g);
+}
 
 export function FocusGroup({
   children,
@@ -175,9 +183,13 @@ export function Field(p: {
   label: string;
   secret?: boolean;
   type?: "email" | "url" | "text";
+  focusKey?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const { ref: fref, focused } = useFocusRef({ onPress: () => input.current?.focus() });
+  const { ref: fref, focused } = useFocusRef({
+    onPress: () => input.current?.focus(),
+    focusKey: p.focusKey,
+  });
   // DOM focus goes back to the field, which the D-pad still holds.
   const close = () => fref.current?.focus({ preventScroll: true });
   return (

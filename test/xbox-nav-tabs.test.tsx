@@ -17,9 +17,12 @@ vi.mock("../src/xbox/routes", async () => {
     function Screen() {
       useEffect(() => void mounts.push(key), []);
       return (
-        <FocusGroup>
-          <Button title={`In ${key}`} focusKey={`${key}-control`} />
-        </FocusGroup>
+        <div className="page">
+          <FocusGroup>
+            <Button title={`In ${key}`} focusKey={`${key}-control`} />
+            <Button title={`Also in ${key}`} focusKey={`${key}-other`} />
+          </FocusGroup>
+        </div>
       );
     };
   const tab = (key: string) => ({ key, title: key, screen: screen(key) });
@@ -27,6 +30,7 @@ vi.mock("../src/xbox/routes", async () => {
 });
 
 const DOWN = 40;
+const ENTER = 13;
 
 /** A controller press, past the navigation's key throttle. */
 async function press(keyCode: number) {
@@ -87,5 +91,29 @@ describe("the tab bar", () => {
     await shell();
     fireEvent.click(screen.getByRole("tab", { name: "tv", hidden: true }));
     expect(selected()).toBe("tv");
+  });
+});
+
+describe("A on a tab", () => {
+  it("starts the tab over: scrolled to its top, and entered at its first control", async () => {
+    await shell();
+    const scrollTo = vi.fn();
+    HTMLElement.prototype.scrollTo = scrollTo;
+    await act(() => setFocus("home-other"));
+    await act(() => setFocus("tab-home"));
+    await press(ENTER);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+    expect(getCurrentFocusKey()).toBe("tab-home");
+    // As the D-pad enters the screen from the bar.
+    await act(() => setFocus("screen-home"));
+    expect(getCurrentFocusKey()).toBe("home-control");
+  });
+
+  it("shows the tab at once, though focus has not rested on it", async () => {
+    await shell();
+    await act(() => setFocus("tab-movies"));
+    await press(ENTER);
+    expect(selected()).toBe("movies");
+    expect(mounts).toEqual(["home", "movies"]);
   });
 });

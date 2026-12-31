@@ -24,11 +24,12 @@ import { flushSync } from "react-dom";
 import { useLive } from "../shared/ui/live";
 import { PageBoundary } from "../shared/ui/page-boundary";
 import { ShownContext, useChanges, useShown } from "../shared/ui/shown";
-import { Button, FocusGroup, useFocusRef } from "./focus";
+import { Button, FocusGroup, forgetFocus, useFocusRef } from "./focus";
 import { Icon } from "./icon";
 import { useModel } from "../shared/ui/model-context";
 import { NavProvider, updateRoot, useCommand, type Nav, type Params } from "./nav";
 import { ROUTES, TABS, type Tab } from "./routes";
+import { SEARCH_FIELD } from "./screens/search";
 import { Face } from "./screens/who";
 
 interface Pushed {
@@ -132,6 +133,14 @@ export function Shell() {
           tabs={tabs}
           current={shown.key}
           onTab={show}
+          onPress={(key) => {
+            // Drawn before focus moves into it.
+            flushSync(() => show(key));
+            if (key === "search") return void setFocus(SEARCH_FIELD);
+            forgetFocus(screenKey(key));
+            for (const page of document.querySelectorAll(".tab-content .page"))
+              page.scrollTo?.({ top: 0 });
+          }}
           onRest={(key) => {
             clearTimeout(resting.current?.timer);
             resting.current = { key, timer: setTimeout(() => show(key), SETTLE_MS) };
@@ -147,7 +156,7 @@ export function Shell() {
           {tabs
             .filter((t) => t === shown || (t.library && visited.includes(t.key)))
             .map((t) => (
-              <Kept key={t.key} shown={t === shown}>
+              <Kept key={t.key} focusKey={screenKey(t.key)} shown={t === shown}>
                 <PageBoundary name={t.key} onFail={() => refocusTab(t.key)}>
                   <t.screen params={{ library: t.library ?? "" }} />
                 </PageBoundary>
@@ -176,6 +185,7 @@ export function Shell() {
   );
 }
 
+const screenKey = (tab: string) => `screen-${tab}`;
 const pushed = (p: Pushed) => `${PUSHED}-${p.key}`;
 
 /** Focus in a tab's screen that failed goes to its tab, in reach of the others. */
@@ -253,6 +263,8 @@ function TabBar(p: {
   tabs: Tab[];
   current: string;
   onTab(key: string): void;
+  /** A on a tab: Search goes on to its field, another tab starts over at its top. */
+  onPress(key: string): void;
   onRest(key: string): void;
   onLeave(): void;
 }) {
@@ -267,6 +279,7 @@ function TabBar(p: {
             current={t.key === p.current}
             onFocus={() => p.onRest(t.key)}
             onClick={() => p.onTab(t.key)}
+            onPress={() => p.onPress(t.key)}
             onDown={p.onLeave}
           />
         ))}
@@ -281,10 +294,12 @@ function TabButton(p: {
   current: boolean;
   onFocus(): void;
   onClick(): void;
+  onPress(): void;
   onDown(): void;
 }) {
   const { ref: fref, focused } = useFocusRef({
     onFocus: p.onFocus,
+    onPress: p.onPress,
     onArrowPress: (direction) => {
       if (direction === "down") p.onDown();
       return true;

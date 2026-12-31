@@ -25,6 +25,7 @@ import { PlayKeyScope, Tile, useOpen, usePlay } from "../tiles";
 import "../browse.css";
 
 const PAGE = "search-page";
+export const SEARCH_FIELD = "search-field";
 
 interface Answer {
   q: string;
@@ -82,6 +83,7 @@ export function SearchScreen(_: { params: Params }) {
             <Icon name="search" size={48} />
             <Field
               label="Search"
+              focusKey={SEARCH_FIELD}
               placeholder="Movies and shows"
               value={text}
               onChange={(t) => {
