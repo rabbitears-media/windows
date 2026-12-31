@@ -32,7 +32,7 @@ public static class Screens
         StationRoute r => new StationViewModel(signedIn, r),
         StationEditRoute r => new StationEditViewModel(signedIn, r),
         PlaylistsRoute r => new PlaylistsViewModel(signedIn, r),
-        PlaylistRoute r => new PlaylistViewModel(signedIn, r),
+        PlaylistRoute r => Playlist(signedIn, r),
         MusicRoute r => new MusicViewModel(signedIn, r, MusicPlayer.For(signedIn)),
         ArtistRoute r => new ArtistViewModel(signedIn, r, MusicPlayer.For(signedIn)),
         AlbumRoute r => new AlbumViewModel(signedIn, r, MusicPlayer.For(signedIn)),
@@ -43,4 +43,12 @@ public static class Screens
         StationPlayerRoute r => new StationPlayerViewModel(signedIn, r),
         _ => throw new NotSupportedException($"No screen for {route}."),
     };
+
+    // A music playlist plays in the session's music player, as an album does.
+    private static PlaylistViewModel Playlist(SignedIn signedIn, PlaylistRoute route)
+    {
+        var playlist = new PlaylistViewModel(signedIn, route);
+        playlist.MusicPlayRequested += p => _ = MusicPlayer.For(signedIn).PlayAsync(p.Songs, p.Start, p.Name, p.PlaylistId, p.Shuffled);
+        return playlist;
+    }
 }

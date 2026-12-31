@@ -14,7 +14,7 @@ namespace RabbitEars.Core.Playlists;
 /// </summary>
 public sealed record EntryRow(Guid Id, string Number, string Title, string Detail, string? Artwork, CardShape Shape, int WatchStep, bool IsCurrent, Route? Route);
 
-/// <summary>A music playlist to play: the page hands it to the music player, which this branch does not have.</summary>
+/// <summary>A music playlist to play: Screens hands it to the session's music player.</summary>
 public sealed record MusicPlaylistPlay(Guid PlaylistId, string Name, IReadOnlyList<MusicSong> Songs, int Start, bool Shuffled);
 
 /// <summary>

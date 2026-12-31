@@ -330,4 +330,23 @@ public class PlaylistViewModelTests
         Assert.All(played, p => Assert.Equal((P(7), "Road", 3), (p.PlaylistId, p.Name, p.Songs.Count)));
         Assert.Empty(trail.Routes);
     }
+
+    [Fact]
+    public async Task AMusicPlaylistFromItsScreenPlaysInTheSessionsMusicPlayer()
+    {
+        var entries = new[] { 1, 2 }.Select(n =>
+            $$"""{"id":"{{Id(1000 + n)}}","kind":"song","itemId":"{{Id(n)}}","itemCount":1,"song":{{Song(n, "Song " + n)}}}""").ToArray();
+        var (_, server, _, signedIn) = Open(Playlist(7, "Road", "music"), entries, [MusicRow(1, 1, "Song 1"), MusicRow(2, 2, "Song 2")]);
+        server.On("POST", "/playback/sessions", s =>
+            FakeServer.Answer(201, Music.MusicPlayerTests.Stream(Music.MusicPlayerTests.Session(s.Json.GetProperty("itemId").GetGuid()), 0)));
+        using var music = new RabbitEars.Core.Music.MusicPlayer(signedIn, new Music.FakeAudio(), _ => Task.FromResult(new CapabilitySnapshot()));
+        var vm = Assert.IsType<PlaylistViewModel>(Screens.Create(new PlaylistRoute(P(7)), signedIn));
+        await vm.AppearAsync();
+
+        await vm.PlayEntryCommand.ExecuteAsync(vm.Entries[1]);
+        await music.PauseAsync();
+
+        Assert.Equal(P(2), Assert.Single(server.Sent("POST", "/playback/sessions")).Json.GetProperty("itemId").GetGuid());
+        Assert.Equal("Playing from Road", music.PlayingFrom);
+    }
 }
