@@ -6,11 +6,11 @@ import { MARK_UNWATCHED, MARK_WATCHED } from "@rabbit-ears/core/copy";
 import {
   epCode,
   epTitle,
-  inProgress,
   playFraction,
   title as itemTitle,
   type Item,
 } from "@rabbit-ears/core/data";
+import { editionLabel, preselect, resumes } from "@rabbit-ears/core/editions";
 import {
   formatParts,
   join,
@@ -23,7 +23,7 @@ import {
 import type { Schemas } from "@rabbit-ears/core";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import { Captions, CircleCheck, Monitor, Play, RotateCcw, Sun, Volume2, Zap } from "lucide-static";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   audioLabel,
   detailStep,
@@ -208,10 +208,14 @@ function PlayableDetail({ d }: { d: Detail }) {
   const { item } = d;
   const episode = item.kind === "episode";
   const state = d.states.get(item.id);
-  const resuming = inProgress(state);
+  const eds = item.editions ?? [];
+  const [picked, pick] = useState<string>();
+  // A title of one edition offers no choice and names none, as the position's own plays.
+  const editionId = eds.length > 1 ? (picked ?? preselect(eds, state).id) : savedEdition(state);
+  const resuming = resumes(eds, state, editionId);
   const minutes = item.metadata?.runtimeMinutes;
   const heading = playableHeading(d);
-  const file = playFile(d);
+  const file = playFile(d, editionId);
   const verdict = usePlayability(item.id);
   return (
     <>
@@ -231,7 +235,7 @@ function PlayableDetail({ d }: { d: Detail }) {
           <div className="detail-actions">
             <button
               className="primary"
-              onClick={() => play.request(resumeOrStart(item.id, resuming, savedEdition(state)))}
+              onClick={() => play.request(resumeOrStart(item.id, resuming, editionId))}
             >
               <Svg svg={Play} size={14} />
               {resuming ? "Resume" : "Play"}
@@ -241,10 +245,19 @@ function PlayableDetail({ d }: { d: Detail }) {
                 className="square"
                 aria-label="Start over"
                 title="Start over"
-                onClick={() => play.request(resumeOrStart(item.id, false, savedEdition(state)))}
+                onClick={() => play.request(resumeOrStart(item.id, false, editionId))}
               >
                 <Svg svg={RotateCcw} size={16} />
               </button>
+            ) : null}
+            {eds.length > 1 ? (
+              <select aria-label="Edition" value={editionId} onChange={(e) => pick(e.target.value)}>
+                {eds.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {editionLabel(e)}
+                  </option>
+                ))}
+              </select>
             ) : null}
             <WatchedButton step={stepOf(state, minutes)} onPress={markWatched} />
           </div>

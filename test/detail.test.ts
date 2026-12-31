@@ -386,6 +386,18 @@ describe("specs", () => {
     expect(at()).toBe(small);
   });
 
+  it("plays the edition chosen over the one preselected", () => {
+    const movie = item("movie", {
+      editions: [
+        { id: "e1", name: "Theatrical", isDefault: true, copies: [{ mediaFileId: small.id }] },
+        { id: "e2", name: "Extended", isDefault: false, copies: [{ mediaFileId: large.id }] },
+      ],
+    });
+    const d = { item: movie, files: [small, large], states: new Map() };
+    expect(playFile(d, "e2")).toBe(large);
+    expect(playFile(d, "gone")).toBe(small);
+  });
+
   it("plays the largest file when the editions are not known", () => {
     expect(playFile({ item: item("movie"), files: [small, large], states: new Map() })).toBe(large);
     expect(playFile({ item: item("movie"), files: [], states: new Map() })).toBeUndefined();

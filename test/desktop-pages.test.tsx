@@ -260,6 +260,85 @@ describe("DetailPage editions", () => {
   });
 });
 
+describe("DetailPage edition choice", () => {
+  const cut = (name: string, isDefault: boolean, id: string) => ({
+    id,
+    name,
+    isDefault,
+    runtimeMs: 7_200_000,
+    copies: [{ mediaFileId: `f-${id}`, quality: "1080p" }],
+  });
+  const file = (id: string, path: string) => ({
+    id,
+    path,
+    sizeBytes: 1e9,
+    tracks: [],
+    chapters: [],
+  });
+
+  async function movieOf(saved?: { positionMs: number; editionId: string }) {
+    const movie = item("movie", {
+      parsedTitle: "Sprite Fright",
+      editions: [cut("Theatrical", true, "e1"), cut("Extended", false, "e2")],
+    });
+    const { model } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: saved ? state(movie.id, saved) : () => notFound(),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([
+        file("f-e1", "/m/theatrical.mkv"),
+        file("f-e2", "/m/extended.mkv"),
+      ]),
+    });
+    return { movie, ...show(model, <DetailPage params={{ id: movie.id }} />) };
+  }
+
+  it("plays and starts over the edition picked, and shows its file", async () => {
+    const { movie, pushes } = await movieOf();
+    const picker = (await screen.findByRole("combobox", { name: "Edition" })) as HTMLSelectElement;
+    expect(picker.value).toBe("e1");
+    expect(screen.getByText(/theatrical\.mkv/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    fireEvent.change(picker, { target: { value: "e2" } });
+    expect(screen.getByText(/extended\.mkv/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    expect(pushes).toEqual([
+      { route: "player", params: { id: movie.id, positionMs: "0", edition: "e1" } },
+      { route: "player", params: { id: movie.id, positionMs: "0", edition: "e2" } },
+    ]);
+  });
+
+  it("offers Resume only for the edition the saved position belongs to", async () => {
+    const { movie, pushes } = await movieOf({ positionMs: 60_000, editionId: "e2" });
+    const picker = await screen.findByRole("combobox", { name: "Edition" });
+    expect((picker as HTMLSelectElement).value).toBe("e2");
+    expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
+    fireEvent.change(picker, { target: { value: "e1" } });
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start over" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    expect(pushes).toEqual([
+      { route: "player", params: { id: movie.id, positionMs: "0", edition: "e1" } },
+    ]);
+  });
+
+  it("offers no choice for a title of one edition", async () => {
+    const movie = item("movie", {
+      parsedTitle: "Sprite Fright",
+      editions: [cut("Theatrical", true, "e1")],
+    });
+    const { model } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([]),
+    });
+    show(model, <DetailPage params={{ id: movie.id }} />);
+    await screen.findByRole("button", { name: "Play" });
+    expect(screen.queryByRole("combobox", { name: "Edition" })).toBeNull();
+  });
+});
+
 describe("DetailPage playability", () => {
   it("says how this device would play the title, as the Mac's detail page does", async () => {
     const movie = item("movie", { parsedTitle: "Sprite Fright" });

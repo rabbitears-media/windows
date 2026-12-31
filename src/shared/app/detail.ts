@@ -242,12 +242,16 @@ export function episodeLine(e: Item, w: WatchState | undefined) {
   return join(episodeSub(e), w && minutes && inProgress(w) && left(minutes, w.positionMs));
 }
 
-/** The file Play uses: the first copy on disk of the preselected edition, else the largest file. */
-export function playFile(d: Pick<Detail, "item" | "files" | "states">): MediaFile | undefined {
+/** The file Play uses: the first copy on disk of the edition chosen, else the preselected one; else the largest file. */
+export function playFile(
+  d: Pick<Detail, "item" | "files" | "states">,
+  editionId?: string,
+): MediaFile | undefined {
   const eds = d.item.editions ?? [];
-  const copy = eds.length
-    ? preselect(eds, d.states.get(d.item.id)).copies.find((c) => !c.unavailable)?.mediaFileId
-    : undefined;
+  const edition =
+    eds.find((e) => e.id === editionId) ??
+    (eds.length ? preselect(eds, d.states.get(d.item.id)) : undefined);
+  const copy = edition?.copies.find((c) => !c.unavailable)?.mediaFileId;
   return (
     d.files.find((f) => f.id === copy) ?? [...d.files].sort((a, b) => b.sizeBytes - a.sizeBytes)[0]
   );
