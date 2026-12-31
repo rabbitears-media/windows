@@ -39,6 +39,25 @@ public sealed class WindowsStore : IAppStore
         if (value is not null) vault.Add(new PasswordCredential(Resource, key, value));
     }
 
+    public void Clear()
+    {
+        settings.Values.Clear();
+        foreach (var credential in Secrets()) vault.Remove(credential);
+    }
+
+    // FindAllByResource throws ElementNotFound, rather than answering none, when nothing is stored.
+    private IReadOnlyList<PasswordCredential> Secrets()
+    {
+        try
+        {
+            return vault.FindAllByResource(Resource);
+        }
+        catch (Exception e) when (e.HResult == ElementNotFound)
+        {
+            return [];
+        }
+    }
+
     // HRESULT_FROM_WIN32(ERROR_NOT_FOUND), what Retrieve throws for a key never stored.
     private const int ElementNotFound = unchecked((int)0x80070490);
 }

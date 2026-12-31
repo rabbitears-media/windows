@@ -61,6 +61,12 @@ public sealed class ErrorReporter(string appVersion = "unknown", TimeProvider? t
         lock (held) return [.. latest];
     }
 
+    /// <summary>Troubleshooting lists none of the errors taken so far, as after a reset.</summary>
+    internal void Forget()
+    {
+        lock (held) latest.Clear();
+    }
+
     /// <summary>Sends <paramref name="report"/> to the server's Logs at once as one troubleshooting entry, cut to the 4000 characters the server keeps.</summary>
     internal static Task SendTroubleshootingAsync(RabbitEarsApiClient api, string appVersion, string report, TimeProvider time) =>
         api.ClientErrors.PostAsync(new ClientErrorBatch

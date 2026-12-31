@@ -154,6 +154,8 @@ public class SignInTests
         public void SetSecret(string key, string? value)
         {
         }
+
+        public void Clear() => store.Clear();
     }
 }
 

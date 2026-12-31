@@ -243,6 +243,27 @@ public sealed partial class AppSession : ObservableObject
         ForgetToken();
         if (endpoint is not null && Secure(endpoint)) ShowSignIn(endpoint);
         else ShowServer();
+        await TellSignedOutAsync(signedIn);
+    }
+
+    /// <summary>
+    /// Troubleshooting's Reset: everything this device keeps goes, preferences included, and it
+    /// signs out to its first run, asking for a server.
+    /// </summary>
+    public async Task ResetAsync()
+    {
+        var signedIn = connection;
+        connection = null;
+        EndSession();
+        Store.Clear();
+        Reporter.Forget();
+        ServerName = SessionText.ProductName;
+        ShowServer("");
+        await TellSignedOutAsync(signedIn);
+    }
+
+    private async Task TellSignedOutAsync(ServerConnection? signedIn)
+    {
         if (signedIn is null) return;
         try
         {
