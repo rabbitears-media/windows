@@ -8,9 +8,8 @@ public static class YouTubeCards
 {
     /// <summary>A video's tile: its length, how long ago it came out and, outside its channel, the channel.</summary>
     public static Card Video(YouTubeVideo video, bool inChannel, DateOnly today) =>
-        // shortcut: a video tile plays at once, as no route opens a video's page; route it to VideoRoute once Routes has one.
         new(video.Id!.Value.ToString(), video.Title ?? "", Titles.VideoLine(video, inChannel, today), video.PosterUrl, CardShape.Landscape,
-            Step(video), new PlayerRoute(new PlayRequest(video.Id.Value)));
+            Step(video), new VideoRoute(video.Id.Value));
 
     public static Card Channel(YouTubeChannel channel) =>
         new(channel.Id!.Value.ToString(), channel.Title ?? "", Words.Count(channel.VideoCount ?? 0, "video"), channel.PosterUrl, CardShape.Circle,

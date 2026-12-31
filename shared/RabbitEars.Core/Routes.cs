@@ -38,6 +38,9 @@ public sealed record YouTubeRoute : Route;
 
 public sealed record ChannelRoute(Guid ChannelId) : Route;
 
+/// <summary>A YouTube video's page, from which it plays.</summary>
+public sealed record VideoRoute(Guid VideoId) : Route;
+
 public sealed record StationsRoute : Route;
 
 public sealed record StationRoute(Guid StationId) : Route;

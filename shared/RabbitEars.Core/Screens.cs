@@ -39,6 +39,7 @@ public static class Screens
         NowPlayingRoute r => new NowPlayingViewModel(signedIn, r, MusicPlayer.For(signedIn)),
         YouTubeRoute r => new YouTubeViewModel(signedIn, r),
         ChannelRoute r => new ChannelViewModel(signedIn, r),
+        VideoRoute r => new VideoViewModel(signedIn, r.VideoId),
         PlayerRoute r => new PlayerViewModel(signedIn, r),
         StationPlayerRoute r => new StationPlayerViewModel(signedIn, r),
         _ => throw new NotSupportedException($"No screen for {route}."),

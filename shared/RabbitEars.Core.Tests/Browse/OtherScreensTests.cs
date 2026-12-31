@@ -215,7 +215,7 @@ public class OtherScreensTests
         Assert.Equal(["Dune: Prophecy", "Dune ep"], search.Sections[1].Cards.Select(c => c.Title));
         Assert.Equal(new AlbumRoute(B.Id(72)), search.Sections[2].Cards[0].Route);
         Assert.Equal(new ArtistRoute(B.Id(73)), search.Sections[4].Cards[0].Route);
-        Assert.IsType<PlayerRoute>(search.Sections[5].Cards[0].Route);
+        Assert.IsType<VideoRoute>(search.Sections[5].Cards[0].Route);
         Assert.Equal(new ChannelRoute(B.Id(74)), search.Sections[6].Cards[0].Route);
         Assert.Equal(new PersonRoute(B.Id(80)), search.Sections[7].Cards[0].Route);
         Assert.Null(search.NoResultsText);

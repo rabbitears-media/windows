@@ -26,7 +26,7 @@ public class YouTubeViewModelTests
 
         var card = Assert.Single(vm.Videos.Items);
         Assert.Equal(new Card(MusicRig.Id(1).ToString(), "Why boats float", "12m 5s · 3 days ago · Veritasium", "/api/v2/artwork/poster/1", CardShape.Landscape, 45,
-            new PlayerRoute(new PlayRequest(MusicRig.Id(1)))), card);
+            new VideoRoute(MusicRig.Id(1))), card);
         Assert.Contains("sort=newest", rig.Server.Sent("GET", "/youtube/videos")[0].Query, StringComparison.Ordinal);
         Assert.Equal("215 videos", vm.Caption);
         Assert.Equal(["Any channel", "3Blue1Brown", "Veritasium"], vm.Filters.Choices.Select(c => c.Name));
@@ -35,7 +35,7 @@ public class YouTubeViewModelTests
         Assert.Equal(["Newest", "Title", "Channel", "Length", "Recently played"], vm.Sort.Options.Select(o => o.Title));
 
         vm.OpenCommand.Execute(card);
-        Assert.Equal(new PlayerRoute(new PlayRequest(MusicRig.Id(1))), Assert.Single(rig.Routes));
+        Assert.Equal(new VideoRoute(MusicRig.Id(1)), Assert.Single(rig.Routes));
     }
 
     [Fact]

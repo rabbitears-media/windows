@@ -58,12 +58,12 @@ public static class Cards
             ? new Card(personId.ToString(), name ?? "", detail, headshot, CardShape.Circle, WatchSteps.Watched, new PersonRoute(personId))
             : null;
 
-    /// <summary>A video. Choosing it plays it, as there is no screen of its own here.</summary>
+    /// <summary>A video; choosing it opens its page.</summary>
     public static Card? Video(YouTubeVideo video, DateOnly today, string? subtitle = null) =>
         video.Id is { } id
             ? new Card(id.ToString(), video.Title ?? "", subtitle ?? Titles.VideoLine(video, false, today), video.PosterUrl, CardShape.Landscape,
                 video.WatchStep ?? WatchSteps.Title(video.Watched == true, video.PositionMs ?? 0, video.DurationMs),
-                new PlayerRoute(new PlayRequest(id)))
+                new VideoRoute(id))
             : null;
 
     /// <summary>A station on air, as Home's On now draws it: "Movies: Marvel", and what is on.</summary>
