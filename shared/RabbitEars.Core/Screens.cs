@@ -45,6 +45,7 @@ public static class Screens
         VideoRoute r => new VideoViewModel(signedIn, r.VideoId),
         PlayerRoute r => new PlayerViewModel(signedIn, r),
         StationPlayerRoute r => new StationPlayerViewModel(signedIn, r),
+        FriendsRoute => new FriendsViewModel(signedIn),
         _ => throw new NotSupportedException($"No screen for {route}."),
     };
 
