@@ -210,7 +210,6 @@
   padding: 18px;
 }
 
-.btn.tinted .icon,
 .btn.tinted .watch-mark {
   color: var(--accent);
 }
@@ -482,33 +481,6 @@
   width: 300px;
   height: 450px;
   margin-bottom: 24px;
-}
-
-.season-side .btn.link {
-  background: transparent;
-  padding: 4px 12px;
-  margin-left: -12px;
-  font-size: 30px;
-  font-weight: 500;
-  color: var(--secondary);
-}
-
-.btn.link.focused {
-  background: var(--focus);
-  color: #000;
-  transform: none;
-}
-
-.rating {
-  display: inline-block;
-  vertical-align: middle;
-  margin-left: 24px;
-  padding: 2px 12px;
-  border: 2px solid var(--dim);
-  border-radius: 8px;
-  color: var(--secondary);
-  font-size: 24px;
-  font-weight: 600;
 }
 
 .season-side .detail-title {

@@ -58,3 +58,20 @@ describe("a detail page's title", () => {
     expect(getComputedStyle(document.querySelector("h1")!).fontSize).toBe("52px");
   });
 });
+
+describe("a link in a season's side column", () => {
+  it("draws as any link, flush with the column's center", () => {
+    const html = (focused: string) =>
+      `<div class="season-side"><div class="btn link${focused}">The Show</div></div>`;
+    drawn(html(""));
+    let link = getComputedStyle(document.querySelector(".link")!);
+    expect(link.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(link.color).toBe("rgb(199, 199, 204)");
+    expect(link.marginLeft).toBe("0px");
+    drawn(html(" focused"));
+    link = getComputedStyle(document.querySelector(".link")!);
+    expect(link.backgroundColor).toBe("rgb(242, 242, 247)");
+    expect(link.color).toBe("rgb(0, 0, 0)");
+    expect(link.transform).toBe("none");
+  });
+});
