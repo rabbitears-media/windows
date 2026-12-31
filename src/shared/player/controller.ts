@@ -579,12 +579,15 @@ export class PlayerController {
     this.stopGroups?.();
     this.stopGroups = undefined;
     this.sidecarsOff?.abort();
-    this.hls?.destroy();
+    const library = this.hls;
+    library?.destroy();
     this.hls = undefined;
     this.level = undefined;
     const v = this.video;
     if (!v) return;
     v.removeAttribute("src");
+    // Without a load the element keeps a played file's decoder and request; hls.js loads itself.
+    if (!library) v.load();
     dropTracks(v);
   }
 

@@ -906,6 +906,28 @@ describe("closing", () => {
     expect(c.phase).toBe("closed");
   });
 
+  it("lets go of a direct-played file's resource, with its source already removed", async () => {
+    const { c, video } = setup(stream());
+    const srcAtLoad: (string | null)[] = [];
+    vi.spyOn(video.v, "load").mockImplementation(
+      () => void srcAtLoad.push(video.v.getAttribute("src")),
+    );
+    await c.open(video.v);
+    srcAtLoad.length = 0;
+    await c.close();
+    expect(srcAtLoad).toEqual([null]);
+  });
+
+  it("leaves the release of an hls.js stream to hls.js", async () => {
+    const { c, video } = setup(hlsStream());
+    const load = vi.spyOn(video.v, "load").mockImplementation(() => {});
+    await c.open(video.v);
+    load.mockClear();
+    await c.close();
+    expect(FakeHls.made[0].destroy).toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it("ends a video played to its end at its length, which marks it watched", async () => {
     const { c, calls, video } = setup(stream());
     await c.open(video.v);
