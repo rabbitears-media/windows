@@ -24,9 +24,6 @@ export interface StartOptions {
   collectionId?: string;
 }
 
-/** How often a playing player reports its position, as the web client does. */
-export const REPORT_MS = 5000;
-
 /** How often a playing player reports its throughput, as well as on every stall. */
 export const THROUGHPUT_MS = 10_000;
 

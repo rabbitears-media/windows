@@ -8,7 +8,7 @@ import {
   foreignLevels,
   type ControllerOptions,
 } from "../src/shared/player/controller";
-import { LONG_PAUSE_MS, REPORT_MS } from "../src/shared/player/playback";
+import { LONG_PAUSE_MS, THROUGHPUT_MS } from "../src/shared/player/playback";
 
 const BASE = "http://192.168.1.20:8096";
 const SESSION = "0190a000-0000-7000-8000-000000000007";
@@ -414,18 +414,24 @@ describe("reporting", () => {
     return s;
   }
 
-  it("reports the position every few seconds while playing, and not while paused", async () => {
+  it("sends no position report on a timer while playing, as the throughput report carries it", async () => {
+    const { calls } = await playing();
+    await vi.advanceTimersByTimeAsync(THROUGHPUT_MS * 3);
+    expect(keys(calls)).not.toContain(POSITION);
+  });
+
+  it("reports playing on after a short pause, which the throughput report would leave paused", async () => {
     const { calls, video } = await playing();
-    video.st.currentTime = 95.4;
-    await vi.advanceTimersByTimeAsync(REPORT_MS);
-    expect(calls.filter((c) => c.key === POSITION).map((c) => c.body)).toEqual([
-      { positionMs: 95_400, paused: false },
-    ]);
     video.v.pause();
     await settle();
-    const before = calls.length;
-    await vi.advanceTimersByTimeAsync(REPORT_MS * 3);
-    expect(calls.length).toBe(before);
+    await vi.advanceTimersByTimeAsync(60_000);
+    video.st.currentTime = 95.4;
+    await video.v.play();
+    await settle();
+    expect(calls.filter((c) => c.key === POSITION).map((c) => c.body)).toEqual([
+      { positionMs: 90_000, paused: true },
+      { positionMs: 95_400, paused: false },
+    ]);
   });
 
   it("reports a pause as paused at once", async () => {
@@ -576,7 +582,7 @@ describe("closing", () => {
     expect(calls.at(-1)).toMatchObject({ key: END, query: { positionMs: "123400" } });
     expect(video.v.getAttribute("src")).toBeNull();
     const before = calls.length;
-    await vi.advanceTimersByTimeAsync(REPORT_MS * 3);
+    await vi.advanceTimersByTimeAsync(THROUGHPUT_MS * 3);
     expect(calls.length).toBe(before);
     expect(c.phase).toBe("closed");
   });

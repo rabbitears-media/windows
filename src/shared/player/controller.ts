@@ -15,7 +15,6 @@ import type { Snapshot } from "./capabilities";
 import {
   LONG_PAUSE_MS,
   Playback,
-  REPORT_MS,
   THROUGHPUT_MS,
   srtToVtt,
   type StartOptions,
@@ -101,7 +100,6 @@ export class PlayerController {
   private startMs: number | undefined;
   private pausedAt: number | undefined;
   private adjusting = false;
-  private timer: ReturnType<typeof setInterval> | undefined;
   private telemetry: ReturnType<typeof setInterval> | undefined;
   // The stalls of the item in play, which every throughput report carries.
   private stalls = 0;
@@ -180,7 +178,6 @@ export class PlayerController {
       const s = await (this.starting = pb.start());
       // Closed while the server was starting it: close ends the session; never play it.
       if (this.phase === "closed") return;
-      this.timer = setInterval(() => this.tick(), REPORT_MS);
       this.telemetry = setInterval(() => void this.throughput(), THROUGHPUT_MS);
       // The server may start a full track, as the profile's subtitle language picks one.
       this.subtitle = s.sidecars.find((sc) => !sc.forced)?.trackId ?? "forced";
@@ -275,7 +272,6 @@ export class PlayerController {
     const at = !this.stream ? undefined : this.ended ? this.durationMs : this.positionMs;
     this.phase = "closed";
     this.gen++;
-    clearInterval(this.timer);
     clearInterval(this.telemetry);
     this.stopStart?.();
     this.off.abort();
@@ -299,11 +295,6 @@ export class PlayerController {
     this.stopStart?.();
     this.video?.pause();
     this.changed();
-  }
-
-  private tick() {
-    if (this.video && !this.video.paused && !this.adjusting && this.phase === "playing")
-      void this.pb.position(this.positionMs).catch(() => {});
   }
 
   private listen(video: HTMLVideoElement) {
@@ -337,12 +328,14 @@ export class PlayerController {
       this.pausedAt = Date.now();
       void this.pb.position(this.positionMs, true).catch(() => {});
     });
+    // Playing on is reported as a pause is: the throughput report leaves the session paused.
     on("play", () => {
       this.changed();
       const since = this.pausedAt;
       this.pausedAt = undefined;
-      if (since === undefined || Date.now() - since < LONG_PAUSE_MS) return;
-      if (!this.adjusting && this.phase === "playing") void this.resume();
+      if (since === undefined || this.adjusting || this.phase !== "playing") return;
+      if (Date.now() - since >= LONG_PAUSE_MS) void this.resume();
+      else void this.pb.position(this.positionMs).catch(() => {});
     });
     on("seeked", () => {
       moved();
@@ -397,7 +390,6 @@ export class PlayerController {
       this.ended = true;
       return this.changed();
     }
-    clearInterval(this.timer);
     clearInterval(this.telemetry);
     this.stopStart?.();
     const pb = this.pb;
