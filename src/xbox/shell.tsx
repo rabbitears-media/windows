@@ -167,7 +167,7 @@ export function Shell() {
       {stack.map((p) => {
         const Pushed = ROUTES[p.route];
         return (
-          <Layer key={p.key} className="pushed" focusKey={pushed(p)} shown={p === top} boundary>
+          <Layer key={p.key} focusKey={pushed(p)} shown={p === top} boundary>
             <PageBoundary name={p.route}>
               <Pushed params={p.params} />
             </PageBoundary>
@@ -209,7 +209,6 @@ function Layer(p: {
   focusKey: string;
   refocus?: string;
   shown: boolean;
-  className?: string;
   boundary?: boolean;
   children: ReactNode;
 }) {
@@ -229,24 +228,17 @@ function Layer(p: {
     }
   }, [shown, focusKey, refocus]);
   return (
-    <Kept className={p.className} focusKey={focusKey} shown={shown} boundary={p.boundary}>
+    <Kept focusKey={focusKey} shown={shown} boundary={p.boundary}>
       {p.children}
     </Kept>
   );
 }
 
 /** A screen kept while hidden, doing nothing, and out of the D-pad's reach, which would find hidden controls too. */
-function Kept(p: {
-  focusKey?: string;
-  shown: boolean;
-  className?: string;
-  boundary?: boolean;
-  children: ReactNode;
-}) {
+function Kept(p: { focusKey?: string; shown: boolean; boundary?: boolean; children: ReactNode }) {
   return (
     <ShownContext.Provider value={useShown() && p.shown}>
       <FocusGroup
-        className={p.className}
         focusKey={p.focusKey}
         focusable={p.shown}
         boundary={p.boundary}
