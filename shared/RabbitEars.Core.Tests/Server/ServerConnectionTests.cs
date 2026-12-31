@@ -39,6 +39,18 @@ public class ServerConnectionTests
         Assert.Same(failure, reported);
     }
 
+    [Theory]
+    [InlineData(429)]
+    [InlineData(503)]
+    [InlineData(504)]
+    public async Task ABusyAnswerIsSentOnceAndThrownSoTheCallerBacksOff(int status)
+    {
+        var server = new FakeServer().On("GET", "/me", _ => FakeServer.Refusal(status, "busy"));
+        var failure = await Assert.ThrowsAsync<ApiFailure>(() => server.Connect().Api.Me.GetAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(status, failure.Status);
+        Assert.Single(server.Sent("GET", "/me"));
+    }
+
     [Fact]
     public async Task ABadRequestKeepsTheFieldsItNames()
     {

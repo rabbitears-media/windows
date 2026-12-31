@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.Kiota.Abstractions.Authentication;
 using Microsoft.Kiota.Http.HttpClientLibrary;
+using Microsoft.Kiota.Http.HttpClientLibrary.Middleware;
 using RabbitEars.Api;
 
 namespace RabbitEars.Core.Server;
@@ -27,7 +28,8 @@ public sealed class ServerConnection : IDisposable
             AutomaticDecompression = DecompressionMethods.All,
             SslOptions = { RemoteCertificateValidationCallback = ServerKey.Validation(endpoint.Pin) },
         };
-        var handlers = KiotaClientFactory.CreateDefaultHandlers();
+        // Callers retry with their own bounded backoff; Kiota's would wait and retry inside each call.
+        var handlers = KiotaClientFactory.CreateDefaultHandlers().Where(h => h is not RetryHandler).ToList();
         handlers.Insert(0, new Identify(this, client));
         handlers.Insert(0, new Refusals(this));
         // A Watch together or live-events poll is held for up to 25 s.

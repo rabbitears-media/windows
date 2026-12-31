@@ -88,6 +88,14 @@ public sealed partial class FakeServer : HttpMessageHandler
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancel);
         var sent = new Sent(request.Method.Method, path, uri.Query, body, request);
         lock (Requests) Requests.Add(sent);
+        var response = await Route(sent, path, cancel);
+        // As a real handler does; handlers such as Kiota's retry read the request from it.
+        response.RequestMessage = request;
+        return response;
+    }
+
+    private async Task<HttpResponseMessage> Route(Sent sent, string path, CancellationToken cancel)
+    {
         foreach (var (method, pattern, answer) in routes)
             if (method == sent.Method && pattern.IsMatch(path)) return await answer(sent);
         if (path == "/events")
