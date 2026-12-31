@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import { createApi } from "@rabbit-ears/core";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { UNAVAILABLE, queryOf, search } from "../src/shared/app/search";
+import { UNAVAILABLE, queryOf, search, touches, type Hits } from "../src/shared/app/search";
 import { SearchScreen } from "../src/xbox/screens/search";
 import {
   PROFILE,
@@ -159,6 +159,34 @@ describe("queryOf", () => {
   });
 });
 
+describe("touches", () => {
+  const hit = (id: string, kind: "movie" | "show" | "episode") => ({
+    id,
+    kind,
+    title: id,
+    line: "",
+  });
+  const movies: Hits = { movies: [hit("m", "movie")], tv: [hit("e", "episode")] };
+  const withShow: Hits = { movies: [hit("m", "movie")], tv: [hit("s", "show")] };
+
+  it("is true for no results to judge by, and for an empty batch", () => {
+    expect(touches(undefined, [{ id: "x" }])).toBe(true);
+    expect(touches(movies, [])).toBe(true);
+  });
+
+  it("is true for a change naming a hit or its show, false for an unrelated one", () => {
+    expect(touches(movies, [{ id: "x" }, { id: "e" }])).toBe(true);
+    expect(touches(movies, [{ id: "x", showId: "s" }])).toBe(false);
+    expect(touches(withShow, [{ id: "x", showId: "s" }])).toBe(true);
+    expect(touches(withShow, [{ id: "x", showId: "other" }])).toBe(false);
+    expect(touches(movies, [{ id: "x" }])).toBe(false);
+  });
+
+  it("is true for a change naming no show when a show is among the hits", () => {
+    expect(touches(withShow, [{ id: "x" }])).toBe(true);
+  });
+});
+
 describe("SearchScreen", () => {
   it("searches as typed, opens a match and plays one alone", async () => {
     const movie = item("movie", { parsedTitle: "Sprite Fright" });
@@ -219,5 +247,20 @@ describe("SearchScreen", () => {
     await screen.findByText("Beta Hydri 2", undefined, { timeout: 2000 });
     act(() => s.model.announce({ id: movie.id }));
     await screen.findByText("Beta Hydri 3", undefined, { timeout: 2000 });
+  });
+
+  it("keeps its answer for a change that names none of its hits", async () => {
+    const movie = item("movie", { parsedTitle: "Gamma Crucis" });
+    const s = await browsing({
+      "GET /search": { ...empty, movies: [movie] },
+      [`GET ${STATES}/${movie.id}`]: notFound,
+    });
+    renderScreen(s.model, createElement(SearchScreen, { params: {} }));
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "gamma" } });
+    await screen.findByText("Gamma Crucis", undefined, { timeout: 2000 });
+    const asked = s.calls.length;
+    act(() => s.model.announce({ id: "unrelated" }));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(s.calls).toHaveLength(asked);
   });
 });

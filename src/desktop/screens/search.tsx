@@ -3,7 +3,14 @@
 // plays alone, with nothing after it.
 import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { useEffect, useState } from "react";
-import { SECTIONS, UNAVAILABLE, queryOf, search, type Hits } from "../../shared/app/search";
+import {
+  SECTIONS,
+  UNAVAILABLE,
+  queryOf,
+  search,
+  touches,
+  type Hits,
+} from "../../shared/app/search";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
 import { useChanges } from "../../shared/ui/shown";
@@ -17,7 +24,9 @@ export function SearchPage({ params }: { params: Params }) {
   const [found, setFound] = useState<{ q: string; hits?: Hits }>();
   // Asked again once something it may show is marked or played.
   const [round, setRound] = useState(0);
-  useChanges(() => setRound((r) => r + 1));
+  useChanges((changes) => {
+    if (touches(found?.q === q ? found.hits : undefined, changes)) setRound((r) => r + 1);
+  });
   usePageTitle("Search");
   useEffect(() => {
     if (!q) return;

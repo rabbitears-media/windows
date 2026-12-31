@@ -13,6 +13,7 @@ import {
 import { episodeSubOut, join, runtime, showSub } from "@rabbit-ears/core/format";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import { showStep } from "./home";
+import type { Change } from "./model";
 import { titleMarks, yearOf } from "./library";
 import { showProgressFor } from "./play-key";
 
@@ -98,6 +99,19 @@ export async function search(
     tv: [...found.episodes, ...found.shows].map(hit),
   };
   return Object.fromEntries(Object.entries(hits).filter(([, h]) => h.length));
+}
+
+/**
+ * Whether changes may touch hits: any change at all while they are not known or the batch is
+ * empty, one naming a hit or its show, or, with a show among the hits, one naming no show (an
+ * episode another device watched, which may be any show's).
+ */
+export function touches(hits: Hits | undefined, changes: Change[]): boolean {
+  if (!hits || !changes.length) return true;
+  const all = Object.values(hits).flatMap((h) => h ?? []);
+  const ids = new Set(all.map((h) => h.id));
+  const shows = all.some((h) => h.kind === "show");
+  return changes.some((c) => ids.has(c.id) || (c.showId ? ids.has(c.showId) : shows));
 }
 
 /** The last search of each profile, kept while the app runs, as the tab is taken down when left. */

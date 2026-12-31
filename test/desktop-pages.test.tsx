@@ -596,4 +596,28 @@ describe("SearchPage", () => {
     act(() => model.announce({ id: movie.id }));
     await waitFor(() => expect(to("/search")).toHaveLength(2));
   });
+
+  it("keeps its answer for a change that names none of its hits", async () => {
+    const movie = item("movie", { parsedTitle: "Sprite Fright" });
+    const { model, calls } = await browsing({
+      "GET /search": {
+        movies: [movie],
+        shows: [],
+        episodes: [],
+        people: [],
+        artists: [],
+        albums: [],
+        songs: [],
+        channels: [],
+        videos: [],
+      },
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+    });
+    show(model, <SearchPage params={{ q: "spr" }} />);
+    await screen.findByText("Movies");
+    const asked = calls.length;
+    act(() => model.announce({ id: "unrelated" }));
+    await new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS + 200));
+    expect(calls).toHaveLength(asked);
+  });
 });

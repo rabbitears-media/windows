@@ -10,6 +10,7 @@ import {
   keptSearch,
   queryOf,
   search,
+  touches,
   type Hit,
   type Hits,
 } from "../../shared/app/search";
@@ -40,8 +41,10 @@ export function SearchScreen(_: { params: Params }) {
   });
   // Asked again once something it may show is marked or played.
   const [round, setRound] = useState(0);
-  useChanges(() => setRound((r) => r + 1));
   const q = queryOf(text);
+  useChanges((changes) => {
+    if (touches(answer?.q === q ? answer.hits : undefined, changes)) setRound((r) => r + 1);
+  });
   // A kept answer shows at once and is asked again on mount, as the tab is unmounted while away.
   useEffect(() => {
     if (!q) return;
