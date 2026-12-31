@@ -23,7 +23,7 @@ public sealed partial class ShellPage : ScreenPage
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        navigation = new ShellNavigation(ContentFrame, ViewModel.SignedIn, Pages.For);
+        navigation = new ShellNavigation(ContentFrame, App.Session, Pages.For);
         navigation.Start(new HomeRoute());
         SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
     }

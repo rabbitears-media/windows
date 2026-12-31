@@ -18,12 +18,14 @@ namespace RabbitEars.Ui;
 public sealed class ShellNavigation
 {
     private readonly Frame frame;
+    private readonly AppSession session;
     private readonly SignedIn signedIn;
     private readonly Func<Route, Type> pageFor;
 
-    public ShellNavigation(Frame frame, SignedIn signedIn, Func<Route, Type> pageFor)
+    public ShellNavigation(Frame frame, AppSession session, Func<Route, Type> pageFor)
     {
-        (this.frame, this.signedIn, this.pageFor) = (frame, signedIn, pageFor);
+        (this.frame, this.session, this.pageFor) = (frame, session, pageFor);
+        signedIn = session.SignedIn ?? throw new InvalidOperationException("No profile is browsing.");
         Art.Use(signedIn);
         frame.Navigated += HandNavigator;
         signedIn.Navigator.Requested += Go;
@@ -40,7 +42,7 @@ public sealed class ShellNavigation
     public void Go(Route route)
     {
         Current = route;
-        frame.Navigate(pageFor(route), Screens.Create(route, signedIn));
+        frame.Navigate(pageFor(route), Screens.Create(route, session));
     }
 
     /// <summary>Shows route with nothing to go back to, disposing what the history held.</summary>
