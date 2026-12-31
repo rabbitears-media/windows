@@ -30,7 +30,7 @@ export function WhoView() {
   const model = useModel();
   const [pinFor, setPinFor] = useState<Profile>();
   const [pin, setPin] = useState("");
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<unknown>();
   useReady(!pinFor && model.profiles.length > 0 && "who");
   const choose = async (profile: Profile, code?: string) => {
     setError(undefined);
@@ -38,7 +38,7 @@ export function WhoView() {
       await model.choose(profile, code);
     } catch (e) {
       if (e instanceof ApiError && e.code === "pin_required") return setPinFor(profile);
-      setError(pinError(e));
+      setError(e);
       setPin("");
     }
   };
@@ -48,6 +48,7 @@ export function WhoView() {
     setError(undefined);
   };
   const type = (text: string) => {
+    if (error instanceof ApiError && error.code === "pin_locked") return;
     const digits = text.replace(/\D/g, "");
     setPin(digits);
     if (pinFor && digits.length === 4) void choose(pinFor, digits);
@@ -90,14 +91,14 @@ export function WhoView() {
             onChange={(e) => type(e.target.value)}
           />
           <p className={error ? "error" : undefined}>
-            {error ?? "Forgot it? An adult in your household can reset it."}
+            {error ? pinError(error) : "Forgot it? An adult in your household can reset it."}
           </p>
           <div className="actions">
             <button onClick={() => ask()}>Cancel</button>
           </div>
         </div>
       )}
-      {!pinFor && error && <p className="error">{error}</p>}
+      {!pinFor && error ? <p className="error">{pinError(error)}</p> : null}
       <p className="household">
         {`This device is in ${model.householdLabel}.`}{" "}
         <button className="link" onClick={() => model.signOut()}>
