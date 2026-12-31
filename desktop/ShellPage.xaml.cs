@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Shell;
+using RabbitEars.Core.Together;
 using RabbitEars.Ui;
 
 namespace RabbitEars.Desktop;
@@ -35,6 +36,9 @@ public sealed partial class ShellPage : ScreenPage
     /// <summary>The profile's music player, which the mini player shows; set before the page loads.</summary>
     public MusicPlayer? Music { get; private set; }
 
+    /// <summary>The profile's Watch Together banner, made as it shows and gone with it; set before the page loads.</summary>
+    public WatchTogetherBanner Banner { get; private set; } = null!;
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
@@ -43,12 +47,17 @@ public sealed partial class ShellPage : ScreenPage
         Music = navigation.Music.Player;
         Music.PropertyChanged += OnMusicChanged;
         Toasts.Shown += ShowToast;
+        Banner = new WatchTogetherBanner(ViewModel.SignedIn);
+        Banner.PropertyChanged += OnBannerChanged;
+        _ = Banner.RefreshAsync();
         navigation.Start(new HomeRoute());
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         Toasts.Shown -= ShowToast;
+        Banner.PropertyChanged -= OnBannerChanged;
+        Banner.Dispose();
         if (Music is not null) Music.PropertyChanged -= OnMusicChanged;
         toastTimer.Stop();
         navigation?.Close();
@@ -61,6 +70,13 @@ public sealed partial class ShellPage : ScreenPage
         var player = e.Content is PlayerPage or StationPlayerPage;
         Navigation.IsPaneVisible = !player;
         Dock.Visibility = player ? Visibility.Collapsed : Visibility.Visible;
+        BannerHost.Visibility = player ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // Why the banner's Join failed shows as the pages' messages do.
+    private void OnBannerChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WatchTogetherBanner.Error) && Banner.Error is { Length: > 0 } error) ShowToast(error);
     }
 
     private void OnMusicChanged(object? sender, PropertyChangedEventArgs e)

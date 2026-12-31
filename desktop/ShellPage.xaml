@@ -5,7 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="using:RabbitEars.Ui"
     xmlns:local="using:RabbitEars.Desktop"
-    xmlns:shell="using:RabbitEars.Core.Shell">
+    xmlns:shell="using:RabbitEars.Core.Shell"
+    xmlns:together="using:RabbitEars.Core.Together">
     <ui:ScreenPage.KeyboardAccelerators>
         <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFind" />
     </ui:ScreenPage.KeyboardAccelerators>
@@ -57,7 +58,75 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Frame x:Name="ContentFrame" />
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <!-- Watch Together: the newest open one this device is not in, over every screen but a player. -->
+                <Border x:Name="BannerHost">
+                    <Grid
+                        Padding="20,10"
+                        Background="{StaticResource RaisedBrush}"
+                        BorderBrush="#1FFFFFFF"
+                        BorderThickness="0,0,0,1"
+                        ColumnSpacing="12"
+                        Visibility="{x:Bind ui:Show.Text(Banner.Text), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ItemsControl VerticalAlignment="Center" ItemsSource="{x:Bind Banner.Faces}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="4" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="together:MemberRow">
+                                    <Grid
+                                        Width="24"
+                                        Height="24"
+                                        AutomationProperties.Name="{x:Bind Name}"
+                                        Background="{x:Bind local:SessionLook.Fill(Color)}"
+                                        CornerRadius="12">
+                                        <TextBlock
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            FontSize="11"
+                                            FontWeight="SemiBold"
+                                            Foreground="White"
+                                            Text="{x:Bind Initial}" />
+                                        <Image ui:Art.Url="{x:Bind AvatarUrl}" Stretch="UniformToFill" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            FontSize="13"
+                            MaxLines="2"
+                            Text="{x:Bind Banner.Text, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="Wrap" />
+                        <Button
+                            Grid.Column="2"
+                            VerticalAlignment="Center"
+                            Command="{x:Bind Banner.JoinCommand}"
+                            Content="Join"
+                            Style="{StaticResource AccentButtonStyle}" />
+                        <Button
+                            Grid.Column="3"
+                            VerticalAlignment="Center"
+                            Command="{x:Bind Banner.DismissCommand}"
+                            Content="Dismiss" />
+                    </Grid>
+                </Border>
+                <Frame x:Name="ContentFrame" Grid.Row="1" />
+            </Grid>
 
             <!-- The mini player, under every screen but a player, while a song is current. -->
             <Border x:Name="Dock" Grid.Row="1">
