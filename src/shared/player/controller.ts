@@ -6,7 +6,7 @@
 // The screen draws its state and calls its methods.
 import type Hls from "hls.js";
 import { ApiError, ok, serverUrl, type Api, type Schemas } from "@rabbit-ears/core";
-import { epTitle, title as itemTitle, upNext } from "@rabbit-ears/core/data";
+import { epCode, epTitle, title as itemTitle, upNext } from "@rabbit-ears/core/data";
 import { join, language } from "@rabbit-ears/core/format";
 import { containerLine, type Container } from "@rabbit-ears/core/progress";
 import { levelIndex, rungTelemetry, type Level, type Stream } from "@rabbit-ears/core/quality";
@@ -459,7 +459,7 @@ export class PlayerController {
       this.runtimeMs = edition?.runtimeMs ?? (minutes ? minutes * 60_000 : undefined);
       if (item.kind === "episode") {
         this.title = item.showTitle ?? itemTitle(item);
-        this.line = join(`S${item.seasonNumber ?? 0} E${item.episodeNumber ?? 0}`, epTitle(item));
+        this.line = join(epCode(item), epTitle(item));
       } else this.title = itemTitle(item);
       this.changed();
     } catch (e) {
