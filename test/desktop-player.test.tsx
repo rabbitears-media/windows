@@ -190,6 +190,20 @@ describe("PlayerPage", () => {
     expect(draws).toBe(0);
   });
 
+  it("seeks by the bar paused as it was, its times following a drag", async () => {
+    const { view, st } = world();
+    await flush();
+    await press(" ");
+    const bar = view.getByRole("slider", { name: "Seek" });
+    bar.getBoundingClientRect = () => ({ left: 0, width: 600 }) as DOMRect;
+    const [played, left] = view.container.querySelectorAll(".player-scrub .time");
+    await act(async () => fireEvent.pointerDown(bar, { pointerId: 1, clientX: 300 }));
+    expect([played.textContent, left.textContent]).toEqual(["5:00", "-5:00"]);
+    await act(async () => fireEvent.pointerUp(bar, { pointerId: 1, clientX: 300 }));
+    expect(st.currentTime).toBe(300);
+    expect(st.paused).toBe(true);
+  });
+
   it("leaves the time undrawn while the controls are hidden, showing the time reached as they come back", async () => {
     const { view, video, st } = world();
     await flush();

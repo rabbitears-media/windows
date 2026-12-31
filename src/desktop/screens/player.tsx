@@ -293,7 +293,7 @@ export function PlayerPage({ params }: { params: Params }) {
                     on={shown}
                     durationMs={length}
                     onSeek={(ms) => {
-                      c.seek(ms);
+                      c.seek(ms, c.paused);
                       wake();
                     }}
                   />
@@ -458,7 +458,7 @@ function ScrubBar(p: {
   const shown = drag ?? positionMs;
   return (
     <>
-      <span className="time">{clock(positionMs / 1000)}</span>
+      <span className="time">{clock(shown / 1000)}</span>
       <div
         ref={track}
         className={"scrub" + (drag !== undefined ? " dragging" : "")}
@@ -496,7 +496,7 @@ function ScrubBar(p: {
           </div>
         ) : null}
       </div>
-      <span className="time">{`-${clock(Math.max(0, p.durationMs - positionMs) / 1000)}`}</span>
+      <span className="time">{`-${clock(Math.max(0, p.durationMs - shown) / 1000)}`}</span>
     </>
   );
 }
