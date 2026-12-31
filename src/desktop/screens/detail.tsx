@@ -313,13 +313,13 @@ function Shelf({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** A related title; with replace it opens in place of this page, so Back returns to where it was opened from. */
-function RelatedCard(p: { item: Item; caption?: string; wide?: boolean; replace?: boolean }) {
-  const { item, caption, wide } = p;
+function RelatedCard(p: { item: Item; wide?: boolean; replace?: boolean }) {
+  const { item, wide } = p;
   const play = usePlay();
   const nav = useNav();
   return (
     <Card
-      title={caption ?? itemTitle(item)}
+      title={itemTitle(item)}
       line={relatedLine(item)}
       art={artKey(item, wide)}
       shape={wide ? "wide" : "poster"}
@@ -341,7 +341,7 @@ function Neighbors({ d }: { d: Detail }) {
     <div className="neighbors">
       {sides.map((s) => (
         <Shelf key={s.heading} title={s.heading}>
-          <RelatedCard wide replace item={s.item} caption={s.caption} />
+          <RelatedCard wide replace item={s.item} />
         </Shelf>
       ))}
     </div>

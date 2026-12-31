@@ -233,7 +233,7 @@ export function playableHeading(d: Detail): { eyebrow?: Item[]; title: string; f
 export const relatedLine = (i: Item) =>
   i.kind === "episode" ? episodeSub(i) : join(runtime(i.metadata?.runtimeMinutes), yearOf(i));
 
-/** Next, then Previous, each only when there is one, with its heading and its tile's caption. */
+/** Next, then Previous, each only when there is one, with its heading. */
 export function neighbors(d: Detail) {
   const episode = d.item.kind === "episode";
   return [
@@ -242,14 +242,7 @@ export function neighbors(d: Detail) {
       heading: `Previous ${episode ? "episode" : "film"}`,
       item: d.related.previous,
     },
-  ]
-    .filter((x): x is { heading: string; item: Item } => !!x)
-    .map((s) => ({
-      ...s,
-      caption: `${
-        s.item.kind === "episode" && s.item.episodeNumber ? `${s.item.episodeNumber}. ` : ""
-      }${itemTitle(s.item)}`,
-    }));
+  ].filter((x): x is { heading: string; item: Item } => !!x);
 }
 
 /** An episode row's line, with what is left of it in progress. */

@@ -529,14 +529,14 @@ describe("headings", () => {
     expect(playableHeading(d(movie))).toEqual({ title: "Charge (1999)", facts: "1h 40m" });
   });
 
-  it("lists Next, then Previous, captioning an episode by its number", () => {
+  it("lists Next, then Previous, each titled plainly even for an episode", () => {
     const related = { collections: [], next: ep, previous: movie };
     expect(neighbors(d(ep, { related }))).toEqual([
-      { heading: "Next episode", item: ep, caption: "5. The Pilot" },
-      { heading: "Previous episode", item: movie, caption: "Charge" },
+      { heading: "Next episode", item: ep },
+      { heading: "Previous episode", item: movie },
     ]);
     expect(neighbors(d(movie, { related: { collections: [], previous: movie } }))).toEqual([
-      { heading: "Previous film", item: movie, caption: "Charge" },
+      { heading: "Previous film", item: movie },
     ]);
     expect(neighbors(d(movie))).toEqual([]);
   });

@@ -383,13 +383,13 @@ function Shelf({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function RelatedTile(p: { item: Item; caption?: string; wide?: boolean; replace?: boolean }) {
-  const { item, caption, wide } = p;
+function RelatedTile(p: { item: Item; wide?: boolean; replace?: boolean }) {
+  const { item, wide } = p;
   const play = usePlay();
   const nav = useNav();
   return (
     <Tile
-      title={caption ?? itemTitle(item)}
+      title={itemTitle(item)}
       line={relatedLine(item)}
       art={artKey(item, wide)}
       shape={wide ? "wide" : "poster"}
@@ -413,7 +413,7 @@ function Neighbors({ d }: { d: Detail }) {
         <div key={s.heading}>
           <div className="strip-title">{s.heading}</div>
           <div className="strip-list">
-            <RelatedTile wide replace item={s.item} caption={s.caption} />
+            <RelatedTile wide replace item={s.item} />
           </div>
         </div>
       ))}
