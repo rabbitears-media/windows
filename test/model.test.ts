@@ -152,6 +152,51 @@ describe("launch", () => {
     expect(m.profiles.map((p) => p.name)).toEqual(["Avery", "Kit"]);
   });
 
+  /** A launch on the kept Me whose read of Me the server answers after 6 seconds. */
+  async function slowLaunch(answer: () => Response) {
+    vi.useFakeTimers();
+    kept.set("server", BASE);
+    kept.set("token", "t");
+    kept.set("me", JSON.stringify(me));
+    routes["GET /me"] = (() =>
+      new Promise((r) => setTimeout(() => r(answer()), 6_000))) as unknown as () => Response;
+    const m = model();
+    const started = m.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await started;
+    expect(m.phase.kind).toBe("who");
+    return m;
+  }
+
+  it("takes the server's Me and Health when Me answers after Who's watching opened on the kept one", async () => {
+    const ren = { id: "0190a000-0000-7000-8000-000000000003", name: "Ren", hasPin: false };
+    const m = await slowLaunch(() => json({ ...me, profiles: [avery, kit, ren] }));
+    expect(m.profiles.map((p) => p.name)).toEqual(["Avery", "Kit"]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(m.profiles.map((p) => p.name)).toEqual(["Avery", "Kit", "Ren"]);
+    expect(JSON.parse(kept.get("me")!).profiles).toHaveLength(3);
+    expect(m.health?.version).toBe("0.61.1");
+    expect(m.phase.kind).toBe("who");
+  });
+
+  it("signs out when Me answers the server's own unauthorized after Who's watching opened", async () => {
+    const m = await slowLaunch(() =>
+      json({ code: "unauthorized", message: "Sign in again." }, 401),
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(m.phase.kind).toBe("server");
+    expect(kept.has("token")).toBe(false);
+  });
+
+  it("keeps nothing of a late Me once signed out", async () => {
+    const m = await slowLaunch(() => json(me));
+    m.signOut();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(m.me).toBeUndefined();
+    expect(kept.has("me")).toBe(false);
+    expect(sent.filter((s) => s.path === "/health")).toEqual([]);
+  });
+
   it("asks for a server again, forgetting the sign-in, when the server no longer takes the token", async () => {
     kept.set("server", BASE);
     kept.set("token", "revoked");

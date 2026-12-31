@@ -426,16 +426,25 @@ export class AppModel {
    * server's own unauthorized signs out; a proxy's 401 does not. A Me that
    * can't be used, or the server's own refusal, is a mismatch when the
    * server's Health names one, else as out of reach. Health is asked for
-   * after a usable Me, without waiting on it.
+   * after a usable Me, without waiting on it. A Me that answers after the
+   * launch's patience is taken when it comes, unless signed out meanwhile.
    */
   private async refreshMe() {
+    const api = this.api;
+    const read = ok(api.GET("/me"));
     let me: unknown;
     let refusal: unknown;
     try {
-      me = await patiently(ok(this.api.GET("/me")));
+      me = await patiently(read);
     } catch (e) {
       if (unauthorized(e)) return this.signOut();
-      if (!refusedOwn(e) && !(e instanceof SyntaxError)) return;
+      if (!refusedOwn(e) && !(e instanceof SyntaxError)) {
+        read.then(
+          (late) => this.client === api && usableMe(late) && this.tookMe(late),
+          (late) => this.client === api && unauthorized(late) && this.signOut(),
+        );
+        return;
+      }
       refusal = e;
     }
     if (!usableMe(me)) {
@@ -443,6 +452,11 @@ export class AppModel {
       if (mismatch) this.go({ kind: "mismatched", mismatch });
       return;
     }
+    this.tookMe(me);
+  }
+
+  /** Keeps the launch's Me, then asks for Health without waiting on it. */
+  private tookMe(me: Schemas["Me"]) {
     this.keepMe(me);
     ok(this.api.GET("/health")).then(
       (health) => {
