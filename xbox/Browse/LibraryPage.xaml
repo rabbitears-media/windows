@@ -128,15 +128,12 @@
         </StackPanel>
         <Grid Grid.Row="1" ui:InitialFocus.Of="{x:Bind ViewModel}" XYFocusKeyboardNavigation="Enabled">
             <GridView
-                Padding="96,8,96,48"
                 ui:Paging.Of="{x:Bind ViewModel}"
-                FontSize="22"
-                IsItemClickEnabled="True"
                 ItemClick="OpenCard"
                 ItemContainerStyleSelector="{StaticResource CardSizes}"
                 ItemTemplate="{StaticResource CardTemplate}"
                 ItemsSource="{x:Bind ViewModel.Items}"
-                SelectionMode="None"
+                Style="{StaticResource CardGrid}"
                 Visibility="{x:Bind ui:ScreenState.Ready(ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}" />
             <ProgressRing
                 Width="96"

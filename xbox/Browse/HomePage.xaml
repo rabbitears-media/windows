@@ -27,23 +27,11 @@
                             Visibility="{x:Bind ui:Show.Some(SeeAll)}" />
                     </StackPanel>
                     <GridView
-                        Padding="96,12"
-                        FontSize="22"
-                        IsItemClickEnabled="True"
                         ItemClick="OpenCard"
                         ItemContainerStyleSelector="{StaticResource CardSizes}"
                         ItemTemplate="{StaticResource CardTemplate}"
                         ItemsSource="{x:Bind Cards}"
-                        ScrollViewer.HorizontalScrollBarVisibility="Hidden"
-                        ScrollViewer.HorizontalScrollMode="Enabled"
-                        ScrollViewer.VerticalScrollMode="Disabled"
-                        SelectionMode="None">
-                        <GridView.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <ItemsStackPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </GridView.ItemsPanel>
-                    </GridView>
+                        Style="{StaticResource CardRow}" />
                 </StackPanel>
             </DataTemplate>
         </ResourceDictionary>
@@ -133,24 +121,12 @@
                 <StackPanel Margin="0,0,0,16" Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.AlsoInProgress.Count), Mode=OneWay}">
                     <TextBlock Margin="96,0" Style="{StaticResource HeadingText}" Text="{x:Bind ViewModel.AlsoInProgressTitle}" />
                     <GridView
-                        Padding="96,12"
                         ContextRequested="OnCardMenu"
-                        FontSize="22"
-                        IsItemClickEnabled="True"
                         ItemClick="OpenCard"
                         ItemContainerStyleSelector="{StaticResource CardSizes}"
                         ItemTemplate="{StaticResource CardTemplate}"
                         ItemsSource="{x:Bind ViewModel.AlsoInProgress}"
-                        ScrollViewer.HorizontalScrollBarVisibility="Hidden"
-                        ScrollViewer.HorizontalScrollMode="Enabled"
-                        ScrollViewer.VerticalScrollMode="Disabled"
-                        SelectionMode="None">
-                        <GridView.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <ItemsStackPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </GridView.ItemsPanel>
-                    </GridView>
+                        Style="{StaticResource CardRow}" />
                 </StackPanel>
                 <ItemsControl ItemTemplate="{StaticResource ShelfTemplate}" ItemsSource="{x:Bind ViewModel.Shelves}" />
             </StackPanel>

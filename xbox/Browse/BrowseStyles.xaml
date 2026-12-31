@@ -50,4 +50,32 @@
         <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <!-- A horizontal row of cards; each use names the item template, sizes, click and source. -->
+    <Style x:Key="CardRow" TargetType="GridView">
+        <Setter Property="Padding" Value="96,12" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="IsItemClickEnabled" Value="True" />
+        <Setter Property="SelectionMode" Value="None" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Hidden" />
+        <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Enabled" />
+        <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <ItemsStackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- A wrapping grid of cards that scrolls itself. -->
+    <Style x:Key="CardGrid" TargetType="GridView">
+        <Setter Property="Padding" Value="96,8,96,48" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="IsItemClickEnabled" Value="True" />
+        <Setter Property="SelectionMode" Value="None" />
+    </Style>
+    <!-- A list row that fills the list's width. -->
+    <Style x:Key="RowItem" TargetType="ListViewItem">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
 </ResourceDictionary>
