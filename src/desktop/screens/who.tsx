@@ -2,11 +2,13 @@
 import { ApiError } from "@rabbit-ears/core";
 import { color } from "@rabbit-ears/core/data";
 import { possessive } from "@rabbit-ears/core/format";
-import { useState, type FormEvent } from "react";
+import { Lock } from "lucide-static";
+import { useState } from "react";
 import { pinError, type Profile } from "../../shared/app/model";
 import { ImageOr } from "../../shared/ui/image";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
+import { Svg } from "../ui";
 
 export function Avatar({ profile, size }: { profile: Profile; size: number }) {
   return (
@@ -45,9 +47,10 @@ export function WhoView() {
     setPin("");
     setError(undefined);
   };
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (pinFor && pin.length === 4) void choose(pinFor, pin);
+  const type = (text: string) => {
+    const digits = text.replace(/\D/g, "");
+    setPin(digits);
+    if (pinFor && digits.length === 4) void choose(pinFor, digits);
   };
   return (
     <div className="center who">
@@ -58,15 +61,23 @@ export function WhoView() {
             key={p.id}
             className="profile"
             data-testid={`profile-${p.name}`}
+            aria-label={p.hasPin ? `${p.name}, PIN required` : undefined}
             onClick={() => (p.hasPin ? ask(p) : choose(p))}
           >
-            <Avatar profile={p} size={112} />
+            <span className="avatar-wrap">
+              <Avatar profile={p} size={112} />
+              {p.hasPin && (
+                <span className="lock-badge">
+                  <Svg svg={Lock} size={14} />
+                </span>
+              )}
+            </span>
             <span>{p.name}</span>
           </button>
         ))}
       </div>
       {pinFor && (
-        <form className="card pin" onSubmit={submit}>
+        <div className="card pin" onKeyDown={(e) => e.key === "Escape" && ask()}>
           <h2>{`Enter ${possessive(pinFor.name)} PIN`}</h2>
           <input
             className="input"
@@ -76,20 +87,15 @@ export function WhoView() {
             maxLength={4}
             autoFocus
             value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+            onChange={(e) => type(e.target.value)}
           />
           <p className={error ? "error" : undefined}>
             {error ?? "Forgot it? An adult in your household can reset it."}
           </p>
           <div className="actions">
-            <button type="button" onClick={() => ask()}>
-              Cancel
-            </button>
-            <button className="primary" type="submit" disabled={pin.length !== 4}>
-              Continue
-            </button>
+            <button onClick={() => ask()}>Cancel</button>
           </div>
-        </form>
+        </div>
       )}
       {!pinFor && error && <p className="error">{error}</p>}
       <p className="household">

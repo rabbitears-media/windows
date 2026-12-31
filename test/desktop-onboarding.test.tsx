@@ -93,7 +93,7 @@ describe("a PIN", () => {
   const KIT = { id: "0190a000-0000-7000-8000-00000000000b", name: "Kit", hasPin: true };
   const LEE = { id: "0190a000-0000-7000-8000-00000000000c", name: "Lee", hasPin: true };
 
-  async function enter(answer: Answer) {
+  async function open(answer: Answer) {
     const world = app({ [`POST /profiles/${KIT.id}/unlock`]: answer });
     await act(() =>
       world.model.signedIn(
@@ -101,11 +101,43 @@ describe("a PIN", () => {
         { token: "t", me: { profiles: [KIT, LEE], account: { name: "Kit" } } } as never,
       ),
     );
-    fireEvent.click(screen.getByTestId("profile-Kit"));
-    fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "1234" } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     return world;
   }
+
+  async function enter(answer: Answer) {
+    const world = await open(answer);
+    fireEvent.click(screen.getByTestId("profile-Kit"));
+    fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "1234" } });
+    return world;
+  }
+
+  it("submits on the fourth digit, without a Continue button", async () => {
+    const { calls } = await enter(() => null);
+    await waitFor(() => expect(calls.filter((c) => c.path.endsWith("/unlock"))).toHaveLength(1));
+    expect(calls.find((c) => c.path.endsWith("/unlock"))?.body).toEqual({ pin: "1234" });
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  });
+
+  it("does not submit before the fourth digit", async () => {
+    const { calls } = await open(() => null);
+    fireEvent.click(screen.getByTestId("profile-Kit"));
+    fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "123" } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.some((c) => c.path.endsWith("/unlock"))).toBe(false);
+  });
+
+  it("cancels the prompt on Escape", async () => {
+    await enter(() => json({ code: "forbidden", message: "wrong PIN" }, 403));
+    await screen.findByText("That PIN isn’t right.");
+    fireEvent.keyDown(screen.getByLabelText("PIN"), { key: "Escape" });
+    expect(screen.queryByLabelText("PIN")).toBeNull();
+  });
+
+  it("marks a profile with a PIN as requiring one", async () => {
+    await open(() => null);
+    expect(screen.getByRole("button", { name: "Kit, PIN required" })).toBeTruthy();
+    expect(screen.getByTestId("profile-Kit").querySelector("svg")).toBeTruthy();
+  });
 
   it("says the profile is locked after too many wrong ones", async () => {
     await enter(() =>
