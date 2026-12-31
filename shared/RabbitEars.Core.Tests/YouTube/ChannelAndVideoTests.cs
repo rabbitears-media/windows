@@ -35,6 +35,7 @@ public class ChannelAndVideoTests
         Assert.Equal("212 videos · 3 unwatched · Last video yesterday", vm.Line);
         Assert.Equal("Resume", vm.PlayLabel);
         Assert.True(vm.CanPlay);
+        Assert.Equal(MusicRig.Id(3), vm.PlayItemId);
         Assert.Equal("Mark as Watched", vm.WatchLabel);
         Assert.Equal(["Newest", "Older"], vm.Videos.Items.Select(c => c.Title));
         Assert.Equal("12m 5s · 3 days ago", vm.Videos.Items[0].Subtitle);
@@ -52,6 +53,7 @@ public class ChannelAndVideoTests
         var vm = new ChannelViewModel(rig.SignedIn, new ChannelRoute(ChannelId));
         await vm.AppearAsync();
         Assert.Equal("Play", vm.PlayLabel);
+        Assert.Equal(MusicRig.Id(1), vm.PlayItemId);
         vm.PlayCommand.Execute(null);
         Assert.Equal(new PlayerRoute(new PlayRequest(MusicRig.Id(1))), Assert.Single(rig.Routes));
     }

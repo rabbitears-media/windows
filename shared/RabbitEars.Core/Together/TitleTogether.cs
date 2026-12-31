@@ -47,12 +47,19 @@ public sealed partial class TitleTogether : ObservableObject, IDisposable
     /// On what a details page's Play plays, as it loads and changes: the movie or episode itself, a
     /// show's or season's next up, nothing while nothing plays.
     /// </summary>
-    public static TitleTogether For(SignedIn signedIn, ItemViewModel details)
+    public static TitleTogether For(SignedIn signedIn, ItemViewModel details) =>
+        For(signedIn, details, () => PlayTarget(details), item => item == details.ItemId ? details.TogetherAudioTrackId : null);
+
+    /// <summary>
+    /// On what a page's Play plays, as playTarget reads it each time the page changes: a collection's,
+    /// playlist's or channel's, which a Watch Together there plays alone, outside the page's place.
+    /// </summary>
+    public static TitleTogether For(SignedIn signedIn, INotifyPropertyChanged page, Func<Guid?> playTarget, Func<Guid, Guid?>? audioFor = null)
     {
-        var together = new TitleTogether(signedIn, PlayTarget(details), item => item == details.ItemId ? details.TogetherAudioTrackId : null);
-        PropertyChangedEventHandler retarget = (_, _) => together.Target(PlayTarget(details));
-        details.PropertyChanged += retarget;
-        together.release = () => details.PropertyChanged -= retarget;
+        var together = new TitleTogether(signedIn, playTarget(), audioFor);
+        PropertyChangedEventHandler retarget = (_, _) => together.Target(playTarget());
+        page.PropertyChanged += retarget;
+        together.release = () => page.PropertyChanged -= retarget;
         return together;
     }
 

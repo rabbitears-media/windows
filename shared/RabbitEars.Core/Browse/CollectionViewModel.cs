@@ -68,6 +68,10 @@ public sealed partial class CollectionViewModel : PagedViewModel
     [ObservableProperty]
     public partial bool CanPlay { get; private set; }
 
+    /// <summary>The movie Play plays, which a Watch Together here plays too; null without one.</summary>
+    [ObservableProperty]
+    public partial Guid? PlayItemId { get; private set; }
+
     /// <summary>Start over, Skip to next and Clear progress are offered: the profile has a place that is not finished.</summary>
     [ObservableProperty]
     public partial bool HasProgress { get; private set; }
@@ -116,6 +120,7 @@ public sealed partial class CollectionViewModel : PagedViewModel
         var target = current ?? first?.Id;
         play = target is { } t ? new PlayRequest(t) { CollectionId = collectionId, EditionId = resumes ? saved!.EditionId : null } : null;
         CanPlay = play is not null;
+        PlayItemId = target;
         PlayLabel = resumes ? "Resume" : "Play";
         PlayLine = current is not null && currentItem is not null
             ? Words.Join($"{(read!.Index ?? 0) + 1} of {read.Count ?? collection.MovieCount ?? 0}", Titles.Title(currentItem))

@@ -115,6 +115,10 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     [ObservableProperty]
     public partial bool CanPlay { get; private set; }
 
+    /// <summary>The title or video Play plays, which a Watch Together here plays too; null for music, and without one.</summary>
+    [ObservableProperty]
+    public partial Guid? PlayItemId { get; private set; }
+
     /// <summary>Being played and not finished: Start over, Skip to next and Clear progress apply.</summary>
     [ObservableProperty]
     public partial bool HasProgress { get; private set; }
@@ -261,6 +265,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         HasProgress = place is not null;
         PlayLabel = HasProgress ? "Resume" : "Play";
         CanPlay = IsMusic ? (p.ItemCount ?? 0) > 0 : playRow is not null;
+        PlayItemId = IsMusic ? null : playRow?.ItemId;
         PlaySpan = playRow is { } r && !IsMusic ? $"{index + 1} of {p.ItemCount ?? 0} · {RowTitle(r)}" : null;
         itemIds = [.. entries.Select(e => e.ItemId).OfType<Guid>()];
         OnPropertyChanged(nameof(Kind));
