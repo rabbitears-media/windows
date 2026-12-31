@@ -177,6 +177,13 @@ describe("Back on a later onboarding screen goes one step back", () => {
     await waitFor(() => expect(model.phase.kind).toBe("server"));
   });
 
+  it("marks the adult's own household and the ones visited", async () => {
+    const { model } = await signedIn({}, HOUSEHOLDS);
+    renderScreen(model, <HouseholdScreen households={HOUSEHOLDS} />);
+    screen.getByRole("button", { name: "Avery · Yours" });
+    screen.getByRole("button", { name: "Blake · Visiting" });
+  });
+
   it("signs out from choosing a household", async () => {
     const { model, to } = await signedIn({}, HOUSEHOLDS);
     expect(model.phase.kind).toBe("household");

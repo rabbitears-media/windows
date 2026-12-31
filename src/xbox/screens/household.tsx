@@ -1,6 +1,7 @@
 import type { Schemas } from "@rabbit-ears/core";
 import { useState } from "react";
 import { Button, FocusGroup } from "../focus";
+import { householdChoiceLabel } from "../../shared/app/household-choice";
 import { useModel } from "../../shared/ui/model-context";
 import { useCommand } from "../nav";
 import { useReady } from "../../shared/ui/ready";
@@ -18,10 +19,10 @@ export function HouseholdScreen({ households }: { households: Schemas["Household
     <Page title="Which household is this Xbox in?" error={error}>
       <p>Its profiles show on Who’s watching.</p>
       <FocusGroup className="row" autoFocus>
-        {households.map((h) => (
+        {households.map((h, i) => (
           <Button
             key={h.id}
-            title={h.name}
+            title={householdChoiceLabel(h.name, i)}
             onPress={() =>
               model
                 .chooseHousehold(h)

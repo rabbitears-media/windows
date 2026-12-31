@@ -346,7 +346,8 @@ describe("an error on a sign-in screen", () => {
       ),
     );
     expect(screen.getByRole("alert", { hidden: true }).textContent).toBe("");
-    fireEvent.click(screen.getByRole("button", { name: "Away" }));
+    screen.getByRole("button", { name: "The Den · Yours" });
+    fireEvent.click(screen.getByRole("button", { name: "Away · Visiting" }));
     expect((await screen.findByRole("alert")).textContent).toBe("The server broke.");
   });
 

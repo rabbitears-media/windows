@@ -3,6 +3,7 @@
 // plain http waits on a warning first.
 import type { Schemas } from "@rabbit-ears/core";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { householdChoiceLabel } from "../../shared/app/household-choice";
 import { host, mismatchDetail, mismatchTitle, type Mismatch } from "../../shared/app/mismatch";
 import { findServer, type Found } from "../../shared/app/server";
 import { useModel } from "../../shared/ui/model-context";
@@ -163,7 +164,7 @@ export function HouseholdView({ households }: { households: Schemas["HouseholdCh
       <h1>Which household is this device in?</h1>
       <p>Its profiles show on Who’s watching.</p>
       <div className="actions column">
-        {households.map((h) => (
+        {households.map((h, i) => (
           <button
             key={h.id}
             onClick={() =>
@@ -172,7 +173,7 @@ export function HouseholdView({ households }: { households: Schemas["HouseholdCh
                 .catch((e) => setError(e instanceof Error ? e.message : String(e)))
             }
           >
-            {h.name}
+            {householdChoiceLabel(h.name, i)}
           </button>
         ))}
       </div>
