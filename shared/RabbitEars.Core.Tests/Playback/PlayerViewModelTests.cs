@@ -275,6 +275,26 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task TheAudioPickedOnDetailsIsSentAtTheStartAndPlayedOverTheProfilesLanguage()
+    {
+        var server = Server(Stream(kind: "file"));
+        var player = new FakePlayer();
+        var vm = await Open(server.SignIn(Me(p => p.AudioLanguage = "en")), player, new PlayRequest(Guid.Parse(Movie)) { AudioTrackId = Guid.Parse(French) });
+        Assert.Equal(French, Body(server, "POST", "/playback/sessions").GetProperty("audioTrackId").GetString());
+        await Wait.Until(() => vm.AudioOptions.Count == 2);
+        Assert.Equal((1, 2), player.Audio);
+        Assert.True(vm.AudioOptions[1].Selected);
+    }
+
+    [Fact]
+    public async Task WithoutAPickNoAudioIsSent()
+    {
+        var server = Server();
+        await Open(server.SignIn(Me()), new FakePlayer());
+        Assert.False(Body(server, "POST", "/playback/sessions").TryGetProperty("audioTrackId", out _));
+    }
+
+    [Fact]
     public async Task SkipIntroShowsInTheIntroAndSkipsToItsEnd()
     {
         var server = Server();

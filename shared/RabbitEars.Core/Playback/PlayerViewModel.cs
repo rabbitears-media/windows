@@ -44,6 +44,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel
     public PlayerViewModel(SignedIn signedIn, PlayerRoute route) : base(signedIn)
     {
         request = route.Request;
+        AudioTrackId = request.AudioTrackId;
     }
 
     /// <summary>"Playing on Kitchen iPad at 12:34": the profile plays this title on another device; Move here or Cancel (CloseCommand).</summary>
