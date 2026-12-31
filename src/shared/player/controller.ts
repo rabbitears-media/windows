@@ -26,7 +26,7 @@ type HlsClass = typeof Hls;
 
 /** up-next: the video has ended and upNext names what plays next. */
 export type Phase = "starting" | "playing" | "up-next" | "failed" | "closed";
-type Start = Omit<StartOptions, "profileId" | "snapshot" | "audioTrackId" | "subtitleTrackId">;
+type Start = Omit<StartOptions, "profileId" | "snapshot" | "subtitleTrackId">;
 /** Subtitles off, only the forced track the server sends, or a subtitle track's id. */
 export type SubtitleChoice = "off" | "forced" | string;
 
@@ -40,6 +40,8 @@ export interface ControllerOptions {
   positionMs?: number;
   /** Absent plays the default edition. */
   editionId?: string;
+  /** Absent leaves the audio track to the server; a title that follows always does. */
+  audioTrackId?: string;
   /** The playlist it plays in, at row index of its play order. */
   playlistId?: string;
   index?: number;
@@ -124,6 +126,7 @@ export class PlayerController {
       itemId: o.itemId,
       positionMs: o.positionMs,
       editionId: o.editionId,
+      audioTrackId: o.audioTrackId,
       playlistId: o.playlistId,
       index: o.index,
       collectionId: o.collectionId,
@@ -642,6 +645,7 @@ export class PlayerController {
     this.showTracks();
     this.changed();
     await this.tracks({
+      audioTrackId: this.cur.audioTrackId,
       subtitleTrackId: choice === "off" || choice === "forced" ? undefined : choice,
     });
   }

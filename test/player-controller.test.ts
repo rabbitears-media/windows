@@ -365,6 +365,28 @@ describe("subtitles", () => {
     expect(video.v.querySelector("track")?.dataset.shown).toBe("false");
   });
 
+  it("starts on an audio track picked, which a subtitle pick keeps", async () => {
+    const { c, calls, video } = setup(
+      stream(),
+      { audioTrackId: "a2" },
+      {
+        [`PUT /playback/sessions/${SESSION}/tracks`]: json({
+          action: "continue",
+          stream: stream(),
+        }),
+      },
+    );
+    await c.open(video.v);
+    expect(calls.find((x) => x.key === "POST /playback/sessions")?.body).toMatchObject({
+      audioTrackId: "a2",
+    });
+    await c.selectSubtitles("t9");
+    expect(calls.filter((x) => x.key.endsWith("/tracks")).at(-1)?.body).toEqual({
+      audioTrackId: "a2",
+      subtitleTrackId: "t9",
+    });
+  });
+
   it("reads every sidecar at once, keeping their order and leaving out one that fails", async () => {
     const sidecar = (trackId: string) => ({
       trackId,

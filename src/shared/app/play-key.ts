@@ -22,6 +22,8 @@ export interface PlayRequest {
   positionMs?: number;
   /** Absent plays the default edition. */
   editionId?: string;
+  /** Absent leaves the audio track to the server, which picks by the profile's language. */
+  audioTrackId?: string;
   /** The playlist it plays in, at row index of its play order. */
   playlistId?: string;
   index?: number;
@@ -41,6 +43,7 @@ export function playParams(r: PlayRequest, alone?: boolean): Record<string, stri
     id: r.id,
     ...(r.positionMs !== undefined && { positionMs: String(r.positionMs) }),
     ...(r.editionId && { edition: r.editionId }),
+    ...(r.audioTrackId && { audio: r.audioTrackId }),
     ...(r.playlistId && { playlist: r.playlistId }),
     ...(r.index !== undefined && { index: String(r.index) }),
     ...(r.collectionId && { collection: r.collectionId }),

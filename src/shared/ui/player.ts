@@ -28,6 +28,7 @@ export function controllerOptions(
     itemId: params.id,
     positionMs: startAt(params.positionMs),
     editionId: params.edition,
+    audioTrackId: params.audio,
     playlistId: params.playlist,
     index: startAt(params.index),
     collectionId: params.collection,

@@ -46,7 +46,15 @@ describe("controllerOptions", () => {
     const { model } = fakeModel();
     const o = controllerOptions(
       model,
-      { id: "i", positionMs: "1500", edition: "e", playlist: "p", index: "3", collection: "c" },
+      {
+        id: "i",
+        positionMs: "1500",
+        edition: "e",
+        audio: "a",
+        playlist: "p",
+        index: "3",
+        collection: "c",
+      },
       true,
     );
     expect(o).toMatchObject({
@@ -55,6 +63,7 @@ describe("controllerOptions", () => {
       itemId: "i",
       positionMs: 1500,
       editionId: "e",
+      audioTrackId: "a",
       playlistId: "p",
       index: 3,
       collectionId: "c",

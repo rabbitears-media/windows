@@ -208,6 +208,10 @@ describe("playParams", () => {
     });
   });
 
+  it("names an audio track picked", () => {
+    expect(playParams({ id: "a", audioTrackId: "t" })).toEqual({ id: "a", audio: "t" });
+  });
+
   it("marks a play alone, as Search plays", () => {
     expect(playParams({ id: "a" }, true)).toEqual({ id: "a", alone: "1" });
   });
