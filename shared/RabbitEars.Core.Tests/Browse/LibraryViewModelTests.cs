@@ -1,5 +1,6 @@
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
+using RabbitEars.Core.Settings;
 
 namespace RabbitEars.Core.Tests.Browse;
 
@@ -111,9 +112,9 @@ public class LibraryViewModelTests
         first.ChooseSortCommand.Execute(LibrarySort.Title);
         first.GenreId = B.Id(5);
 
-        Assert.Equal("title", signedIn.Store.Get($"sort.movies.{B.Profile}"));
-        Assert.Equal("true", signedIn.Store.Get($"sort.movies.{B.Profile}.reversed"));
-        Assert.Null(signedIn.Store.Get($"sort.shows.{B.Profile}"));
+        Assert.Equal("title", new ProfileValues(signedIn).Get("sort.movies"));
+        Assert.Equal("true", new ProfileValues(signedIn).Get("sort.movies.reversed"));
+        Assert.Null(new ProfileValues(signedIn).Get("sort.shows"));
 
         var again = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies));
         Assert.Equal(LibrarySort.Title, again.Sort);
@@ -126,8 +127,8 @@ public class LibraryViewModelTests
     public void AStoredSortTheServerDoesNotOfferReadsAsTheDefaultInItsDefaultDirection()
     {
         var signedIn = B.SignIn(Server());
-        signedIn.Store.Set($"sort.movies.{B.Profile}", "lastWatched");
-        signedIn.Store.Set($"sort.movies.{B.Profile}.reversed", "true");
+        new ProfileValues(signedIn).Set("sort.movies", "lastWatched");
+        new ProfileValues(signedIn).Set("sort.movies.reversed", "true");
         var library = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies));
         Assert.Equal(LibrarySort.RecentlyAdded, library.Sort);
         Assert.False(library.Reversed);

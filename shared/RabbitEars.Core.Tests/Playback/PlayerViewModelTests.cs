@@ -1,6 +1,7 @@
 using System.Text.Json;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playback;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 
 namespace RabbitEars.Core.Tests.Playback;
@@ -481,5 +482,15 @@ public class PlayerViewModelTests
         var next = await Open(signedIn, player);
         Assert.Equal(0.4, next.Volume);
         Assert.Equal(0.4, player.Volume);
+    }
+
+    [Fact]
+    public async Task TheVolumeIsNotSharedAcrossServers()
+    {
+        var store = new MemoryStore();
+        var vm = await Open(Server().SignIn(Me(), store: store), new FakePlayer());
+        vm.Volume = 0.4;
+        var elsewhere = await Open(Server().SignIn(Me(), store: store, endpoint: new ServerEndpoint(new Uri("https://other.example"))), new FakePlayer());
+        Assert.Equal(1, elsewhere.Volume);
     }
 }

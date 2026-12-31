@@ -5,6 +5,7 @@ using RabbitEars.Api.Models;
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Settings;
 using ChannelOrder = RabbitEars.Api.Youtube.Channels.GetOrderQueryParameterType;
 using VideoOrder = RabbitEars.Api.Youtube.Videos.GetOrderQueryParameterType;
 
@@ -23,6 +24,7 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
     private const string TabKey = "tab.youtube";
 
     private readonly SignedIn signedIn;
+    private readonly ProfileValues values;
     private List<YouTubeChannel> channels = [];
     private string? listedVideos;
 
@@ -30,6 +32,7 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
     {
         _ = route;
         this.signedIn = signedIn;
+        values = new ProfileValues(signedIn);
         VideoSort = new(signedIn, "videos",
         [
             new("Newest", YouTubeVideoSort.Newest, false), new("Title", YouTubeVideoSort.Title, true),
@@ -45,7 +48,7 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
         // Unwatched among channels is the list's own, read again from what is held.
         ChannelFilters.Changed += ShowChannels;
         Videos.PropertyChanged += (_, _) => ShowCaption();
-        Tab = Enum.TryParse<YouTubeTab>(signedIn.Store.Get(TabKey), out var tab) ? tab : YouTubeTab.Videos;
+        Tab = Enum.TryParse<YouTubeTab>(values.Get(TabKey), out var tab) ? tab : YouTubeTab.Videos;
         FollowLive(signedIn.Live, EventKind.Library, _ => true);
         FollowLive(signedIn.Live, EventKind.Watch_state, Shows);
     }
@@ -80,7 +83,7 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
 
     partial void OnTabChanged(YouTubeTab value)
     {
-        signedIn.Store.Set(TabKey, value.ToString());
+        values.Set(TabKey, value.ToString());
         Changed();
     }
 
