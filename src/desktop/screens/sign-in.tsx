@@ -1,6 +1,6 @@
 // Signing in, on one card as on the Mac: the server, checked when its field is
-// left, then email and password. A server that answers only plain http waits
-// on a warning first.
+// left or Enter is pressed, then email and password. A server that answers only
+// plain http waits on a warning first.
 import type { Schemas } from "@rabbit-ears/core";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { mismatchDetail, mismatchTitle, type Mismatch } from "../../shared/app/mismatch";
@@ -102,7 +102,7 @@ export function SignInView({ found }: { found?: Found }) {
           />
         </label>
         {error && <p className="error">{error}</p>}
-        <button className="primary wide" type="submit" disabled={busy || checking || !found}>
+        <button className="primary wide" type="submit" disabled={busy || checking || !typed}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>

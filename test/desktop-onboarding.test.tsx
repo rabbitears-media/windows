@@ -76,6 +76,17 @@ describe("signing in to a server typed as a URL", () => {
     fireEvent.submit(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(calls.some((c) => c.path === "/auth/sign-in")).toBe(true));
   });
+
+  it("leaves the default button enabled so Enter in the server field checks it", async () => {
+    const { model } = app({ "GET /health": { status: "ok", version: "0.61.1" } });
+    const server = await screen.findByRole("textbox", { name: "Server" });
+    const button = screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.change(server, { target: { value: "media.lan" } });
+    expect(button.disabled).toBe(false);
+    fireEvent.submit(button);
+    await waitFor(() => expect(model.phase.kind).toBe("sign-in"));
+  });
 });
 
 describe("a PIN", () => {
