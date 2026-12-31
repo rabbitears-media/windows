@@ -52,4 +52,56 @@ describe("useLoad", () => {
     await act(async () => reads[0].ok("late"));
     expect(view.result.current.value).toBeUndefined();
   });
+
+  describe("refresh", () => {
+    const holding = async () => {
+      const { reads, view } = await loading();
+      await act(async () => {
+        view.result.current.reload();
+      });
+      await act(async () => reads[0].ok("base"));
+      return { reads, view };
+    };
+    const later = () => {
+      let ok!: (v: string) => void;
+      return { read: new Promise<string>((r) => (ok = r)), ok };
+    };
+
+    it("applies the newest refresh even when an older one answers after it", async () => {
+      const { view } = await holding();
+      const [a, b] = [later(), later()];
+      const apply = (v: string, r: string) => `${v}>${r}`;
+      act(() => {
+        void view.result.current.refresh(a.read, apply);
+        void view.result.current.refresh(b.read, apply);
+      });
+      await act(async () => b.ok("new"));
+      await act(async () => a.ok("old"));
+      expect(view.result.current.value).toBe("base>new");
+    });
+
+    it("ignores a refresh that a newer reload overtook", async () => {
+      const { reads, view } = await holding();
+      const a = later();
+      act(() => {
+        void view.result.current.refresh(a.read, (v: string, r: string) => `${v}>${r}`);
+        view.result.current.reload();
+      });
+      await act(async () => reads[1].ok("reloaded"));
+      await act(async () => a.ok("old"));
+      expect(view.result.current.value).toBe("reloaded");
+    });
+
+    it("leaves an in-flight reload to apply", async () => {
+      const { reads, view } = await holding();
+      const a = later();
+      act(() => {
+        view.result.current.reload();
+        void view.result.current.refresh(a.read, (v: string, r: string) => `${v}>${r}`);
+      });
+      await act(async () => a.ok("patch"));
+      await act(async () => reads[1].ok("reloaded"));
+      expect(view.result.current.value).toBe("reloaded");
+    });
+  });
 });

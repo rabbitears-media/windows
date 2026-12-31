@@ -41,7 +41,7 @@ export function LibraryScreen({ params }: { params: Params }) {
     value: titles,
     failed,
     reload,
-    set,
+    refresh,
   } = useLoad("library.load", () => loadTitles(model.viewer, kind, (c, e) => model.fail(c, e)));
   useEffect(() => reload(), [reload]);
   const [sort, setSort] = useState(kept.sort);
@@ -51,9 +51,9 @@ export function LibraryScreen({ params }: { params: Params }) {
   const sortKey = useId();
   useChanges((changes) => {
     if (!titles) return;
-    reread(model.viewer, titles, changes)
-      .then((fresh) => set((all) => all && patch(all, fresh)))
-      .catch((e) => model.fail("library.reread", e));
+    refresh(reread(model.viewer, titles, changes), patch).catch((e) =>
+      model.fail("library.reread", e),
+    );
   });
   useEffect(() => {
     Object.assign(kept, { sort, reversed, filters: { unwatched } });
