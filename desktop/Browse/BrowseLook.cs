@@ -70,7 +70,7 @@ public static class BrowseLook
         return brush;
     }
 
-    private static Windows.UI.Color Hex(string hex, byte alpha) =>
+    private static global::Windows.UI.Color Hex(string hex, byte alpha) =>
         int.TryParse(hex.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb)
             ? ColorHelper.FromArgb(alpha, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)
             : ColorHelper.FromArgb(0, 0, 0, 0);

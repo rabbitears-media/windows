@@ -72,8 +72,8 @@ public sealed partial class StationPlayerPage : PlaybackPage
 
     private void OnTab(object sender, RoutedEventArgs e)
     {
-        SubtitlesList.Visibility = Show.If(sender == SubtitlesTab);
-        QualityList.Visibility = Show.If(sender == QualityTab);
+        SubtitlesList.Visibility = Show.If(ReferenceEquals(sender, SubtitlesTab));
+        QualityList.Visibility = Show.If(ReferenceEquals(sender, QualityTab));
     }
 
     private void OnSubtitles(object sender, RoutedEventArgs e) => Chose(ViewModel.SelectSubtitlesCommand, sender);

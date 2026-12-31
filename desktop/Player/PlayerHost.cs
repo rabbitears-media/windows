@@ -28,7 +28,7 @@ internal sealed class PlayerHost
     private readonly MediaPlayerElement surface;
     private readonly UIElement controls;
     private readonly FontIcon fullScreenIcon;
-    private readonly DispatcherQueueTimer idle;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer idle;
     private PlaybackViewModel? player;
     private MediaPlayerAdapter? adapter;
     private Point? pointer;

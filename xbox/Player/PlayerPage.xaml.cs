@@ -133,10 +133,10 @@ public sealed partial class PlayerPage : PlaybackPage
 
     private void OnTab(object sender, RoutedEventArgs e)
     {
-        AudioList.Visibility = Show.If(sender == AudioTab);
-        SubtitlesList.Visibility = Show.If(sender == SubtitlesTab);
-        QualityList.Visibility = Show.If(sender == QualityTab);
-        ChaptersList.Visibility = Show.If(sender == ChaptersTab);
+        AudioList.Visibility = Show.If(ReferenceEquals(sender, AudioTab));
+        SubtitlesList.Visibility = Show.If(ReferenceEquals(sender, SubtitlesTab));
+        QualityList.Visibility = Show.If(ReferenceEquals(sender, QualityTab));
+        ChaptersList.Visibility = Show.If(ReferenceEquals(sender, ChaptersTab));
     }
 
     private void OnAudio(object sender, RoutedEventArgs e) => Chose(ViewModel.SelectAudioCommand, sender);
