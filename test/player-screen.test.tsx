@@ -235,6 +235,29 @@ describe("PlayerScreen", () => {
     expect(calls.find((c) => c.key.endsWith("/tracks"))?.body).toEqual({});
   });
 
+  it("names a subtitle track by its title when the title names the language", async () => {
+    const tracks = [
+      { id: "a", kind: "subtitle", language: "eng", title: "English SDH", forced: false },
+      { id: "b", kind: "subtitle", language: "eng", title: "Commentary", forced: false },
+    ];
+    const { view } = world(
+      { id: ITEM },
+      { "GET /media-files/0190a000-0000-7000-8000-000000000009": () => json({ tracks }) },
+    );
+    await flush();
+    const press = async (keyCode: number) => {
+      await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode })));
+      await act(async () => void window.dispatchEvent(new KeyboardEvent("keyup", { keyCode })));
+      await act(() => vi.advanceTimersByTimeAsync(200));
+    };
+    await press(38);
+    await press(13);
+    const text = view.container.textContent ?? "";
+    expect(text).toContain("English SDH");
+    expect(text).toContain("English Commentary");
+    expect(text).not.toContain("English English");
+  });
+
   it("Back on a pending position leaves a paused video paused", async () => {
     const { video, st, nav } = world({ id: ITEM });
     await flush();

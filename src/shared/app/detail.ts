@@ -23,6 +23,7 @@ import {
   left,
   runtime,
   seasonSub,
+  subtitles,
 } from "@rabbit-ears/core/format";
 import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
 import { containerStep, countsOf, markWatched, type WatchStep } from "@rabbit-ears/core/watched";
@@ -291,6 +292,9 @@ export function audioLabel(t: Track): string {
   const sound = t.channels ? (CHANNELS[t.channels] ?? `${t.channels} ch`) : t.codec.toUpperCase();
   return /^(und)?([-_]|$)/i.test(t.language ?? "") ? sound : `${language(t.language)} · ${sound}`;
 }
+
+/** `English SDH`: the track's title alone when it names the language, as the Details page says it. */
+export const subtitleLabel = (t: Track): string => subtitles([t]);
 
 /** `4K HDR10 · HEVC · 38 Mb/s`: what the Video row says of a file; none without a video track. */
 export function videoLine(f: MediaFile): string | undefined {

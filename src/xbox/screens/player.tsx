@@ -10,9 +10,10 @@ import {
   useFocusable,
 } from "@noriginmedia/norigin-spatial-navigation";
 import { NEXT_UP } from "@rabbit-ears/core/copy";
-import { clock, language } from "@rabbit-ears/core/format";
+import { clock } from "@rabbit-ears/core/format";
 import { SKIP_LABEL, type Segment } from "@rabbit-ears/core/segments";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { subtitleLabel } from "../../shared/app/detail";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
 import { usePosition } from "../../shared/player/position";
 import { keepAwake } from "../../shared/platform/host";
@@ -189,7 +190,7 @@ export function PlayerScreen({ params }: { params: Params }) {
                 choice={c.subtitle}
                 rows={c.subtitleTracks.map((t) => ({
                   key: t.id,
-                  title: language(t.language) + (t.title ? ` ${t.title}` : ""),
+                  title: subtitleLabel(t),
                   detail: /sdh/i.test(t.title ?? "") ? "Includes sound cues" : undefined,
                 }))}
                 pick={pick}

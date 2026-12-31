@@ -7,7 +7,7 @@
 // through the Media Session API. At the end, unless it plays alone, a card
 // offers what plays next.
 import { NEXT_UP } from "@rabbit-ears/core/copy";
-import { clock, join, language } from "@rabbit-ears/core/format";
+import { clock, join } from "@rabbit-ears/core/format";
 import { pillText } from "@rabbit-ears/core/quality";
 import { SKIP_LABEL } from "@rabbit-ears/core/segments";
 import {
@@ -26,6 +26,7 @@ import {
   VolumeX,
 } from "lucide-static";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { subtitleLabel } from "../../shared/app/detail";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
 import { usePosition } from "../../shared/player/position";
 import { closeWithWindow } from "../../shared/platform/host";
@@ -361,7 +362,7 @@ export function PlayerPage({ params }: { params: Params }) {
                           choice={c.subtitle}
                           rows={c.subtitleTracks.map((t) => ({
                             key: t.id,
-                            title: language(t.language) + (t.title ? ` ${t.title}` : ""),
+                            title: subtitleLabel(t),
                           }))}
                           pick={pick}
                           close={() => setMenu(false)}

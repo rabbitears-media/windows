@@ -427,6 +427,26 @@ describe("PlayerPage", () => {
     expect(choices).toEqual(["Off", "Only for other languages"]);
   });
 
+  it("names a subtitle track by its title when the title names the language", async () => {
+    const tracks = [
+      { id: "a", kind: "subtitle", language: "eng", title: "English SDH", forced: false },
+      { id: "b", kind: "subtitle", language: "eng", title: "Commentary", forced: false },
+    ];
+    const { view } = world(
+      { id: ITEM },
+      { "GET /media-files/0190a000-0000-7000-8000-000000000009": () => json({ tracks }) },
+    );
+    await flush();
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "Subtitles" })));
+    const choices = view.getAllByRole("menuitemradio").map((b) => b.textContent?.trim());
+    expect(choices).toEqual([
+      "Off",
+      "Only for other languages",
+      "English SDH",
+      "English Commentary",
+    ]);
+  });
+
   it("starts a playlist's row in the playlist, and a collection's movie in the collection", async () => {
     const start = (calls: Call[]) => calls.find((c) => c.key === "POST /playback/sessions")!.body;
     const inPlaylist = world({ id: ITEM, playlist: "p", index: "3" });

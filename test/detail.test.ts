@@ -15,6 +15,7 @@ import {
   seasonTile,
   seasonTitle,
   shows,
+  subtitleLabel,
   toggleWatched,
   videoLine,
   withYear,
@@ -423,6 +424,17 @@ describe("specs", () => {
     expect(audioLabel(track("audio", { language: "und", channels: 2 }))).toBe("Stereo");
     expect(audioLabel(track("audio", { channels: 3 }))).toBe("3 ch");
     expect(audioLabel(track("audio", { codec: "aac" }))).toBe("AAC");
+  });
+
+  it("names subtitles by language and title, never repeating the language", () => {
+    const sub = (o: Partial<Track>) => subtitleLabel(track("subtitle", o));
+    expect(sub({ language: "eng", title: "English SDH" })).toBe("English SDH");
+    expect(sub({ language: "eng", title: "English" })).toBe("English");
+    expect(sub({ language: "eng", title: "Commentary" })).toBe("English Commentary");
+    expect(sub({ language: "spa", title: "Spanish (Latin America)" })).toBe(
+      "Spanish (Latin America)",
+    );
+    expect(sub({ language: "eng" })).toBe("English");
   });
 
   it("describes the video of a file", () => {
