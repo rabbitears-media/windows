@@ -1,0 +1,47 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+
+namespace RabbitEars.Desktop;
+
+/// <summary>
+/// A seek bar on a Slider: it follows the playhead while it is not held, and seeks where it is let
+/// go, or at once for a change by keyboard. A bound Value would pull the thumb back under the pointer.
+/// </summary>
+internal sealed class Scrub
+{
+    private readonly Slider slider;
+    private readonly Action<double> seek;
+    private bool held;
+    private bool following;
+
+    public Scrub(Slider slider, Action<double> seek)
+    {
+        (this.slider, this.seek) = (slider, seek);
+        // The slider handles the pointer itself, so only handled events reach these.
+        slider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => held = true), true);
+        slider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Let()), true);
+        slider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => Let()), true);
+        slider.ValueChanged += (_, e) =>
+        {
+            if (!following && !held) seek(e.NewValue);
+        };
+    }
+
+    /// <summary>The playhead moved, or the length became known; in seconds.</summary>
+    public void Follow(double position, double duration)
+    {
+        if (held) return;
+        following = true;
+        slider.Maximum = Math.Max(0, duration);
+        slider.Value = position;
+        following = false;
+    }
+
+    private void Let()
+    {
+        if (!held) return;
+        held = false;
+        seek(slider.Value);
+    }
+}

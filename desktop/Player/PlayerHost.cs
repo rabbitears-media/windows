@@ -1,0 +1,141 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using RabbitEars.Core.Music;
+using RabbitEars.Core.Playback;
+using RabbitEars.Ui;
+using RabbitEars.Windows.Media;
+using Windows.Foundation;
+using Windows.System;
+
+namespace RabbitEars.Desktop;
+
+/// <summary>
+/// What both player pages do around their view model: the music pauses, and only then does the view
+/// model get the platform player on the page's surface and first appear; leaving the page ends the
+/// session and releases the player; F and Esc work the window's full screen; and while the picture
+/// plays, the controls and the pointer hide after 3 s without pointer movement. Minimizing the window
+/// does not pause the picture.
+/// </summary>
+internal sealed class PlayerHost
+{
+    private static readonly TimeSpan HideAfter = TimeSpan.FromSeconds(3);
+
+    private readonly Page page;
+    private readonly MediaPlayerElement surface;
+    private readonly UIElement controls;
+    private readonly FontIcon fullScreenIcon;
+    private readonly DispatcherQueueTimer idle;
+    private PlaybackViewModel? player;
+    private MediaPlayerAdapter? adapter;
+    private Point? pointer;
+    private bool left;
+
+    public PlayerHost(Page page, MediaPlayerElement surface, UIElement controls, FontIcon fullScreenIcon)
+    {
+        (this.page, this.surface, this.controls, this.fullScreenIcon) = (page, surface, controls, fullScreenIcon);
+        idle = page.DispatcherQueue.CreateTimer();
+        idle.Interval = HideAfter;
+        idle.IsRepeating = false;
+        idle.Tick += (_, _) => Hide();
+        page.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(Moved), true);
+        page.Loaded += (_, _) =>
+        {
+            // The page takes the keys, which a hidden pane's item or the search box held.
+            page.Focus(FocusState.Programmatic);
+            Poke();
+        };
+    }
+
+    public async Task StartAsync(PlaybackViewModel vm)
+    {
+        player = vm;
+        // A song still opening opens paused, so its session never ends the video's.
+        await MusicPlayer.For(App.Session.SignedIn!).PauseAsync();
+        if (left) return;
+        adapter = new MediaPlayerAdapter();
+        surface.SetMediaPlayer(adapter.MediaPlayer);
+        vm.Attach(adapter, Display.Facts(App.Window!.AppWindow));
+        await vm.AppearAsync();
+    }
+
+    /// <summary>The page is left, by the view model's own Back or any other way: every call ends the same session.</summary>
+    public async Task LeaveAsync()
+    {
+        left = true;
+        idle.Stop();
+        SetFullScreen(false);
+        if (player is not { } vm) return;
+        if (vm.Notice is { Length: > 0 } notice) Toasts.Show(notice);
+        await vm.LeaveAsync();
+        adapter?.Dispose();
+        adapter = null;
+    }
+
+    /// <summary>A key the page left: F and Esc; true when it was one.</summary>
+    public bool Key(VirtualKey key)
+    {
+        switch (key)
+        {
+            case VirtualKey.F:
+                ToggleFullScreen();
+                return true;
+            case VirtualKey.Escape when App.Window is { FullScreen: true }:
+                SetFullScreen(false);
+                return true;
+            case VirtualKey.Escape:
+                player?.CloseCommand.Execute(null);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public void ToggleFullScreen() => SetFullScreen(App.Window is { FullScreen: false });
+
+    /// <summary>Shows the controls, which hide again once the pointer rests 3 s while the picture plays.</summary>
+    public void Poke()
+    {
+        controls.Visibility = Visibility.Visible;
+        idle.Stop();
+        idle.Start();
+    }
+
+    private void SetFullScreen(bool on)
+    {
+        if (App.Window is not { } window) return;
+        window.FullScreen = on;
+        fullScreenIcon.Glyph = on ? "\uE73F" : "\uE740";
+    }
+
+    // Controls appearing under a resting pointer may raise a move: only a new position counts.
+    private void Moved(object sender, PointerRoutedEventArgs e)
+    {
+        var at = e.GetCurrentPoint(page).Position;
+        if (pointer is { } last && last.X == at.X && last.Y == at.Y) return;
+        pointer = at;
+        Poke();
+    }
+
+    private void Hide()
+    {
+        if (left || player is not { IsPlaying: true } || page.XamlRoot is not { } root) return;
+        // An open menu holds the controls.
+        if (VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > 0)
+        {
+            idle.Start();
+            return;
+        }
+        // Focus on a control that hides would leave the page without the keys.
+        page.Focus(FocusState.Programmatic);
+        controls.Visibility = Visibility.Collapsed;
+        // Hidden until the pointer next moves over the window.
+        SetCursor(IntPtr.Zero);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetCursor(IntPtr cursor);
+}

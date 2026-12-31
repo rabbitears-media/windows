@@ -22,6 +22,7 @@ public sealed partial class ShellPage : ScreenPage
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        ContentFrame.Navigated += OnContentNavigated;
         navigation = new ShellNavigation(ContentFrame, App.Session, Pages.For);
         navigation.Start(new HomeRoute());
     }
@@ -31,6 +32,10 @@ public sealed partial class ShellPage : ScreenPage
         navigation?.Close();
         base.OnNavigatedFrom(e);
     }
+
+    // A player fills the window: the sidebar goes while it shows.
+    private void OnContentNavigated(object sender, NavigationEventArgs e) =>
+        Navigation.IsPaneVisible = e.Content is not (PlayerPage or StationPlayerPage);
 
     private void OnItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
