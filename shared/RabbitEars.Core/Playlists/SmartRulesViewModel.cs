@@ -188,7 +188,7 @@ public sealed partial class SmartRulesViewModel : ObservableObject
         {
             var rules = await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[Target.PlaylistId!.Value].Rules.GetAsync(cancellationToken: cancel)
                 ?? throw new InvalidOperationException("The server sent no rules.");
-            Read(rules);
+            if (!Read(rules)) return;
             Error = null;
             Ready = true;
         }
@@ -198,7 +198,7 @@ public sealed partial class SmartRulesViewModel : ObservableObject
         }
     }
 
-    private void Read(SmartRules rules)
+    private bool Read(SmartRules rules)
     {
         // A match, field or operator this client does not know reads as null: it must not be saved over.
         var known = rules.Match is not null && rules.Groups is not null
@@ -207,7 +207,7 @@ public sealed partial class SmartRulesViewModel : ObservableObject
         {
             Error = UnknownRules;
             Ready = false;
-            return;
+            return false;
         }
         match = rules.Match!.Value;
         var groups = rules.Groups!.Select(g => new SmartGroupDraft(g.Match!.Value, g.Conditions!.Select(c => new SmartConditionDraft(Target.Kind, c.Field!.Value)
@@ -222,6 +222,7 @@ public sealed partial class SmartRulesViewModel : ObservableObject
         Limit = rules.Order?.Limit?.ToString(CultureInfo.InvariantCulture) ?? "";
         playDays = rules.Order?.PlayDays;
         Counts();
+        return true;
     }
 
     /// <summary>The rules as the server takes them, values trimmed.</summary>

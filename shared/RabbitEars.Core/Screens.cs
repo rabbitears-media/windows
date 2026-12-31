@@ -1,3 +1,4 @@
+using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Stations;
 
@@ -11,6 +12,8 @@ public static class Screens
         StationsRoute r => new StationsViewModel(signedIn, r),
         StationRoute r => new StationViewModel(signedIn, r),
         StationEditRoute r => new StationEditViewModel(signedIn, r),
+        PlaylistsRoute r => new PlaylistsViewModel(signedIn, r),
+        PlaylistRoute r => new PlaylistViewModel(signedIn, r),
         _ => throw new NotSupportedException($"No screen for {route}."),
     };
 }
