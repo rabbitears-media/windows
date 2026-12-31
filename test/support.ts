@@ -5,6 +5,7 @@ import type { ViewerCtx } from "@rabbit-ears/core/data";
 import { Reporter } from "@rabbit-ears/core/report";
 import { render } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
+import { vi } from "vitest";
 import { AppModel } from "../src/shared/app/model";
 import { startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/shared/ui/model-context";
@@ -132,3 +133,33 @@ export function state(itemId: string, o: Partial<Schemas["WatchState"]> = {}) {
 
 /** A page of a listing, the last. */
 export const page = <T>(items: T[]) => ({ items });
+
+/**
+ * Lays out a .grid of six columns and 200 px tiles at 240 px a row, as jsdom
+ * does no layout, scrolled by top() px; the window is 768 px tall. Returns the undo.
+ */
+export function stubGrid(top: () => number) {
+  const style = window.getComputedStyle;
+  const rect = HTMLElement.prototype.getBoundingClientRect;
+  const stubs = [
+    vi.spyOn(window, "getComputedStyle").mockImplementation((e, p) =>
+      e.classList.contains("grid")
+        ? ({
+            gridTemplateColumns: "254px 254px 254px 254px 254px 254px",
+            rowGap: "40px",
+          } as CSSStyleDeclaration)
+        : style(e, p),
+    ),
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("tile") ? 200 : 0;
+    }),
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("grid") ? ({ top: -top() } as DOMRect) : rect.call(this);
+    }),
+  ];
+  return () => stubs.forEach((s) => s.mockRestore());
+}

@@ -2,9 +2,27 @@ import { SpatialNavigation, setFocus } from "@noriginmedia/norigin-spatial-navig
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { caption, grid, loadTitles, patch, reread, type Title } from "../src/shared/app/library";
+import {
+  caption,
+  choices,
+  grid,
+  loadTitles,
+  patch,
+  reread,
+  type Title,
+} from "../src/shared/app/library";
 import { LibraryScreen } from "../src/xbox/screens/library";
-import { PROFILE, browsing, fakeServer, item, json, page, renderScreen, state } from "./support";
+import {
+  PROFILE,
+  browsing,
+  fakeServer,
+  item,
+  json,
+  page,
+  renderScreen,
+  state,
+  stubGrid,
+} from "./support";
 
 const none = () => {};
 
@@ -291,6 +309,102 @@ describe("LibraryScreen", () => {
       }
     } finally {
       width.mockRestore();
+    }
+  });
+});
+
+describe("LibraryScreen's window", () => {
+  // The 100 titles by title, the first 50 of them watched.
+  async function hundred() {
+    const all = Array.from({ length: 100 }, (_, i) =>
+      item("movie", {
+        parsedTitle: `M${String(i).padStart(3, "0")}`,
+        addedAt: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
+      }),
+    );
+    // The choices the earlier tests kept for the profile.
+    Object.assign(choices(PROFILE, "movie"), {
+      sort: "title",
+      reversed: false,
+      filters: { unwatched: false },
+    });
+    const s = await browsing({
+      "GET /items": page(all),
+      [`GET /profiles/${PROFILE}/watch-state`]: page(
+        all.slice(0, 50).map((m) => state(m.id, { watched: true })),
+      ),
+    });
+    renderScreen(s.model, createElement(LibraryScreen, { params: { library: "movies" } }));
+    const grid = await waitFor(() => {
+      const g = document.querySelector<HTMLElement>(".grid");
+      expect(g).toBeTruthy();
+      return g!;
+    });
+    const filter = screen.getByRole("button", { name: "Unwatched: Off" });
+    const names = () =>
+      [...grid.querySelectorAll(".tile")].map((c) => c.getAttribute("aria-label"));
+    const pad = (name: "before" | "after") => grid.style.getPropertyValue(`--${name}`);
+    return { all, grid, filter, names, pad };
+  }
+  const scroll = (grid: HTMLElement) => act(() => void fireEvent.scroll(grid));
+  const key = (id: string) => `library-movie-${id}`;
+
+  it("draws only the rows near the window, the rest left as their height", async () => {
+    let top = 0;
+    const undo = stubGrid(() => top);
+    try {
+      const { grid, filter, names, pad } = await hundred();
+      await scroll(grid);
+      // 240 px a row, 768 px of window and 3 rows past it: rows 0 to 6 of 17.
+      expect(names()).toHaveLength(42);
+      expect(names()[0]).toBe("M000");
+      expect([pad("before"), pad("after")]).toEqual(["0px", `${10 * 240}px`]);
+
+      top = 10 * 240;
+      await scroll(grid);
+      // Rows 7 to 16.
+      expect(names()).toHaveLength(58);
+      expect(names()[0]).toBe("M042");
+      expect([pad("before"), pad("after")]).toEqual([`${7 * 240}px`, "0px"]);
+
+      // The Unwatched filter leaves 50 titles, 9 rows, the window past the first 5 of them.
+      top = 0;
+      fireEvent.click(filter);
+      await scroll(grid);
+      expect(screen.getByText("50 of 100 movies")).toBeTruthy();
+      expect(names()).toHaveLength(42);
+      expect(names()[0]).toBe("M050");
+      expect([pad("before"), pad("after")]).toEqual(["0px", `${2 * 240}px`]);
+    } finally {
+      undo();
+    }
+  });
+
+  it("moves by index onto a row not drawn, and holds focus there once the window follows", async () => {
+    let top = 0;
+    const undo = stubGrid(() => top);
+    try {
+      const { all, grid, names } = await hundred();
+      await scroll(grid);
+      // The last row drawn, 6 titles from the end of the window.
+      await act(() => setFocus(key(all[40].id)));
+      await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("M040"));
+      expect(names()).not.toContain("M046");
+      await new Promise((r) => setTimeout(r, 100));
+      await act(
+        async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 40 })),
+      );
+      await act(async () => void window.dispatchEvent(new KeyboardEvent("keyup", { keyCode: 40 })));
+      await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("M046"));
+
+      // The scroll the focus makes, which draws the rows about it.
+      top = 5 * 240;
+      await scroll(grid);
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("M046");
+      expect(names()).toHaveLength(60);
+      expect(names()[0]).toBe("M012");
+    } finally {
+      undo();
     }
   });
 });

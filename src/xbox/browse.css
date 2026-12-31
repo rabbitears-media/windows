@@ -302,7 +302,8 @@
   grid-template-columns: repeat(6, 254px);
   column-gap: 40px;
   row-gap: 40px;
-  padding: 28px var(--gutter) 160px;
+  /* The rows left undrawn above and below, as the screen sets them. */
+  padding: calc(28px + var(--before, 0px)) var(--gutter) calc(160px + var(--after, 0px));
 }
 
 /* Details */

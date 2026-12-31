@@ -5,7 +5,16 @@ import {
   setFocus,
   type NextFocusResolver,
 } from "@noriginmedia/norigin-spatial-navigation";
-import { memo, useEffect, useId, useMemo, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   SORTS,
   caption,
@@ -18,7 +27,8 @@ import {
   type Sort,
   type Title,
 } from "../../shared/app/library";
-import { useChanges } from "../../shared/ui/shown";
+import { useRows } from "../../shared/ui/rows";
+import { useChanges, useShown } from "../../shared/ui/shown";
 import { Button, FocusGroup } from "../focus";
 import { Icon } from "../icon";
 import { ChoiceMenu, MenuRow } from "../menu";
@@ -65,13 +75,54 @@ export function LibraryScreen({ params }: { params: Params }) {
     () => titles && grid(titles, { unwatched }, sort, reversed),
     [titles, unwatched, sort, reversed],
   );
+  // A tab hidden loses its scroll, and the window with it, so the tile focused would go undrawn.
+  const visible = useShown();
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(0);
+  useLayoutEffect(() => {
+    if (visible && scroller.current) scroller.current.scrollTop = scrolled.current;
+  }, [visible]);
+  const { ref, span, reveal } = useRows(shown?.length ?? 0);
+  // The tile the D-pad is moving to while it is yet undrawn.
+  const want = useRef<number>(undefined);
+  useEffect(() => {
+    const at = want.current;
+    if (at === undefined) return;
+    const t = shown?.[at];
+    if (t && (at < span.from || at >= span.to)) return;
+    want.current = undefined;
+    if (t) setFocus(tileKey(page, t));
+  }, [span, shown, page]);
+  const byIndex: NextFocusResolver = (direction, focusKey, siblings) => {
+    const i = shown!.findIndex((t) => tileKey(page, t) === focusKey);
+    const row = (j: number) => Math.floor(j / COLUMNS);
+    const below = Math.min(i + COLUMNS, shown!.length - 1);
+    const to = {
+      left: i % COLUMNS ? i - 1 : -1,
+      right: (i + 1) % COLUMNS ? i + 1 : -1,
+      up: i - COLUMNS,
+      // The nearest tile in the row below, which may be short.
+      down: row(below) > row(i) ? below : -1,
+    }[direction];
+    if (i < 0 || to < 0) return null;
+    const next = siblings.find((s) => s.focusKey === tileKey(page, shown![to]));
+    if (next) return next;
+    // Held where it is while the tile is drawn, and focused then.
+    want.current = to;
+    reveal(to);
+    return siblings.find((s) => s.focusKey === focusKey) ?? null;
+  };
   useReady(titles && `library ${params.library}`);
   const closeMenu = () => {
     setMenu(false);
     setFocus(sortKey);
   };
   return (
-    <div className="page browse">
+    <div
+      className="page browse"
+      ref={scroller}
+      onScroll={(e) => visible && (scrolled.current = e.currentTarget.scrollTop)}
+    >
       <PlayKeyScope>
         <FocusGroup focusKey={page}>
           <FocusGroup className="library-bar">
@@ -127,10 +178,21 @@ export function LibraryScreen({ params }: { params: Params }) {
               {kind === "movie" ? "No movies match." : "No shows match."}
             </div>
           ) : (
-            <FocusGroup className="grid" focusKey={gridKey} nextFocusResolver={byIndex}>
-              {shown.map((t) => (
-                <GridTile key={t.id} t={t} />
-              ))}
+            <FocusGroup focusKey={gridKey} nextFocusResolver={byIndex}>
+              <div
+                className="grid"
+                ref={ref}
+                style={
+                  {
+                    "--before": `${span.before}px`,
+                    "--after": `${span.after}px`,
+                  } as CSSProperties
+                }
+              >
+                {shown.slice(span.from, span.to).map((t) => (
+                  <GridTile key={t.id} t={t} focusKey={tileKey(page, t)} />
+                ))}
+              </div>
             </FocusGroup>
           )}
         </FocusGroup>
@@ -140,14 +202,16 @@ export function LibraryScreen({ params }: { params: Params }) {
 }
 
 /** Drawn again only when its title changes, so a sort or the sort menu leaves the tiles be. */
-const GridTile = memo(function GridTile({ t }: { t: Title }) {
+const GridTile = memo(function GridTile({ t, focusKey }: { t: Title; focusKey: string }) {
   const play = usePlay();
   const open = useOpen();
   return (
     <Tile
       width={TILE}
+      focusKey={focusKey}
       title={t.title}
-      line={t.line}
+      // A line even when empty keeps every row as tall, as useRows counts on.
+      line={t.line || "\u00a0"}
       art={t.poster}
       step={t.step}
       progress={t.progress}
@@ -160,22 +224,7 @@ const GridTile = memo(function GridTile({ t }: { t: Title }) {
 // As browse.css lays out .grid.
 const COLUMNS = 6;
 
-/** The D-pad's move through the grid by index, its tiles being in DOM order: a press measures no other tile. */
-const byIndex: NextFocusResolver = (direction, focusKey, siblings) => {
-  const from = siblings.find((s) => s.focusKey === focusKey)?.node;
-  const tiles = [...(from?.parentElement?.children ?? [])];
-  const i = tiles.indexOf(from!);
-  const row = (j: number) => Math.floor(j / COLUMNS);
-  const below = Math.min(i + COLUMNS, tiles.length - 1);
-  const to = {
-    left: i % COLUMNS ? i - 1 : -1,
-    right: (i + 1) % COLUMNS ? i + 1 : -1,
-    up: i - COLUMNS,
-    // The nearest tile in the row below, which may be short.
-    down: row(below) > row(i) ? below : -1,
-  }[direction];
-  return siblings.find((s) => s.node === tiles[to]) ?? null;
-};
+const tileKey = (page: string, t: Title) => `${page}-${t.id}`;
 
 function SortMenu(p: {
   sort: Sort;

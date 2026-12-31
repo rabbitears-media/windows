@@ -19,12 +19,14 @@ const unmeasured = (count: number): Span => ({ count, from: 0, to: FIRST, before
 /**
  * Which of a grid's count cards to draw: those of the rows near the window,
  * with the rows above and below left as padding of their height. Every card
- * must be as tall as the first.
+ * must be as tall as the first. Hidden, the grid keeps the cards it last drew.
+ * Reveal draws a card past the window, until the scroll to it reaches it.
  */
 export function useRows(count: number) {
   const ref = useRef<HTMLDivElement>(null);
   const shown = useShown();
   const [measured, setSpan] = useState(() => unmeasured(count));
+  const [pin, setPin] = useState<{ count: number; index: number }>();
   useLayoutEffect(() => {
     const grid = ref.current;
     if (!grid || !shown) return;
@@ -36,11 +38,18 @@ export function useRows(count: number) {
       const stride = card.offsetHeight + parseFloat(style.rowGap);
       const rows = Math.ceil(count / columns);
       const top = -grid.getBoundingClientRect().top;
-      const first = Math.min(rows, Math.max(0, Math.floor(top / stride) - OVERSCAN));
-      const last = Math.min(
+      let first = Math.min(rows, Math.max(0, Math.floor(top / stride) - OVERSCAN));
+      let last = Math.min(
         rows,
         Math.max(first, Math.ceil((top + innerHeight) / stride) + OVERSCAN),
       );
+      if (pin?.count === count) {
+        const at = Math.floor(pin.index / columns);
+        if (at < first || at >= last) {
+          first = Math.min(first, at);
+          last = Math.max(last, at + 1);
+        } else setPin(undefined);
+      }
       const next = {
         count,
         from: first * columns,
@@ -57,7 +66,11 @@ export function useRows(count: number) {
       document.removeEventListener("scroll", measure, { capture: true });
       removeEventListener("resize", measure);
     };
-  }, [count, shown]);
+  }, [count, shown, pin]);
   // A span measured for another count may hold no card to measure by.
-  return { ref, span: measured.count === count ? measured : unmeasured(count) };
+  return {
+    ref,
+    span: measured.count === count ? measured : unmeasured(count),
+    reveal: (index: number) => setPin({ count, index }),
+  };
 }

@@ -50,9 +50,13 @@ export function PlayKeyScope({
 }
 
 /** A focus key of the calling control and its onFocus, which makes run what the Play key does while it holds focus. */
-export function usePlayKey(run?: () => void): { focusKey: string; onFocus: () => void } {
+export function usePlayKey(
+  run?: () => void,
+  key?: string,
+): { focusKey: string; onFocus: () => void } {
   const scopeRef = useContext(PlayKeyContext);
-  const focusKey = useId();
+  const id = useId();
+  const focusKey = key ?? id;
   // The control keeps focus while it draws another title, which the Play key then plays.
   const latest = useRef(run);
   useEffect(() => {
@@ -104,10 +108,12 @@ export interface TileProps {
   first?: boolean;
   /** The tile's width in pixels, for a grid that fills its row; else the shape's own. */
   width?: number;
+  /** A key the screen can focus the tile by; else one of its own. */
+  focusKey?: string;
 }
 
 export function Tile(p: TileProps) {
-  const play = usePlayKey(p.onPlayKey);
+  const play = usePlayKey(p.onPlayKey, p.focusKey);
   const { ref, focused } = useFocusRef({
     focusKey: play.focusKey,
     onPress: p.onPress,

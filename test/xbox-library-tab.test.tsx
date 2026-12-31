@@ -5,7 +5,7 @@ import type { WebView } from "../src/shared/platform/host";
 import { startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { Shell } from "../src/xbox/shell";
-import { PROFILE, browsing, item, page, state } from "./support";
+import { PROFILE, browsing, item, page, state, stubGrid } from "./support";
 
 const STATES = `/profiles/${PROFILE}/watch-state`;
 const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 10 };
@@ -145,5 +145,63 @@ describe("a library tab shown again", () => {
     // As Down from the tab bar enters it.
     await act(() => setFocus("shell-tab-content"));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Charge" }));
+  });
+});
+
+describe("a library tab kept hidden", () => {
+  it("holds only the tiles it drew, and shows again scrolled and focused where it was", async () => {
+    startFocus();
+    const all = Array.from({ length: 100 }, (_, i) =>
+      item("movie", {
+        parsedTitle: `M${String(i).padStart(3, "0")}`,
+        addedAt: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
+        metadata: meta,
+      }),
+    );
+    const { model } = await browsing({
+      "GET /libraries": page([{ id: "l1", kind: "movies", name: "Movies" }]),
+      [`GET /profiles/${PROFILE}/home`]: { rows: [] },
+      "GET /items": page(all),
+      [`GET ${STATES}`]: page([]),
+    });
+    // The page's scroll, which a browser loses as the tab is hidden.
+    let scrolled = 0;
+    const undo = stubGrid(() => scrolled);
+    try {
+      render(
+        <ModelProvider model={model}>
+          <Shell />
+        </ModelProvider>,
+      );
+      const tab = async (name: string) =>
+        fireEvent.click(await screen.findByRole("tab", { name, hidden: true }));
+      await tab("Movies");
+      await screen.findByRole("button", { name: "M000" });
+      const movies = document.querySelector<HTMLElement>(".tab-content .page.browse")!;
+      Object.defineProperty(movies, "scrollTop", {
+        configurable: true,
+        get: () => scrolled,
+        set: (v: number) => (scrolled = v),
+      });
+      const tiles = () => movies.querySelectorAll(".tile").length;
+      scrolled = 12 * 240;
+      await act(() => void fireEvent.scroll(movies));
+      // Rows 9 to 16 of 17.
+      expect(tiles()).toBe(46);
+      await act(() => setFocus(`library-movie-${all[60].id}`));
+      await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("M060"));
+
+      await tab("Home");
+      scrolled = 0;
+      expect(tiles()).toBe(46);
+      await tab("Movies");
+      expect(scrolled).toBe(12 * 240);
+      expect(tiles()).toBe(46);
+      // As Down from the tab bar enters it.
+      await act(() => setFocus("shell-tab-content"));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "M060" }));
+    } finally {
+      undo();
+    }
   });
 });
