@@ -86,6 +86,11 @@ public sealed partial class StationEditPage : ScreenPage
 
     private void Save(object sender, RoutedEventArgs e) => ViewModel.SaveCommand.Execute(null);
 
+    private void ChooseEdition(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is EditionChoice choice) ViewModel.ChooseEditionCommand.Execute(choice);
+    }
+
     private async void Delete(object sender, RoutedEventArgs e)
     {
         if (await StationDialogs.AskAsync(XamlRoot, ViewModel.DeleteQuestion, StationEditViewModel.DeleteMessage, "Delete", "Cancel", noIsDefault: true))

@@ -38,6 +38,13 @@ public sealed partial class AddToStationDialog : ContentDialog
         if (e.ClickedItem is StationChoice choice) ViewModel.AddCommand.Execute(choice);
     }
 
+    // The editor opens as its own page, made for the title, once this dialog is gone.
+    private void NewStation(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        ViewModel.NewStationCommand.Execute(null);
+    }
+
     private void ChooseEdition(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is EditionChoice choice) ViewModel.ChooseEditionCommand.Execute(choice);
