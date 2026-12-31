@@ -734,7 +734,7 @@ export class PlayerController {
     this.adjusting = true;
     try {
       const u = await this.pb.failed(this.positionMs, reason);
-      if (u) await this.apply(u);
+      if (u) await this.apply(u, this.paused);
       else this.failed(NO_WAY);
     } catch (e) {
       this.o.report("player.failure", e);

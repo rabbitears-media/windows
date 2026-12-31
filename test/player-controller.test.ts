@@ -1072,6 +1072,25 @@ describe("failure", () => {
     expect(c.error).toBe(NO_WAY);
   });
 
+  it("keeps a paused stream paused through the next entry", async () => {
+    const { c, video } = setup(
+      stream(),
+      {},
+      {
+        [`POST /playback/sessions/${SESSION}/events`]: () =>
+          json({ action: "restart", stream: hlsStream({ positionMs: 90_000 }) }),
+      },
+    );
+    await c.open(video.v);
+    video.v.pause();
+    Object.defineProperty(video.v, "error", { value: { code: 2, message: "network" } });
+    video.fire("error");
+    await settle();
+    expect(c.stream?.streamKind).toBe("hls");
+    expect(video.v.play).toHaveBeenCalledOnce();
+    expect(video.st.paused).toBe(true);
+  });
+
   it("says there is no way to play a title the server refuses to start", async () => {
     const { c, video } = setup(
       stream(),
