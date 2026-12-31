@@ -318,7 +318,7 @@ function RelatedTile({ item, caption, wide }: { item: Item; caption?: string; wi
     <Tile
       title={caption ?? itemTitle(item)}
       line={relatedLine(item)}
-      art={wide && item.kind !== "episode" ? item.backdropUrl : item.posterUrl}
+      art={artKey(item, wide)}
       shape={wide ? "wide" : "poster"}
       onPlayKey={play.title(item)}
       // In place of this page, so Back returns to where it was opened from.
