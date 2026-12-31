@@ -10,14 +10,6 @@
         <!-- A playlist: its art with its marks, then its name and the two lines under it. -->
         <DataTemplate x:Key="TileTemplate" x:DataType="playlists:PlaylistTile">
             <Grid Width="{x:Bind local:PlaylistLook.TileWidth(Card.Shape)}" RowSpacing="4">
-                <Grid.ContextFlyout>
-                    <MenuFlyout>
-                        <MenuFlyoutItem
-                            Click="OpenTileMenu"
-                            Tag="{x:Bind}"
-                            Text="Open" />
-                    </MenuFlyout>
-                </Grid.ContextFlyout>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -162,6 +154,7 @@
                 <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.Movies.Count), Mode=OneWay}">
                     <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Movies" />
                     <GridView
+                        ContextRequested="TileMenu"
                         ItemClick="OpenTile"
                         ItemsSource="{x:Bind ViewModel.Movies}"
                         Style="{StaticResource TileGrid}" />
@@ -169,6 +162,7 @@
                 <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.Tv.Count), Mode=OneWay}">
                     <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="TV" />
                     <GridView
+                        ContextRequested="TileMenu"
                         ItemClick="OpenTile"
                         ItemsSource="{x:Bind ViewModel.Tv}"
                         Style="{StaticResource TileGrid}" />
@@ -176,6 +170,7 @@
                 <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.Music.Count), Mode=OneWay}">
                     <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Music" />
                     <GridView
+                        ContextRequested="TileMenu"
                         ItemClick="OpenTile"
                         ItemsSource="{x:Bind ViewModel.Music}"
                         Style="{StaticResource TileGrid}" />
@@ -183,6 +178,7 @@
                 <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.YouTube.Count), Mode=OneWay}">
                     <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="YouTube" />
                     <GridView
+                        ContextRequested="TileMenu"
                         ItemClick="OpenTile"
                         ItemsSource="{x:Bind ViewModel.YouTube}"
                         Style="{StaticResource TileGrid}" />

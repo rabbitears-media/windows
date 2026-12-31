@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using RabbitEars.Api.Models;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Ui;
 
@@ -60,45 +59,13 @@ public sealed partial class PlaylistPage : ScreenPage
         if (args.Items.Count > 0 && args.Items[0] is EntryRow row) _ = ViewModel.MoveEntryAsync(row, ViewModel.Entries.IndexOf(row));
     }
 
-    private async void Rename(object sender, RoutedEventArgs e)
-    {
-        var dialog = new NameDialog("Rename playlist", "Save", ViewModel.Name, false, RenameAsync) { XamlRoot = XamlRoot };
-        await dialog.ShowAsync();
-    }
+    private async void Rename(object sender, RoutedEventArgs e) => await PlaylistDialogs.RenameAsync(XamlRoot, ViewModel);
 
-    private async Task<string?> RenameAsync(PlaylistKind kind, string name) =>
-        (await ViewModel.RenameAsync(name)) ? null : ViewModel.ActionError ?? "Enter a name.";
+    private async void SetImage(object sender, RoutedEventArgs e) => await PlaylistDialogs.SetImageAsync(XamlRoot, ViewModel);
 
-    private async void SetImage(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.CreateImageEditor() is not { } image) return;
-        await new PlaylistImageDialog(image) { XamlRoot = XamlRoot }.ShowAsync();
-        image.Dispose();
-    }
+    private async void ShowShares(object sender, RoutedEventArgs e) => await PlaylistDialogs.ShowSharesAsync(XamlRoot, ViewModel);
 
-    private async void ShowShares(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.CreateShares() is not { } shares) return;
-        await new PlaylistSharesDialog(shares) { XamlRoot = XamlRoot }.ShowAsync();
-        shares.Dispose();
-    }
+    private async void EditRules(object sender, RoutedEventArgs e) => await PlaylistDialogs.EditRulesAsync(XamlRoot, ViewModel);
 
-    private async void EditRules(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.CreateRulesEditor() is { } rules) await new SmartRulesDialog(rules) { XamlRoot = XamlRoot }.ShowAsync();
-    }
-
-    private async void Delete(object sender, RoutedEventArgs e)
-    {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = ViewModel.DeleteQuestion,
-            Content = PlaylistViewModel.DeleteMessage,
-            PrimaryButtonText = "Delete",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-        };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) ViewModel.DeleteCommand.Execute(null);
-    }
+    private async void Delete(object sender, RoutedEventArgs e) => await PlaylistDialogs.DeleteAsync(XamlRoot, ViewModel);
 }
