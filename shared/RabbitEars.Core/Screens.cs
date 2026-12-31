@@ -5,7 +5,6 @@ using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
 using RabbitEars.Core.Stations;
-using RabbitEars.Core.Together;
 using RabbitEars.Core.YouTube;
 
 namespace RabbitEars.Core;
@@ -48,7 +47,6 @@ public static class Screens
         VideoRoute r => new VideoViewModel(signedIn, r.VideoId),
         PlayerRoute r => new PlayerViewModel(signedIn, r),
         StationPlayerRoute r => new StationPlayerViewModel(signedIn, r),
-        WatchTogetherRoute r => new WatchTogetherViewModel(signedIn, r),
         FriendsRoute => new FriendsViewModel(signedIn),
         CreditsRoute => new CreditsViewModel(signedIn),
         _ => throw new NotSupportedException($"No screen for {route}."),

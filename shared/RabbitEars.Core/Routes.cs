@@ -52,8 +52,6 @@ public sealed record PlaylistsRoute : Route;
 
 public sealed record PlaylistRoute(Guid PlaylistId) : Route;
 
-public sealed record WatchTogetherRoute : Route;
-
 public sealed record SettingsRoute : Route;
 
 /// <summary>The video player, full screen, playing what request names.</summary>
