@@ -612,6 +612,21 @@ describe("closing", () => {
     expect(ended).toEqual([true]);
   });
 
+  it("has every close wait for the end of the session the first began", async () => {
+    const later = held();
+    const { c, calls, video } = setup(stream(), {}, { [END]: later.answer });
+    await c.open(video.v);
+    let done = 0;
+    void c.close().then(() => done++);
+    void c.close().then(() => done++);
+    await settle();
+    expect(keys(calls).filter((k) => k === END)).toHaveLength(1);
+    expect(done).toBe(0);
+    later.give(empty()());
+    await settle();
+    expect(done).toBe(2);
+  });
+
   it("ends a session the server answers after the viewer has left, before close resolves, without playing it", async () => {
     let answer!: () => void;
     const { c, calls, video } = setup(stream(), {

@@ -61,8 +61,8 @@ export function PlayerPage({ params }: { params: Params }) {
     void c.open(video.current!);
     return () => {
       off();
-      kept();
-      void c.close();
+      // The session's end, as Back begins it, outlasts the page; the window's close waits for it.
+      void c.close().finally(kept);
     };
   }, [c]);
 

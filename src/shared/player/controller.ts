@@ -107,6 +107,7 @@ export class PlayerController {
   private stalls = 0;
   private stopStart: (() => void) | undefined;
   private starting: Promise<unknown> | undefined;
+  private closing: Promise<void> | undefined;
   private off = new AbortController();
   private runtimeMs: number | undefined;
   private listeners = new Set<() => void>();
@@ -265,9 +266,12 @@ export class PlayerController {
     await this.begin();
   }
 
-  /** Stops playing and ends the session at the position reached. */
-  async close() {
-    if (this.phase === "closed") return;
+  /** Stops playing and ends the session at the position reached; every call waits for that end. */
+  close(): Promise<void> {
+    return (this.closing ??= this.shutdown());
+  }
+
+  private async shutdown() {
     const at = !this.stream ? undefined : this.ended ? this.durationMs : this.positionMs;
     this.phase = "closed";
     this.gen++;

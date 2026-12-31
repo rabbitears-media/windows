@@ -20,12 +20,12 @@ const json =
 
 function world(
   params: Record<string, string> = { id: ITEM },
-  more: Record<string, () => Response> = {},
+  more: Record<string, () => Response | Promise<Response>> = {},
   profile: Record<string, unknown> = {},
 ) {
   const calls: string[] = [];
   const sent: { key: string; body: unknown }[] = [];
-  const answers: Record<string, () => Response> = {
+  const answers: Record<string, () => Response | Promise<Response>> = {
     "POST /playback/sessions": json(
       {
         sessionId: SESSION,
@@ -281,6 +281,37 @@ describe("PlayerPage", () => {
     await flush();
     expect(calls).toContain(`DELETE /playback/sessions/${SESSION}`);
     expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
+    expect(posted).toEqual([{ type: "exit" }]);
+  });
+
+  it("has the window's close wait for the session end Back began", async () => {
+    const posted: unknown[] = [];
+    let tell!: (data: unknown) => void;
+    vi.stubGlobal("chrome", {
+      webview: {
+        addEventListener: (_: string, l: (e: { data: unknown }) => void) =>
+          (tell = (data) => l({ data })),
+        postMessage: (m: unknown) => posted.push(m),
+      },
+    });
+    answerShellClosing();
+    let give!: () => void;
+    const { view } = world(
+      { id: ITEM },
+      {
+        [`DELETE /playback/sessions/${SESSION}`]: () =>
+          new Promise((r) => (give = () => r(new Response(null, { status: 204 })))),
+      },
+    );
+    await flush();
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "Back" })));
+    // Back pops the page.
+    cleanup();
+    await act(async () => tell({ type: "closing" }));
+    await flush();
+    expect(posted).toEqual([]);
+    give();
+    await flush();
     expect(posted).toEqual([{ type: "exit" }]);
   });
 
