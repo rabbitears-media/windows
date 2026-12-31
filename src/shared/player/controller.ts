@@ -628,7 +628,15 @@ export class PlayerController {
     }
     this.sidecars(s);
     this.stopGroups = this.o.watchGroups?.((changed) => void this.groups(changed));
-    if (!paused) void video.play()?.catch(() => {});
+    if (!paused) this.play(video);
+  }
+
+  /** Plays v, except on the Xbox out of sight, where it stays paused and the server is told so. */
+  private play(v: HTMLVideoElement) {
+    if (this.o.xbox && document.visibilityState === "hidden") {
+      this.pausedAt = Date.now();
+      void this.pb.position(this.positionMs, true).catch(() => {});
+    } else void v.play()?.catch(() => {});
   }
 
   /**
@@ -744,7 +752,7 @@ export class PlayerController {
     } finally {
       this.adjusting = false;
     }
-    if (this.phase === "playing") void v.play()?.catch(() => {});
+    if (this.phase === "playing") this.play(v);
   }
 
   /** A server answer: restart switches stream at its position, playing it unless paused. */
@@ -771,7 +779,7 @@ export class PlayerController {
     } finally {
       this.adjusting = false;
     }
-    if (wasPlaying && this.phase === "playing") void v.play()?.catch(() => {});
+    if (wasPlaying && this.phase === "playing") this.play(v);
     this.changed();
   }
 }

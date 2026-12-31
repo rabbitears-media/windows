@@ -199,6 +199,32 @@ describe("useCountdown", () => {
   });
 });
 
+describe("useCountdown out of sight", () => {
+  let seen: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    seen = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  });
+  afterEach(() => seen.mockRestore());
+
+  it("holds still while the page is hidden when asked to, and counts on once it is back", async () => {
+    const play = vi.fn();
+    const { result } = renderHook(() => useCountdown(true, play, true));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(result.current[0]).toBe(COUNTDOWN_S);
+    expect(play).not.toHaveBeenCalled();
+    seen.mockReturnValue("visible");
+    await act(() => vi.advanceTimersByTimeAsync(COUNTDOWN_S * 1000));
+    expect(play).toHaveBeenCalledOnce();
+  });
+
+  it("counts through a hidden page when not asked to", async () => {
+    const play = vi.fn();
+    renderHook(() => useCountdown(true, play));
+    await act(() => vi.advanceTimersByTimeAsync(COUNTDOWN_S * 1000));
+    expect(play).toHaveBeenCalledOnce();
+  });
+});
+
 describe("useRolling", () => {
   it("calls started as the picture starts moving, not while it loads", () => {
     const c = { rolling: false } as PlayerController;

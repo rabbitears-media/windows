@@ -374,7 +374,7 @@ function UpNextCard(p: {
   cancel(): void;
 }) {
   const { autoplay, play } = p;
-  const [left, restart] = useCountdown(autoplay, play);
+  const [left, restart] = useCountdown(autoplay, play, true);
   return (
     <div className="player-next" role="dialog">
       <div className="player-next-title">{`${NEXT_UP}: ${p.title}`}</div>

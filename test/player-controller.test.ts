@@ -674,6 +674,109 @@ describe("going out of sight", () => {
     hidden.mockRestore();
     await c.close();
   });
+
+  describe("on an Xbox, where nothing plays out of sight", () => {
+    let hidden: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    });
+    afterEach(() => hidden.mockRestore());
+    const hide = () => {
+      hidden.mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    it("leaves a stream paused that a start answers once the app is hidden, reporting it paused", async () => {
+      const later = held();
+      const { c, calls, video } = setup(
+        stream(),
+        { xbox: true },
+        {
+          "POST /playback/sessions": later.answer,
+        },
+      );
+      const opening = c.open(video.v);
+      await settle();
+      hide();
+      later.give(json(stream(), 201));
+      await opening;
+      await settle();
+      expect(c.phase).toBe("playing");
+      expect(video.v.play).not.toHaveBeenCalled();
+      expect(calls.filter((x) => x.key === POSITION).at(-1)?.body).toMatchObject({ paused: true });
+      hidden.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      void video.v.play();
+      await settle();
+      expect(calls.filter((x) => x.key === POSITION).at(-1)?.body).toMatchObject({ paused: false });
+    });
+
+    it("plays a stream a start answers on the desktop, hidden or not", async () => {
+      const later = held();
+      const { c, video } = setup(
+        stream(),
+        { xbox: false },
+        {
+          "POST /playback/sessions": later.answer,
+        },
+      );
+      const opening = c.open(video.v);
+      await settle();
+      hide();
+      later.give(json(stream(), 201));
+      await opening;
+      expect(video.v.play).toHaveBeenCalledOnce();
+    });
+
+    it("plays on once the start is answered with the app in sight", async () => {
+      const { c, video } = setup(stream(), { xbox: true });
+      await c.open(video.v);
+      expect(video.v.play).toHaveBeenCalledOnce();
+    });
+
+    it("leaves a video paused that a subtitle pick's answer would play on", async () => {
+      const later = held();
+      const { c, video } = setup(
+        stream(),
+        { xbox: true },
+        {
+          [`PUT /playback/sessions/${SESSION}/tracks`]: later.answer,
+        },
+      );
+      await c.open(video.v);
+      const picking = c.selectSubtitles("t9");
+      await settle();
+      hide();
+      later.give(json({ action: "continue", stream: stream() }));
+      await picking;
+      expect(video.st.paused).toBe(true);
+    });
+
+    it("leaves a video paused that a long pause's check would play on", async () => {
+      const later = held();
+      let reports = 0;
+      const { c, video } = setup(
+        stream(),
+        { xbox: true },
+        {
+          [POSITION]: () => (reports++ < 1 ? new Response(null, { status: 204 }) : later.answer()),
+        },
+      );
+      await c.open(video.v);
+      video.st.readyState = 4;
+      video.fire("loadeddata");
+      video.v.pause();
+      await settle();
+      await vi.advanceTimersByTimeAsync(LONG_PAUSE_MS);
+      void video.v.play();
+      await settle();
+      hide();
+      later.give(new Response(null, { status: 204 }));
+      await settle();
+      expect(c.phase).toBe("playing");
+      expect(video.st.paused).toBe(true);
+    });
+  });
 });
 
 describe("closing", () => {

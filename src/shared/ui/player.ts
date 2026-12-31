@@ -83,15 +83,22 @@ export function useAutoplay(model: AppModel): [boolean, (on: boolean) => void] {
 
 /**
  * The seconds left before Up next plays, counting down only while autoplay is on; play is called
- * once they run out, and restart counts from the top again.
+ * once they run out, and restart counts from the top again. With holdHidden they stand still while
+ * the page is hidden.
  */
-export function useCountdown(autoplay: boolean, play: () => void): [number, () => void] {
+export function useCountdown(
+  autoplay: boolean,
+  play: () => void,
+  holdHidden = false,
+): [number, () => void] {
   const [left, setLeft] = useState(COUNTDOWN_S);
   useEffect(() => {
     if (!autoplay) return;
-    const t = setInterval(() => setLeft((n) => n - 1), 1000);
+    const t = setInterval(() => {
+      if (!(holdHidden && document.visibilityState === "hidden")) setLeft((n) => n - 1);
+    }, 1000);
     return () => clearInterval(t);
-  }, [autoplay]);
+  }, [autoplay, holdHidden]);
   useEffect(() => {
     if (autoplay && left <= 0) play();
   }, [autoplay, left, play]);

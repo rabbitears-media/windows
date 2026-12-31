@@ -376,6 +376,21 @@ describe("PlayerScreen", () => {
       expect(nav.pop).not.toHaveBeenCalled();
     });
 
+    it("holds the countdown while the app is out of sight, playing on once it is back", async () => {
+      const { video, calls, view } = world({ id: ITEM }, next);
+      await end(video);
+      const seen = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      await flush();
+      expect(view.getByText("Plays in 10s")).toBeTruthy();
+      expect(starts(calls)).toHaveLength(1);
+      seen.mockReturnValue("visible");
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await flush();
+      expect(starts(calls).at(-1)).toMatchObject({ itemId: NEXT });
+      seen.mockRestore();
+    });
+
     it("names the next row's place in the playlist under its title", async () => {
       const { video, view } = world(
         { id: ITEM, playlist: "p", index: "3" },
