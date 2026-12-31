@@ -989,6 +989,15 @@ describe("up next", () => {
     expect(played.mock.calls).toEqual([[{ id: ITEM }], [{ id: NEXT }]]);
   });
 
+  it("names the title that ended once when closed from Up next or its end", async () => {
+    for (const answer of [next(), empty()]) {
+      const played = vi.fn();
+      const { c } = await ends({ askNext: true, played }, { [UP_NEXT]: answer });
+      await c.close();
+      expect(played.mock.calls).toEqual([[{ id: ITEM }]]);
+    }
+  });
+
   it("plays the next movie of the collection in it", async () => {
     const { c, calls } = await ends(
       { askNext: true, collectionId: "c" },

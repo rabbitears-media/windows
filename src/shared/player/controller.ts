@@ -116,6 +116,8 @@ export class PlayerController {
   // The stalls of the item in play, which every throughput report carries.
   private stalls = 0;
   private stopStart: (() => void) | undefined;
+  // Set as the video's end ends the session and names the title, which close then leaves alone.
+  private named = false;
   private closing: Promise<void> | undefined;
   private off = new AbortController();
   // Aborted once the sidecars being read are no longer the element's: their reads stop.
@@ -297,6 +299,7 @@ export class PlayerController {
     this.fileMs = undefined;
     this.rolling = false;
     this.stalls = 0;
+    this.named = false;
     this.gen++;
     this.clearSource();
     this.changed();
@@ -308,7 +311,8 @@ export class PlayerController {
   }
 
   private async shutdown() {
-    const at = !this.stream ? undefined : this.ended ? this.durationMs : this.positionMs;
+    const at =
+      !this.stream || this.named ? undefined : this.ended ? this.durationMs : this.positionMs;
     this.phase = "closed";
     this.gen++;
     clearInterval(this.telemetry);
@@ -431,6 +435,7 @@ export class PlayerController {
     }
     clearInterval(this.telemetry);
     this.stopStart?.();
+    this.named = true;
     const pb = this.pb;
     const cur = this.cur;
     await pb.end(this.durationMs).catch((e) => this.o.report("player.end", e));
