@@ -120,8 +120,8 @@ export class Playback {
    * before a change: one the server ended starts again there, unless another device took it
    * with Move here. A report that cannot reach the server goes on.
    */
-  async resume(positionMs: number): Promise<Update | undefined> {
-    const status = await this.position(positionMs).catch(() => undefined);
+  async resume(positionMs: number, paused = false): Promise<Update | undefined> {
+    const status = await this.position(positionMs, paused).catch(() => undefined);
     return status === 404 && !this.again ? this.restart(positionMs) : undefined;
   }
 
@@ -129,8 +129,12 @@ export class Playback {
    * Sends only the groups that changed, after a report of positionMs, since a group update carries
    * none: a session the server ended starts again there, with every group read afresh.
    */
-  async groups(c: Partial<Groups>, positionMs: number): Promise<Update | undefined> {
-    const again = await this.resume(positionMs);
+  async groups(
+    c: Partial<Groups>,
+    positionMs: number,
+    paused = false,
+  ): Promise<Update | undefined> {
+    const again = await this.resume(positionMs, paused);
     if (again) return again;
     let last: Update | undefined;
     // A restart answer stands whatever the later groups answer.
@@ -162,11 +166,15 @@ export class Playback {
   }
 
   /** The pick replaces the session's whole selection, and a session started again keeps it. */
-  async tracks(sel: Schemas["TrackSelection"], positionMs: number): Promise<Update> {
+  async tracks(
+    sel: Schemas["TrackSelection"],
+    positionMs: number,
+    paused = false,
+  ): Promise<Update> {
     this.o.audioTrackId = sel.audioTrackId;
     this.o.subtitleTrackId = sel.subtitleTrackId;
     return (
-      (await this.resume(positionMs)) ??
+      (await this.resume(positionMs, paused)) ??
       this.take(
         await ok(
           this.api.PUT("/playback/sessions/{sessionId}/tracks", { ...this.path, body: sel }),

@@ -232,6 +232,26 @@ describe("Playback groups", () => {
     expect(calls.slice(-2).map((c) => c.key)).toEqual([POS, ROUTE]);
   });
 
+  it("reports a change made while paused as paused", async () => {
+    const TRACKS = `PUT /playback/sessions/${SESSION}/tracks`;
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [POS]: null,
+      [DISPLAY]: () => json(update()),
+      [TRACKS]: () => json(update()),
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    await pb.groups({ display }, 700_000, true);
+    await pb.tracks({ subtitleTrackId: "s" }, 701_000, true);
+    expect(calls.slice(1).map((c) => [c.key, c.body])).toEqual([
+      [POS, { positionMs: 700_000, paused: true }],
+      [DISPLAY, display],
+      [POS, { positionMs: 701_000, paused: true }],
+      [TRACKS, { subtitleTrackId: "s" }],
+    ]);
+  });
+
   it("answers restart when any group's answer was, with the latest stream as the session's", async () => {
     const floor = stream({ streamUrl: "/api/v2/streams/k/1/file" });
     const later = stream({ streamUrl: "/api/v2/streams/k/2/file" });

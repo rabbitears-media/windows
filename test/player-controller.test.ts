@@ -424,6 +424,29 @@ describe("subtitles", () => {
     expect(video.v.querySelector("track")?.dataset.shown).toBe("true");
   });
 
+  it("keeps a paused video paused where it was when a subtitle pick restarts the stream", async () => {
+    const burned = stream({ positionMs: 100_000, streamUrl: "/api/v2/streams/k/1/file" });
+    const { c, calls, video } = setup(
+      stream(),
+      {},
+      {
+        [`PUT /playback/sessions/${SESSION}/tracks`]: () =>
+          json({ action: "restart", stream: burned }),
+      },
+    );
+    await c.open(video.v);
+    video.v.pause();
+    await settle();
+    const plays = vi.mocked(video.v.play).mock.calls.length;
+    await c.selectSubtitles("t9");
+    expect(video.v.getAttribute("src")).toBe(`${BASE}${burned.streamUrl}`);
+    expect(video.st.paused).toBe(true);
+    expect(video.v.play).toHaveBeenCalledTimes(plays);
+    expect(c.positionMs).toBe(100_000);
+    const at = calls.findIndex((x) => x.key.endsWith("/tracks"));
+    expect(calls[at - 1]).toMatchObject({ key: POSITION, body: { paused: true } });
+  });
+
   it("keeps the last pick's sidecar when an earlier pick's loads after it", async () => {
     let picks = 0;
     const { c, video, fetchText } = setup(
@@ -1554,14 +1577,34 @@ describe("device groups", () => {
 
   it("plays the stream a group's restart answer brings, under adjusting", async () => {
     const floor = hlsStream({ positionMs: 95_000, streamUrl: "/api/v2/streams/k/1/master.m3u8" });
-    const { c, w } = await playing(hlsStream(), {
+    const { c, video, w } = await playing(hlsStream(), {
       [DISPLAY]: () => json({ action: "restart", stream: floor }),
     });
+    const plays = vi.mocked(video.v.play).mock.calls.length;
     w.fire!({ display });
     await settle();
     expect(FakeHls.made).toHaveLength(2);
     expect(FakeHls.made[1].config).toMatchObject({ startPosition: 95 });
     expect(c.stream?.streamUrl).toBe(floor.streamUrl);
+    expect(video.v.play).toHaveBeenCalledTimes(plays + 1);
+  });
+
+  it("keeps a paused video paused where it was when a group's restart answer brings a new stream", async () => {
+    const two = stream({ positionMs: 100_000, streamUrl: "/api/v2/streams/k/1/file" });
+    const { c, calls, video, w } = await playing(stream(), {
+      [DISPLAY]: () => json({ action: "restart", stream: two }),
+    });
+    video.v.pause();
+    await settle();
+    const plays = vi.mocked(video.v.play).mock.calls.length;
+    w.fire!({ display });
+    await settle();
+    expect(video.v.getAttribute("src")).toBe(`${BASE}${two.streamUrl}`);
+    expect(video.st.paused).toBe(true);
+    expect(video.v.play).toHaveBeenCalledTimes(plays);
+    expect(c.positionMs).toBe(100_000);
+    const at = calls.findIndex((x) => x.key === DISPLAY);
+    expect(calls[at - 1]).toMatchObject({ key: POSITION, body: { paused: true } });
   });
 
   it("keeps playing a stream a group's continue answer leaves", async () => {

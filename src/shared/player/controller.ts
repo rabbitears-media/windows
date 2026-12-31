@@ -516,22 +516,22 @@ export class PlayerController {
     if (u?.action !== "restart" || this.adjusting || this.phase !== "playing") return;
     this.adjusting = true;
     try {
-      await this.apply(u);
+      await this.apply(u, this.paused);
     } finally {
       this.adjusting = false;
     }
   }
 
-  /** Sends the capability groups that changed; a restart answer plays the new stream. */
+  /** Sends the capability groups that changed; a restart answer plays the new stream unless paused. */
   private async groups(changed: Partial<Groups>) {
     if (this.phase !== "playing") return;
     const u = await this.pb
-      .groups(changed, this.positionMs)
+      .groups(changed, this.positionMs, this.paused)
       .catch((e) => this.o.report("player.groups", e));
     if (u?.action !== "restart" || this.adjusting || this.phase !== "playing") return;
     this.adjusting = true;
     try {
-      await this.apply(u);
+      await this.apply(u, this.paused);
     } finally {
       this.adjusting = false;
     }
@@ -557,7 +557,7 @@ export class PlayerController {
     dropTracks(v);
   }
 
-  private async attach(s: Stream, atMs: number) {
+  private async attach(s: Stream, atMs: number, paused = false) {
     if (this.phase === "closed") return;
     const video = this.video!;
     const mine = ++this.gen;
@@ -628,7 +628,7 @@ export class PlayerController {
     }
     this.sidecars(s);
     this.stopGroups = this.o.watchGroups?.((changed) => void this.groups(changed));
-    void video.play()?.catch(() => {});
+    if (!paused) void video.play()?.catch(() => {});
   }
 
   /**
@@ -747,10 +747,10 @@ export class PlayerController {
     if (this.phase === "playing") void v.play()?.catch(() => {});
   }
 
-  /** A server answer: restart switches stream at its position, continue keeps playing. */
-  private async apply(u: Update) {
+  /** A server answer: restart switches stream at its position, playing it unless paused. */
+  private async apply(u: Update, paused = false) {
     if (this.phase === "closed") return;
-    if (u.action === "restart") await this.attach(u.stream, u.stream.positionMs);
+    if (u.action === "restart") await this.attach(u.stream, u.stream.positionMs, paused);
     else {
       this.stream = u.stream;
       this.sidecars(u.stream);
@@ -765,7 +765,7 @@ export class PlayerController {
     this.adjusting = true;
     v.pause();
     try {
-      await this.apply(await this.pb.tracks(sel, this.positionMs));
+      await this.apply(await this.pb.tracks(sel, this.positionMs, !wasPlaying), !wasPlaying);
     } catch (e) {
       this.o.report("player.tracks", e);
     } finally {
