@@ -26,14 +26,17 @@ public sealed partial class TitleTogether : ObservableObject, IDisposable
     private WatchTogether? invite;
     private CancellationTokenSource? following;
     private Action? release;
+    private readonly Func<Guid, Guid?>? audioFor;
     private bool shown;
     // Gone into the player, which leaves when it closes.
     private bool playing;
 
     /// <summary>On itemId, or on nothing yet (null): nothing to open or join until Target names one.</summary>
-    public TitleTogether(SignedIn signedIn, Guid? itemId)
+    /// <param name="audioFor">The audio track a start of a title carries into the player, as the details page picked it.</param>
+    public TitleTogether(SignedIn signedIn, Guid? itemId, Func<Guid, Guid?>? audioFor = null)
     {
         this.signedIn = signedIn;
+        this.audioFor = audioFor;
         ItemId = itemId;
         CanOpen = itemId is not null;
         follows.Add(signedIn.Live.On(EventKind.Watch_together, _ => Heard()));
@@ -46,7 +49,7 @@ public sealed partial class TitleTogether : ObservableObject, IDisposable
     /// </summary>
     public static TitleTogether For(SignedIn signedIn, ItemViewModel details)
     {
-        var together = new TitleTogether(signedIn, PlayTarget(details));
+        var together = new TitleTogether(signedIn, PlayTarget(details), item => item == details.ItemId ? details.TogetherAudioTrackId : null);
         PropertyChangedEventHandler retarget = (_, _) => together.Target(PlayTarget(details));
         details.PropertyChanged += retarget;
         together.release = () => details.PropertyChanged -= retarget;
@@ -167,9 +170,11 @@ public sealed partial class TitleTogether : ObservableObject, IDisposable
         {
             playing = true;
             StopFollowing();
-            signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(next.ItemId ?? ItemId!.Value)
+            var target = next.ItemId ?? ItemId!.Value;
+            signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(target)
             {
                 WatchTogetherId = next.Id,
+                AudioTrackId = audioFor?.Invoke(target),
                 PositionMs = next.Hold?.PositionMs ?? next.PositionMs,
             }));
             return;

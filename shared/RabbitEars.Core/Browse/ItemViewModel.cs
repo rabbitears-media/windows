@@ -58,6 +58,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
     private List<Item> episodeItems = [];
     private List<MediaFile> files = [];
     private Guid? audioPick;
+    private Guid? defaultEdition;
     private bool showingAudio;
     private bool loaded;
 
@@ -214,6 +215,9 @@ public sealed partial class ItemViewModel : ScreenViewModel
     /// <summary>Who the title is for as shown: "Adults", "Everyone" or "Kids"; null for a season or episode.</summary>
     [ObservableProperty]
     public partial string? ForName { get; private set; }
+
+    /// <summary>The audio pick a Watch Together start carries: none while another edition than the default is chosen, as the shared start plays the default.</summary>
+    public Guid? TogetherAudioTrackId => SelectedEdition is { } e && e.Id != defaultEdition ? null : audioPick;
 
     partial void OnSelectedEditionChanged(EditionChoice? value)
     {
@@ -436,7 +440,8 @@ public sealed partial class ItemViewModel : ScreenViewModel
         Editions.Patch(editions, e => e.Id);
         OnPropertyChanged(nameof(HasEditions));
         var saved = readState?.PositionMs is > 0 ? editions.FirstOrDefault(e => e.Id == readState.EditionId) : null;
-        var fallback = read.Editions?.FirstOrDefault(e => e.IsDefault == true)?.Id is { } d ? editions.FirstOrDefault(e => e.Id == d) : null;
+        defaultEdition = read.Editions?.FirstOrDefault(e => e.IsDefault == true)?.Id;
+        var fallback = defaultEdition is { } d ? editions.FirstOrDefault(e => e.Id == d) : null;
         SelectedEdition = saved ?? editions.FirstOrDefault(e => e.Id == SelectedEdition?.Id) ?? fallback ?? editions.FirstOrDefault();
 
         Cast.Patch((credits?.Cast ?? []).Select(c => Cards.Person(c.PersonId, c.Name, c.HeadshotUrl, c.Character)).OfType<Card>().DistinctBy(c => c.Key).ToList(), c => c.Key);

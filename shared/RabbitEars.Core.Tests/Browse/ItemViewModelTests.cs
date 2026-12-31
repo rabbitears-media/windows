@@ -84,6 +84,37 @@ public class ItemViewModelTests
     }
 
     [Fact]
+    public async Task AWatchTogetherCarriesTheAudioPickOnlyWhileTheDefaultEditionIsChosen()
+    {
+        const string cuts = """
+            "editions":[{"id":"01a2c383-0000-7000-8000-000000000701","name":"Theatrical","isDefault":true,"copies":[{"mediaFileId":"01a2c383-0000-7000-8000-000000000801"}]},
+            {"id":"01a2c383-0000-7000-8000-000000000702","name":"Director’s Cut","isDefault":false,"copies":[{"mediaFileId":"01a2c383-0000-7000-8000-000000000802"}]}]
+            """;
+        const string files = """
+            {"items":[
+             {"id":"01a2c383-0000-7000-8000-000000000801","tracks":[
+               {"id":"01a2c383-0000-7000-8000-000000000811","kind":"audio","streamIndex":1,"language":"eng","channels":6,"isDefault":true},
+               {"id":"01a2c383-0000-7000-8000-000000000812","kind":"audio","streamIndex":2,"language":"fra","channels":2}]},
+             {"id":"01a2c383-0000-7000-8000-000000000802","tracks":[
+               {"id":"01a2c383-0000-7000-8000-000000000815","kind":"audio","streamIndex":1,"language":"eng","channels":6,"isDefault":true},
+               {"id":"01a2c383-0000-7000-8000-000000000816","kind":"audio","streamIndex":2,"language":"spa","channels":2}]}]}
+            """;
+        var server = Server(10, B.Movie(10, "Lantern", 2001, 100, cuts)).Json("GET", "/media-files", files);
+        var (vm, routes, _) = Open(server, 10);
+        await vm.AppearAsync();
+        Assert.Null(vm.TogetherAudioTrackId);
+
+        vm.SelectedAudio = vm.AudioTracks[1];
+        Assert.Equal(B.Id(812), vm.TogetherAudioTrackId);
+
+        vm.SelectedEdition = vm.Editions[1];
+        vm.SelectedAudio = vm.AudioTracks[1];
+        vm.PlayCommand.Execute(null);
+        Assert.Equal(B.Id(816), Assert.IsType<PlayerRoute>(routes[^1]).Request.AudioTrackId);
+        Assert.Null(vm.TogetherAudioTrackId);
+    }
+
+    [Fact]
     public async Task AudioOffersTheTracksOfTheChosenEditionsFileAndPlaySendsOnlyAPick()
     {
         const string cuts = """

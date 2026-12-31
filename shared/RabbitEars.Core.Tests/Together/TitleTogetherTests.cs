@@ -183,6 +183,22 @@ public class TitleTogetherTests
     }
 
     [Fact]
+    public async Task APlayCarriesTheAudioPickTheDetailsGiveForTheTitle()
+    {
+        var track = Guid.NewGuid();
+        var server = new FakeServer().Json("GET", "/watch-together", Page(Lobby(1, Room.Mine + "," + Room.HelgaMember)));
+        var room = new SharedState(server, Lobby(1), 1);
+        var signedIn = server.SignIn(Room.Profile());
+        var routes = new List<Route>();
+        signedIn.Navigator.Requested += routes.Add;
+        using var together = new TitleTogether(signedIn, Guid.Parse(Room.Item), item => item == Guid.Parse(Room.Item) ? track : null);
+        await together.AppearAsync();
+        room.Set(Room.State(2, playing: true, positionMs: 30_000), 2);
+        await Wait.Until(() => routes.Count == 1);
+        Assert.Equal(track, Assert.IsType<PlayerRoute>(routes[0]).Request.AudioTrackId);
+    }
+
+    [Fact]
     public async Task OnASeasonsPageItIsOnTheEpisodePlayPlaysOnceThePageKnowsIt()
     {
         var server = new FakeServer().Json("GET", $"/items/{B.Id(21)}", B.Season(21, 20, 1)).Json("GET", $"/items/{B.Id(20)}", B.Show(20, "Alpha"))
