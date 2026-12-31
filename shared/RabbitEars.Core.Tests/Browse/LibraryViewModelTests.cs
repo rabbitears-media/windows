@@ -1,5 +1,6 @@
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
+using RabbitEars.Core.Settings;
 
 namespace RabbitEars.Core.Tests.Browse;
 
@@ -111,9 +112,9 @@ public class LibraryViewModelTests
         first.ChooseSortCommand.Execute(LibrarySort.Title);
         first.GenreId = B.Id(5);
 
-        Assert.Equal("title", signedIn.Store.Get($"sort.movies.{B.Profile}"));
-        Assert.Equal("true", signedIn.Store.Get($"sort.movies.{B.Profile}.reversed"));
-        Assert.Null(signedIn.Store.Get($"sort.shows.{B.Profile}"));
+        Assert.Equal("title", new ProfileValues(signedIn).Get("sort.movies"));
+        Assert.Equal("true", new ProfileValues(signedIn).Get("sort.movies.reversed"));
+        Assert.Null(new ProfileValues(signedIn).Get("sort.shows"));
 
         var again = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies));
         Assert.Equal(LibrarySort.Title, again.Sort);
@@ -126,8 +127,8 @@ public class LibraryViewModelTests
     public void AStoredSortTheServerDoesNotOfferReadsAsTheDefaultInItsDefaultDirection()
     {
         var signedIn = B.SignIn(Server());
-        signedIn.Store.Set($"sort.movies.{B.Profile}", "lastWatched");
-        signedIn.Store.Set($"sort.movies.{B.Profile}.reversed", "true");
+        new ProfileValues(signedIn).Set("sort.movies", "lastWatched");
+        new ProfileValues(signedIn).Set("sort.movies.reversed", "true");
         var library = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies));
         Assert.Equal(LibrarySort.RecentlyAdded, library.Sort);
         Assert.False(library.Reversed);
@@ -208,5 +209,32 @@ public class LibraryViewModelTests
         await library.AppearAsync();
         Assert.Null(library.Error);
         Assert.NotEmpty(library.Items);
+    }
+
+    [Fact]
+    public async Task ABurstOfEventsDuringAReloadReadsOnceMoreNotOncePerEvent()
+    {
+        var gate = new TaskCompletionSource();
+        var server = Server(B.Movie(11, "Alpha"));
+        server.OnAsync("GET", "/items", async _ =>
+        {
+            await gate.Task;
+            return FakeServer.Answer(200, B.Page([B.Movie(11, "Alpha")]));
+        });
+        var signedIn = B.SignIn(server);
+        var library = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies));
+        gate.SetResult();
+        await library.AppearAsync();
+        var before = server.Sent("GET", "/items").Count;
+
+        gate = new TaskCompletionSource();
+        signedIn.Live.Dispatch(new Event { Kind = EventKind.Library });
+        await B.Until(() => server.Sent("GET", "/items").Count == before + 1);
+        for (var i = 0; i < 20; i++) signedIn.Live.Dispatch(new Event { Kind = EventKind.Library });
+        gate.SetResult();
+        await B.Until(() => server.Sent("GET", "/items").Count >= before + 2);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        Assert.Equal(before + 2, server.Sent("GET", "/items").Count);
     }
 }

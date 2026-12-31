@@ -63,12 +63,12 @@ public sealed partial class FakeServer : HttpMessageHandler
         return Requests.Where(r => r.Method == method && pattern.IsMatch(r.Path)).ToList();
     }
 
-    public ServerConnection Connect(string? token = "device-token") => new(Endpoint, Client, token, this);
+    public ServerConnection Connect(string? token = "device-token", ServerEndpoint? endpoint = null) => new(endpoint ?? Endpoint, Client, token, this);
 
     /// <summary>A signed-in context over this server, with me as its Me.</summary>
-    public SignedIn SignIn(Me me, IEnumerable<string>? features = null, TimeProvider? time = null)
+    public SignedIn SignIn(Me me, IEnumerable<string>? features = null, TimeProvider? time = null, ServerEndpoint? endpoint = null, IAppStore? store = null)
     {
-        var connection = Connect();
+        var connection = Connect(endpoint: endpoint);
         return new SignedIn
         {
             Server = connection,
@@ -76,7 +76,7 @@ public sealed partial class FakeServer : HttpMessageHandler
             Me = me,
             Live = new LiveEvents(connection.Api, time),
             Navigator = new Navigator(),
-            Store = new MemoryStore(),
+            Store = store ?? new MemoryStore(),
             Time = time ?? TimeProvider.System,
         };
     }

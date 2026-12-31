@@ -5,6 +5,7 @@ using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Settings;
 
 namespace RabbitEars.Core.Browse;
 
@@ -31,6 +32,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
     ];
 
     private readonly SignedIn signedIn;
+    private readonly ProfileValues values;
     private readonly WatchReader reader;
     private readonly bool tv;
     private readonly bool ready;
@@ -40,6 +42,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
     public LibraryViewModel(SignedIn signedIn, LibraryRoute route)
     {
         this.signedIn = signedIn;
+        values = new ProfileValues(signedIn);
         reader = new WatchReader(signedIn);
         tv = route.Kind == LibraryKind.Tv;
         Title = tv ? "TV" : "Movies";
@@ -49,7 +52,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
         // A stored sort this server no longer offers reads as the default, in its default direction.
         var stored = StoredSort();
         Sort = stored is { } sort && Offered(sort) ? sort : LibrarySort.RecentlyAdded;
-        Reversed = stored is { } kept && Offered(kept) && signedIn.Store.Get(Key(".reversed")) == "true";
+        Reversed = stored is { } kept && Offered(kept) && values.Get(Key(".reversed")) == "true";
         ready = true;
         FollowLive(signedIn.Live, EventKind.Library, _ => true);
         Follow(signedIn.Live.On(EventKind.Watch_state, e =>
@@ -131,8 +134,8 @@ public sealed partial class LibraryViewModel : PagedViewModel
         var reversed = sort == Sort && !Reversed;
         Sort = sort;
         Reversed = reversed;
-        signedIn.Store.Set(Key(""), char.ToLowerInvariant(sort.ToString()[0]) + sort.ToString()[1..]);
-        signedIn.Store.Set(Key(".reversed"), reversed ? "true" : null);
+        values.Set(Key(""), char.ToLowerInvariant(sort.ToString()[0]) + sort.ToString()[1..]);
+        values.Set(Key(".reversed"), reversed ? "true" : null);
         OnPropertyChanged(nameof(Sorts));
         Restart();
     }
@@ -173,9 +176,9 @@ public sealed partial class LibraryViewModel : PagedViewModel
         _ => "Recently added",
     };
 
-    private string Key(string suffix) => $"sort.{(tv ? "shows" : "movies")}.{signedIn.ProfileId}{suffix}";
+    private string Key(string suffix) => $"sort.{(tv ? "shows" : "movies")}{suffix}";
 
-    private LibrarySort? StoredSort() => Enum.TryParse<LibrarySort>(signedIn.Store.Get(Key("")), ignoreCase: true, out var sort) && Enum.IsDefined(sort) ? sort : null;
+    private LibrarySort? StoredSort() => Enum.TryParse<LibrarySort>(values.Get(Key("")), ignoreCase: true, out var sort) && Enum.IsDefined(sort) ? sort : null;
 
     private ItemKind ItemKind => tv ? Api.Models.ItemKind.Show : Api.Models.ItemKind.Movie;
 

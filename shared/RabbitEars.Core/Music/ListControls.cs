@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Settings;
 
 namespace RabbitEars.Core.Music;
 
@@ -18,18 +19,18 @@ public sealed record ListChoice(Guid? Id, string Name);
 /// </summary>
 public sealed partial class ListSort : ObservableObject
 {
-    private readonly IAppStore store;
+    private readonly ProfileValues values;
     private readonly string? key;
 
     public ListSort(SignedIn signedIn, string? list, IReadOnlyList<SortOption> options)
     {
-        store = signedIn.Store;
+        values = new ProfileValues(signedIn);
         Options = options;
         CanReverse = signedIn.Features.Has(ServerFeatures.ListOrder);
-        key = list is null ? null : $"sort.{list}.{signedIn.ProfileId}";
-        var stored = key is null ? null : options.FirstOrDefault(o => o.Value.ToString() == store.Get(key));
+        key = list is null ? null : $"sort.{list}";
+        var stored = key is null ? null : options.FirstOrDefault(o => o.Value.ToString() == values.Get(key));
         Chosen = stored ?? options[0];
-        Reversed = stored is not null && CanReverse && store.Get(key + ".reversed") == "true";
+        Reversed = stored is not null && CanReverse && values.Get(key + ".reversed") == "true";
     }
 
     public IReadOnlyList<SortOption> Options { get; }
@@ -53,8 +54,8 @@ public sealed partial class ListSort : ObservableObject
         (Chosen, Reversed) = (option, reversed);
         if (key is not null)
         {
-            store.Set(key, option.Value.ToString());
-            store.Set(key + ".reversed", reversed ? "true" : null);
+            values.Set(key, option.Value.ToString());
+            values.Set(key + ".reversed", reversed ? "true" : null);
         }
         Changed?.Invoke();
     }

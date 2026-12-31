@@ -1,6 +1,7 @@
 using Microsoft.Kiota.Abstractions;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
+using RabbitEars.Core.Stations;
 
 namespace RabbitEars.Core.Browse;
 
@@ -69,26 +70,9 @@ public static class Cards
     /// <summary>A station on air, as Home's On now draws it: "Movies: Marvel", and what is on.</summary>
     public static Card? Station(Station station) =>
         station.Id is { } id
-            ? new Card(id.ToString(), StationName(station), OnNow(station.OnAir), station.ImageUrl,
+            ? new Card(id.ToString(), StationText.OnNowName(station), OnNow(station.OnAir), station.ImageUrl,
                 station.Kind == PlaylistKind.Music ? CardShape.Square : CardShape.Landscape, WatchSteps.Watched, new StationPlayerRoute(id))
             : null;
 
-    private static string StationName(Station station) => station.Kind switch
-    {
-        PlaylistKind.Movies => $"Movies: {station.Name}",
-        PlaylistKind.Tv => $"TV: {station.Name}",
-        PlaylistKind.Music => $"Music: {station.Name}",
-        PlaylistKind.Youtube => $"YouTube: {station.Name}",
-        _ => station.Name ?? "",
-    };
-
-    private static string? OnNow(StationOnAir? onAir) => onAir?.Now is { } now && ProgramTitle(now) is { Length: > 0 } title ? $"On now: {title}" : null;
-
-    /// <summary>A movie by its title, an episode by its show and code, a song by its artist.</summary>
-    internal static string ProgramTitle(StationProgram program)
-    {
-        if (program.Song is { } song) return $"{song.Title} · {song.ArtistName}";
-        if (program.Item is not { } item) return "";
-        return program.Show is { } show ? $"{Titles.Title(show)} · {Titles.EpisodeCode(item)}" : Titles.Title(item);
-    }
+    private static string? OnNow(StationOnAir? onAir) => onAir?.Now is { } now && StationText.Title(now) is { Length: > 0 } title ? $"On now: {title}" : null;
 }

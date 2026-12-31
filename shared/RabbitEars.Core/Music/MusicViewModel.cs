@@ -5,6 +5,7 @@ using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Settings;
 using AlbumOrder = RabbitEars.Api.Music.Albums.GetOrderQueryParameterType;
 using SongOrder = RabbitEars.Api.Music.Songs.GetOrderQueryParameterType;
 
@@ -23,6 +24,7 @@ public sealed partial class MusicViewModel : ScreenViewModel
     private const string TabKey = "tab.music";
 
     private readonly SignedIn signedIn;
+    private readonly ProfileValues values;
     private readonly MusicPlayer player;
 
     /// <summary>The songs the Songs tab has read, for the queue its Play makes.</summary>
@@ -41,6 +43,7 @@ public sealed partial class MusicViewModel : ScreenViewModel
     {
         _ = route;
         this.signedIn = signedIn;
+        values = new ProfileValues(signedIn);
         this.player = player;
         var favorites = signedIn.Features.Has(ServerFeatures.FavoritesFilter);
         AlbumSort = new(signedIn, "albums",
@@ -58,7 +61,7 @@ public sealed partial class MusicViewModel : ScreenViewModel
         SongFilters = new(false, favorites, "Genre");
         foreach (var sort in new[] { AlbumSort, SongSort }) sort.Changed += Changed;
         foreach (var filters in new[] { AlbumFilters, ArtistFilters, SongFilters }) filters.Changed += Changed;
-        Tab = Enum.TryParse<MusicTab>(signedIn.Store.Get(TabKey), out var tab) ? tab : MusicTab.Albums;
+        Tab = Enum.TryParse<MusicTab>(values.Get(TabKey), out var tab) ? tab : MusicTab.Albums;
         heardAlbum = player.AlbumId;
         FollowLive(signedIn.Live, EventKind.Library, _ => true);
         Follow(player.OnSongChanged(SongChanged));
@@ -124,7 +127,7 @@ public sealed partial class MusicViewModel : ScreenViewModel
 
     partial void OnTabChanged(MusicTab value)
     {
-        signedIn.Store.Set(TabKey, value.ToString());
+        values.Set(TabKey, value.ToString());
         Caption = CaptionOf(value);
         Changed();
     }

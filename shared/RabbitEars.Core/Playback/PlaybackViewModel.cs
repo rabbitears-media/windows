@@ -6,6 +6,7 @@ using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Settings;
 
 namespace RabbitEars.Core.Playback;
 
@@ -47,6 +48,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     private bool rolling;
     private bool resumeAfterAdjust;
     private bool started;
+    private readonly ProfileValues values;
     private bool subtitlesPicked;
     private (bool Off, Guid? TrackId) subtitles = (false, null);
     private readonly Dictionary<Uri, int> sidecarFailures = [];
@@ -56,7 +58,8 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     protected PlaybackViewModel(SignedIn signedIn)
     {
         SignedIn = signedIn;
-        Volume = double.TryParse(signedIn.Store.Get(VolumeKey), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v is >= 0 and <= 1 ? v : 1;
+        values = new ProfileValues(signedIn);
+        Volume = double.TryParse(values.Get(VolumeKey), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v is >= 0 and <= 1 ? v : 1;
         Follow(signedIn.Live.On(EventKind.Playback, Heard));
     }
 
@@ -159,7 +162,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         if (player is null) return;
         var clamped = Math.Clamp(value, 0, 1);
         player.Volume = clamped;
-        SignedIn.Store.Set(VolumeKey, clamped.ToString("R", CultureInfo.InvariantCulture));
+        values.Set(VolumeKey, clamped.ToString("R", CultureInfo.InvariantCulture));
     }
 
     /// <summary>The snapshot a session starts with, for the quality asked.</summary>

@@ -34,7 +34,8 @@ public sealed record HomeHero(
 /// <summary>
 /// Home as the server assembles it for the active profile: a hero from Continue watching, then each
 /// row in the server's order. A watch change naming what Home shows reads just the watching rows;
-/// anything else Home was hidden for reads all of it when it is shown.
+/// anything else Home was hidden for reads all of it when it is shown. Home reads all of it again when
+/// the local day turns over, as occasions are the day's: at midnight while shown, else when shown again.
 /// </summary>
 public sealed partial class HomeViewModel : ScreenViewModel
 {
@@ -45,6 +46,8 @@ public sealed partial class HomeViewModel : ScreenViewModel
     private List<HomeRow> rows = [];
     private HashSet<Guid> shown = [];
     private bool loaded;
+    private DateOnly day;
+    private CancellationTokenSource? midnight;
 
     public HomeViewModel(SignedIn signedIn, HomeRoute _)
     {
@@ -158,8 +161,55 @@ public sealed partial class HomeViewModel : ScreenViewModel
         return (home?.Rows ?? []).Where(r => r.Kind is not null).ToList();
     }
 
+    public override Task AppearAsync()
+    {
+        if (loaded && day != Today) Changed();
+        StopWatchingDay();
+        var cancel = (midnight = new CancellationTokenSource()).Token;
+        _ = WatchDayAsync(cancel);
+        return base.AppearAsync();
+    }
+
+    public override void Disappear()
+    {
+        StopWatchingDay();
+        base.Disappear();
+    }
+
+    public override void Dispose()
+    {
+        StopWatchingDay();
+        base.Dispose();
+    }
+
+    private DateOnly Today => DateOnly.FromDateTime(signedIn.Time.GetLocalNow().DateTime);
+
+    private void StopWatchingDay()
+    {
+        midnight?.Cancel();
+        midnight = null;
+    }
+
+    /// <summary>Waits for each local midnight while Home is shown; an early wake across a clock change finds the day unchanged and waits again.</summary>
+    private async Task WatchDayAsync(CancellationToken cancel)
+    {
+        try
+        {
+            while (true)
+            {
+                var now = signedIn.Time.GetLocalNow();
+                await Task.Delay(now.Date.AddDays(1) - now.DateTime, signedIn.Time, cancel);
+                if (day != Today) Changed();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
     protected override async Task LoadAsync(CancellationToken cancel)
     {
+        day = Today;
         var read = await ReadAsync(null, cancel);
         loaded = true;
         Show(read);
@@ -170,7 +220,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         rows = read;
         plays.Clear();
         shown = [];
-        var today = DateOnly.FromDateTime(signedIn.Time.GetLocalNow().DateTime);
+        var today = Today;
         var shelves = new List<HomeShelf>();
         HomeHero? hero = null;
         var also = new List<Card>();
