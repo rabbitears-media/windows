@@ -1041,7 +1041,6 @@ option {
 @media (hover: none) {
   .tile-play {
     opacity: 1;
-    backdrop-filter: blur(6px);
   }
 }
 

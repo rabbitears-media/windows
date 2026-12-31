@@ -3,22 +3,37 @@ import { describe, expect, it } from "vitest";
 
 const css = readFileSync("src/desktop/browse.css", "utf8");
 
+/** The rules for a screen with no hover, as on a tablet with no mouse or touchpad. */
+const NO_HOVER = /@media \(hover: none\) \{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/;
+
 /** Each innermost rule: its selectors and what it declares. */
-const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
-  selectors: selectors.split(",").map((s) => s.trim()),
-  body,
-}));
+const parse = (text: string) =>
+  [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
+    selectors: selectors.split(",").map((s) => s.trim()),
+    body,
+  }));
+
+const rules = parse(css.replace(NO_HOVER, ""));
+const noHover = parse(css.match(NO_HOVER)?.[1] ?? "");
+
+const isPlay = (r: { selectors: string[] }) => r.selectors.some((s) => s.endsWith(".tile-play"));
+const blurred = (r: { body: string }) => /backdrop-filter:\s*blur/.test(r.body);
 
 describe("a card's play button", () => {
   it("is blurred behind only where it shows", () => {
-    const play = rules.filter((r) => r.selectors.some((s) => s.endsWith(".tile-play")));
-    const blurred = (r: { body: string }) => /backdrop-filter:\s*blur/.test(r.body);
+    const play = rules.filter(isPlay);
     const hidden = play.filter((r) => /opacity:\s*0;/.test(r.body));
     const shown = play.filter((r) => /opacity:\s*1;/.test(r.body));
     expect(hidden.length).toBeGreaterThan(0);
     expect(shown.length).toBeGreaterThan(0);
     expect(hidden.filter(blurred)).toEqual([]);
     expect(shown.every(blurred)).toBe(true);
+  });
+
+  it("shows on every card unblurred where nothing hovers", () => {
+    const play = noHover.filter(isPlay);
+    expect(play.some((r) => /opacity:\s*1;/.test(r.body))).toBe(true);
+    expect(play.filter(blurred)).toEqual([]);
   });
 });
 
