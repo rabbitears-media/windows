@@ -2,7 +2,7 @@ using Microsoft.UI.Windowing;
 using Windows.Graphics;
 using Windows.Storage;
 
-namespace RabbitEars;
+namespace RabbitEars.Desktop;
 
 /// <summary>
 /// The window's restored bounds, in screen pixels, and whether it was maximized,
