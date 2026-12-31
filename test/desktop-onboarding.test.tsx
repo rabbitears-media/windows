@@ -1,6 +1,6 @@
 import { Reporter } from "@rabbit-ears/core/report";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../src/desktop/app";
 import { AppModel } from "../src/shared/app/model";
 import { ModelProvider } from "../src/shared/ui/model-context";
@@ -327,6 +327,38 @@ describe("a notice", () => {
     } finally {
       window.removeEventListener("keydown", under, true);
     }
+  });
+});
+
+describe("a notice during full screen", () => {
+  let full: Element | null = null;
+  const enter = (el: Element | null) => {
+    full = el;
+    act(() => void document.dispatchEvent(new Event("fullscreenchange")));
+  };
+  beforeEach(() => {
+    full = null;
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => full });
+  });
+  afterEach(() => void delete (document as { fullscreenElement?: unknown }).fullscreenElement);
+
+  it("shows in the full-screen element, and in the page once that ends, focus kept", async () => {
+    const { model } = app();
+    await screen.findByRole("textbox", { name: "Server" });
+    const player = document.body.appendChild(document.createElement("div"));
+    enter(player);
+    act(() => model.fail("subtitles", new Error("offline"), "Couldn’t change subtitles."));
+    const alert = screen.getByRole("alert");
+    expect(player.contains(alert)).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "OK" }));
+
+    enter(null);
+    expect(player.contains(screen.getByRole("alert"))).toBe(false);
+    expect(document.body.contains(screen.getByRole("alert"))).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "OK" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    player.remove();
   });
 });
 
