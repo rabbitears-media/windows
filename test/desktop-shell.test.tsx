@@ -432,6 +432,42 @@ describe("Shell's sections", () => {
     expect(sidebar.textContent).not.toContain("Movies");
   });
 
+  it("send the window Home, with no pages kept, when Ctrl+R finds the library in view gone", async () => {
+    let kinds = ["movies"];
+    const { model } = await browsing({
+      "GET /libraries": () => ({ items: kinds.map((kind) => ({ id: kind, kind, name: kind })) }),
+      [`GET ${HOME}`]: { rows: [] },
+      "GET /items": { items: [movie, other] },
+      [`GET ${STATES}`]: { items: [] },
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}`]: movie,
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": { items: [] },
+    });
+    render(
+      <ModelProvider model={model}>
+        <Shell />
+      </ModelProvider>,
+    );
+    const sidebar = screen.getByRole("navigation", { name: "Sections" });
+    await waitFor(() => expect(sidebar.textContent).toContain("Movies"));
+    await key("2", { ctrlKey: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Sprite Fright" }));
+    await screen.findByRole("button", { name: "Back to Movies" });
+    kinds = [];
+    await key("r", { ctrlKey: true });
+    await waitFor(() => expect(sidebar.textContent).not.toContain("Movies"));
+    expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
+    expect(toolbarTitle()).toBe("Home");
+    expect(screen.getByRole("button", { name: "Home" }).getAttribute("aria-current")).toBe("page");
+    // The library back, its section starts again as a first visit.
+    kinds = ["movies"];
+    await key("r", { ctrlKey: true });
+    await waitFor(() => expect(sidebar.textContent).toContain("Movies"));
+    expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
+    expect(toolbarTitle()).toBe("Home");
+  });
+
   it("draw only the section shown anew on Ctrl+R", async () => {
     const { to } = await sections();
     await key("1", { ctrlKey: true });

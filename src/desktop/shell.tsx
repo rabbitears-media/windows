@@ -66,7 +66,19 @@ export function Shell() {
   useEffect(() => {
     let live = true;
     ok(model.api.GET("/libraries"))
-      .then((libs) => live && setKinds(new Set(libs.items.map((l) => l.kind))))
+      .then((libs) => {
+        if (!live) return;
+        const kinds = new Set<string>(libs.items.map((l) => l.kind));
+        setKinds(kinds);
+        // A vanished section's pages go with it, as on the Mac, and do not return with the library.
+        setPages((p) => {
+          const left = SECTIONS.find((s) => s.key === p.section);
+          if (!left?.library || kinds.has(left.library)) return p;
+          const away = { ...p.away };
+          delete away[p.section];
+          return { section: "home", ...(away.home ?? { stack: [], ahead: [] }), away };
+        });
+      })
       .catch((e) => {
         model.fail("shell.libraries", e);
         // Unknown, so every library tab shows, and its screen says it failed, with Try again.
