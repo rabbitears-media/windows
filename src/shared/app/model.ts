@@ -279,10 +279,15 @@ export class AppModel {
     await this.showWho();
   }
 
+  /** A TV an adult linked: in the household they approved it in, which it never asks again. */
+  linked(found: Found, result: Schemas["SignInResult"]) {
+    return this.signedIn(found, { ...result, households: undefined });
+  }
+
   /** Puts the device in the household picked; a refusal leaves the choice showing. */
   async chooseHousehold(choice: Schemas["HouseholdChoice"]) {
     if (this.phase.kind !== "household") return;
-    if (choice.id !== this.phase.households[0]?.id) {
+    if (choice.id !== this.me?.device?.householdId) {
       try {
         await ok(this.api.PUT("/me/household", { body: { householdId: choice.id } }));
         this.keepMe(

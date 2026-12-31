@@ -320,21 +320,39 @@ describe("sign-in", () => {
     );
   });
 
-  it("keeps the device in the first household without asking the server", async () => {
-    const m = model();
-    const households = [
-      { id: "h1", name: "Avery" },
-      { id: "h2", name: "Helga" },
-    ];
-    await m.signedIn(found, { token: "t", me, households } as never);
-    await m.chooseHousehold(households[0]);
-    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["POST /me/lock"]);
-  });
-
   const households = [
     { id: "h1", name: "Avery" },
     { id: "h2", name: "Helga" },
   ];
+  /** Me of a device the server put in household. */
+  const meIn = (household: string) => ({ ...me, device: { householdId: household } });
+
+  it("keeps the device in the household it is in without asking the server", async () => {
+    const m = model();
+    await m.signedIn(found, { token: "t", me: meIn("h1"), households } as never);
+    await m.chooseHousehold(households[0]);
+    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["POST /me/lock"]);
+  });
+
+  it("moves the device to the first household picked when the server put it in another", async () => {
+    routes["PUT /me/household"] = () => json({});
+    const m = model();
+    await m.signedIn(found, { token: "t", me: meIn("h2"), households } as never);
+    await m.chooseHousehold(households[0]);
+    expect(JSON.parse(sent.find((s) => s.path === "/me/household")!.body)).toEqual({
+      householdId: "h1",
+    });
+    expect(m.phase.kind).toBe("who");
+  });
+
+  it("signs a linked TV in to the household the adult approved it in, never asking which", async () => {
+    routes["PUT /me/household"] = () => json({});
+    const m = model();
+    await m.linked(found, { token: "t", me: meIn("h2"), households } as never);
+    expect(m.phase.kind).toBe("who");
+    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["POST /me/lock"]);
+    expect(kept.get("token")).toBe("t");
+  });
 
   it("signs out when the household choice answers the server's own unauthorized", async () => {
     routes["PUT /me/household"] = () =>

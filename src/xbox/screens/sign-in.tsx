@@ -33,7 +33,7 @@ export function SignInScreen({ found }: { found: Found }) {
               .then((src) => setQr({ id: s.link.id, src }))
               .catch(() => {});
           if (s.kind === "approved")
-            model.signedIn(found, s.signIn).catch((e) => model.fail("sign-in.link", e, String(e)));
+            model.linked(found, s.signIn).catch((e) => model.fail("sign-in.link", e, String(e)));
         },
       }),
     [model, found, attempt],

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppModel } from "../src/shared/app/model";
 import type { Found } from "../src/shared/app/server";
 import { SignInScreen } from "../src/xbox/screens/sign-in";
-import { fakeServer, renderScreen } from "./support";
+import { fakeServer, renderScreen, type Answer } from "./support";
 
 const FOUND = {
   base: "http://s",
@@ -14,7 +14,7 @@ const FOUND = {
 } as unknown as Found;
 
 /** The link screen on a server that hands out link n, expiring at expiresAt, on the nth POST; each QR image waits to be let go. */
-function linkScreen(expiresAt: string) {
+function linkScreen(expiresAt: string, routes: Record<string, Answer> = {}) {
   let made = 0;
   // A token of its own for each screen: the app keeps images by address across screens.
   const screenful = ++screens;
@@ -31,6 +31,7 @@ function linkScreen(expiresAt: string) {
     },
     "GET /device-links/l1/qr": () => new Response("png"),
     "GET /device-links/l2/qr": () => new Response("png"),
+    ...routes,
   });
   const images = new Map<string, () => void>();
   const model = new AppModel({
@@ -51,7 +52,7 @@ function linkScreen(expiresAt: string) {
       await waitFor(() => expect(images.has(id)).toBe(true));
       images.get(id)!();
     });
-  return { ...server, image };
+  return { ...server, model, image };
 }
 
 const code = () => screen.findByTestId("link-code").then((e) => e.textContent);
@@ -107,5 +108,32 @@ describe("the link screen", () => {
     await waitFor(() =>
       expect(screen.getByRole("img", { name: "Code to scan" }).getAttribute("src")).toBe("blob:2"),
     );
+  });
+
+  it("signs in to the household the adult approved it in, never asking which", async () => {
+    vi.useFakeTimers();
+    try {
+      const { model, to } = linkScreen(later(10), {
+        "GET /device-links/l1": {
+          status: "approved",
+          expiresAt: later(10),
+          signIn: {
+            token: "device-token",
+            me: { profiles: [{ id: "p1", name: "Avery" }], device: { householdId: "h2" } },
+            households: [
+              { id: "h1", name: "Avery" },
+              { id: "h2", name: "Helga" },
+            ],
+          },
+        },
+        "POST /me/lock": null,
+      });
+      await vi.waitFor(() => screen.getByTestId("link-code"));
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      await vi.waitFor(() => expect(model.phase.kind).toBe("who"));
+      expect(to("/me/household")).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
