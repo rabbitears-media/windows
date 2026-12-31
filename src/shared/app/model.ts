@@ -287,8 +287,12 @@ export class AppModel {
       );
   }
 
-  /** Reports e, and shows message when given. */
+  /**
+   * Reports e, and shows message when given. The server's own unauthorized,
+   * a device it no longer knows, signs out instead; a proxy's 401 does not.
+   */
   fail(context: string, e: unknown, message?: string) {
+    if (unauthorized(e) && this.client) return this.signOut();
     this.o.reporter.report(context, e);
     if (message) this.tell(message);
   }

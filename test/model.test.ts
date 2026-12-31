@@ -1,5 +1,6 @@
 // The app model from launch to a profile, against a fake server: what it keeps,
 // what it asks the server, and which screen it moves to.
+import { ok } from "@rabbit-ears/core";
 import { Reporter } from "@rabbit-ears/core/report";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_VERSION } from "../src/shared/app/mismatch";
@@ -251,6 +252,44 @@ describe("profiles", () => {
     expect([...kept.keys()]).toEqual([]);
     expect(m.phase.kind).toBe("server");
     expect(m.me).toBeUndefined();
+  });
+
+  /** What a signed-in read of Me throws once the server answers it with answer. */
+  const failedRead = (m: AppModel, answer: () => Response) => {
+    routes["GET /me"] = answer;
+    return ok(m.api.GET("/me")).then(
+      () => expect.unreachable(),
+      (e: unknown) => e,
+    );
+  };
+
+  it("signs out when a read fails with the server's own unauthorized, telling nothing", async () => {
+    const reporter = new Reporter();
+    const m = new AppModel({ storage, reporter, fetch, deviceModel: "Xbox", client: "xbox" });
+    await m.signedIn(found, { token: "t", me } as never);
+    await m.choose(avery as never);
+    const e = await failedRead(m, () =>
+      json({ code: "unauthorized", message: "sign in required" }, 401),
+    );
+    m.fail("home.load", e, "Couldn’t play it.");
+    expect(m.phase.kind).toBe("server");
+    expect([...kept.keys()]).toEqual([]);
+    expect(m.notice).toBeUndefined();
+    expect(reporter.recent).toEqual([]);
+    await vi.waitFor(() => expect(sent.at(-1)?.path).toBe("/auth/sign-out"));
+    // Signed out already: another failed read signs out no more.
+    m.fail("library.load", e);
+    expect(sent.filter((s) => s.path === "/auth/sign-out")).toHaveLength(1);
+  });
+
+  it("keeps the sign-in when a read fails with a proxy's 401, which has no code", async () => {
+    const m = await signedIn();
+    await m.choose(avery as never);
+    const e = await failedRead(m, () => new Response("<h1>401</h1>", { status: 401 }));
+    m.fail("home.load", e, "Couldn’t play it.");
+    expect(m.phase.kind).toBe("browsing");
+    expect(kept.get("token")).toBe("t");
+    expect(m.notice).toBe("Couldn’t play it.");
   });
 });
 
