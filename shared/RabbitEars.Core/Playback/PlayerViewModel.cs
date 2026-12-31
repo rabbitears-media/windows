@@ -3,9 +3,11 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Api.WatchTogether.Item;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Together;
 
 namespace RabbitEars.Core.Playback;
 
@@ -18,9 +20,12 @@ internal sealed record Following(PlayRequest Request, string Title, string? Line
 /// Skip Intro and Skip Credits, chapters and seek previews, and Next and Up next through a
 /// playlist, collection, shuffle or show, all in this one player.
 /// </summary>
-public sealed partial class PlayerViewModel : PlaybackViewModel
+public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
 {
     internal const int CountdownSeconds = 10;
+
+    /// <summary>How far short of the file's end a credits skip lands in a Watch together, so each member reaches its end itself.</summary>
+    internal const long TogetherEndMs = 1000;
 
     /// <summary>A pause this long may have outlived the session: playing on reports first, and starts a new one if it has.</summary>
     internal static readonly TimeSpan LongPause = TimeSpan.FromMinutes(20);
@@ -44,7 +49,14 @@ public sealed partial class PlayerViewModel : PlaybackViewModel
     public PlayerViewModel(SignedIn signedIn, PlayerRoute route) : base(signedIn)
     {
         request = route.Request;
+        if (request.WatchTogetherId is { } id) Together = new WatchTogetherSync(signedIn, id, this);
     }
+
+    /// <summary>
+    /// The Watch together this plays in, which the viewer's play, pause and seek go to; null outside
+    /// one. Nothing follows the title in one, and auto skips show the Skip control instead.
+    /// </summary>
+    public WatchTogetherSync? Together { get; }
 
     /// <summary>"Playing on Kitchen iPad at 12:34": the profile plays this title on another device; Move here or Cancel (CloseCommand).</summary>
     [ObservableProperty]
@@ -130,6 +142,8 @@ public sealed partial class PlayerViewModel : PlaybackViewModel
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
+        // Polls from the start, so a hold hears this device is starting while the server prepares the stream.
+        Together?.Start();
         if (request.PositionMs is null && request.WatchTogetherId is null && await ElsewhereAsync(cancel) is { } other)
         {
             elsewhere = other;
@@ -211,8 +225,10 @@ public sealed partial class PlayerViewModel : PlaybackViewModel
         await named;
         // Closed while the server was starting it: the close ends the session; it never plays.
         if (IsClosed || session != Session) return;
-        Load(stream);
-        var next = await FollowingAsync(current, cancel);
+        // A member waits for Watch together, which starts it on the server's clock.
+        Load(stream, paused: Together is not null);
+        Together?.Follow();
+        var next = Together is null ? await FollowingAsync(current, cancel) : null;
         if (session != Session || over) return;
         following = next;
         HasNext = next is not null;
@@ -344,10 +360,13 @@ public sealed partial class PlayerViewModel : PlaybackViewModel
         fileMs = file?.DurationMs;
         chapters = file is null ? Chapters.None : new Chapters(file.Chapters ?? []);
         ChapterRows.Patch(chapters.Rows, r => r.Key);
-        skips = file is null ? null : new SegmentSkips(file.Segments ?? [], SignedIn.Profile.IntroSkip, SignedIn.Profile.CreditsSkip);
+        skips = file is null ? null : new SegmentSkips(file.Segments ?? [], Skip(SignedIn.Profile.IntroSkip), Skip(SignedIn.Profile.CreditsSkip));
         PickAudio();
         RefreshAudio();
     }
+
+    /// <summary>In a Watch together auto shows the Skip control instead: a member's skip is a seek, which every member follows.</summary>
+    private SkipMode? Skip(SkipMode? mode) => Together is not null && mode == SkipMode.Auto ? SkipMode.Button : mode;
 
     /// <summary>The track picked, else the server's pick by the profile's audio language, else the file's default.</summary>
     private Track? AudioPlaying()
@@ -410,6 +429,9 @@ public sealed partial class PlayerViewModel : PlaybackViewModel
     {
         var was = lastState;
         lastState = state;
+        // The viewer's own play or pause goes to every member; one that only follows the shared state is not sent.
+        if (state is PlayerState.Playing or PlayerState.Paused && !Adjusting && !over && !IsClosed) Together?.Local();
+        Together?.Ready();
         if (Adjusting || over || IsClosed || Session is not { } session) return;
         if (state == PlayerState.Paused && was is PlayerState.Playing or PlayerState.Buffering)
         {
@@ -463,6 +485,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel
         var ms = Clamp((long)(seconds * 1000));
         skips?.Seeked(ms);
         MoveTo(ms);
+        Together?.Local();
     }
 
     [RelayCommand]
@@ -489,7 +512,9 @@ public sealed partial class PlayerViewModel : PlaybackViewModel
     [RelayCommand]
     private void SkipSegment()
     {
-        if (segment is { } s && CanControl) SkipTo(s);
+        if (segment is not { } s || !CanControl) return;
+        SkipTo(s);
+        Together?.Local();
     }
 
     /// <summary>Credits that end near the file's end end the title, so Up next follows at once.</summary>
@@ -498,6 +523,8 @@ public sealed partial class PlayerViewModel : PlaybackViewModel
         var target = SegmentSkips.Target(s, DurationMs);
         segment = null;
         SkipLabel = null;
+        // Short of the end in a Watch together: a seek to the very end ends this player before the others hear of it.
+        if (Together is not null && DurationMs is { } end && target >= end) target = Math.Max(0, end - TogetherEndMs);
         if (DurationMs is { } d && target >= d)
         {
             Run(EndedAsync);
@@ -647,12 +674,80 @@ public sealed partial class PlayerViewModel : PlaybackViewModel
 
     public override void Suspend()
     {
+        // First, so the pause that follows is not sent to the other members.
+        Together?.Suspend();
         base.Suspend();
         if (ShowsUpNext) StopCountdown();
     }
 
     public override void Resume()
     {
+        if (!IsClosed) Together?.Resume();
         if (ShowsUpNext && Autoplay && !IsClosed) StartCountdown();
+    }
+
+    /// <summary>Closing takes this device out of its Watch together; the other members watch on.</summary>
+    protected override void Shutdown()
+    {
+        base.Shutdown();
+        _ = Together?.QuitAsync(DeleteScopeQueryParameterType.Self);
+    }
+
+    bool ISyncPlayer.Paused => Player.State is not (PlayerState.Playing or PlayerState.Buffering);
+
+    long ISyncPlayer.PositionMs => ReportMs;
+
+    bool ISyncPlayer.Transcoding => Stream?.Entry?.Verdict is Verdict.Video_transcode or Verdict.Audio_transcode;
+
+    Loaded ISyncPlayer.Loaded => Stream is null || Adjusting ? Loaded.Starting : Player.State switch
+    {
+        PlayerState.Opening when ((ISyncPlayer)this).Transcoding => Loaded.Starting,
+        PlayerState.Opening or PlayerState.Buffering => Loaded.Buffering,
+        _ => Loaded.Ready,
+    };
+
+    void ISyncPlayer.Play()
+    {
+        if (CanControl) Player.Play();
+    }
+
+    void ISyncPlayer.Pause()
+    {
+        if (CanControl) Player.Pause();
+    }
+
+    void ISyncPlayer.Seek(long ms)
+    {
+        if (CanControl) SeekPlayer(Clamp(ms));
+    }
+
+    /// <summary>The server discounts the stalls that follow a sync jump.</summary>
+    void ISyncPlayer.Jumped(long ms, long driftMs)
+    {
+        if (Stream?.SessionId is not { } id) return;
+        Run(async () =>
+        {
+            try
+            {
+                await SignedIn.Api.Playback.Sessions[id].Events.PostAsync(
+                    new PlaybackEvent { Kind = PlaybackEventKind.Sync_jump, PositionMs = Math.Max(0, ms), DriftMs = driftMs }, cancellationToken: Closing);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Telemetry; playback carries on.
+            }
+        });
+    }
+
+    /// <summary>Someone ended it for all, or it is gone: the session ends and the player closes, saying who ended it.</summary>
+    void ISyncPlayer.Ended(string? notice)
+    {
+        if (IsClosed) return;
+        Notice = notice;
+        Run(async () =>
+        {
+            await LeaveAsync();
+            SignedIn.Navigator.Back();
+        });
     }
 }
