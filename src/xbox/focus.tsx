@@ -1,7 +1,8 @@
 // Moving between controls with the D-pad: every control is a focusable node of
 // the spatial navigation library, which picks the nearest one in the direction
-// pressed. A text field takes the key events only after A opens it, so the
-// D-pad keeps moving between controls until then.
+// pressed. DOM focus, which Narrator reads, follows it, so each control's node
+// takes tabIndex -1. A text field takes the key events only after A opens it,
+// so the D-pad keeps moving between controls until then.
 import {
   FocusContext,
   init,
@@ -23,7 +24,13 @@ let started = false;
 export function startFocus() {
   if (started) return;
   started = true;
-  init({ throttle: 80, throttleKeypresses: true, shouldFocusDOMNode: false });
+  // The app scrolls what it focuses itself.
+  init({
+    throttle: 80,
+    throttleKeypresses: true,
+    shouldFocusDOMNode: true,
+    domNodeFocusOptions: { preventScroll: true },
+  });
   setKeyMap(KEY_MAP);
 }
 
@@ -106,6 +113,7 @@ export function Button(p: ButtonProps) {
   return (
     <div
       ref={fref}
+      tabIndex={-1}
       role="button"
       aria-label={p.label ?? p.title}
       aria-disabled={p.disabled || undefined}
@@ -169,8 +177,10 @@ export function Field(p: {
     onPress: () => input.current?.focus(),
     autoFocus: p.autoFocus,
   });
+  // DOM focus goes back to the field, which the D-pad still holds.
+  const close = () => fref.current?.focus({ preventScroll: true });
   return (
-    <div ref={fref} className={"field" + (focused ? " focused" : "")}>
+    <div ref={fref} tabIndex={-1} className={"field" + (focused ? " focused" : "")}>
       <input
         ref={input}
         aria-label={p.label}
@@ -186,11 +196,11 @@ export function Field(p: {
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === "Enter") {
-            input.current?.blur();
+            close();
             p.onSubmit?.();
           } else if (e.key === "Escape" || e.key === "GamepadB") {
             swallowBack();
-            input.current?.blur();
+            close();
           }
         }}
       />

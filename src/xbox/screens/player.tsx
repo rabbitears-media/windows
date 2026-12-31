@@ -336,6 +336,7 @@ function SeekBar(p: {
   return (
     <div
       ref={ref}
+      tabIndex={-1}
       className={"player-bar" + (focused ? " focused" : "")}
       role="slider"
       aria-label="Position"
@@ -374,6 +375,7 @@ function SkipButton(p: { segment: Segment; onPress(): void; onSkip(dir: number):
   return (
     <div
       ref={ref}
+      tabIndex={-1}
       role="button"
       className={"btn player-skip" + (focused ? " focused" : "")}
       onClick={p.onPress}

@@ -43,6 +43,11 @@ body,
   user-select: none;
 }
 
+/* The focused class draws focus; DOM focus only follows it. */
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
 .icon {
   display: inline-flex;
   line-height: 0;

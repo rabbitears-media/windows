@@ -86,6 +86,7 @@ function ProfileTile(p: { profile: Profile; preferred: boolean; onPress(): void 
   return (
     <div
       ref={fref}
+      tabIndex={-1}
       role="button"
       aria-label={`Watch as ${p.profile.name}`}
       data-testid={`profile-${p.profile.name}`}
@@ -129,7 +130,7 @@ function PinPad({ onDone }: { onDone: (pin: string) => void }) {
   };
   return (
     <>
-      <div className="pin" aria-label={`${pin.length} of 4 digits entered`}>
+      <div className="pin" role="status" aria-label={`${pin.length} of 4 digits entered`}>
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="pin-digit">
             {i < pin.length ? "•" : ""}

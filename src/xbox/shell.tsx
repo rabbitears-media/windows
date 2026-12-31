@@ -225,6 +225,7 @@ function TabButton(p: {
   return (
     <div
       ref={fref}
+      tabIndex={-1}
       role="tab"
       aria-selected={p.current}
       className={"tab" + (p.current ? " current" : "") + (focused ? " focused" : "")}
@@ -242,6 +243,7 @@ function ProfileButton() {
   return (
     <div
       ref={fref}
+      tabIndex={-1}
       role="button"
       aria-label="Switch profile"
       className={"profile-button" + (focused ? " focused" : "")}

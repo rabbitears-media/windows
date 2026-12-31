@@ -114,6 +114,7 @@ export function Tile(p: TileProps) {
   return (
     <div
       ref={ref}
+      tabIndex={-1}
       role="button"
       aria-label={p.title}
       className={`tile tile-${shape}` + (focused ? " focused" : "")}

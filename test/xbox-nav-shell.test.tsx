@@ -97,6 +97,19 @@ describe("a pushed screen", () => {
     act(() => loading.finish());
     await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
   });
+
+  it("leaves DOM focus in no screen it hides", async () => {
+    await shell();
+    await act(() => setFocus("open-slowly"));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open slowly" }));
+    await press(KEY.enter);
+    screen.getByText("Loading…");
+    expect(document.activeElement).toBe(document.body);
+    act(() => loading.finish());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Play" })),
+    );
+  });
 });
 
 describe("closing a pushed screen", () => {
@@ -106,6 +119,7 @@ describe("closing a pushed screen", () => {
     await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
     act(() => void dispatch("back"));
     await waitFor(() => expect(getCurrentFocusKey()).toBe("open"));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open" }));
   });
 });
 

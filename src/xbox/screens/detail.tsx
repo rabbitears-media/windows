@@ -529,6 +529,7 @@ function EpisodeRow(p: {
   return (
     <div
       ref={ref}
+      tabIndex={-1}
       role="button"
       aria-label={episodeHeading(item)}
       className={"episode" + (p.current ? " current" : "") + (focused ? " focused" : "")}

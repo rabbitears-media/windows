@@ -97,7 +97,7 @@ function LinkView(p: {
             <span className="step-number">3</span>
             <span>Enter this code</span>
           </div>
-          <div className="code" aria-label={code && `Code ${code.join("")}`}>
+          <div className="code" role="status" aria-label={code && `Code ${code.join("")}`}>
             {code && <span data-testid="link-code">{code[0]}</span>}
             {code?.[1] && (
               <>
