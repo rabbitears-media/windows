@@ -457,11 +457,6 @@
 
 .detail .strip-title,
 .detail .strip-list {
-  padding-left: 0;
-  padding-right: 0;
-}
-
-.detail .strip-list {
   margin: 0 calc(-1 * var(--gutter));
   padding-left: var(--gutter);
   padding-right: var(--gutter);
