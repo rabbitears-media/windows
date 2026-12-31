@@ -9,7 +9,7 @@ import { LibraryPage } from "../src/desktop/screens/library";
 import { SearchPage } from "../src/desktop/screens/search";
 import type { AppModel } from "../src/shared/app/model";
 import { ModelProvider } from "../src/shared/ui/model-context";
-import { PROFILE, browsing, item, notFound, page, state } from "./support";
+import { PROFILE, browsing, item, json, notFound, page, state } from "./support";
 
 const STATES = `/profiles/${PROFILE}/watch-state`;
 
@@ -424,6 +424,23 @@ describe("DetailPage playability", () => {
       "display",
       "network",
     ]);
+  });
+
+  it("draws the page without the verdict when the server can't give one, reporting it", async () => {
+    const movie = item("movie", { parsedTitle: "Sprite Fright" });
+    const { model } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([]),
+      [`POST /items/${movie.id}/playability`]: () => json({ message: "boom" }, 500),
+    });
+    show(model, <DetailPage params={{ id: movie.id }} />);
+    await screen.findByRole("button", { name: "Play" });
+    await waitFor(() =>
+      expect(model.reporter.recent.map((r) => r.context)).toContain("detail.playability"),
+    );
+    expect(screen.queryByText(/on this device/)).toBeNull();
   });
 });
 

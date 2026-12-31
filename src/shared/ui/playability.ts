@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { deviceSnapshot } from "../player/capabilities";
 import { useModel } from "./model-context";
 
-/** The verdict for the title; none until the server says, or when it cannot. */
+/** The verdict for the title; none until the server says, or when it cannot, which is reported. */
 export function usePlayability(itemId: string) {
   const model = useModel();
   const [verdict, setVerdict] = useState<Schemas["Verdict"]>();
@@ -15,7 +15,7 @@ export function usePlayability(itemId: string) {
         ok(model.api.POST("/items/{itemId}/playability", { params: { path: { itemId } }, body })),
       )
       .then((p) => live && setVerdict(p.verdict))
-      .catch(() => {});
+      .catch((e) => model.fail("detail.playability", e));
     return () => {
       live = false;
     };
