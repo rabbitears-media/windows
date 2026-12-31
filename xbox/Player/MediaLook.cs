@@ -23,6 +23,11 @@ public static class MediaLook
 
     public static int YouTubeTabIndex(YouTubeTab tab) => (int)tab;
 
+    /// <summary>Shown while the tab at index is the one picked.</summary>
+    public static Visibility OnMusicTab(MusicTab tab, int index) => (int)tab == index ? Visibility.Visible : Visibility.Collapsed;
+
+    public static Visibility OnYouTubeTab(YouTubeTab tab, int index) => (int)tab == index ? Visibility.Visible : Visibility.Collapsed;
+
     /// <summary>The quality pill's words: "Adjusting…" while a change is under way.</summary>
     public static string Pill(bool adjusting, string pill) => adjusting ? "Adjusting…" : pill;
 
