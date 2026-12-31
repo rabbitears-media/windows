@@ -672,6 +672,8 @@ option {
 
 .shortcuts {
   width: 380px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
 }
 
 .shortcuts h2 {

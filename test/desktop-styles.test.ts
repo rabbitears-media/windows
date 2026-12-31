@@ -65,6 +65,14 @@ describe("the player's track menus", () => {
   });
 });
 
+describe("the Keyboard shortcuts sheet", () => {
+  it("caps its height to the window and scrolls, so Done stays reachable at the minimum size", () => {
+    const sheet = rules.find((r) => r.selectors.includes(".shortcuts"));
+    expect(sheet?.body).toMatch(/max-height:\s*calc\(100vh - \d+px\);/);
+    expect(sheet?.body).toMatch(/overflow-y:\s*auto;/);
+  });
+});
+
 describe("the toolbar Search field", () => {
   it("draws its focus ring after the rule that clears the input outline", () => {
     const theme = readFileSync("src/desktop/theme.css", "utf8");
