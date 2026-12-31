@@ -382,6 +382,28 @@ describe("Shell's sections", () => {
     await waitFor(() => expect(requests().slice(before)).toEqual([`GET ${STATES}/${movie.id}`]));
   });
 
+  it("follow the server's libraries on Ctrl+R", async () => {
+    let kinds = ["movies"];
+    const { model } = await browsing({
+      "GET /libraries": () => ({ items: kinds.map((kind) => ({ id: kind, kind, name: kind })) }),
+      [`GET ${HOME}`]: { rows: [] },
+      "GET /items": { items: [] },
+      [`GET ${STATES}`]: { items: [] },
+    });
+    render(
+      <ModelProvider model={model}>
+        <Shell />
+      </ModelProvider>,
+    );
+    const sidebar = screen.getByRole("navigation", { name: "Sections" });
+    await waitFor(() => expect(sidebar.textContent).toContain("Movies"));
+    expect(sidebar.textContent).not.toContain("TV");
+    kinds = ["tv"];
+    await key("r", { ctrlKey: true });
+    await waitFor(() => expect(sidebar.textContent).toContain("TV"));
+    expect(sidebar.textContent).not.toContain("Movies");
+  });
+
   it("draw only the section shown anew on Ctrl+R", async () => {
     const { to } = await sections();
     await key("1", { ctrlKey: true });

@@ -51,6 +51,8 @@ export function Shell() {
     [],
   );
   const [kinds, setKinds] = useState<Set<string>>();
+  // Ctrl+R reads the libraries again, so a library added or removed on the server shows.
+  const [librariesRead, setLibrariesRead] = useState(0);
   // Per section, so Ctrl+R draws only the one shown anew.
   const [revisions, setRevisions] = useState<Record<string, number>>({});
   const [visited, setVisited] = useState<string[]>([]);
@@ -68,7 +70,7 @@ export function Shell() {
     return () => {
       live = false;
     };
-  }, [model]);
+  }, [model, librariesRead]);
   const sections = SECTIONS.filter((s) => !s.library || kinds?.has(s.library));
   const shown = sections.find((s) => s.key === section) ?? sections[0];
   // Home holds one read and goes unkept, so each visit shows what changed elsewhere.
@@ -138,6 +140,7 @@ export function Shell() {
           field.current?.focus();
           return field.current?.select();
         case "refresh": {
+          setLibrariesRead((n) => n + 1);
           // The page shown is drawn anew; those under it are kept.
           if (!depth) return setRevisions((r) => ({ ...r, [shown]: (r[shown] ?? 0) + 1 }));
           const key = ++pushes;
