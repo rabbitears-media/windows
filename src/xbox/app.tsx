@@ -17,7 +17,7 @@ export function App() {
   const phase = model.phase;
   switch (phase.kind) {
     case "starting":
-      return null;
+      return <div className="message">Loading…</div>;
     case "server":
       return <ServerScreen />;
     case "unencrypted":

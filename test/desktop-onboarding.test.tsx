@@ -10,9 +10,9 @@ import { fakeServer, json, type Answer } from "./support";
 function app(
   routes: Record<string, Answer> = {},
   held: Promise<void> | ((req: Request) => Promise<void>) = Promise.resolve(),
+  kept = new Map<string, string>(),
 ) {
   const server = fakeServer(routes);
-  const kept = new Map<string, string>();
   const model = new AppModel({
     storage: { get: (k) => kept.get(k), set: (k, v) => (v ? kept.set(k, v) : kept.delete(k)) },
     reporter: new Reporter(),
@@ -27,6 +27,30 @@ function app(
   );
   return { model, ...server };
 }
+
+describe("launching with a kept sign-in", () => {
+  it("says Loading… until the server answers, and no longer", async () => {
+    let answer!: () => void;
+    const answered = new Promise<void>((r) => (answer = r));
+    const { model } = app(
+      {
+        "GET /me": {
+          profiles: [{ id: "0190a000-0000-7000-8000-00000000000a", name: "Avery", hasPin: true }],
+        },
+      },
+      answered,
+      new Map([
+        ["server", "http://s"],
+        ["token", "t"],
+      ]),
+    );
+    expect(model.phase.kind).toBe("starting");
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    await act(async () => answer());
+    await waitFor(() => expect(model.phase.kind).not.toBe("starting"));
+    expect(screen.queryByText("Loading…")).toBeNull();
+  });
+});
 
 describe("signing in", () => {
   it("keeps the email and password typed while the server was checked", async () => {

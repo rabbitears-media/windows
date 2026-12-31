@@ -5,6 +5,7 @@ import { useModel } from "../shared/ui/model-context";
 import { HouseholdView, MismatchView, SignInView, UnencryptedView } from "./screens/sign-in";
 import { WhoView } from "./screens/who";
 import { Shell } from "./shell";
+import { Message } from "./ui";
 
 export function App() {
   const model = useModel();
@@ -34,7 +35,7 @@ function screen(model: AppModel) {
   const phase = model.phase;
   switch (phase.kind) {
     case "starting":
-      return null;
+      return <Message text="Loading…" />;
     case "server":
       return <SignInView />;
     case "unencrypted":

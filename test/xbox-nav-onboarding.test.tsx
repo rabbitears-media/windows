@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AppModel } from "../src/shared/app/model";
 import type { Found } from "../src/shared/app/server";
 import type { WebView } from "../src/shared/platform/host";
+import { App } from "../src/xbox/app";
 import { dispatch, useCommands } from "../src/xbox/nav";
 import { HouseholdScreen } from "../src/xbox/screens/household";
 import { ServerScreen, UnencryptedScreen } from "../src/xbox/screens/server";
@@ -24,7 +25,11 @@ const HOUSEHOLDS = [
   { id: "0190a000-0000-7000-8000-0000000000b2", name: "Blake" },
 ];
 
-function app(routes: Record<string, Answer> = {}) {
+function app(
+  routes: Record<string, Answer> = {},
+  held: Promise<void> = Promise.resolve(),
+  kept = new Map<string, string>(),
+) {
   const server = fakeServer({
     "POST /device-links": {
       id: "l1",
@@ -36,11 +41,10 @@ function app(routes: Record<string, Answer> = {}) {
     "POST /auth/sign-out": null,
     ...routes,
   });
-  const kept = new Map<string, string>();
   const model = new AppModel({
     storage: { get: (k) => kept.get(k), set: (k, v) => (v ? kept.set(k, v) : kept.delete(k)) },
     reporter: new Reporter(),
-    fetch: server.fetch,
+    fetch: (req) => held.then(() => server.fetch(req)),
     deviceModel: "Xbox",
     client: "xbox",
   });
@@ -87,6 +91,27 @@ beforeEach(() => {
 
 afterEach(() => {
   delete global.chrome;
+});
+
+describe("launching with a kept sign-in", () => {
+  it("says Loading… until the server answers, and no longer", async () => {
+    let answer!: () => void;
+    const answered = new Promise<void>((r) => (answer = r));
+    const { model } = app(
+      { "GET /me": { profiles: [AVERY], account: { name: "Avery" } } },
+      answered,
+      new Map([
+        ["server", "http://s"],
+        ["token", "t"],
+      ]),
+    );
+    renderScreen(model, <App />);
+    expect(model.phase.kind).toBe("starting");
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    await act(async () => answer());
+    await waitFor(() => expect(model.phase.kind).not.toBe("starting"));
+    expect(screen.queryByText("Loading…")).toBeNull();
+  });
 });
 
 describe("Back on the first screen of a flow", () => {
