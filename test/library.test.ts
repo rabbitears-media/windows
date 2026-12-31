@@ -6,6 +6,8 @@ import { caption, grid, loadTitles, patch, reread, type Title } from "../src/sha
 import { LibraryScreen } from "../src/xbox/screens/library";
 import { PROFILE, browsing, fakeServer, item, json, page, renderScreen, state } from "./support";
 
+const none = () => {};
+
 describe("loadTitles", () => {
   it("lists movies with their own watch states", async () => {
     const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 100 };
@@ -19,7 +21,7 @@ describe("loadTitles", () => {
         state(watched.id, { watched: true, lastPlayedAt: "2026-02-01T00:00:00Z" }),
       ]),
     });
-    const [a, b, c] = await loadTitles(s.ctx, "movie");
+    const [a, b, c] = await loadTitles(s.ctx, "movie", none);
     expect(s.to("/items")[0].query.get("kind")).toBe("movie");
     expect(s.to(`/profiles/${PROFILE}/watch-state`)[0].query.has("parentId")).toBe(false);
     expect(s.to(`/profiles/${PROFILE}/show-progress`)).toHaveLength(0);
@@ -36,7 +38,7 @@ describe("loadTitles", () => {
       "GET /items": page([movie, item("hologram" as "movie")]),
       [`GET /profiles/${PROFILE}/watch-state`]: page([]),
     });
-    expect((await loadTitles(s.ctx, "movie")).map((t) => t.id)).toEqual([movie.id]);
+    expect((await loadTitles(s.ctx, "movie", none)).map((t) => t.id)).toEqual([movie.id]);
   });
 
   it("lists shows by their progress, leaving one it omits unmarked", async () => {
@@ -48,11 +50,31 @@ describe("loadTitles", () => {
         { showId: begun.id, seasons: 2, episodes: 10, unwatched: 7, inProgress: true },
       ]),
     });
-    const [a, b] = await loadTitles(s.ctx, "show");
+    const [a, b] = await loadTitles(s.ctx, "show", none);
     expect(s.to("/items")[0].query.get("kind")).toBe("show");
     expect(s.to(`/profiles/${PROFILE}/watch-state`)).toHaveLength(0);
     expect(a).toMatchObject({ step: 30, unwatched: 7, line: "2 seasons" });
     expect(b).toMatchObject({ step: 100, unwatched: 0 });
+  });
+
+  it("lists the titles unmarked, kept under Unwatched, and reports when their marks can't be read", async () => {
+    const movie = item("movie");
+    const show = item("show");
+    const s = fakeServer({
+      "GET /items": (c) => page([c.query.get("kind") === "show" ? show : movie]),
+      [`GET /profiles/${PROFILE}/watch-state`]: () => json({ message: "boom" }, 500),
+      [`GET /profiles/${PROFILE}/show-progress`]: () => json({ message: "boom" }, 503),
+    });
+    const report = vi.fn();
+    const [a] = await loadTitles(s.ctx, "movie", report);
+    const [b] = await loadTitles(s.ctx, "show", report);
+    expect(a).toMatchObject({ id: movie.id, step: 100, unwatched: 1 });
+    expect(b).toMatchObject({ id: show.id, step: 100, unwatched: 1, line: "" });
+    expect([a.progress, a.lastPlayedAt, b.lastPlayedAt]).toEqual([undefined, undefined, undefined]);
+    expect(report.mock.calls).toEqual([
+      ["library.marks", expect.objectContaining({ status: 500 })],
+      ["library.marks", expect.objectContaining({ status: 503 })],
+    ]);
   });
 });
 
@@ -69,7 +91,7 @@ describe("reread", () => {
       [`GET ${STATES}`]: page([]),
       [`GET ${STATES}/${begun.id}`]: state(begun.id, { positionMs: 50 * 60000 }),
     });
-    const titles = await loadTitles(s.ctx, "movie");
+    const titles = await loadTitles(s.ctx, "movie", none);
     s.calls.length = 0;
     const fresh = await reread(s.ctx, titles, [{ id: begun.id }, { id: "elsewhere" }]);
     expect(s.calls.map((c) => c.path)).toEqual([`${STATES}/${begun.id}`]);
@@ -87,7 +109,7 @@ describe("reread", () => {
       [`GET ${PROGRESS}`]: page([]),
       [`GET ${PROGRESS}/${watched.id}`]: done,
     });
-    const titles = await loadTitles(s.ctx, "show");
+    const titles = await loadTitles(s.ctx, "show", none);
     expect(titles[0]).toMatchObject({ step: 100, unwatched: 0 });
     s.calls.length = 0;
     const [fresh] = await reread(s.ctx, titles, [{ id: "an-episode", showId: watched.id }]);

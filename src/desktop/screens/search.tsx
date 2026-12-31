@@ -23,7 +23,7 @@ export function SearchPage({ params }: { params: Params }) {
     if (!q) return;
     let live = true;
     const wait = setTimeout(() => {
-      search(model.viewer, q)
+      search(model.viewer, q, (c, e) => model.fail(c, e))
         .then((hits) => live && setFound({ q, hits }))
         .catch((e) => {
           model.fail("search", e);

@@ -27,7 +27,7 @@ export function LibraryPage({ params }: { params: Params }) {
     failed,
     reload,
     set,
-  } = useLoad("library.load", () => loadTitles(model.viewer, kind));
+  } = useLoad("library.load", () => loadTitles(model.viewer, kind, (c, e) => model.fail(c, e)));
   useEffect(() => reload(), [reload]);
   useChanges((changes) => {
     if (!titles) return;

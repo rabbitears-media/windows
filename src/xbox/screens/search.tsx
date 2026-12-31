@@ -47,7 +47,7 @@ export function SearchScreen(_: { params: Params }) {
     if (!q) return;
     let live = true;
     const timer = setTimeout(() => {
-      search(model.viewer, q)
+      search(model.viewer, q, (c, e) => model.fail(c, e))
         .then((hits) => {
           if (!live) return;
           setAnswer({ q, hits });

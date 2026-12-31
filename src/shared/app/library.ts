@@ -62,12 +62,25 @@ export const yearOf = (i: Schemas["Item"]) =>
     ? Number(i.metadata!.releaseDate!.slice(0, 4))
     : undefined);
 
-/** The movies or shows the profile sees, each with its watch state's or its show progress's step. */
-export async function loadTitles(ctx: ViewerCtx, kind: ItemKind): Promise<Title[]> {
+/**
+ * The movies or shows the profile sees, each with its watch state's or its
+ * show progress's step; marks that can't be read are reported and left off.
+ */
+export async function loadTitles(
+  ctx: ViewerCtx,
+  kind: ItemKind,
+  report: (context: string, e: unknown) => void,
+): Promise<Title[]> {
+  // null: the marks couldn't be read.
+  const marks = <T>(read: Promise<T>) =>
+    read.catch((e) => {
+      report("library.marks", e);
+      return null;
+    });
   const [listed, states, progress] = await Promise.all([
     items(ctx.api, { kind }),
-    kind === "movie" ? watchStates(ctx) : undefined,
-    kind === "show" ? showProgress(ctx) : undefined,
+    kind === "movie" ? marks(watchStates(ctx)) : undefined,
+    kind === "show" ? marks(showProgress(ctx)) : undefined,
   ]);
   // An item of a kind a newer server adds is left out.
   const all = listed.filter((i) => i.kind === kind);
@@ -86,16 +99,19 @@ export async function loadTitles(ctx: ViewerCtx, kind: ItemKind): Promise<Title[
     };
     if (kind === "show") {
       const p = progress?.get(i.id);
-      return { ...base, line: showSub(i, p?.seasons), ...showWatch(p) };
+      return { ...base, line: showSub(i, p?.seasons), ...(progress ? showWatch(p) : unread) };
     }
     return {
       ...base,
       line: join(runtime(minutes), year),
       minutes,
-      ...movieWatch(states?.get(i.id), minutes),
+      ...(states ? movieWatch(states.get(i.id), minutes) : unread),
     };
   });
 }
+
+/** A title whose watch mark couldn't be read: unmarked, and kept under Unwatched. */
+const unread = { unwatched: 1, step: 100 };
 
 /** What a show's tile shows of its progress; a show the progress omits, as a kid's an adult hides, is left unmarked. */
 const showWatch = (p: Schemas["ShowProgress"] | undefined) => ({

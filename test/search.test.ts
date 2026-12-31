@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createApi } from "@rabbit-ears/core";
 import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { UNAVAILABLE, queryOf, search } from "../src/shared/app/search";
 import { SearchScreen } from "../src/xbox/screens/search";
 import {
@@ -27,6 +27,8 @@ const empty = {
   channels: [],
   videos: [],
 };
+
+const none = () => {};
 
 const STATES = `/profiles/${PROFILE}/watch-state`;
 const PROGRESS = `/profiles/${PROFILE}/show-progress`;
@@ -67,7 +69,7 @@ describe("search", () => {
       },
     });
     const { ctx, seen } = overlapping(s);
-    const hits = await search(ctx, "spr");
+    const hits = await search(ctx, "spr", none);
     expect(s.to("/search")[0].query.get("q")).toBe("spr");
     expect(s.to("/search")[0].query.get("limit")).toBe("20");
     // Only the hits' own states, all asked for before any answers; never the profile's history.
@@ -98,7 +100,7 @@ describe("search", () => {
       "GET /search": { ...empty, movies: [movie, item("hologram" as "movie")] },
       [`GET ${STATES}/${movie.id}`]: notFound,
     });
-    expect((await search(s.ctx, "spr")).movies?.map((h) => h.id)).toEqual([movie.id]);
+    expect((await search(s.ctx, "spr", none)).movies?.map((h) => h.id)).toEqual([movie.id]);
   });
 
   it("leaves out sections with no match and leaves a show the progress omits unmarked", async () => {
@@ -108,7 +110,7 @@ describe("search", () => {
       [`GET ${PROGRESS}/${show.id}`]: notFound,
       [`GET ${PROGRESS}`]: page([]),
     });
-    const hits = await search(s.ctx, "x");
+    const hits = await search(s.ctx, "x", none);
     expect(Object.keys(hits)).toEqual(["tv"]);
     expect(hits.tv?.[0]).toMatchObject({ step: 100, line: "" });
     expect(s.calls.filter((c) => c.path.startsWith(STATES))).toHaveLength(0);
@@ -122,16 +124,30 @@ describe("search", () => {
         { showId: show.id, seasons: 2, episodes: 4, unwatched: 2, inProgress: false },
       ]),
     });
-    expect((await search(s.ctx, "x")).tv?.[0]).toMatchObject({ step: 50, line: "2 seasons" });
+    expect((await search(s.ctx, "x", none)).tv?.[0]).toMatchObject({ step: 50, line: "2 seasons" });
   });
 
-  it("fails as a whole when a hit's state can't be read", async () => {
+  it("draws a hit unmarked and reports when its mark can't be read", async () => {
     const movie = item("movie");
+    const read = item("movie");
+    const show = item("show");
     const s = fakeServer({
-      "GET /search": { ...empty, movies: [movie] },
+      "GET /search": { ...empty, movies: [movie, read], shows: [show] },
       [`GET ${STATES}/${movie.id}`]: () => json({ message: "boom" }, 500),
+      [`GET ${STATES}/${read.id}`]: notFound,
+      [`GET ${PROGRESS}/${show.id}`]: () => json({ message: "boom" }, 503),
     });
-    await expect(search(s.ctx, "x")).rejects.toMatchObject({ status: 500 });
+    const report = vi.fn();
+    const hits = await search(s.ctx, "x", report);
+    const [failed, unread] = hits.movies!;
+    expect(failed).toMatchObject({ id: movie.id });
+    expect([failed.step, failed.progress]).toEqual([undefined, undefined]);
+    expect(unread).toMatchObject({ id: read.id, step: 0 });
+    expect(hits.tv?.[0]).toMatchObject({ id: show.id, step: 100, line: "" });
+    expect(report.mock.calls).toEqual([
+      ["search.marks", expect.objectContaining({ status: 500 })],
+      ["search.marks", expect.objectContaining({ status: 503 })],
+    ]);
   });
 });
 

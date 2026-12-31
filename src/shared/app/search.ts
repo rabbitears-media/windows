@@ -50,8 +50,15 @@ export const queryOf = (text: string) => text.trim().slice(0, QUERY_MAX);
 const byId = async <T>(items: Item[], read: (id: string) => Promise<T>) =>
   new Map(await Promise.all(items.map(async (i) => [i.id, await read(i.id)] as const)));
 
-/** The matches of q with their marks; a section with none is left out. */
-export async function search(ctx: ViewerCtx, q: string): Promise<Hits> {
+/**
+ * The matches of q with their marks; a section with none is left out. A mark
+ * that can't be read is reported and left off its hit.
+ */
+export async function search(
+  ctx: ViewerCtx,
+  q: string,
+  report: (context: string, e: unknown) => void,
+): Promise<Hits> {
   const answer = await ok(ctx.api.GET("/search", { params: { query: { q, limit: LIMIT } } }));
   // A match of a kind a newer server adds is left out.
   const found = {
@@ -60,24 +67,30 @@ export async function search(ctx: ViewerCtx, q: string): Promise<Hits> {
     episodes: answer.episodes.filter((i) => i.kind === "episode"),
   };
   let every: Promise<Map<string, Schemas["ShowProgress"]>> | undefined;
+  // null: the mark couldn't be read.
+  const unread = (e: unknown) => {
+    report("search.marks", e);
+    return null;
+  };
   const progressOf = (showId: string) =>
-    showProgressFor(ctx, showId, () => (every ??= showProgress(ctx)));
+    showProgressFor(ctx, showId, () => (every ??= showProgress(ctx))).catch(unread);
   const [states, progress] = await Promise.all([
-    byId([...found.movies, ...found.episodes], (id) => watchState(ctx, id)),
+    byId([...found.movies, ...found.episodes], (id) => watchState(ctx, id).catch(unread)),
     byId(found.shows, progressOf),
   ]);
   const hit = (i: Item): Hit => {
     const base = { id: i.id, kind: i.kind, title: itemTitle(i), art: i.posterUrl };
     const minutes = i.metadata?.runtimeMinutes;
     if (i.kind === "show") {
-      const p = progress.get(i.id);
+      const p = progress.get(i.id) ?? undefined;
       return { ...base, line: showSub(i, p?.seasons), step: showStep(p) };
     }
+    const w = states.get(i.id);
     return {
       ...base,
       line:
         i.kind === "episode" ? episodeSubOut(i, i.showTitle) : join(runtime(minutes), yearOf(i)),
-      ...titleMarks(states.get(i.id), minutes),
+      ...(w !== null && titleMarks(w, minutes)),
     };
   };
   const hits: Hits = {

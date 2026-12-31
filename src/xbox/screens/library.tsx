@@ -46,7 +46,7 @@ export function LibraryScreen({ params }: { params: Params }) {
   const [menu, setMenu] = useState(false);
   const load = useCallback(
     () =>
-      loadTitles(model.viewer, kind)
+      loadTitles(model.viewer, kind, (c, e) => model.fail(c, e))
         .then((t) => {
           setTitles(t);
           setFailed(false);

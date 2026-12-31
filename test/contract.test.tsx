@@ -73,6 +73,11 @@ function unknownKinds(value: unknown, ids = new Set<string>()): Set<string> {
   return ids;
 }
 
+/** A reporter that fails the read: no recorded answer may leave a mark unread. */
+const raise = (_: string, e: unknown) => {
+  throw e;
+};
+
 /** A model whose device is signed in to the set's server, as a launch finds it. */
 function kept(set: string, fetch = transport(set)) {
   const store = new Map([
@@ -136,12 +141,12 @@ describe.each(SETS)("the %s server's answers", (set) => {
 
   it("read the Movies tab, and the TV tab without the movies listed for it", async () => {
     const model = await browsing(set);
-    const movies = await loadTitles(model.viewer, "movie");
+    const movies = await loadTitles(model.viewer, "movie", raise);
     expect(movies.length).toBeGreaterThan(0);
     for (const t of movies) expect(typeof t.title).toBe("string");
     known(movies.map((t) => t.id));
     // The recording holds one listing, of a library of movies, which it answers for either tab.
-    expect(await loadTitles(model.viewer, "show")).toEqual([]);
+    expect(await loadTitles(model.viewer, "show", raise)).toEqual([]);
   });
 
   it("read a movie's page, a show's with its seasons, progress and episodes, and one not found", async () => {
@@ -163,7 +168,7 @@ describe.each(SETS)("the %s server's answers", (set) => {
 
   it("read Search's matches", async () => {
     const q = path("search.json").searchParams.get("q")!;
-    const hits = await search((await browsing(set)).viewer, q);
+    const hits = await search((await browsing(set)).viewer, q, raise);
     expect(Object.values(hits).flat().length).toBeGreaterThan(0);
     known(Object.values(hits).flatMap((h) => h.map((x) => x.id)));
   });

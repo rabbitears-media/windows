@@ -138,8 +138,8 @@ describe("entries", () => {
       [`GET /profiles/${PROFILE}/watch-state/${movie.id}`]: w,
       "GET /search": { ...noMatches, movies: [movie] },
     });
-    const [listed] = await loadTitles(s.ctx, "movie");
-    const hits = await search(s.ctx, "q");
+    const [listed] = await loadTitles(s.ctx, "movie", () => {});
+    const hits = await search(s.ctx, "q", () => {});
     expect(listed.step).toBe(25);
     expect(hits.movies![0].step).toBe(25);
     const e = { item: movie, watchState: w };
