@@ -1,28 +1,555 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using RabbitEars.Api.Models;
+using RabbitEars.Core.Live;
+using RabbitEars.Core.Server;
 
 namespace RabbitEars.Core.Session;
 
-/// <summary>Where the app is, from launch to sign-out; each app shows one root screen per phase.</summary>
+/// <summary>Where the app is, from launch to sign-out; each app shows one root page per phase.</summary>
 public enum Phase
 {
+    /// <summary>A launch is reading the stored session.</summary>
     Starting,
+
+    /// <summary>Asks for the server's address: <see cref="AppSession.Server"/>.</summary>
     Server,
+
+    /// <summary>A local server answered only over plain http: <see cref="AppSession.Server"/>'s warning, until the person agrees or goes back.</summary>
+    Unencrypted,
+
+    /// <summary>Email and password: <see cref="AppSession.SignIn"/>.</summary>
+    SignIn,
+
+    /// <summary>An invite code, on the desktop: <see cref="AppSession.Join"/>.</summary>
+    Join,
+
+    /// <summary>The Xbox's TV link code: <see cref="AppSession.Link"/>.</summary>
+    Link,
+
+    /// <summary>An adult in several households picks this device's: <see cref="AppSession.Household"/>.</summary>
+    Household,
+
+    /// <summary>Who's watching: <see cref="AppSession.Who"/>.</summary>
+    Who,
+
+    /// <summary>A profile is browsing: <see cref="AppSession.SignedIn"/>.</summary>
     Ready,
+
+    /// <summary>The server answered with what this build can't use: <see cref="AppSession.Mismatch"/>.</summary>
+    Mismatched,
+
+    /// <summary>The stored server did not answer; the session is kept for Retry.</summary>
+    Unreachable,
 }
 
-/// <summary>The app from launch to sign-out: which server, the device's sign-in and the active profile.</summary>
-public sealed partial class AppSession(ClientInfo client, IAppStore store) : ObservableObject
+/// <summary>An adult's Remember profile and Skip PIN on this device, with the profile last picked here.</summary>
+public sealed record ProfileMemory(bool Remember, bool SkipPin, Guid? LastProfileId = null);
+
+/// <summary>
+/// The app from launch to sign-out, the one owner of the signed-in state: which server, the
+/// device's token, the household and the active profile. Pages bind the view model of the current
+/// <see cref="Phase"/>; the app calls <see cref="LaunchAsync"/> once and <see cref="SetForeground"/>
+/// as it is shown and hidden.
+/// </summary>
+public sealed partial class AppSession : ObservableObject
 {
+    private const string ServerSetting = "server";
+    private const string PinSetting = "server-pin";
+    private const string NameSetting = "server-name";
+    private const string TokenSecret = "token";
+    private const string PlainSetting = "plain-http-servers";
+
+    private readonly HttpMessageHandler? transport;
+    private ServerConnection? connection;
+    private LiveEvents? live;
+    private Me? me;
+    private ServerFeatures features = ServerFeatures.None;
+    private Guid? browsing;
+    private Task locking = Task.CompletedTask;
+    private bool foreground = true;
+
+    /// <param name="transport">The network, which tests replace; by default each connection's own.</param>
+    public AppSession(ClientInfo client, IAppStore store, HttpMessageHandler? transport = null, TimeProvider? time = null)
+    {
+        Client = client;
+        Store = store;
+        this.transport = transport;
+        Time = time ?? TimeProvider.System;
+        Reporter = new ErrorReporter(client.AppVersion, Time);
+        DeviceName = client.DeviceModel;
+        // A test's transport reaches no real network, so no handshake completes unless the test gives one.
+        Probe = transport is null ? global::RabbitEars.Core.Server.ServerKey.PresentedAsync : (_, _, _) => Task.FromException<string>(new IOException("No network."));
+        Discovery = transport is null ? new UdpDiscovery() : null;
+        Server = new ServerViewModel(this);
+    }
+
+    public ClientInfo Client { get; }
+
+    public IAppStore Store { get; }
+
+    public TimeProvider Time { get; }
+
+    public ErrorReporter Reporter { get; }
+
+    /// <summary>What the server's device list calls this device; the device model unless the app knows its name.</summary>
+    public string DeviceName { get; init; }
+
+    /// <summary>The TLS key a handshake at a host and port presents, for trust on first use.</summary>
+    internal Func<string, int, CancellationToken, Task<string>> Probe { get; init; }
+
+    /// <summary>Finds servers on the local network while the Server page shows; none under test.</summary>
+    public IServerDiscovery? Discovery { get; init; }
+
     [ObservableProperty]
     public partial Phase Phase { get; private set; }
 
-    public ClientInfo Client => client;
+    /// <summary>For the Server and Unencrypted phases; kept, with what was typed, for the whole session.</summary>
+    public ServerViewModel Server { get; }
 
-    public IAppStore Store => store;
+    [ObservableProperty]
+    public partial SignInViewModel? SignIn { get; private set; }
 
-    public Task LaunchAsync()
+    [ObservableProperty]
+    public partial JoinViewModel? Join { get; private set; }
+
+    [ObservableProperty]
+    public partial LinkViewModel? Link { get; private set; }
+
+    [ObservableProperty]
+    public partial HouseholdViewModel? Household { get; private set; }
+
+    [ObservableProperty]
+    public partial WhoViewModel? Who { get; private set; }
+
+    /// <summary>A new one each time a profile starts browsing; every screen behind sign-in takes it.</summary>
+    [ObservableProperty]
+    public partial SignedIn? SignedIn { get; private set; }
+
+    [ObservableProperty]
+    public partial VersionMismatch? Mismatch { get; private set; }
+
+    /// <summary>The name of the server signed in at or being signed in at, as it last said; "Rabbit Ears" until one has.</summary>
+    [ObservableProperty]
+    public partial string ServerName { get; private set; } = Words.ProductName;
+
+    /// <summary>The device's server connection while signed in, as for avatars at Who's watching.</summary>
+    public ServerConnection? Connection => connection;
+
+    /// <summary>
+    /// The signed-in adult's Remember profile and Skip PIN on this device; on by default on the
+    /// desktop, off on the Xbox, which always opens on Who's watching.
+    /// </summary>
+    public ProfileMemory Memory
     {
-        Phase = Phase.Server;
-        return Task.CompletedTask;
+        get
+        {
+            var blank = new ProfileMemory(Client.Name == ClientName.Windows, Client.Name == ClientName.Windows);
+            if (MemoryKey is not { } key || Store.Get(key)?.Split(' ') is not [var remember, var skip, var last]) return blank;
+            return new ProfileMemory(remember == "1", skip == "1", Guid.TryParse(last, out var id) ? id : null);
+        }
+        set
+        {
+            if (MemoryKey is not { } key) return;
+            Store.Set(key, $"{(value.Remember ? 1 : 0)} {(value.SkipPin ? 1 : 0)} {value.LastProfileId}");
+            OnPropertyChanged();
+        }
     }
+
+    // Account ids are per server; the authority survives a plain http session moving to TLS.
+    private string? MemoryKey => connection is { } c && me?.Account?.Id is { } id ? $"profile-memory {c.Endpoint.BaseUri.Authority} {id}" : null;
+
+    /// <summary>The household members to pick from: each with an id and a name, not invited nor removed.</summary>
+    internal IReadOnlyList<Account> Profiles =>
+        me?.Profiles?.Where(p => p.Id is not null && !string.IsNullOrEmpty(p.Name) && p.Pending != true && p.RevokedAt is null).ToList() ?? [];
+
+    internal Me? Me => me;
+
+    /// <summary>
+    /// Resumes the stored session, or asks for a server or a sign-in when there is none, it was
+    /// revoked, or its server is plain http the person has not agreed to. Retry runs it again.
+    /// </summary>
+    [RelayCommand]
+    public async Task LaunchAsync(CancellationToken cancel = default)
+    {
+        EndSession();
+        Mismatch = null;
+        Phase = Phase.Starting;
+        var endpoint = StoredEndpoint();
+        if (endpoint is null || !Secure(endpoint))
+        {
+            ShowServer();
+            return;
+        }
+        ServerName = Store.Get(NameSetting) ?? Words.ProductName;
+        if (Store.GetSecret(TokenSecret) is not { } token)
+        {
+            ShowSignIn(endpoint);
+            return;
+        }
+        var signedIn = Connect(endpoint, token);
+        var health = LearnAsync(endpoint, cancel);
+        Me? fresh;
+        try
+        {
+            fresh = await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
+        }
+        // Only the server's own code says it no longer knows the device; a proxy's 401 does not.
+        catch (ApiFailure f) when (f.SignedOut)
+        {
+            ForgetToken();
+            EndSession();
+            ShowSignIn(endpoint);
+            return;
+        }
+        catch (Exception e) when (!cancel.IsCancellationRequested)
+        {
+            EndSession();
+            Mismatch = await MismatchAsync(e, endpoint, cancel);
+            Phase = Mismatch is null ? Phase.Unreachable : Phase.Mismatched;
+            return;
+        }
+        features = new ServerFeatures((await health)?.Features);
+        await EnterAsync(fresh, launching: true, [], cancel);
+    }
+
+    /// <summary>The app came to the foreground or went to the background: live updates and polls run only in the foreground.</summary>
+    public void SetForeground(bool shown)
+    {
+        foreground = shown;
+        UpdateLifecycle();
+    }
+
+    /// <summary>Signs out here at once; telling the server waits on a server that may not answer. Keeps the server.</summary>
+    [RelayCommand]
+    public async Task SignOutAsync()
+    {
+        var signedIn = connection;
+        var endpoint = signedIn?.Endpoint ?? StoredEndpoint();
+        connection = null;
+        EndSession();
+        ForgetToken();
+        if (endpoint is not null && Secure(endpoint)) ShowSignIn(endpoint);
+        else ShowServer();
+        if (signedIn is null) return;
+        try
+        {
+            await Within(TimeSpan.FromSeconds(10), c => signedIn.Api.Auth.SignOut.PostAsync(cancellationToken: c), default);
+        }
+        catch (Exception)
+        {
+            // The token is forgotten here either way; the server drops it unused.
+        }
+        finally
+        {
+            signedIn.Dispose();
+        }
+    }
+
+    /// <summary>Holds this device at Who's watching for another profile to be picked.</summary>
+    [RelayCommand]
+    public void SwitchProfile()
+    {
+        if (me is null || connection is null) return;
+        ShowWho(null);
+    }
+
+    /// <summary>
+    /// A profile saved in Settings, as setProfilePreferences answered it: replaced in Me, which
+    /// every screen following <see cref="SignedIn.MeChanged"/> takes.
+    /// </summary>
+    internal void UpdateProfile(Account profile)
+    {
+        if (me is null || SignedIn is not { } signedIn) return;
+        var at = me.Profiles?.FindIndex(p => p.Id == profile.Id) ?? -1;
+        if (at >= 0) me.Profiles![at] = profile;
+        if (me.Account?.Id == profile.Id) me.Account = profile;
+        signedIn.Me = me;
+    }
+
+    /// <summary>Switches the server's active profile on this device and starts browsing as it; the server checks the PIN.</summary>
+    internal async Task ChooseAsync(Account profile, string? pin, CancellationToken cancel)
+    {
+        var signedIn = connection ?? throw new InvalidOperationException("Not signed in.");
+        var id = profile.Id!.Value;
+        // Who's watching shows before its lock is answered; a lock the server took after this unlock would undo it.
+        await locking;
+        await signedIn.Api.Profiles[id].Unlock.PostAsync(new UnlockRequest { Pin = pin }, cancellationToken: cancel);
+        if (signedIn != connection || me is null) return;
+        me.ActiveProfileId = id;
+        me.Locked = false;
+        Memory = Memory with { LastProfileId = id };
+        ShowReady();
+    }
+
+    /// <summary>Puts this device in a household; the first of them, the adult's own, is where it starts.</summary>
+    internal async Task ChooseHouseholdAsync(Guid id, bool own, CancellationToken cancel)
+    {
+        var signedIn = connection ?? throw new InvalidOperationException("Not signed in.");
+        if (!own)
+        {
+            await signedIn.Api.Me.Household.PutAsync(new DeviceHouseholdInput { HouseholdId = id }, cancellationToken: cancel);
+            var fresh = await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
+            if (signedIn != connection) return;
+            if (Readable(fresh) is null) throw new Shown("The server’s answer couldn’t be read. Try again.");
+            me = fresh;
+        }
+        ShowWho(null);
+    }
+
+    /// <summary>A launch, unlike a sign-in, may continue as the remembered profile.</summary>
+    private async Task EnterAsync(Me? fresh, bool launching, IReadOnlyList<HouseholdChoice> households, CancellationToken cancel)
+    {
+        if (Readable(fresh) is not { } readable)
+        {
+            var endpoint = connection!.Endpoint;
+            EndSession();
+            Mismatch = VersionMismatch.For(endpoint.Display, Known(endpoint)?.Version);
+            Phase = Phase.Mismatched;
+            return;
+        }
+        me = readable;
+        KeepKey();
+        var choices = households.Where(h => h.Id is not null).ToList();
+        if (choices.Count > 1)
+        {
+            Household = new HouseholdViewModel(this, choices);
+            Phase = Phase.Household;
+            return;
+        }
+        if (launching && await ResumeAsync(cancel)) return;
+        ShowWho(pinPrompt);
+    }
+
+    private Account? pinPrompt;
+
+    /// <summary>
+    /// Browses as the profile last picked here when this adult remembers it. A PIN is skipped only
+    /// while the server still has that profile unlocked on this device; otherwise Who's watching asks for it.
+    /// </summary>
+    private async Task<bool> ResumeAsync(CancellationToken cancel)
+    {
+        pinPrompt = null;
+        var memory = Memory;
+        if (!memory.Remember || Profiles.FirstOrDefault(p => p.Id == memory.LastProfileId) is not { } profile) return false;
+        var hasPin = profile.HasPin == true;
+        if (hasPin && !memory.SkipPin)
+        {
+            pinPrompt = profile;
+            return false;
+        }
+        if (me!.Locked != true && me.ActiveProfileId == profile.Id)
+        {
+            ShowReady();
+            return true;
+        }
+        if (hasPin)
+        {
+            pinPrompt = profile;
+            return false;
+        }
+        try
+        {
+            await ChooseAsync(profile, null, cancel);
+            return Phase == Phase.Ready;
+        }
+        catch (Exception e) when (!cancel.IsCancellationRequested)
+        {
+            if (e is not (ApiFailure or HttpRequestException or TimeoutException)) Reporter.Report("launch", e);
+            return false;
+        }
+    }
+
+    /// <summary>A Me this build can work with: an account and at least one profile it can read. Profiles left out are reported.</summary>
+    private Me? Readable(Me? fresh)
+    {
+        if (fresh?.Account?.Id is null) return null;
+        var unread = fresh.Profiles?.Count(p => p.Id is null || string.IsNullOrEmpty(p.Name)) ?? 0;
+        if (unread > 0) Reporter.Report("getMe", $"{unread} profile(s) had no id or name.");
+        return fresh.Profiles?.Any(p => p.Id is not null && !string.IsNullOrEmpty(p.Name)) == true ? fresh : null;
+    }
+
+    internal void ShowServer(string? address = null)
+    {
+        Server.Address = address ?? StoredEndpoint()?.Display ?? Server.Address;
+        Phase = Phase.Server;
+    }
+
+    internal void ShowUnencrypted() => Phase = Phase.Unencrypted;
+
+    /// <summary>The sign-in for a checked server: the TV link code on the Xbox, email and password on the desktop.</summary>
+    internal void ShowSignIn(ServerEndpoint endpoint)
+    {
+        if (Client.Name == ClientName.Xbox) ShowLink(endpoint);
+        else ShowPassword(endpoint);
+    }
+
+    internal void ShowPassword(ServerEndpoint endpoint)
+    {
+        SignIn = new SignInViewModel(this, endpoint);
+        _ = SignIn.LearnAsync();
+        Phase = Phase.SignIn;
+    }
+
+    internal void ShowLink(ServerEndpoint endpoint)
+    {
+        Link?.Stop();
+        Link = new LinkViewModel(this, endpoint);
+        Phase = Phase.Link;
+        // Already at Link, as after Change server, the new one starts here.
+        UpdateLifecycle();
+    }
+
+    internal void ShowJoin(ServerEndpoint endpoint, string? code)
+    {
+        Join = new JoinViewModel(this, endpoint, code);
+        Phase = Phase.Join;
+        if (code is not null) _ = Join.LookUpCommand.ExecuteAsync(null);
+    }
+
+    private void ShowWho(Account? prompt)
+    {
+        pinPrompt = null;
+        SignedIn = null;
+        Who = new WhoViewModel(this, prompt);
+        Phase = Phase.Who;
+        if (me?.Locked != true) locking = LockAsync();
+    }
+
+    /// <summary>Holds this device at Who's watching on the server; a server that does not answer leaves it as it was.</summary>
+    private async Task LockAsync()
+    {
+        if (connection is not { } signedIn) return;
+        try
+        {
+            await Within(TimeSpan.FromSeconds(10), c => signedIn.Api.Me.Lock.PostAsync(cancellationToken: c), default);
+            if (signedIn == connection && me is not null) me.Locked = true;
+        }
+        catch (Exception)
+        {
+            // The unlock that follows makes the server's active profile the one picked either way.
+        }
+    }
+
+    private void ShowReady()
+    {
+        var id = me!.ActiveProfileId;
+        if (browsing != id) live!.Reset();
+        browsing = id;
+        SignedIn = new SignedIn
+        {
+            Server = connection!,
+            Features = features,
+            Me = me,
+            Live = live!,
+            Navigator = new Navigator(),
+            Store = Store,
+            Time = Time,
+            Reporter = Reporter,
+        };
+        Who = null;
+        Household = null;
+        Phase = Phase.Ready;
+    }
+
+    private ServerConnection Connect(ServerEndpoint endpoint, string token)
+    {
+        var signedIn = new ServerConnection(endpoint, Client, token, transport);
+        signedIn.Refused += failure => Refused(signedIn, failure);
+        connection = signedIn;
+        live = new LiveEvents(signedIn.Api, Time);
+        live.On(EventKind.Household, e => _ = RereadAsync());
+        return signedIn;
+    }
+
+    /// <summary>The server's word on a request made while signed in: a sign-out, a lock elsewhere, or this build too old.</summary>
+    private void Refused(ServerConnection from, ApiFailure failure)
+    {
+        if (from != connection || Phase is not (Phase.Household or Phase.Who or Phase.Ready)) return;
+        if (failure.SignedOut)
+        {
+            ForgetToken();
+            EndSession();
+            ShowSignIn(from.Endpoint);
+        }
+        else if (failure.ClientTooOld)
+        {
+            Mismatch = VersionMismatch.ClientBehind(from.Endpoint.Display);
+            Phase = Phase.Mismatched;
+        }
+        else if (failure.DeviceLocked && Phase != Phase.Who && me is not null)
+        {
+            me.Locked = true;
+            ShowWho(null);
+        }
+    }
+
+    /// <summary>
+    /// A household live event: Me read again. The profile browsing goes on with it while the server
+    /// still has it active and unlocked here; otherwise Who's watching shows.
+    /// </summary>
+    private async Task RereadAsync()
+    {
+        if (Phase != Phase.Ready || connection is not { } signedIn) return;
+        Me? fresh;
+        try
+        {
+            fresh = await signedIn.Api.Me.GetAsync();
+        }
+        catch (Exception)
+        {
+            // A refusal is handled as it is raised; anything else keeps what is shown.
+            return;
+        }
+        if (signedIn != connection || Phase != Phase.Ready || Readable(fresh) is not { } readable) return;
+        me = readable;
+        // A plain http session moves to TLS at the next launch, not under the screens showing.
+        KeepKey();
+        if (readable.Locked == true || readable.ActiveProfileId != browsing || Profiles.All(p => p.Id != browsing))
+        {
+            ShowWho(null);
+            return;
+        }
+        SignedIn!.Me = readable;
+    }
+
+    private void UpdateLifecycle()
+    {
+        if (Phase == Phase.Ready && foreground) live?.Start();
+        else live?.Stop();
+        if (Phase == Phase.Link && foreground) Link?.Start();
+        else Link?.Stop();
+        if (Phase == Phase.Server && foreground) Server.StartBrowsing();
+        else Server.StopBrowsing();
+        // A report waits for a profile to act as.
+        if (Phase == Phase.Ready && connection is { } signedIn) Reporter.Connect(signedIn.Api);
+        else Reporter.Disconnect();
+    }
+
+    partial void OnPhaseChanged(Phase value) => UpdateLifecycle();
+
+    /// <summary>Drops the signed-in state here; the stored server and token stay unless forgotten.</summary>
+    private void EndSession()
+    {
+        live?.Reset();
+        live = null;
+        connection?.Dispose();
+        connection = null;
+        me = null;
+        browsing = null;
+        pinPrompt = null;
+        locking = Task.CompletedTask;
+        features = ServerFeatures.None;
+        SignedIn = null;
+        Who = null;
+        Household = null;
+        Reporter.Disconnect();
+    }
+
+    private void ForgetToken() => Store.SetSecret(TokenSecret, null);
+
+    private ServerEndpoint? StoredEndpoint() =>
+        Uri.TryCreate(Store.Get(ServerSetting), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            ? new ServerEndpoint(uri, Store.Get(PinSetting))
+            : null;
 }
