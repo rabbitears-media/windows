@@ -280,6 +280,24 @@ body,
   object-fit: cover;
 }
 
+.avatar-wrap {
+  position: relative;
+}
+
+.lock-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ground);
+  color: var(--accent);
+}
+
 .profile.focused .avatar {
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
 }

@@ -167,10 +167,11 @@ describe("Back on a later onboarding screen goes one step back", () => {
 
 describe("a wrong PIN", () => {
   async function enter(answer: Answer) {
-    const { model } = await signedIn({ [`POST /profiles/${AVERY.id}/unlock`]: answer });
-    renderScreen(model, <WhoScreen />);
+    const world = await signedIn({ [`POST /profiles/${AVERY.id}/unlock`]: answer });
+    renderScreen(world.model, <WhoScreen />);
     fireEvent.click(screen.getByTestId("profile-Avery"));
     for (const k of ["1", "2", "3", "4"]) fireEvent.click(screen.getByRole("button", { name: k }));
+    return world;
   }
 
   it("says so", async () => {
@@ -185,6 +186,18 @@ describe("a wrong PIN", () => {
     await screen.findByText("Too many wrong PINs. Try again later.");
   });
 
+  it("takes no more digits once the profile is locked", async () => {
+    const { to } = await enter(() =>
+      json({ code: "pin_locked", message: "too many wrong PINs; try again later" }, 403),
+    );
+    await screen.findByText("Too many wrong PINs. Try again later.");
+    expect(screen.getByRole("button", { name: "1" }).getAttribute("aria-disabled")).toBe("true");
+    for (const k of ["1", "2", "3", "4"]) fireEvent.click(screen.getByRole("button", { name: k }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(to(`/profiles/${AVERY.id}/unlock`)).toHaveLength(1);
+    expect(screen.getByRole("status").getAttribute("aria-label")).toBe("0 of 4 digits entered");
+  });
+
   it("is forgotten when the PIN pad closes", async () => {
     await enter(() => json({ code: "forbidden", message: "wrong PIN" }, 403));
     await screen.findByText("That PIN isn’t right.");
@@ -195,6 +208,21 @@ describe("a wrong PIN", () => {
 });
 
 describe("Who's watching", () => {
+  it("marks the profiles that ask for a PIN, as tvOS does", async () => {
+    const blake = { id: "0190a000-0000-7000-8000-00000000000b", name: "Blake", hasPin: false };
+    const { model } = app();
+    await model.signedIn(FOUND, {
+      token: "t",
+      me: { profiles: [AVERY, blake], account: { name: "Avery" } },
+      households: [],
+    } as never);
+    renderScreen(model, <WhoScreen />);
+    const avery = screen.getByRole("button", { name: "Avery, PIN required" });
+    const plain = screen.getByRole("button", { name: "Watch as Blake" });
+    expect(avery.querySelector(".lock-badge")).not.toBeNull();
+    expect(plain.querySelector(".lock-badge")).toBeNull();
+  });
+
   it("names the server once launch's Health answers, which launch does not wait on", async () => {
     let answer = () => {};
     const health = new Promise<void>((r) => (answer = r));

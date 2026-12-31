@@ -6,6 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import { pinError, type Profile } from "../../shared/app/model";
 import { ImageOr } from "../../shared/ui/image";
 import { Button, FocusGroup, useFocusRef } from "../focus";
+import { Icon } from "../icon";
 import { useModel } from "../../shared/ui/model-context";
 import { useCommand } from "../nav";
 import { useReady } from "../../shared/ui/ready";
@@ -24,7 +25,7 @@ export function WhoScreen() {
   const model = useModel();
   const serverName = useServerName();
   const [pinFor, setPinFor] = useState<Profile>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<unknown>();
   useReady(!pinFor && model.profiles.length > 0 && "who");
   const choose = async (profile: Profile, pin?: string) => {
     setError(undefined);
@@ -32,7 +33,7 @@ export function WhoScreen() {
       await model.choose(profile, pin);
     } catch (e) {
       if (e instanceof ApiError && e.code === "pin_required") return setPinFor(profile);
-      setError(pinError(e));
+      setError(e);
     }
   };
   const ask = (profile?: Profile) => {
@@ -50,9 +51,12 @@ export function WhoScreen() {
         <FocusGroup boundary autoFocus>
           <Face profile={pinFor} size={120} />
           <h1>{`Enter ${possessive(pinFor.name)} PIN`}</h1>
-          <PinPad onDone={(pin) => choose(pinFor, pin)} />
+          <PinPad
+            locked={error instanceof ApiError && error.code === "pin_locked"}
+            onDone={(pin) => choose(pinFor, pin)}
+          />
           <p style={{ margin: "32px auto", color: error ? "var(--accent)" : undefined }}>
-            {error ?? "Forgot it? An adult in your household can reset it."}
+            {error ? pinError(error) : "Forgot it? An adult in your household can reset it."}
           </p>
           <Button title="Back" onPress={() => ask()} />
         </FocusGroup>
@@ -73,7 +77,7 @@ export function WhoScreen() {
           />
         ))}
       </FocusGroup>
-      {error && <div className="error">{error}</div>}
+      {error ? <div className="error">{pinError(error)}</div> : null}
       <FocusGroup className="household">
         <span>{`This Xbox is in ${model.householdLabel}.`}</span>
         <Button title="Sign in as someone else" onPress={() => model.signOut()} />
@@ -89,12 +93,21 @@ function ProfileTile(p: { profile: Profile; preferred: boolean; onPress(): void 
       ref={fref}
       tabIndex={-1}
       role="button"
-      aria-label={`Watch as ${p.profile.name}`}
+      aria-label={
+        p.profile.hasPin ? `${p.profile.name}, PIN required` : `Watch as ${p.profile.name}`
+      }
       data-testid={`profile-${p.profile.name}`}
       className={"profile" + (focused ? " focused" : "")}
       onClick={p.onPress}
     >
-      <Face profile={p.profile} size={200} />
+      <div className="avatar-wrap">
+        <Face profile={p.profile} size={200} />
+        {p.profile.hasPin ? (
+          <div className="lock-badge">
+            <Icon name="lock" size={28} />
+          </div>
+        ) : null}
+      </div>
       <span>{p.profile.name}</span>
     </div>
   );
@@ -120,8 +133,8 @@ export function Face({ profile, size }: { profile: Profile; size: number }) {
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "⌫"];
 
-/** Four digits, sent on the fourth. */
-function PinPad({ onDone }: { onDone: (pin: string) => void }) {
+/** Four digits, sent on the fourth; locked, it takes none. */
+function PinPad({ locked, onDone }: { locked: boolean; onDone: (pin: string) => void }) {
   const [pin, setPin] = useState("");
   const press = (k: string) => {
     if (k === "⌫") return setPin((p) => p.slice(0, -1));
@@ -145,6 +158,7 @@ function PinPad({ onDone }: { onDone: (pin: string) => void }) {
             title={k}
             label={k === "⌫" ? "Delete" : k}
             autoFocus={k === "1"}
+            disabled={locked}
             onPress={() => press(k)}
           />
         ))}
