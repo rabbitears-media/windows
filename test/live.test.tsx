@@ -121,7 +121,7 @@ describe("useLive", () => {
     expect(model.notice).toBeUndefined();
   });
 
-  it("asks nothing while hidden, and has every screen read all it shows again on return", async () => {
+  it("asks nothing while hidden, and follows on from its cursor on return", async () => {
     const { heard, to } = await follow([]);
     await waitFor(() => expect(to("/events")).toHaveLength(2));
     visibility("hidden");
@@ -131,10 +131,11 @@ describe("useLive", () => {
     expect(to("/events")).toHaveLength(2);
     expect(to("/me")).toHaveLength(0);
     visibility("visible");
-    expect(heard).toEqual([[]]);
-    await waitFor(() => expect(to("/events")).toHaveLength(4));
-    // A household event while hidden was never heard.
-    expect(to("/me")).toHaveLength(1);
+    await waitFor(() => expect(to("/events")).toHaveLength(3));
+    // What happened while hidden comes from the cursor; nothing is read all again.
+    expect(to("/events")[2]?.query.get("after")).toBe("0");
+    expect(heard).toEqual([]);
+    expect(to("/me")).toHaveLength(0);
   });
 
   it("has every screen, and so a player, read all it shows again on a resync", async () => {

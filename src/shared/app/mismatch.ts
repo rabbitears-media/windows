@@ -7,7 +7,7 @@
 import { API_BASE, ApiError, createApi, ok, type Schemas } from "@rabbit-ears/core";
 
 /** The server API this build is written against: the core package's version, which a unit test holds it to. */
-export const API_VERSION = "0.61.1";
+export const API_VERSION = "0.63.0";
 
 /**
  * The oldest server this build works with. Before it the server opens no

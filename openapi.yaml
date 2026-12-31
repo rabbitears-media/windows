@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Rabbit Ears API
-  version: 0.61.1
+  version: 0.63.0
   description: |
     REST API of the Rabbit Ears media server. This document's version is the
     server's. A breaking change takes a new path; additive changes bump the
@@ -58,6 +58,19 @@ info:
   license:
     name: MIT
     identifier: MIT
+  x-client-floors:
+    android-phone: "0.60.0"
+    android-tablet: "0.60.0"
+    android-tv: "0.60.0"
+    ios: "0.60.0"
+    ipados: "0.60.0"
+    macos: "0.60.0"
+    playstation: "0.60.0"
+    roku: "0.60.0"
+    tvos: "0.60.0"
+    vega: "0.60.0"
+    windows: "0.60.0"
+    xbox: "0.60.0"
   contact:
     email: dev@legitimate.enterprises
 servers:
@@ -1400,7 +1413,7 @@ paths:
       summary: A kid's manual allow list. An allowed show or season allows its episodes, an allowed YouTube channel its videos.
       responses:
         "200":
-          description: Allowed item IDs.
+          description: Allowed item IDs, with their titles.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AllowList" }
@@ -1534,6 +1547,22 @@ paths:
             Only the states of items under this one: a show's seasons and
             episodes, or a season's episodes.
           schema: { $ref: "#/components/schemas/Id" }
+        - name: itemIds
+          in: query
+          description: >-
+            Only the states of these items, as `itemIds=<id>`; repeated for
+            more than one. An item with no state, or one the profile may not
+            see, is left out. Health.features lists watch-state-filters.
+          schema:
+            type: array
+            maxItems: 100
+            items: { $ref: "#/components/schemas/Id" }
+        - name: kind
+          in: query
+          description: >-
+            Only the states of items of this kind. Health.features lists
+            watch-state-filters.
+          schema: { $ref: "#/components/schemas/AnyItemKind" }
       responses:
         "200":
           description: Watch states.
@@ -1672,6 +1701,17 @@ paths:
         Counts and the next episode cover only the seasons and episodes the
         profile may see. Episodes play in season order, specials (season 0
         or none) last, then by episode number. An adult with hideKidsContent is not listed kids' content (Item.kidsContent, YouTubeChannel.audience kids).
+      parameters:
+        - name: showIds
+          in: query
+          description: >-
+            Only these shows, as `showIds=<id>`; repeated for more than one.
+            A show the profile may not see, or an id of no show, is left out.
+            Health.features lists watch-state-filters.
+          schema:
+            type: array
+            maxItems: 100
+            items: { $ref: "#/components/schemas/Id" }
       responses:
         "200":
           description: Show progress.
@@ -2440,6 +2480,14 @@ paths:
         - name: If-None-Match
           in: header
           schema: { type: string }
+        - name: width
+          in: query
+          description: >-
+            The smallest copy of the image the server makes at least this
+            many pixels wide: a smaller TMDB size, or a scaled JPEG of an
+            image of its own; the image itself when it is no wider or no
+            such copy is made. Listed in Health.features as artwork-width.
+          schema: { type: integer, enum: [185, 342, 780] }
       responses:
         "200":
           description: Image bytes.
@@ -5379,6 +5427,8 @@ paths:
         - name: sort
           in: query
           schema: { $ref: "#/components/schemas/MusicAlbumSort" }
+        - $ref: "#/components/parameters/ListOrder"
+        - $ref: "#/components/parameters/FavoriteOnly"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -5438,6 +5488,8 @@ paths:
         - name: sort
           in: query
           schema: { $ref: "#/components/schemas/MusicSongSort" }
+        - $ref: "#/components/parameters/ListOrder"
+        - $ref: "#/components/parameters/FavoriteOnly"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -5521,6 +5573,7 @@ paths:
         - name: sort
           in: query
           schema: { $ref: "#/components/schemas/YouTubeChannelSort" }
+        - $ref: "#/components/parameters/ListOrder"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -5612,6 +5665,8 @@ paths:
         - name: sort
           in: query
           schema: { $ref: "#/components/schemas/YouTubeVideoSort" }
+        - $ref: "#/components/parameters/ListOrder"
+        - $ref: "#/components/parameters/FavoriteOnly"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -7610,6 +7665,10 @@ paths:
         `approved` clears `reason` and `importedAt`. `reason`, at most 500
         characters, is kept only with `declined` and `failed`;
         `externalRef`, at most 200, is whatever the updater stores.
+        With `ifModifiedAt`, the change applies only while the request's
+        `modifiedAt` is still that value, else 409 and nothing changes; a
+        server that takes it lists `request-update-if-modified-at` in
+        Health.features.
       security:
         - device: [admin]
       requestBody:
@@ -7627,6 +7686,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
     delete:
       operationId: deleteRequest
       tags: [requests]
@@ -7660,15 +7720,17 @@ paths:
         decide what its profile may see, and refreshes what it shows
         without a spinner or a scroll jump. Events are scoped: a profile
         hears of its own watch state and playback sessions, of the
-        playlists it owns or is shared, of the stations it may see and of
-        the Watch togethers listWatchTogethers finds. An event naming an item the
+        playlists it owns or is shared, of the stations it may see, of
+        the Watch togethers listWatchTogethers finds and of the requests
+        it made. An event naming an item the
         profile's kid filter hides is never sent to it.
 
         A client hears the kinds watch_state, playback, station,
         watch_together and playlist, and of the later kinds only those it
         names in `kinds`: a kind added to EventKind is only ever sent to a
-        client that asks for it. The cursor moves past events of a kind
-        not asked for as past those of another profile.
+        client that asks for it. With `exact`, it hears only the kinds it
+        names. The cursor moves past events of a kind not asked for as past
+        those of another profile.
 
         The server keeps the last 512 events in memory. `resync` is true
         when `after` cannot be continued, being from before a restart or
@@ -7687,11 +7749,19 @@ paths:
           in: query
           description: >-
             The later kinds the client follows besides the first five, as
-            `kinds=library`; repeated for more than one.
+            `kinds=library`; repeated for more than one. With `exact`, every
+            kind it follows.
           schema:
             type: array
             maxItems: 16
             items: { $ref: "#/components/schemas/EventKind" }
+        - name: exact
+          in: query
+          description: >-
+            True: the client hears only the kinds `kinds` names, none of the
+            first five unless named. Health.features lists
+            `events-exact-kinds` on a server that takes it.
+          schema: { type: boolean, default: false }
       responses:
         "200":
           description: Events.
@@ -7974,6 +8044,21 @@ components:
         records them with last seen, cleaned and cut to 64 and 100
         characters, and keeps the last one reported while a client sends
         none.
+
+        A client is one set of screens: `web`, `ios`, `ipados`, `macos`,
+        `tvos`, `android-phone`, `android-tablet`, `android-tv`, `roku`,
+        `vega`, `windows`, `xbox` or `playstation`. One installed app can be
+        several clients and reports the one it is running as. A client also
+        sends, when it knows them, X-Client-Name, that name, and
+        X-Client-Api-Version, the server version it was built for (SemVer).
+        `info.x-client-floors` holds, for each client name, the oldest
+        built-for version this server still supports; `web` ships inside the
+        server and has none. A request whose X-Client-Name is in that table
+        and whose X-Client-Api-Version is below its floor answers 426 with
+        code `client_too_old`, except getHealth, which a client reads to
+        explain the mismatch. A request missing either header, naming another
+        client, or with a version that is not SemVer is never refused for its
+        version.
     mediaCookie:
       type: apiKey
       in: cookie
@@ -8251,6 +8336,27 @@ components:
         Only those whose sort name, a leading "The " ignored, starts with this
         letter, or with anything but A to Z for `#`.
       schema: { type: string, pattern: "^[A-Z#]$" }
+    FavoriteOnly:
+      name: favorite
+      in: query
+      description: >-
+        Only what the active profile starred itself, as listFavorites with the
+        kind lists it; a song is not kept for its album or artist being starred.
+        Total and paging count only those. Named favorites-filter in
+        Health.features.
+      schema: { type: boolean, default: false }
+    ListOrder:
+      name: order
+      in: query
+      description: >-
+        The direction of the sort's key: asc is smallest first (A to Z, oldest
+        first), desc largest first. Absent keeps the sort's own direction:
+        desc for album sorts year and added, song sorts added and popular,
+        channel sort latest, and video sorts newest (the default), length and
+        played; asc for every other sort. The other direction is its exact
+        reverse, rows without the key included, and a q search still lists its
+        title prefix matches first. Named list-order in Health.features.
+      schema: { type: string, enum: [asc, desc] }
 
   responses:
     BadRequest:
@@ -8369,6 +8475,7 @@ components:
             - bad_manifest
             - extension_refused
             - extension_unreachable
+            - client_too_old
         message: { type: string }
         fields:
           type: array
@@ -8429,6 +8536,15 @@ components:
           description: >-
             This server, the same across restarts, upgrades, renames and
             address changes; absent before first run.
+        features:
+          type: array
+          items: { type: string }
+          description: >-
+            Sorted names of the endpoints, parameters and behaviors this
+            server has that were added after 0.60.0; absent means none. A
+            client turns on a feature that depends on one only when its name
+            is listed. A new response field needs no name: its presence is
+            the signal.
 
     Attribution:
       type: object
@@ -9060,6 +9176,17 @@ components:
         itemIds:
           type: array
           items: { $ref: "#/components/schemas/Id" }
+        titles:
+          type: array
+          description: The title of each allowed movie, show, season, episode and YouTube channel, in itemIds order. An id with no title of this kind is left out.
+          items: { $ref: "#/components/schemas/AllowedTitle" }
+
+    AllowedTitle:
+      type: object
+      required: [id, title]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        title: { type: string }
 
     FavoriteKind:
       type: string
@@ -9906,6 +10033,12 @@ components:
         showTitle:
           type: string
           description: The show's title as its own item shows it, metadata.title else parsedTitle; present with showId.
+        firstEpisodeYear:
+          type: integer
+          description: >-
+            A season's, in every response that returns one: the year of the
+            metadata.releaseDate of its first episode by episode number;
+            absent on other items and when that episode has no releaseDate.
         kind: { $ref: "#/components/schemas/ItemKind" }
         path: { type: string, description: The base name unless the caller is an admin. }
         parsedTitle: { type: string, description: Title parsed from the file or folder name. }
@@ -13508,6 +13641,10 @@ components:
         reason: { type: string, maxLength: 500 }
         externalRef: { type: string, maxLength: 200 }
         importedAt: { type: string, format: date-time }
+        ifModifiedAt:
+          type: string
+          format: date-time
+          description: The request's `modifiedAt` as the caller read it; the update applies only if it has not changed since.
 
     EventKind:
       type: string
@@ -13517,17 +13654,20 @@ components:
         playback: a video session of the profile `started`, `ended` or was
         `moved` to another device; any session of it an admin stopped
         `ended`. station: `stationId`'s settings,
-        schedule or program on air changed; without `stationId`, the
-        stations the profile sees. watch_together: one it finds was
+        schedule or program on air changed, the last `aired`; without
+        `stationId`, the stations the profile sees. watch_together: one it finds was
         `opened`, `joined` or `ended`. playlist: `playlistId` or its
         entries or shares changed; without `playlistId`, the profile's
         playlists. library: a scan of `libraryId` finished having added,
-        updated or removed something in it, once per scan. household: the
+        updated or removed something in it, once per scan; or `libraryId`
+        was created, changed or deleted. household: the
         device household's profiles, a profile's preferences or profile
         offers changed, or the offers made to the profile. progress: the
         profile's progress through `playlistId` or `collectionId` moved or
-        was cleared. request: the status of `requestId` changed, heard
-        only by an admin who names the kind.
+        was cleared. request: the status of `requestId` changed, heard by
+        an admin and by the profiles that requested it, who name the kind;
+        a server that tells requesters lists
+        `request-events-to-requesters` in Health.features.
       enum: [watch_state, playback, station, watch_together, playlist, library, household, progress, request]
 
     Event:
@@ -13539,8 +13679,10 @@ components:
           type: string
           description: >-
             What happened. On a playback event: started, moved or ended. On
-            a watch_together event: opened, joined, left or ended. Not a
-            closed set: a client ignores a change it does not know.
+            a watch_together event: opened, joined, left or ended. On a
+            station event: aired when only its program on air started or
+            ended; absent for any other change to it. Not a closed set: a
+            client ignores a change it does not know.
         itemId: { $ref: "#/components/schemas/Id" }
         sessionId:
           $ref: "#/components/schemas/Id"

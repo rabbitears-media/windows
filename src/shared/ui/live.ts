@@ -1,9 +1,9 @@
 // Live updates: while a profile browses and the page is in view, core's
 // follower holds a poll of the server's events, and each batch reaches the
 // screens through the model's announce as the titles it names. A library's
-// scan, a resync and coming back into view have them read all they show again.
-// A household event, a resync and coming back into view have the model read
-// the household's profiles again.
+// scan and a resync have them read all they show again. A household event and
+// a resync have the model read the household's profiles again. Coming back into
+// view follows on from the cursor, so what happened while hidden is heard then.
 import { ok } from "@rabbit-ears/core";
 import { follow, type LiveEvent, type Visibility } from "@rabbit-ears/core/live";
 import { useEffect } from "react";
