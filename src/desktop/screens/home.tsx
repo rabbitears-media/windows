@@ -41,7 +41,7 @@ export function HomePage(_: { params: Params }) {
       ) : !rows.length ? (
         <Message text="Nothing here yet." />
       ) : (
-        rows.map((row, i) => <Row key={`${row.kind}-${row.occasion?.id ?? i}`} row={row} />)
+        rows.map((row) => <Row key={`${row.kind}-${row.occasion?.id ?? ""}`} row={row} />)
       )}
     </div>
   );

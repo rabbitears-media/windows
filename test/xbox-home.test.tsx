@@ -71,3 +71,32 @@ describe("the Play key on the hero", () => {
     expect(pushes).toEqual([{ route: "player", params: { id: bravo.id } }]);
   });
 });
+
+describe("Home rows", () => {
+  it("keeps focus on a tile when a reread adds a row above it", async () => {
+    const recent = ["Alpha", "Bravo", "Charlie"].map((t) => item("movie", { parsedTitle: t }));
+    const resume = item("movie", { parsedTitle: "Delta" });
+    let rows: object[] = [{ kind: "recently_added", entries: recent.map((i) => ({ item: i })) }];
+    const { model } = await browsing({ [HOME]: () => ({ rows }) });
+    renderScreen(model, <HomeScreen params={{}} />);
+    await screen.findByRole("button", { name: "Alpha" });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Alpha" })),
+    );
+    await press(RIGHT);
+    const bravo = screen.getByRole("button", { name: "Bravo" });
+    expect(document.activeElement).toBe(bravo);
+
+    rows = [
+      {
+        kind: "continue_watching",
+        entries: [{ item: resume, watchState: state(resume.id, { positionMs: 60_000 }) }],
+      },
+      ...rows,
+    ];
+    act(() => model.announce({ id: resume.id }));
+    await screen.findByRole("button", { name: "Resume" });
+    expect(screen.getByRole("button", { name: "Bravo" })).toBe(bravo);
+    expect(document.activeElement).toBe(bravo);
+  });
+});

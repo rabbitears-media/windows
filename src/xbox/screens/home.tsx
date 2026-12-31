@@ -61,7 +61,7 @@ export function HomeScreen(_: { params: Params }) {
             <div className="message">Nothing here yet.</div>
           ) : (
             rows.map((row, i) => (
-              <Row key={`${row.kind}-${row.occasion?.id ?? i}`} row={row} first={i === 0} />
+              <Row key={`${row.kind}-${row.occasion?.id ?? ""}`} row={row} first={i === 0} />
             ))
           )}
         </FocusGroup>
