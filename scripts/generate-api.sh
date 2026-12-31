@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
-ruby -ryaml -rjson -e 'puts JSON.pretty_generate(YAML.load_file(ARGV[0], permitted_classes: [Date, Time]))' \
+ruby -rdate -ryaml -rjson -e 'puts JSON.pretty_generate(YAML.load_file(ARGV[0], permitted_classes: [Date, Time]))' \
     openapi.yaml > build/openapi.json
 dotnet tool restore > /dev/null
 DOTNET_ROLL_FORWARD=Major dotnet kiota generate --language CSharp \
