@@ -24,7 +24,8 @@ public class PlaylistImageViewModelTests
     {
         PlaylistEntry Movie() => new()
         {
-            ItemId = P(1), Kind = PlaylistEntryKind.Movie,
+            ItemId = P(1),
+            Kind = PlaylistEntryKind.Movie,
             Item = new Item { Id = P(1), ParsedTitle = "Alien", PosterUrl = "/api/v2/artwork/poster/1", BackdropUrl = "/api/v2/artwork/backdrop/1" },
         };
         var entries = new[]
