@@ -104,6 +104,7 @@ describe("Playback", () => {
     const { api, calls } = fakeServer({
       "POST /playback/sessions": () => json(stream(), 201),
       [`PUT /playback/sessions/${SESSION}/position`]: () => json({ code: "not_found" }, 404),
+      [`GET /playback/sessions/${SESSION}`]: { id: SESSION, itemId: ITEM },
     });
     const pb = new Playback(api, options());
     await pb.start();
@@ -112,9 +113,28 @@ describe("Playback", () => {
     expect(calls.map((c) => c.key)).toEqual([
       "POST /playback/sessions",
       `PUT /playback/sessions/${SESSION}/position`,
+      `GET /playback/sessions/${SESSION}`,
       "POST /playback/sessions",
     ]);
-    expect(calls[2].body).toMatchObject({ positionMs: 700_000 });
+    expect(calls[3].body).toMatchObject({ positionMs: 700_000 });
+  });
+
+  it("says where another device took the session with Move here, starting none", async () => {
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: () => json({ code: "not_found" }, 404),
+      [`POST /playback/sessions/${SESSION}/events`]: () => json({ code: "not_found" }, 404),
+      [`GET /playback/sessions/${SESSION}`]: {
+        id: SESSION,
+        itemId: ITEM,
+        movedToDeviceName: "Living Room",
+      },
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    await expect(pb.resume(700_000)).rejects.toThrow("Moved to Living Room");
+    await expect(pb.failed(700_000, "media error")).rejects.toThrow("Moved to Living Room");
+    expect(calls.filter((c) => c.key === "POST /playback/sessions")).toHaveLength(1);
   });
 
   it("plays on without starting again when the session is still open", async () => {

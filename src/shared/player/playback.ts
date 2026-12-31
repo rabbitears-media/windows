@@ -117,8 +117,8 @@ export class Playback {
 
   /**
    * Reports positionMs before playing on after a pause the session may not have outlived, or
-   * before a change: one the server ended starts again there. A report that cannot reach the
-   * server goes on.
+   * before a change: one the server ended starts again there, unless another device took it
+   * with Move here. A report that cannot reach the server goes on.
    */
   async resume(positionMs: number): Promise<Update | undefined> {
     const status = await this.position(positionMs).catch(() => undefined);
@@ -141,7 +141,8 @@ export class Playback {
 
   /**
    * A client failure marks this entry bad; undefined when the plan has no entry left. A session
-   * the server ended starts again at positionMs, once until the new one answers.
+   * the server ended starts again at positionMs, once until the new one answers, unless another
+   * device took it with Move here: that throws "Moved to" the device.
    */
   async failed(positionMs: number, reason: string): Promise<Update | undefined> {
     try {
@@ -164,7 +165,18 @@ export class Playback {
     }
   }
 
+  /** The device that took the session with Move here; none when none did, or the server can't say. */
+  movedTo(): Promise<string | undefined> {
+    return ok(this.api.GET("/playback/sessions/{sessionId}", this.path)).then(
+      (s) => s.movedToDeviceName,
+      () => undefined,
+    );
+  }
+
   private async restart(positionMs: number): Promise<Update | undefined> {
+    // A session another device took with Move here is not started again.
+    const to = await this.movedTo();
+    if (to) throw new Error(`Moved to ${to}`);
     if (this.closed) return undefined;
     this.again = true;
     const stream = await this.start(at(positionMs));

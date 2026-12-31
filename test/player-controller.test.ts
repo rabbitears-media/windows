@@ -885,6 +885,24 @@ describe("failure", () => {
     expect(c.phase).toBe("failed");
   });
 
+  it("stops and says where another device took the session with Move here", async () => {
+    const { c, calls, video } = setup(
+      stream(),
+      {},
+      {
+        [`POST /playback/sessions/${SESSION}/events`]: () => json({ code: "not_found" }, 404),
+        [`GET /playback/sessions/${SESSION}`]: { id: SESSION, movedToDeviceName: "Living Room" },
+      },
+    );
+    await c.open(video.v);
+    Object.defineProperty(video.v, "error", { value: { code: 2, message: "network" } });
+    video.fire("error");
+    await settle();
+    expect(c.phase).toBe("failed");
+    expect(c.error).toBe("Moved to Living Room");
+    expect(keys(calls).filter((k) => k === "POST /playback/sessions")).toHaveLength(1);
+  });
+
   it("says so when no entry is left", async () => {
     const { c, video } = setup(
       stream(),
