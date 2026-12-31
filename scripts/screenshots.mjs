@@ -180,8 +180,8 @@ async function xbox() {
       shown = await ready(page, "server", 60);
     }
     if (shown === "server") {
-      // A opens the address field; Enter in it checks the address.
-      await press("Enter");
+      // A opens the address field, which may hold the kept server; Enter in it checks the address.
+      await press("Enter", "ControlOrMeta+A");
       await page.keyboard.type(server);
       await press("Enter");
       if (server.startsWith("http://")) {
