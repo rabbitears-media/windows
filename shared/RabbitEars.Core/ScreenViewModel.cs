@@ -29,14 +29,14 @@ public abstract partial class ScreenViewModel : ObservableObject, IDisposable
 
     public bool IsShown { get; private set; }
 
-    public Task AppearAsync()
+    public virtual Task AppearAsync()
     {
         IsShown = true;
         if (loaded && !stale) return Task.CompletedTask;
         return ReloadAsync();
     }
 
-    public void Disappear() => IsShown = false;
+    public virtual void Disappear() => IsShown = false;
 
     /// <summary>Loads again now, as Retry does.</summary>
     public async Task ReloadAsync()

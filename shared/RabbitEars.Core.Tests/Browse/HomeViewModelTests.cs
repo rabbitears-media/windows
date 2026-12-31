@@ -1,5 +1,6 @@
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
+using RabbitEars.Core.Tests.Playback;
 
 namespace RabbitEars.Core.Tests.Browse;
 
@@ -137,5 +138,58 @@ public class HomeViewModelTests
         await home.AppearAsync();
         Assert.Null(home.Error);
         Assert.False(home.IsEmpty);
+    }
+
+    private static (FakeServer, HomeViewModel, ManualTime) AtEleven()
+    {
+        var time = new ManualTime(new DateTimeOffset(2026, 12, 31, 23, 0, 0, TimeSpan.Zero));
+        var server = new FakeServer().Json("GET", "/profiles/{id}/home", Home());
+        return (server, new HomeViewModel(server.SignIn(B.Me(), time: time), new HomeRoute()), time);
+    }
+
+    [Fact]
+    public async Task AShownHomeReadsAgainOnceWhenTheLocalDayTurnsOver()
+    {
+        var (server, home, time) = AtEleven();
+        await home.AppearAsync();
+        time.Advance(TimeSpan.FromMinutes(59));
+        Assert.Single(server.Sent("GET", "/profiles/{id}/home"));
+
+        time.Advance(TimeSpan.FromMinutes(2));
+        await B.Until(() => server.Sent("GET", "/profiles/{id}/home").Count == 2);
+        Assert.Equal("2026-12-31", B.Query(server.Sent("GET", "/profiles/{id}/home")[0], "date"));
+        Assert.Equal("2027-01-01", B.Query(server.Sent("GET", "/profiles/{id}/home")[1], "date"));
+
+        time.Advance(TimeSpan.FromHours(24));
+        await B.Until(() => server.Sent("GET", "/profiles/{id}/home").Count == 3);
+        home.Dispose();
+    }
+
+    [Fact]
+    public async Task AHiddenHomeWaitsForNothingAndReadsWhenShownOnANewDay()
+    {
+        var (server, home, time) = AtEleven();
+        await home.AppearAsync();
+        home.Disappear();
+        time.Advance(TimeSpan.FromHours(3));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Single(server.Sent("GET", "/profiles/{id}/home"));
+
+        await home.AppearAsync();
+        Assert.Equal(2, server.Sent("GET", "/profiles/{id}/home").Count);
+        Assert.Equal("2027-01-01", B.Query(server.Sent("GET", "/profiles/{id}/home")[1], "date"));
+        home.Dispose();
+    }
+
+    [Fact]
+    public async Task AHomeShownAgainOnTheSameDayReadsNothing()
+    {
+        var (server, home, time) = AtEleven();
+        await home.AppearAsync();
+        home.Disappear();
+        time.Advance(TimeSpan.FromMinutes(30));
+        await home.AppearAsync();
+        Assert.Single(server.Sent("GET", "/profiles/{id}/home"));
+        home.Dispose();
     }
 }
