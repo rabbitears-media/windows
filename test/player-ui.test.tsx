@@ -109,7 +109,9 @@ describe("controllerOptions", () => {
     const o = controllerOptions(model, { id: "i" }, false);
     const e = new Error("x");
     o.report("player.start", e);
-    expect(model.fail).toHaveBeenCalledWith("player.start", e);
+    expect(model.fail).toHaveBeenCalledWith("player.start", e, undefined);
+    o.report("player.tracks", e, "Couldn’t change subtitles.");
+    expect(model.fail).toHaveBeenCalledWith("player.tracks", e, "Couldn’t change subtitles.");
     o.played?.({ id: "i" });
     expect(model.announce).toHaveBeenCalledWith({ id: "i" });
     Object.assign(profile, { introSkip: "auto" });
