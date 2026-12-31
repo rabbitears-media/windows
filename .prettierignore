@@ -6,5 +6,7 @@ openapi.yaml
 test/resources
 test/contract
 screenshots
-shell
+shells/*/web
+shells/*/bin
+shells/*/obj
 *.md
