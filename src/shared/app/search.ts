@@ -12,8 +12,9 @@ import {
   type ViewerCtx,
 } from "@rabbit-ears/core/data";
 import { episodeSubOut, join, runtime, showSub } from "@rabbit-ears/core/format";
-import { containerStep, titleStep, type WatchStep } from "@rabbit-ears/core/watched";
-import { yearOf } from "./library";
+import type { WatchStep } from "@rabbit-ears/core/watched";
+import { showStep } from "./home";
+import { titleMarks, yearOf } from "./library";
 
 export type Section = "movies" | "tv";
 
@@ -75,29 +76,13 @@ export async function search(ctx: ViewerCtx, q: string): Promise<Hits> {
     const minutes = i.metadata?.runtimeMinutes;
     if (i.kind === "show") {
       const p = progress.get(i.id);
-      return {
-        ...base,
-        line: showSub(i, p?.seasons),
-        step: p
-          ? (p.watchStep ??
-            containerStep({
-              total: p.episodes,
-              watched: p.episodes - p.unwatched,
-              started: p.inProgress,
-            }))
-          : 100,
-      };
+      return { ...base, line: showSub(i, p?.seasons), step: showStep(p) };
     }
-    const w = states.get(i.id);
-    const watched = !!w?.watched;
-    const position = w?.positionMs ?? 0;
     return {
       ...base,
       line:
         i.kind === "episode" ? episodeSubOut(i, i.showTitle) : join(runtime(minutes), yearOf(i)),
-      step: w ? (w.watchStep ?? titleStep(watched, position, minutes && minutes * 60000)) : 0,
-      progress:
-        !watched && position > 0 && minutes ? Math.min(1, position / (minutes * 60000)) : undefined,
+      ...titleMarks(states.get(i.id), minutes),
     };
   };
   const hits: Hits = {

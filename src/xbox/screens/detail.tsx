@@ -297,7 +297,7 @@ function PlayableDetail({ d }: { d: Detail }) {
                     onPress={() => play.request(resumeOrStart(item.id, false, savedEdition(state)))}
                   />
                 ) : null}
-                <WatchedButton step={stepOf(state)} onPress={marks.watched} />
+                <WatchedButton step={stepOf(state, minutes)} onPress={marks.watched} />
               </FocusGroup>
               {item.metadata?.overview ? (
                 <p className="detail-overview">{item.metadata.overview}</p>
@@ -571,7 +571,7 @@ function EpisodeRow(p: {
     >
       <div className="episode-still">
         <Art path={artKey(item, true)} />
-        <WatchDot step={stepOf(state)} />
+        <WatchDot step={stepOf(state, minutes)} />
         <Bar value={playFraction(item, d.states)} />
       </div>
       <div className="episode-text">

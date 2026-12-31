@@ -13,7 +13,8 @@ import {
   type WatchState,
 } from "@rabbit-ears/core/data";
 import { join, plural, runtime, showSub } from "@rabbit-ears/core/format";
-import { containerStep, titleStep, type WatchStep } from "@rabbit-ears/core/watched";
+import type { WatchStep } from "@rabbit-ears/core/watched";
+import { showStep, stepOf } from "./home";
 import type { Change } from "./model";
 
 export type ItemKind = "movie" | "show";
@@ -99,29 +100,28 @@ export async function loadTitles(ctx: ViewerCtx, kind: ItemKind): Promise<Title[
 /** What a show's tile shows of its progress; a show the progress omits, as a kid's an adult hides, is left unmarked. */
 const showWatch = (p: Schemas["ShowProgress"] | undefined) => ({
   unwatched: p?.unwatched ?? 0,
-  step: p
-    ? (p.watchStep ??
-      containerStep({
-        total: p.episodes,
-        watched: p.episodes - p.unwatched,
-        started: p.inProgress,
-      }))
-    : 100,
+  step: showStep(p),
   lastPlayedAt: ms(p?.lastPlayedAt),
 });
 
-/** What a movie's tile shows of its watch state. */
-function movieWatch(w: WatchState | undefined, minutes: number | undefined) {
-  const watched = !!w?.watched;
+/** A movie's or episode's step, and how far into its runtime a play resumes; a watched one has no bar. */
+export function titleMarks(w: WatchState | undefined, minutes: number | undefined) {
   const position = w?.positionMs ?? 0;
   return {
-    unwatched: watched ? 0 : 1,
-    step: w ? (w.watchStep ?? titleStep(watched, position, minutes && minutes * 60000)) : 0,
+    step: stepOf(w, minutes),
     progress:
-      !watched && position > 0 && minutes ? Math.min(1, position / (minutes * 60000)) : undefined,
-    lastPlayedAt: ms(w?.lastPlayedAt),
+      !w?.watched && position > 0 && minutes
+        ? Math.min(1, position / (minutes * 60000))
+        : undefined,
   };
 }
+
+/** What a movie's tile shows of its watch state. */
+const movieWatch = (w: WatchState | undefined, minutes: number | undefined) => ({
+  unwatched: w?.watched ? 0 : 1,
+  ...titleMarks(w, minutes),
+  lastPlayedAt: ms(w?.lastPlayedAt),
+});
 
 /**
  * Each of titles a change names, read again: a movie's watch state, a show's

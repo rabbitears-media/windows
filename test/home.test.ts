@@ -12,10 +12,25 @@ import {
   rowName,
   tileTitle,
 } from "../src/shared/app/home";
+import { detailStep } from "../src/shared/app/detail";
+import { loadTitles } from "../src/shared/app/library";
+import { search } from "../src/shared/app/search";
 import { ShownContext } from "../src/shared/ui/shown";
 import { dispatch } from "../src/xbox/nav";
 import { HomeScreen } from "../src/xbox/screens/home";
-import { PROFILE, browsing, fakeServer, item, renderScreen, state } from "./support";
+import { PROFILE, browsing, fakeServer, item, page, renderScreen, state } from "./support";
+
+const noMatches = {
+  movies: [],
+  shows: [],
+  episodes: [],
+  people: [],
+  artists: [],
+  albums: [],
+  songs: [],
+  channels: [],
+  videos: [],
+};
 
 const video = { id: "v1", title: "A video" } as Schemas["YouTubeVideo"];
 const station = { id: "st1", name: "A station" } as Schemas["Station"];
@@ -111,6 +126,33 @@ describe("entries", () => {
     const movie = item("movie");
     expect(entryStep({ item: movie })).toBe(0);
     expect(entryStep({ item: movie, watchState: state(movie.id, { watched: true }) })).toBe(100);
+  });
+
+  it("steps a started movie without the server's step as Library and Search do", async () => {
+    const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 100 };
+    const movie = item("movie", { metadata: meta });
+    const w = state(movie.id, { positionMs: 25 * 60000 });
+    const s = fakeServer({
+      "GET /items": page([movie]),
+      [`GET /profiles/${PROFILE}/watch-state`]: page([w]),
+      [`GET /profiles/${PROFILE}/watch-state/${movie.id}`]: w,
+      "GET /search": { ...noMatches, movies: [movie] },
+    });
+    const [listed] = await loadTitles(s.ctx, "movie");
+    const hits = await search(s.ctx, "q");
+    expect(listed.step).toBe(25);
+    expect(hits.movies![0].step).toBe(25);
+    const e = { item: movie, watchState: w };
+    expect(entryStep(e)).toBe(25);
+    expect(progressing(e, true)!.step).toBe(25);
+    const d = {
+      item: movie,
+      seasons: [],
+      episodes: [],
+      files: [],
+      states: new Map([[movie.id, w]]),
+    };
+    expect(detailStep(d)).toBe(25);
   });
 
   it("says where a playlist's current title has got to in place of its own line", () => {

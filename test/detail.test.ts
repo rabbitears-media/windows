@@ -495,6 +495,26 @@ describe("DetailScreen", () => {
     ]);
   });
 
+  it("marks a title started on a server without its step by its share of the runtime", async () => {
+    const movie = item("movie", { metadata: meta });
+    const season = item("season", { seasonNumber: 1 });
+    const ep = item("episode", { seasonNumber: 1, parentId: season.id, metadata: meta });
+    const s = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: state(movie.id, { positionMs: 3 * 60000 }),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([]),
+      [`GET /items/${season.id}`]: season,
+      "GET /items": page([ep]),
+      [`GET ${STATES}`]: page([state(ep.id, { positionMs: 4 * 60000 })]),
+    });
+    renderScreen(s.model, createElement(DetailScreen, { params: { id: movie.id } }));
+    expect(await screen.findByLabelText("30% watched")).toBeTruthy();
+    cleanup();
+    renderScreen(s.model, createElement(SeasonScreen, { params: { id: season.id } }));
+    expect(await screen.findByLabelText("40% watched")).toBeTruthy();
+  });
+
   it("lists a season's episodes, Play naming the episode it plays", async () => {
     const show = item("show", { metadata: { ...meta, title: "Caminandes" } });
     const season = item("season", { seasonNumber: 1, parentId: show.id });

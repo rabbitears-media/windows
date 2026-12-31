@@ -17,7 +17,7 @@ import { preselect } from "@rabbit-ears/core/editions";
 import { formatParts, join, language } from "@rabbit-ears/core/format";
 import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
 import { containerStep, countsOf, markWatched, type WatchStep } from "@rabbit-ears/core/watched";
-import { stepOf } from "./home";
+import { showStep, stepOf } from "./home";
 import { yearOf } from "./library";
 import type { Change } from "./model";
 import { episodeCount, episodesIn, seasonEpisodes, showProgressOf, showSeasons } from "./play-key";
@@ -143,15 +143,10 @@ export async function loadDetail(ctx: ViewerCtx, id: string): Promise<Detail> {
 
 /** The page's watch step: a movie's or episode's own, a show's or season's over its episodes. */
 export function detailStep(d: Detail): WatchStep {
-  const p = d.progress;
-  if (p)
-    return (
-      p.watchStep ??
-      containerStep({ total: p.episodes, watched: p.episodes - p.unwatched, started: p.inProgress })
-    );
+  if (d.progress) return showStep(d.progress);
   return d.item.kind === "show" || d.item.kind === "season"
     ? containerStep(countsOf(d.episodes, d.states))
-    : stepOf(d.states.get(d.item.id));
+    : stepOf(d.states.get(d.item.id), d.item.metadata?.runtimeMinutes);
 }
 
 /** A show's season as its tile draws it: its episode count, its first episode when read, and its watch step. */

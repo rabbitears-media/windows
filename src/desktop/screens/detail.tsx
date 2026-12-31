@@ -265,7 +265,7 @@ function PlayableDetail({ d }: { d: Detail }) {
                 <Svg svg={RotateCcw} size={16} />
               </button>
             ) : null}
-            <WatchedButton step={stepOf(state)} onPress={markWatched} />
+            <WatchedButton step={stepOf(state, minutes)} onPress={markWatched} />
           </div>
           {item.metadata?.overview ? <p className="overview">{item.metadata.overview}</p> : null}
         </div>
@@ -467,7 +467,7 @@ function EpisodeRow(p: {
       <button className="episode-open" aria-label={heading} onClick={p.onOpen}>
         <div className="episode-still">
           <Art path={artKey(item, true)} />
-          <WatchDot step={stepOf(state)} />
+          <WatchDot step={stepOf(state, minutes)} />
           <Bar value={playFraction(item, d.states)} />
         </div>
         <div className="episode-text">

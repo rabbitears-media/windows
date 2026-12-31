@@ -53,9 +53,20 @@ export async function loadHome(ctx: ViewerCtx, today: () => string = localDay): 
     .filter((r) => r.entries.length > 0);
 }
 
-/** A watch state's step; a title with none is unwatched. */
-export const stepOf = (w?: Schemas["WatchState"]): WatchStep =>
-  w ? (w.watchStep ?? titleStep(w.watched, w.positionMs)) : 0;
+/** A watch state's step, of the title's runtime when the server sends none; a title with none is unwatched. */
+export const stepOf = (w: Schemas["WatchState"] | undefined, minutes?: number): WatchStep =>
+  w ? (w.watchStep ?? titleStep(w.watched, w.positionMs, minutes && minutes * 60000)) : 0;
+
+/** A show's step by its progress; a show the progress omits, as a kid's an adult hides, is 100, unmarked. */
+export const showStep = (p: Schemas["ShowProgress"] | undefined): WatchStep =>
+  p
+    ? (p.watchStep ??
+      containerStep({
+        total: p.episodes,
+        watched: p.episodes - p.unwatched,
+        started: p.inProgress,
+      }))
+    : 100;
 
 /** A season or an episode out of its show is named by its show. */
 export const entryTitle = (e: HomeEntry): string =>
@@ -68,20 +79,11 @@ export const entryTitle = (e: HomeEntry): string =>
 export const tileTitle = (e: HomeEntry): string =>
   e.item?.kind === "episode" ? title(e.item) : entryTitle(e);
 
-/** The watch step of an entry's tile. A show the progress omits, as a kid's an adult hides, is 100, unmarked. */
+/** The watch step of an entry's tile. */
 export function entryStep(e: HomeEntry): WatchStep | undefined {
-  if (e.item?.kind === "show") {
-    const p = e.showProgress;
-    return p
-      ? (p.watchStep ??
-          containerStep({
-            total: p.episodes,
-            watched: p.episodes - p.unwatched,
-            started: p.inProgress,
-          }))
-      : 100;
-  }
-  if (e.item?.kind === "movie" || e.item?.kind === "episode") return stepOf(e.watchState);
+  if (e.item?.kind === "show") return showStep(e.showProgress);
+  if (e.item?.kind === "movie" || e.item?.kind === "episode")
+    return stepOf(e.watchState, e.item.metadata?.runtimeMinutes);
   return undefined;
 }
 
@@ -151,7 +153,7 @@ export function progressing(e: HomeEntry, named: boolean): Progressing | undefin
     art: artKey(item, true),
     hero: artKey(e.show ?? item, true),
     fraction: resumeFraction(w, (runtimeMin ?? 0) * 60000),
-    step: stepOf(w),
+    step: stepOf(w, runtimeMin),
     play,
   };
 }

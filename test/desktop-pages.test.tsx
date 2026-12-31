@@ -212,6 +212,27 @@ describe("DetailPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark as watched" }));
     await waitFor(() => expect(marked).toEqual({ itemIds: [movie.id], watched: true }));
   });
+
+  it("marks a title started on a server without its step by its share of the runtime", async () => {
+    const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 10 };
+    const movie = item("movie", { metadata: meta });
+    const season = item("season", { seasonNumber: 1 });
+    const ep = item("episode", { seasonNumber: 1, parentId: season.id, metadata: meta });
+    const { model } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: state(movie.id, { positionMs: 3 * 60000 }),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([]),
+      [`GET /items/${season.id}`]: season,
+      "GET /items": page([ep]),
+      [`GET ${STATES}`]: page([state(ep.id, { positionMs: 4 * 60000 })]),
+    });
+    show(model, <DetailPage params={{ id: movie.id }} />);
+    expect(await screen.findByLabelText("30% watched")).toBeTruthy();
+    cleanup();
+    show(model, <DetailPage params={{ id: season.id }} />);
+    expect(await screen.findByLabelText("40% watched")).toBeTruthy();
+  });
 });
 
 describe("DetailPage editions", () => {
