@@ -145,7 +145,7 @@
             IsEnabled="{x:Bind local:PlaylistLook.Editable(ViewModel.Ready, ViewModel.Busy), Mode=OneWay}"
             VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,12,0" Spacing="14">
-                <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind local:PlaylistLook.IsReading(ViewModel.Ready, ViewModel.Error), Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind local:PlaylistLook.Reading(ViewModel.Ready, ViewModel.Error), Mode=OneWay}">
                     <ProgressRing
                         Width="20"
                         Height="20"

@@ -1,9 +1,11 @@
 using System.Globalization;
 using Microsoft.UI;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using RabbitEars.Api.Models;
 using RabbitEars.Core;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Ui;
 
 namespace RabbitEars.Desktop;
 
@@ -13,13 +15,7 @@ public static class PlaylistLook
     private static SolidColorBrush? gold;
     private static SolidColorBrush? text;
 
-    /// <summary>True once the lists have been read and every one is empty.</summary>
-    public static bool IsEmpty(int movies, int tv, int music, int youtube, bool loading, string? error) =>
-        movies + tv + music + youtube == 0 && !loading && string.IsNullOrEmpty(error);
-
-    public static bool IsBlank(int count, bool loading, string? error) => count == 0 && !loading && string.IsNullOrEmpty(error);
-
-    public static bool Several(int count) => count > 1;
+    public static Visibility Several(int count) => Show.If(count > 1);
 
     public static double TileWidth(CardShape shape) => shape == CardShape.Landscape ? 260 : 150;
 
@@ -72,6 +68,8 @@ public static class PlaylistLook
     /// <summary>Waiting for an existing list's rules.</summary>
     public static bool IsReading(bool ready, string? error) => !ready && string.IsNullOrEmpty(error);
 
+    public static Visibility Reading(bool ready, string? error) => Show.If(IsReading(ready, error));
+
     public static bool Editable(bool ready, bool busy) => ready && !busy;
 
     public static IReadOnlyList<Choice<SmartMatch>> MatchChoices { get; } = [new(SmartMatch.All, "all"), new(SmartMatch.Any, "any")];
@@ -106,13 +104,13 @@ public static class PlaylistLook
 
     public static Choice<SmartOperator>? BooleanOperatorOf(SmartOperator op) => BooleanOperators.FirstOrDefault(c => c.Value == op);
 
-    public static bool IsText(SmartValueType type) => type == SmartValueType.Text;
+    public static Visibility IsText(SmartValueType type) => Show.If(type == SmartValueType.Text);
 
-    public static bool IsNumber(SmartValueType type) => type == SmartValueType.Number;
+    public static Visibility IsNumber(SmartValueType type) => Show.If(type == SmartValueType.Number);
 
-    public static bool IsBoolean(SmartValueType type) => type == SmartValueType.Boolean;
+    public static Visibility IsBoolean(SmartValueType type) => Show.If(type == SmartValueType.Boolean);
 
-    public static bool HasValue(SmartValueType type) => type != SmartValueType.Boolean;
+    public static Visibility HasValue(SmartValueType type) => Show.If(type != SmartValueType.Boolean);
 
     public static string ValueHint(SmartValueType type) => type == SmartValueType.Number ? "Number" : "Value";
 

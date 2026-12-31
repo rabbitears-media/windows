@@ -40,7 +40,7 @@
             VerticalAlignment="Center"
             Foreground="{StaticResource SubtleTextBrush}"
             Text="{x:Bind ViewModel.EmptyText}"
-            Visibility="{x:Bind local:BrowseLook.IsEmpty(ViewModel.Items.Count, ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}" />
+            Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Items.Count), Mode=OneWay}" />
         <TextBlock
             Grid.Row="1"
             Margin="0,0,0,8"

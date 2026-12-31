@@ -186,7 +186,7 @@
                     HorizontalAlignment="Center"
                     Foreground="{StaticResource SubtleTextBrush}"
                     Text="No stations yet."
-                    Visibility="{x:Bind local:StationLook.IsEmpty(ViewModel.Movies.Count, ViewModel.Tv.Count, ViewModel.Music.Count, ViewModel.YouTube.Count, ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}" />
+                    Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Movies.Count, ViewModel.Tv.Count, ViewModel.Music.Count, ViewModel.YouTube.Count), Mode=OneWay}" />
             </StackPanel>
         </ScrollViewer>
 

@@ -12,10 +12,6 @@ public static class StationLook
     private static readonly Brush OnNowWash = new SolidColorBrush(ColorHelper.FromArgb(0x33, 0xF2, 0xB3, 0x3D));
     private static readonly Brush NoWash = new SolidColorBrush(ColorHelper.FromArgb(0, 0, 0, 0));
 
-    /// <summary>True once the stations have been read and none of the four kinds has any.</summary>
-    public static bool IsEmpty(int movies, int tv, int music, int youtube, bool loading, string? error) =>
-        movies + tv + music + youtube == 0 && !loading && string.IsNullOrEmpty(error);
-
     /// <summary>A tile with no artwork shows the station's name in its place.</summary>
     public static Visibility NoArt(string? artwork) => string.IsNullOrEmpty(artwork) ? Visibility.Visible : Visibility.Collapsed;
 

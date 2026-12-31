@@ -1,8 +1,10 @@
 using System.Globalization;
 using Microsoft.UI;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
+using RabbitEars.Ui;
 using Windows.Foundation;
 
 namespace RabbitEars.Desktop;
@@ -12,11 +14,8 @@ public static class BrowseLook
 {
     public static bool Not(bool value) => !value;
 
-    /// <summary>True once a list has been read and has nothing in it: the page says its empty wording.</summary>
-    public static bool IsEmpty(int count, bool loading, string? error) => count == 0 && !loading && string.IsNullOrEmpty(error);
-
     /// <summary>The playlists and the new-playlist box show until an edition is asked for or the add is done.</summary>
-    public static bool ChoosesPlaylist(bool asksEdition, bool done) => !asksEdition && !done;
+    public static Visibility ChoosesPlaylist(bool asksEdition, bool done) => Show.If(!asksEdition && !done);
 
     public static double Fraction(double? value) => value ?? 0;
 

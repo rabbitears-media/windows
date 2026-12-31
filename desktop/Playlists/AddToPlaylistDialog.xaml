@@ -52,7 +52,7 @@
             <TextBlock
                 Foreground="{StaticResource SubtleTextBrush}"
                 Text="No playlists of this kind yet."
-                Visibility="{x:Bind local:BrowseLook.IsEmpty(ViewModel.Playlists.Count, ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}" />
+                Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Playlists.Count), Mode=OneWay}" />
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

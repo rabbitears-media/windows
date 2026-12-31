@@ -81,7 +81,7 @@
                     <TextBlock
                         Foreground="{StaticResource SubtleTextBrush}"
                         Text="No one else to share with yet."
-                        Visibility="{x:Bind local:PlaylistLook.IsBlank(ViewModel.People.Count, ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}" />
+                        Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.People.Count), Mode=OneWay}" />
                 </StackPanel>
 
                 <TextBlock
