@@ -30,6 +30,10 @@ public static class Pages
         [typeof(YouTubeRoute)] = typeof(YouTubePage),
         [typeof(ChannelRoute)] = typeof(ChannelPage),
         [typeof(VideoRoute)] = typeof(VideoPage),
+        [typeof(HouseholdSettingsRoute)] = typeof(HouseholdSettingsPage),
+        [typeof(CreditsRoute)] = typeof(CreditsPage),
+        [typeof(TroubleshootingRoute)] = typeof(TroubleshootingPage),
+        [typeof(WhatsNewRoute)] = typeof(WhatsNewPage),
     };
 
     public static Type For(Route route) =>
