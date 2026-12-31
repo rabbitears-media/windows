@@ -17,7 +17,6 @@ import {
   left,
   plural,
   runtime,
-  seasonSub,
   subtitles,
   VERDICT,
 } from "@rabbit-ears/core/format";
@@ -440,7 +439,7 @@ function ShowDetail({ d }: { d: Detail }) {
                         <Tile
                           key={s.id}
                           title={seasonTitle(s)}
-                          line={seasonSub(s, tile.count, typical, tile.first)}
+                          line={tile.line}
                           art={s.posterUrl ?? item.posterUrl}
                           step={tile.step}
                           onPlayKey={play.title(s)}

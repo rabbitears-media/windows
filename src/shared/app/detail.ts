@@ -22,6 +22,7 @@ import {
   language,
   left,
   runtime,
+  seasonSub,
 } from "@rabbit-ears/core/format";
 import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
 import { containerStep, countsOf, markWatched, type WatchStep } from "@rabbit-ears/core/watched";
@@ -100,13 +101,14 @@ export async function loadDetail(ctx: ViewerCtx, id: string): Promise<Detail> {
       }
       const next = progress.nextEpisodeId;
       const opening = seasons.find((s) => episodeCount(progress, s.id) > 0);
-      // A season's first episode dates its tile when it has no year; the first
-      // season's gives the show's runtime when it has none, and Play with no next.
+      // A season's first episode dates its tile when it has no year and gives its
+      // runtime when neither it nor the show has one; the first season's is also Play with no next.
       const needed = seasons.filter(
         (s) =>
           episodeCount(progress, s.id) > 0 &&
           (!/^\d{4}/.test(s.metadata?.releaseDate ?? "") ||
-            (s === opening && (!next || item.metadata?.runtimeMinutes == null))),
+            (s === opening && !next) ||
+            (s.metadata?.runtimeMinutes == null && item.metadata?.runtimeMinutes == null)),
       );
       const [firsts, episode, state] = await Promise.all([
         Promise.all(needed.map((s) => seasonEpisodes(ctx, s.id).then((e) => e[0]))),
@@ -157,12 +159,19 @@ export function detailStep(d: Detail): WatchStep {
     : stepOf(d.states.get(d.item.id), d.item.metadata?.runtimeMinutes);
 }
 
-/** A show's season as its tile draws it: its episode count, its first episode when read, and its watch step. */
+/** A show's season as its tile draws it: its episode count, its first episode when read, its watch step and its line. */
 export function seasonTile(d: Detail, s: Item) {
   const eps = d.episodes.filter((e) => e.parentId === s.id);
-  return d.progress
-    ? { count: episodeCount(d.progress, s.id), first: eps[0], step: seasonStep(d.progress, s.id) }
-    : { count: eps.length, first: eps[0], step: containerStep(countsOf(eps, d.states)) };
+  const first = eps[0];
+  const count = d.progress ? episodeCount(d.progress, s.id) : eps.length;
+  // The runtime is the season's, else the show's, else its first episode's.
+  const typical = d.item.metadata?.runtimeMinutes ?? first?.metadata?.runtimeMinutes;
+  return {
+    count,
+    first,
+    step: d.progress ? seasonStep(d.progress, s.id) : containerStep(countsOf(eps, d.states)),
+    line: seasonSub(s, count, typical, first),
+  };
 }
 
 /** Whether the page shows what change names: its title, an episode it lists, its show or season, or of a show any episode. */

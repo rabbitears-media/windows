@@ -152,11 +152,12 @@ describe.each(["xbox", "desktop"] as const)("a show's page on %s", (app) => {
     expect(
       screen.getByText(app === "xbox" ? "15m left in S1 E2" : "15m left", { exact: false }),
     ).toBeTruthy();
-    // Season 2's year is its first episode's; the desktop's runtime the show's first episode's.
-    const typical = app === "xbox" ? "" : "25m · ";
-    expect(screen.getByText(`${typical}2 episodes · 2013`)).toBeTruthy();
-    expect(screen.getByText(`${typical}2 episodes · 2016`)).toBeTruthy();
-    expect(screen.getByText(`${typical}1 episode`)).toBeTruthy();
+    // The show has no runtime, so it states none; a season with none takes its first episode's.
+    expect(screen.getByText(/^2 seasons/)).toBeTruthy();
+    // Season 2's year is its first episode's.
+    expect(screen.getByText("25m · 2 episodes · 2013")).toBeTruthy();
+    expect(screen.getByText("25m · 2 episodes · 2016")).toBeTruthy();
+    expect(screen.getByText("25m · 1 episode")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     expect(s.played).toEqual([{ route: "player", params: { id: e12.id } }]);
     expect(screen.getByRole("button", { name: "Mark as watched" })).toBeTruthy();

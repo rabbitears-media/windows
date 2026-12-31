@@ -142,7 +142,7 @@ describe("loadDetail", () => {
     expect(d.target).toEqual({ episode: e2, resume: false });
     // One of three watched.
     expect(detailStep(d)).toBe(35);
-    expect(seasonTile(d, s1)).toEqual({ count: 2, first: e1, step: 50 });
+    expect(seasonTile(d, s1)).toEqual({ count: 2, first: e1, step: 50, line: "2 episodes" });
   });
 
   describe("a show from its progress", () => {
@@ -208,9 +208,20 @@ describe("loadDetail", () => {
       expect(d.target).toEqual({ episode: e22, resume: true });
       expect(d.states.get(e22.id)?.positionMs).toBe(60000);
       expect(detailStep(d)).toBe(25);
-      expect(seasonTile(d, s1)).toEqual({ count: 0, first: undefined, step: 100 });
-      expect(seasonTile(d, s2)).toEqual({ count: 2, first: undefined, step: 50 });
-      expect(seasonTile(d, s3)).toEqual({ count: 1, first: e31, step: 0 });
+      // Each season's line takes the show's runtime.
+      expect(seasonTile(d, s1)).toEqual({
+        count: 0,
+        first: undefined,
+        step: 100,
+        line: "30m · 2019",
+      });
+      expect(seasonTile(d, s2)).toEqual({
+        count: 2,
+        first: undefined,
+        step: 50,
+        line: "30m · 2 episodes · 2019",
+      });
+      expect(seasonTile(d, s3)).toEqual({ count: 1, first: e31, step: 0, line: "30m · 1 episode" });
       await toggleWatched(s.ctx, d);
       expect(s.calls.at(-1)?.body).toEqual({ itemIds: [show.id], watched: true });
     });
@@ -224,22 +235,41 @@ describe("loadDetail", () => {
       expect(s.calls.filter((c) => c.path.startsWith(STATES))).toEqual([]);
     });
 
-    it("reads the first episode of the first season when the show has no runtime", async () => {
+    it("reads the first episode of each season with no runtime of its own when the show has none", async () => {
       const untimed = { ...show, metadata: undefined };
+      const timed = (e: typeof e21) => ({
+        ...e,
+        metadata: { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 20 },
+      });
       const s = fakeServer(
         routes(
           { nextEpisodeId: e22.id },
           {
             [`GET /items/${show.id}`]: untimed,
+            "GET /items": (c: Call) =>
+              c.query.get("kind") === "season"
+                ? page([sp, s3, s2, s1])
+                : page(
+                    [e22, e21, e31, x1]
+                      .filter((e) => e.parentId === c.query.get("parentId"))
+                      .map(timed),
+                  ),
             [`GET /items/${e22.id}`]: e22,
             [`GET ${STATES}/${e22.id}`]: notFound,
           },
         ),
       );
       const d = await loadDetail(s.ctx, show.id);
-      expect(listed(s)).toEqual([`${show.id}:season`, `${s2.id}:episode`, `${s3.id}:episode`]);
-      expect(d.episodes[0]).toEqual(e21);
+      expect(listed(s)).toEqual([
+        `${show.id}:season`,
+        `${s2.id}:episode`,
+        `${s3.id}:episode`,
+        `${sp.id}:episode`,
+      ]);
+      expect(d.episodes[0]).toEqual(timed(e21));
       expect(d.target).toEqual({ episode: e22, resume: false });
+      expect(seasonTile(d, s2).line).toBe("20m · 2 episodes · 2019");
+      expect(seasonTile(d, s3).line).toBe("20m · 1 episode");
     });
   });
 

@@ -17,7 +17,6 @@ import {
   left,
   plural,
   runtime,
-  seasonSub,
   subtitles,
   VERDICT,
 } from "@rabbit-ears/core/format";
@@ -328,7 +327,7 @@ function GroupDetail({ d }: { d: Detail }) {
   const minutes =
     item.metadata?.runtimeMinutes ??
     d.show?.metadata?.runtimeMinutes ??
-    first?.metadata?.runtimeMinutes;
+    (show ? undefined : first?.metadata?.runtimeMinutes);
   const regular = d.seasons.filter((s) => s.seasonNumber !== 0).length;
   const yr = yearOf(item) ?? (first && yearOf(first));
   const heading = show
@@ -397,7 +396,7 @@ function GroupDetail({ d }: { d: Detail }) {
                 <Card
                   key={s.id}
                   title={seasonTitle(s)}
-                  line={seasonSub(s, tile.count, minutes, tile.first)}
+                  line={tile.line}
                   art={s.posterUrl ?? item.posterUrl}
                   width={120}
                   step={tile.step}
