@@ -476,10 +476,13 @@ export class AppModel {
     if (typeof full.account?.name !== "string")
       this.o.reporter.report("me.account", new Error("The account in Me has no name."));
     this.me = me;
+    const hid = !!this.profile?.hideKidsContent;
     const active = me.profiles?.find((p) => p.id === this.profile?.id);
     if (active) this.profile = active;
     this.o.storage.set(KEYS.me, JSON.stringify(me));
     this.changed();
+    // What the server lists follows hideKidsContent, so every screen reads again.
+    if (active && !!active.hideKidsContent !== hid) this.announce();
   }
 
   private go(phase: Phase) {

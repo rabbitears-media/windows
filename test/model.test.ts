@@ -524,6 +524,31 @@ describe("profiles", () => {
     expect(reporter.recent.map((r) => r.context)).toEqual(["who.me", "who.me"]);
   });
 
+  it("tells every screen to read again when Me read again flips the active profile's hideKidsContent, and not otherwise", async () => {
+    const m = await signedIn();
+    await m.choose(avery as never);
+    const heard: unknown[][] = [];
+    m.onChange((changes) => heard.push(changes));
+    const reread = (profiles: object[]) => {
+      routes["GET /me"] = () => json({ ...me, profiles });
+      return m.rereadMe("live.me");
+    };
+    await reread([{ ...avery, hideKidsContent: true }, kit]);
+    expect(heard).toEqual([[]]);
+    await reread([{ ...avery, hideKidsContent: true, color: "red" }, kit]);
+    await reread([
+      { ...avery, hideKidsContent: true },
+      { ...kit, hideKidsContent: false },
+    ]);
+    expect(heard).toEqual([[]]);
+    await reread([{ ...avery, hideKidsContent: false }, kit]);
+    expect(heard).toEqual([[], []]);
+    await reread([avery, kit]);
+    expect(heard).toEqual([[], []]);
+    await reread([{ ...kit, hideKidsContent: true }]);
+    expect(heard).toEqual([[], []]);
+  });
+
   it("keeps nothing of Me read again at Who's watching once signed out", async () => {
     const m = await signedIn();
     let answer = (_: Response) => {};
