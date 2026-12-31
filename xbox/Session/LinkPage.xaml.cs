@@ -35,10 +35,10 @@ public sealed partial class LinkPage : Page
         base.OnNavigatedFrom(e);
     }
 
-    public static Visibility GettingCode(LinkState state) => state == LinkState.Starting ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility GettingCode(LinkState state) => state == LinkState.Starting ? Visibility.Visible : Visibility.Collapsed;
 
     // The code dims once it is done with, as on tvOS.
-    public static double QrOpacity(LinkState state) => state == LinkState.Waiting ? 1 : 0.2;
+    public double QrOpacity(LinkState state) => state == LinkState.Waiting ? 1 : 0.2;
 
     private void OnLoaded(object sender, RoutedEventArgs e) => TvFocus.Later(UsePasswordButton);
 

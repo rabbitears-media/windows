@@ -40,11 +40,11 @@ public sealed partial class SignInPage : Page
         base.OnNavigatedFrom(e);
     }
 
-    public static Visibility PasswordStep(SignInStep step) => Show.If(step == SignInStep.Password);
+    public Visibility PasswordStep(SignInStep step) => Show.If(step == SignInStep.Password);
 
-    public static Visibility ForgotStep(SignInStep step) => Show.If(step == SignInStep.Forgot);
+    public Visibility ForgotStep(SignInStep step) => Show.If(step == SignInStep.Forgot);
 
-    public static Visibility SentStep(SignInStep step) => Show.If(step == SignInStep.Sent);
+    public Visibility SentStep(SignInStep step) => Show.If(step == SignInStep.Sent);
 
     private void OnLoaded(object sender, RoutedEventArgs e) => TvFocus.Later(EmailBox);
 

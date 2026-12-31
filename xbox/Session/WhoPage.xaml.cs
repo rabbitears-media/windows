@@ -33,9 +33,9 @@ public sealed partial class WhoPage : Page
         base.OnNavigatedFrom(e);
     }
 
-    public static Visibility PadClosed(ProfileRow? pinProfile) => pinProfile is null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility PadClosed(ProfileRow? pinProfile) => pinProfile is null ? Visibility.Visible : Visibility.Collapsed;
 
-    public static Visibility NoPinError(string? error) => string.IsNullOrEmpty(error) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NoPinError(string? error) => string.IsNullOrEmpty(error) ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnLoaded(object sender, RoutedEventArgs e) => FocusPrimary();
 
