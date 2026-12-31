@@ -103,7 +103,6 @@ export interface TileProps {
   onPress: () => void;
   /** What the Play key does while it holds focus. */
   onPlayKey?: () => void;
-  autoFocus?: boolean;
   /** Takes focus when nothing holds it, as at launch. */
   first?: boolean;
   /** The tile's width in pixels, for a grid that fills its row; else the shape's own. */
@@ -118,7 +117,6 @@ export function Tile(p: TileProps) {
     focusKey: play.focusKey,
     onPress: p.onPress,
     onFocus: play.onFocus,
-    autoFocus: p.autoFocus,
   });
   useFirstFocus(p.first ? play.focusKey : undefined);
   const shape = p.shape ?? "poster";
