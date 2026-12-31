@@ -8,7 +8,7 @@ namespace RabbitEars.Core;
 /// <summary>
 /// A screen's view model. It loads when first shown. A change it follows reloads it at once while
 /// it is shown, else once it is shown again, never while hidden. A reload keeps what is shown and
-/// shows no spinner.
+/// shows no spinner. Changes that arrive during a reload make one more reload after it, not one each.
 /// </summary>
 public abstract partial class ScreenViewModel : ObservableObject, IDisposable
 {
@@ -16,6 +16,8 @@ public abstract partial class ScreenViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? loading;
     private bool loaded;
     private bool stale;
+    private bool reloading;
+    private bool pending;
 
     /// <summary>The first load is under way; a reload never sets it.</summary>
     [ObservableProperty]
@@ -40,6 +42,7 @@ public abstract partial class ScreenViewModel : ObservableObject, IDisposable
     public async Task ReloadAsync()
     {
         stale = false;
+        reloading = true;
         loading?.Cancel();
         var cancel = (loading = new CancellationTokenSource()).Token;
         IsLoading = !loaded;
@@ -62,13 +65,20 @@ public abstract partial class ScreenViewModel : ObservableObject, IDisposable
         {
             if (!cancel.IsCancellationRequested) IsLoading = false;
         }
+        if (cancel.IsCancellationRequested) return;
+        reloading = false;
+        if (!pending) return;
+        pending = false;
+        if (IsShown) await ReloadAsync();
+        else stale = true;
     }
 
     /// <summary>Something this screen shows changed: reload now if shown, else when next shown.</summary>
     protected void Changed()
     {
-        if (IsShown) _ = ReloadAsync();
-        else stale = true;
+        if (!IsShown) stale = true;
+        else if (reloading) pending = true;
+        else _ = ReloadAsync();
     }
 
     /// <summary>Keeps a follow (a live-events subscription) until the screen is disposed.</summary>
