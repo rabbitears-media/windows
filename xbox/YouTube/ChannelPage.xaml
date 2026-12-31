@@ -1,0 +1,126 @@
+<ui:ScreenPage
+    x:Class="RabbitEars.Xbox.ChannelPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RabbitEars.Xbox"
+    xmlns:music="using:RabbitEars.Core.Music"
+    xmlns:ui="using:RabbitEars.Ui">
+    <ui:ScreenPage.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <local:MediaStyles />
+            </ResourceDictionary.MergedDictionaries>
+            <DataTemplate x:Key="SortTemplate" x:DataType="music:SortOption">
+                <Button
+                    Click="OnSort"
+                    Content="{x:Bind Title}"
+                    HorizontalContentAlignment="Left"
+                    Style="{StaticResource MenuButton}"
+                    Tag="{x:Bind}" />
+            </DataTemplate>
+        </ResourceDictionary>
+    </ui:ScreenPage.Resources>
+    <Grid>
+        <Grid Visibility="{x:Bind local:MediaLook.Ready(ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid
+                Margin="96,0,96,24"
+                ColumnSpacing="40"
+                XYFocusKeyboardNavigation="Enabled">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid
+                    Width="200"
+                    Height="200"
+                    VerticalAlignment="Top"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="100">
+                    <Image ui:Art.Url="{x:Bind ViewModel.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
+                </Grid>
+                <StackPanel Grid.Column="1" Spacing="12">
+                    <TextBlock Style="{StaticResource TitleText}" Text="{x:Bind ViewModel.Title, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource LineText}" Text="{x:Bind ViewModel.Line, Mode=OneWay}" />
+                    <TextBlock
+                        MaxLines="2"
+                        Style="{StaticResource BodyText}"
+                        Text="{x:Bind ViewModel.Overview, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.Overview), Mode=OneWay}" />
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <Button
+                            x:Name="PlayButton"
+                            Command="{x:Bind ViewModel.PlayCommand}"
+                            Content="{x:Bind ViewModel.PlayLabel, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.CanPlay, Mode=OneWay}"
+                            Style="{StaticResource PrimaryButton}" />
+                        <Button
+                            Command="{x:Bind ViewModel.ShuffleCommand}"
+                            Content="Shuffle"
+                            Style="{StaticResource TvButton}" />
+                        <Button
+                            Command="{x:Bind ViewModel.ToggleWatchedCommand}"
+                            Content="{x:Bind ViewModel.WatchLabel, Mode=OneWay}"
+                            Style="{StaticResource TvButton}" />
+                        <Button Style="{StaticResource TvButton}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Opacity="0.6" Text="Sort" />
+                                <TextBlock Text="{x:Bind ViewModel.VideoSort.Chosen.Title, Mode=OneWay}" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <Flyout x:Name="SortFlyout" Placement="Bottom">
+                                    <StackPanel Width="560" Spacing="12">
+                                        <ItemsControl ItemTemplate="{StaticResource SortTemplate}" ItemsSource="{x:Bind ViewModel.VideoSort.Options}" />
+                                        <TextBlock
+                                            FontSize="24"
+                                            Style="{StaticResource LineText}"
+                                            Text="Choose the current sort again to reverse it."
+                                            Visibility="{x:Bind ui:Show.If(ViewModel.VideoSort.CanReverse)}" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                    <TextBlock
+                        Style="{StaticResource ErrorText}"
+                        Text="{x:Bind ViewModel.Alert, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.Alert), Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
+            <GridView
+                Grid.Row="1"
+                ui:Paging.Of="{x:Bind ViewModel.Videos}"
+                ItemClick="OpenCard"
+                ItemContainerStyleSelector="{StaticResource CardSizes}"
+                ItemTemplate="{StaticResource CardTemplate}"
+                ItemsSource="{x:Bind ViewModel.Videos.Items}"
+                Style="{StaticResource CardGrid}" />
+        </Grid>
+        <ProgressRing
+            Width="96"
+            Height="96"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+            Visibility="{x:Bind ui:Show.If(ViewModel.IsLoading), Mode=OneWay}" />
+        <StackPanel
+            MaxWidth="1000"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="24"
+            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+            <TextBlock
+                Style="{StaticResource ErrorText}"
+                Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                TextAlignment="Center" />
+            <Button
+                HorizontalAlignment="Center"
+                Click="OnRetry"
+                Content="Retry"
+                Style="{StaticResource TvButton}" />
+        </StackPanel>
+    </Grid>
+</ui:ScreenPage>

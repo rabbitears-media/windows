@@ -13,6 +13,9 @@ public static class Pages
         [typeof(ArtistRoute)] = typeof(ArtistPage),
         [typeof(AlbumRoute)] = typeof(AlbumPage),
         [typeof(NowPlayingRoute)] = typeof(NowPlayingPage),
+        [typeof(YouTubeRoute)] = typeof(YouTubePage),
+        [typeof(ChannelRoute)] = typeof(ChannelPage),
+        [typeof(VideoRoute)] = typeof(VideoPage),
     };
 
     public static Type For(Route route) =>
