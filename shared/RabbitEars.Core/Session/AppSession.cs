@@ -7,7 +7,14 @@ public enum Phase
 {
     Starting,
     Server,
+    Unencrypted,
+    SignIn,
+    Link,
+    Household,
+    Who,
     Ready,
+    Mismatched,
+    Unreachable,
 }
 
 /// <summary>The app from launch to sign-out: which server, the device's sign-in and the active profile.</summary>
@@ -17,6 +24,9 @@ public sealed partial class AppSession(ClientInfo client, IAppStore store) : Obs
     public partial Phase Phase { get; private set; }
 
     public ClientInfo Client => client;
+
+    /// <summary>The signed-in state while Ready.</summary>
+    public SignedIn? SignedIn { get; private set; }
 
     public IAppStore Store => store;
 

@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using RabbitEars.Core;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Shell;
 using RabbitEars.Windows;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
@@ -12,6 +14,8 @@ namespace RabbitEars.Xbox;
 
 public sealed partial class App : Application
 {
+    private readonly Frame root = new();
+
     public App()
     {
         InitializeComponent();
@@ -27,19 +31,33 @@ public sealed partial class App : Application
     {
         // Xbox scales XAML 2x by default; the app lays itself out at 1920x1080 effective pixels.
         ApplicationViewScaling.TrySetDisableLayoutScaling(true);
-        if (Window.Current.Content is not Frame frame)
+        if (Window.Current.Content is null)
         {
-            frame = new Frame();
-            Window.Current.Content = frame;
+            Window.Current.Content = root;
+            Session.PropertyChanged += OnSessionChanged;
+            Show(Session.Phase);
         }
         if (e.PrelaunchActivated) return;
-        if (frame.Content is null)
-        {
-            frame.Navigate(typeof(MainPage));
-            _ = Session.LaunchAsync();
-        }
         ApplicationView.GetForCurrentView().TryEnterFullScreenMode();
         Window.Current.Activate();
+        if (Session.Phase == Phase.Starting) _ = Session.LaunchAsync();
+    }
+
+    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppSession.Phase)) Show(Session.Phase);
+    }
+
+    // The root screen of each phase.
+    private void Show(Phase phase)
+    {
+        switch (phase)
+        {
+            case Phase.Ready when Session.SignedIn is { } signedIn:
+                root.Navigate(typeof(ShellPage), new ShellViewModel(signedIn));
+                break;
+        }
+        root.BackStack.Clear();
     }
 
     private static string PackageVersion()

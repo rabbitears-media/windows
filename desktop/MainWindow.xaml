@@ -12,8 +12,6 @@
         <Grid x:Name="AppTitleBar" Height="32">
             <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Text="Rabbit Ears" Style="{StaticResource CaptionTextBlockStyle}" />
         </Grid>
-        <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Foreground="{StaticResource GoldBrush}" Style="{StaticResource TitleTextBlockStyle}"
-                   Text="{x:Bind Session.Phase, Mode=OneWay}" />
+        <Frame x:Name="RootFrame" Grid.Row="1" />
     </Grid>
 </Window>

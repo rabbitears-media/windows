@@ -1,0 +1,38 @@
+<ui:ScreenPage
+    x:Class="RabbitEars.Xbox.ShellPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:RabbitEars.Ui"
+    xmlns:shell="using:RabbitEars.Core.Shell"
+    Background="{StaticResource GroundBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <!-- The top bar, inside the TV-safe area: the sections, then Search and Settings. -->
+        <StackPanel Margin="96,48,96,0" Orientation="Horizontal" Spacing="12" XYFocusKeyboardNavigation="Enabled">
+            <ListView
+                x:Name="Tabs"
+                ItemsSource="{x:Bind ViewModel.Sections}"
+                SelectionMode="Single"
+                IsItemClickEnabled="True"
+                ItemClick="OnTabClick"
+                ScrollViewer.HorizontalScrollMode="Disabled">
+                <ListView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ListView.ItemsPanel>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="shell:ShellSection">
+                        <TextBlock Margin="16,8" FontSize="30" Text="{x:Bind Title}" />
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <Button Click="OnSearch" FontSize="30" Padding="16,8" Content="Search" />
+            <Button Click="OnSettings" FontSize="30" Padding="16,8" Content="Settings" />
+        </StackPanel>
+        <Frame x:Name="ContentFrame" Grid.Row="1" />
+    </Grid>
+</ui:ScreenPage>

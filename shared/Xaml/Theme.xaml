@@ -7,9 +7,13 @@
     <Color x:Key="GoldColor">#FFF2B33D</Color>
     <Color x:Key="TextColor">#FFF5F5F7</Color>
     <Color x:Key="SubtleTextColor">#FFA1A1A6</Color>
+    <Color x:Key="DangerColor">#FFFF453A</Color>
     <SolidColorBrush x:Key="GroundBrush" Color="{StaticResource GroundColor}" />
     <SolidColorBrush x:Key="RaisedBrush" Color="{StaticResource RaisedColor}" />
     <SolidColorBrush x:Key="GoldBrush" Color="{StaticResource GoldColor}" />
     <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextColor}" />
     <SolidColorBrush x:Key="SubtleTextBrush" Color="{StaticResource SubtleTextColor}" />
+    <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
+    <!-- The icon font both stacks ship: Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets before. -->
+    <FontFamily x:Key="IconFont">Segoe Fluent Icons,Segoe MDL2 Assets</FontFamily>
 </ResourceDictionary>
