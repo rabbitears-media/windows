@@ -35,7 +35,9 @@ export function HomePage(_: { params: Params }) {
       {!rows ? (
         failed ? (
           <Message text="Home isn’t available right now." retry={reload} />
-        ) : null
+        ) : (
+          <Message text="Loading…" />
+        )
       ) : !rows.length ? (
         <Message text="Nothing here yet." />
       ) : (

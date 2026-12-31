@@ -442,6 +442,67 @@ describe("DetailPage playability", () => {
   });
 });
 
+describe("a page's first read", () => {
+  it("shows Loading… on Home until the rows come", async () => {
+    const { model } = await browsing({ [`GET /profiles/${PROFILE}/home`]: { rows: [] } });
+    show(model, <HomePage params={{}} />);
+    screen.getByText("Loading…");
+    await screen.findByText("Nothing here yet.");
+    expect(screen.queryByText("Loading…")).toBeNull();
+  });
+
+  it("shows Loading… in a library until the titles come", async () => {
+    const { model } = await browsing({
+      "GET /items": page([
+        item("movie", { parsedTitle: "Alpha" }),
+        item("movie", { parsedTitle: "Bravo" }),
+      ]),
+      [`GET ${STATES}`]: page([]),
+    });
+    show(model, <LibraryPage params={{ library: "movies" }} />);
+    screen.getByText("Loading…");
+    await screen.findByRole("button", { name: "Alpha" });
+    expect(screen.queryByText("Loading…")).toBeNull();
+  });
+
+  it("shows Loading… on a title's page until its details come", async () => {
+    const movie = item("movie");
+    const { model } = await browsing({
+      [`GET /items/${movie.id}`]: movie,
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+      [`GET /items/${movie.id}/related`]: { collections: [] },
+      "GET /media-files": page([]),
+    });
+    show(model, <DetailPage params={{ id: movie.id }} />);
+    screen.getByText("Loading…");
+    await screen.findByRole("button", { name: "Play" });
+    expect(screen.queryByText("Loading…")).toBeNull();
+  });
+
+  it("shows Loading… in Search for a query until its matches come, and nothing for none", async () => {
+    const { model } = await browsing({
+      "GET /search": {
+        movies: [],
+        shows: [],
+        episodes: [],
+        people: [],
+        artists: [],
+        albums: [],
+        songs: [],
+        channels: [],
+        videos: [],
+      },
+    });
+    show(model, <SearchPage params={{ q: "spr" }} />);
+    screen.getByText("Loading…");
+    await screen.findByText("Nothing matches “spr”.");
+    expect(screen.queryByText("Loading…")).toBeNull();
+    cleanup();
+    show(model, <SearchPage params={{}} />);
+    expect(screen.queryByText("Loading…")).toBeNull();
+  });
+});
+
 describe("SearchPage", () => {
   it("groups the matches and plays one alone", async () => {
     const movie = item("movie", { parsedTitle: "Sprite Fright" });

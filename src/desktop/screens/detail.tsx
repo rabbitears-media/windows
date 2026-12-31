@@ -98,7 +98,9 @@ export function DetailPage({ params }: { params: Params }) {
   useReady(d && `detail ${itemTitle(d.item)}`);
   if (!d)
     return (
-      <div className="page">{failed ? <Message text="Not available" retry={reload} /> : null}</div>
+      <div className="page">
+        {failed ? <Message text="Not available" retry={reload} /> : <Message text="Loading…" />}
+      </div>
     );
   return (
     <div className="page detail">

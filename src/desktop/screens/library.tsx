@@ -98,7 +98,9 @@ export function LibraryPage({ params }: { params: Params }) {
       {!titles ? (
         failed ? (
           <Message text="This library isn’t available right now." retry={reload} />
-        ) : null
+        ) : (
+          <Message text="Loading…" />
+        )
       ) : !shown.length ? (
         <Message text={kind === "movie" ? "No movies match." : "No shows match."} />
       ) : (

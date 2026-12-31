@@ -41,7 +41,11 @@ export function SearchPage({ params }: { params: Params }) {
   useReady(found && "search");
   return (
     <div className="page search-page">
-      {!found ? null : !hits ? (
+      {!found ? (
+        q ? (
+          <Message text="Loading…" />
+        ) : null
+      ) : !hits ? (
         <Message text={UNAVAILABLE} />
       ) : !Object.keys(hits).length ? (
         <Message text={`Nothing matches “${found.q}”.`} />
