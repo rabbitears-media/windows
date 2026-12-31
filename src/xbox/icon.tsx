@@ -1,18 +1,6 @@
 // Lucide icons, drawn from lucide-static's SVG text at the pinned version, and
 // the watched mark every client draws.
-import {
-  ChevronLeft,
-  Film,
-  House,
-  Info,
-  Pause,
-  Play,
-  RotateCcw,
-  Search,
-  Server,
-  Tv,
-  UserRound,
-} from "lucide-static";
+import { ChevronLeft, Pause, Play, RotateCcw, Search } from "lucide-static";
 import { ArrowUpDown, Check, ChevronDown } from "lucide-static";
 import { Captions } from "lucide-static";
 import { Monitor, Sun, Volume2 } from "lucide-static";
@@ -21,16 +9,10 @@ import { WatchMark as Mark } from "../shared/ui/watch-mark";
 
 const ICONS = {
   "chevron-left": ChevronLeft,
-  film: Film,
-  house: House,
-  info: Info,
   pause: Pause,
   play: Play,
   "rotate-ccw": RotateCcw,
   search: Search,
-  server: Server,
-  tv: Tv,
-  "user-round": UserRound,
   "arrow-up-down": ArrowUpDown,
   check: Check,
   "chevron-down": ChevronDown,
