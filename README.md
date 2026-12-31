@@ -16,7 +16,9 @@ is invited to one.
   server's JavaScript core package, `@rabbit-ears/core`: the typed API client
   generated from the server's spec, and the domain logic every JavaScript
   client shares. Every read goes to the API, as in the web and Roku clients;
-  nothing is kept on the device but the sign-in and the last server's address.
+  nothing is kept on the device but the sign-in (with its account and
+  profiles as last read), the profile last used here, and the last server's
+  address.
 - The apps are built against one server release: the core package's version,
   whose spec `openapi.yaml` is, with its watch step and possessive cases in
   `test/resources/`. A test fails when they disagree, or when the app calls
