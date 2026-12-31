@@ -32,8 +32,11 @@ public abstract class ScreenPage : Page
         base.OnNavigatedTo(e);
         // Set before the page loads, when x:Bind first reads it.
         Screen = (ScreenViewModel)e.Parameter;
-        _ = Screen.AppearAsync();
+        _ = AppearAsync(Screen);
     }
+
+    /// <summary>Shows the screen; a page whose view model needs something first, as a player its platform player, gives it here before it appears.</summary>
+    protected virtual Task AppearAsync(ScreenViewModel screen) => screen.AppearAsync();
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
