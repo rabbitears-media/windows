@@ -1,0 +1,28 @@
+<Page
+    x:Class="RabbitEars.Xbox.MismatchedPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{StaticResource GroundBrush}"
+    Loaded="OnLoaded">
+    <StackPanel
+        Width="1300"
+        Margin="96,48"
+        HorizontalAlignment="Left"
+        VerticalAlignment="Center"
+        Spacing="32"
+        XYFocusKeyboardNavigation="Enabled">
+        <TextBlock Style="{StaticResource RootTitle}" Text="{x:Bind Mismatch.Title}" />
+        <TextBlock Style="{StaticResource RootBody}" Text="{x:Bind Mismatch.Detail}" />
+        <StackPanel Orientation="Horizontal" Spacing="28">
+            <Button
+                x:Name="RetryButton"
+                Command="{x:Bind Retry}"
+                Content="Try again"
+                Style="{StaticResource RootPrimaryButton}" />
+            <Button
+                Command="{x:Bind SignOut}"
+                Content="Sign out"
+                Style="{StaticResource RootButton}" />
+        </StackPanel>
+    </StackPanel>
+</Page>
