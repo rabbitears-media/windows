@@ -2,7 +2,7 @@
 // controller's options from the route, the controls' idle time from when the
 // picture starts, and Up next's Autoplay switch and countdown.
 import { setAutoplay as saveAutoplay } from "@rabbit-ears/core/data";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { AppModel } from "../app/model";
 import { deviceSnapshot, hlsLibrarySupported, watchDevice } from "../player/capabilities";
 import type { ControllerOptions, PlayerController } from "../player/controller";
@@ -63,16 +63,22 @@ export function useRolling(c: PlayerController, started: () => void): boolean {
 
 /** The profile's autoplay, and its switch, which saves it for every device and the next player. */
 export function useAutoplay(model: AppModel): [boolean, (on: boolean) => void] {
-  const [autoplay, setAutoplay] = useState(model.profile?.autoplay !== false);
+  const kept = useSyncExternalStore(
+    (l) => model.subscribe(l),
+    () => model.profile?.autoplay !== false,
+  );
+  // A pick not yet saved, or whose save failed, holds while the profile's stays what it was then.
+  const [pick, setPick] = useState<{ on: boolean; over: boolean }>();
   const turn = (on: boolean) => {
-    setAutoplay(on);
+    setPick({ on, over: kept });
     saveAutoplay(model.viewer, on)
       .then((saved) => {
         if (model.profile) model.profile.autoplay = saved;
+        setPick(undefined);
       })
       .catch((e) => model.fail("player.autoplay", e, "Couldn’t save Autoplay."));
   };
-  return [autoplay, turn];
+  return [pick && pick.over === kept ? pick.on : kept, turn];
 }
 
 /**

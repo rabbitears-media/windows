@@ -24,7 +24,9 @@ function fakeModel(answer = () => new Response(JSON.stringify({ autoplay: false 
     },
   });
   const profile = { id: PROFILE, autoplay: true as boolean | undefined };
+  const listeners = new Set<() => void>();
   const model = {
+    subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)),
     api,
     base: BASE,
     profile,
@@ -33,7 +35,9 @@ function fakeModel(answer = () => new Response(JSON.stringify({ autoplay: false 
     fail: vi.fn(),
     announce: vi.fn(),
   } as unknown as AppModel;
-  return { model, sent, profile };
+  // As the model tells of a Me read again.
+  const tell = () => listeners.forEach((l) => l());
+  return { model, sent, profile, tell };
 }
 
 beforeEach(() => {
@@ -122,6 +126,30 @@ describe("useAutoplay", () => {
     expect(result.current[0]).toBe(false);
     expect(sent).toEqual([{ autoplay: false }]);
     expect(profile.autoplay).toBe(false);
+  });
+
+  it("follows the profile's autoplay as another device changes it, before and after a save", async () => {
+    const { model, profile, tell } = fakeModel(
+      () => new Response(JSON.stringify({ autoplay: false })),
+    );
+    const { result } = renderHook(() => useAutoplay(model));
+    act(() => {
+      profile.autoplay = false;
+      tell();
+    });
+    expect(result.current[0]).toBe(false);
+    act(() => {
+      profile.autoplay = true;
+      tell();
+    });
+    expect(result.current[0]).toBe(true);
+    await act(async () => result.current[1](false));
+    expect(result.current[0]).toBe(false);
+    act(() => {
+      profile.autoplay = true;
+      tell();
+    });
+    expect(result.current[0]).toBe(true);
   });
 
   it("reads an unset autoplay as on, and reports a change it could not save", async () => {
