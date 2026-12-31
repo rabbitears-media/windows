@@ -9,7 +9,7 @@ import { Page } from "./page";
 
 export function ServerScreen() {
   const model = useModel();
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(model.lastServer);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string>();
   useReady("server");

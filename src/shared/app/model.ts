@@ -175,6 +175,11 @@ export class AppModel {
     return this.token;
   }
 
+  /** The server last signed in to, as the Server field reads it; empty before a first sign-in. */
+  get lastServer(): string {
+    return this.o.storage.get(KEYS.base)?.replace(/^https?:\/\//, "") ?? "";
+  }
+
   /** Picks up the kept sign-in: Who's watching when there is one, else the server. */
   async start() {
     const base = this.o.storage.get(KEYS.base);
@@ -315,7 +320,8 @@ export class AppModel {
   signOut() {
     const api = this.client;
     const token = this.token;
-    for (const key of Object.values(KEYS)) this.o.storage.set(key);
+    // The server's address stays, for the Server field to offer again.
+    for (const key of [KEYS.token, KEYS.me, KEYS.lastProfile]) this.o.storage.set(key);
     this.client = undefined;
     this.token = undefined;
     shareSignIn();

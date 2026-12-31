@@ -18,7 +18,9 @@ function Card({ children }: { children: ReactNode }) {
 
 export function SignInView({ found }: { found?: Found }) {
   const model = useModel();
-  const [address, setAddress] = useState(found ? found.base.replace(/^https?:\/\//, "") : "");
+  const [address, setAddress] = useState(
+    found ? found.base.replace(/^https?:\/\//, "") : model.lastServer,
+  );
   const [checking, setChecking] = useState(false);
   const [note, setNote] = useState<string>();
   const [email, setEmail] = useState("");

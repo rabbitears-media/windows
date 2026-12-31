@@ -164,6 +164,32 @@ describe("launch", () => {
   });
 });
 
+describe("the last server", () => {
+  it("is empty until a sign-in", () => {
+    expect(model().lastServer).toBe("");
+  });
+
+  it("stays, as the address is typed, and nothing else of the sign-in does, after signing out", async () => {
+    const m = model();
+    await m.signedIn(found, { token: "t", me } as never);
+    expect(m.lastServer).toBe("media.lan:8477");
+    m.signOut();
+    expect(m.lastServer).toBe("media.lan:8477");
+    expect([...kept.keys()]).toEqual(["server"]);
+    expect(m.phase.kind).toBe("server");
+  });
+
+  it("stays when the server no longer takes the token", async () => {
+    kept.set("server", "https://media.example.com");
+    kept.set("token", "revoked");
+    routes["GET /me"] = () => json({ code: "unauthorized", message: "Sign in again." }, 401);
+    const m = model();
+    await m.start();
+    expect(m.lastServer).toBe("media.example.com");
+    expect(kept.has("token")).toBe(false);
+  });
+});
+
 describe("finding a server", () => {
   it("asks over plain http once TLS hasn't answered within 5 seconds", async () => {
     vi.useFakeTimers();
@@ -293,7 +319,7 @@ describe("sign-in", () => {
     await m.signedIn(found, { token: "t", me, households } as never);
     await m.chooseHousehold(households[1]);
     expect(m.phase.kind).toBe("server");
-    expect([...kept.keys()]).toEqual([]);
+    expect([...kept.keys()]).toEqual(["server"]);
     await vi.waitFor(() => expect(sent.at(-1)?.path).toBe("/auth/sign-out"));
   });
 
@@ -304,7 +330,7 @@ describe("sign-in", () => {
     await m.signedIn(found, { token: "t", me, households } as never);
     await m.chooseHousehold(households[1]);
     expect(m.phase.kind).toBe("server");
-    expect([...kept.keys()]).toEqual([]);
+    expect([...kept.keys()]).toEqual(["server"]);
   });
 
   it("keeps the choice showing when a proxy's 401, which has no code, refuses it", async () => {
@@ -350,7 +376,7 @@ describe("profiles", () => {
     await m.choose(avery as never);
     expect(m.phase.kind).toBe("server");
     expect(m.profile).toBeUndefined();
-    expect([...kept.keys()]).toEqual([]);
+    expect([...kept.keys()]).toEqual(["server"]);
     await vi.waitFor(() => expect(sent.at(-1)?.path).toBe("/auth/sign-out"));
   });
 
@@ -430,14 +456,14 @@ describe("profiles", () => {
     routes["GET /me"] = () => json({ code: "unauthorized", message: "sign in required" }, 401);
     await m.switchProfile();
     expect(m.phase.kind).toBe("server");
-    expect([...kept.keys()]).toEqual([]);
+    expect([...kept.keys()]).toEqual(["server"]);
   });
 
-  it("signs out on the server and forgets everything kept", async () => {
+  it("signs out on the server and forgets the sign-in", async () => {
     const m = await signedIn();
     await m.choose(avery as never);
     await m.signOut();
-    expect([...kept.keys()]).toEqual([]);
+    expect([...kept.keys()]).toEqual(["server"]);
     expect(m.phase.kind).toBe("server");
     await vi.waitFor(() =>
       expect(sent.at(-1)).toMatchObject({
@@ -452,7 +478,7 @@ describe("profiles", () => {
     routes["POST /auth/sign-out"] = never;
     const m = await signedIn();
     m.signOut();
-    expect([...kept.keys()]).toEqual([]);
+    expect([...kept.keys()]).toEqual(["server"]);
     expect(m.phase.kind).toBe("server");
     expect(m.me).toBeUndefined();
   });
@@ -476,7 +502,7 @@ describe("profiles", () => {
     );
     m.fail("home.load", e, "Couldn’t play it.");
     expect(m.phase.kind).toBe("server");
-    expect([...kept.keys()]).toEqual([]);
+    expect([...kept.keys()]).toEqual(["server"]);
     expect(m.notice).toBeUndefined();
     expect(reporter.recent).toEqual([]);
     await vi.waitFor(() => expect(sent.at(-1)?.path).toBe("/auth/sign-out"));
