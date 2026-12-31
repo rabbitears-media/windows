@@ -13,5 +13,5 @@ public sealed class ProfileValues(SignedIn signedIn)
     /// <summary>Null forgets it.</summary>
     public void Set(string name, string? value) => signedIn.Store.Set(Key(name), value);
 
-    private string Key(string name) => $"profile {signedIn.Server.Endpoint.BaseUri.Authority} {signedIn.ProfileId} {name}";
+    private string Key(string name) => $"profile {signedIn.ServerIdentity} {signedIn.ProfileId} {name}";
 }

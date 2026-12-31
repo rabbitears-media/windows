@@ -60,6 +60,12 @@ public sealed partial class AppSession : ObservableObject
     private const string TokenSecret = "token";
     private const string PlainSetting = "plain-http-servers";
 
+    /// <summary>The server's id from Me, which a server found at a new address must answer with.</summary>
+    private const string IdSetting = "server-id";
+
+    /// <summary>Where a server only its own network reaches was last found, when not at the address signed in at, which stays its identity.</summary>
+    private const string AddressSetting = "server-address";
+
     private readonly HttpMessageHandler? transport;
     private ServerConnection? connection;
     private LiveEvents? live;
@@ -156,8 +162,10 @@ public sealed partial class AppSession : ObservableObject
         }
     }
 
-    // Account ids are per server; the authority survives a plain http session moving to TLS.
-    private string? MemoryKey => connection is { } c && me?.Account?.Id is { } id ? $"profile-memory {c.Endpoint.BaseUri.Authority} {id}" : null;
+    // Account ids are per server; the signed-in address's authority survives a move to TLS or to a new address.
+    private string? MemoryKey => connection is not null && me?.Account?.Id is { } id && Identity is { } at ? $"profile-memory {at} {id}" : null;
+
+    private string? Identity => StoredEndpoint()?.BaseUri.Authority;
 
     /// <summary>The household members to pick from: each with an id and a name, not invited nor removed.</summary>
     internal IReadOnlyList<Account> Profiles =>
@@ -187,12 +195,12 @@ public sealed partial class AppSession : ObservableObject
             ShowSignIn(endpoint);
             return;
         }
-        var signedIn = Connect(endpoint, token);
-        var health = LearnAsync(endpoint, cancel);
+        var signedIn = Connect(Hinted(endpoint), token);
+        var health = LearnAsync(signedIn.Endpoint, cancel);
         Me? fresh;
         try
         {
-            fresh = await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
+            fresh = await FindMeAsync(signedIn, cancel);
         }
         // Only the server's own code says it no longer knows the device; a proxy's 401 does not.
         catch (ApiFailure f) when (f.SignedOut)
@@ -205,11 +213,11 @@ public sealed partial class AppSession : ObservableObject
         catch (Exception e) when (!cancel.IsCancellationRequested)
         {
             EndSession();
-            Mismatch = await MismatchAsync(e, endpoint, cancel);
+            Mismatch = await MismatchAsync(e, signedIn.Endpoint, cancel);
             Phase = Mismatch is null ? Phase.Unreachable : Phase.Mismatched;
             return;
         }
-        features = new ServerFeatures((await health)?.Features);
+        features = new ServerFeatures((await health ?? Known(signedIn.Endpoint))?.Features);
         await EnterAsync(fresh, launching: true, [], cancel);
     }
 
@@ -267,6 +275,39 @@ public sealed partial class AppSession : ObservableObject
         signedIn.Me = me;
     }
 
+    /// <summary>The device household renamed, as renameHousehold answered it: replaced in Me, which every screen following <see cref="SignedIn.MeChanged"/> takes.</summary>
+    internal void UpdateHousehold(Household household)
+    {
+        if (me is null || SignedIn is not { } signedIn) return;
+        me.Household = household;
+        signedIn.Me = me;
+    }
+
+    /// <summary>
+    /// The visiting adult browsing leaves the device household. The server signs out their own
+    /// devices there, so this one signs out when it is theirs; another goes back to Who's watching.
+    /// </summary>
+    internal async Task LeaveHouseholdAsync()
+    {
+        if (SignedIn is not { } signedIn || connection is not { } from) return;
+        var visitor = signedIn.ProfileId;
+        await signedIn.Api.Profiles[visitor].DeleteAsync();
+        if (visitor == me?.Account?.Id)
+        {
+            await SignOutAsync();
+            return;
+        }
+        try
+        {
+            if (Readable(await from.Api.Me.GetAsync()) is { } fresh && from == connection) me = fresh;
+        }
+        catch (Exception)
+        {
+            // Who's watching shows what Me last said; the server refuses the profile that left.
+        }
+        if (from == connection && me is not null) ShowWho(null);
+    }
+
     /// <summary>Switches the server's active profile on this device and starts browsing as it; the server checks the PIN.</summary>
     internal async Task ChooseAsync(Account profile, string? pin, CancellationToken cancel)
     {
@@ -309,6 +350,7 @@ public sealed partial class AppSession : ObservableObject
             return;
         }
         me = readable;
+        Store.Set(IdSetting, readable.ServerKey?.ServerId?.ToString());
         KeepKey();
         var choices = households.Where(h => h.Id is not null).ToList();
         if (choices.Count > 1)
@@ -446,6 +488,7 @@ public sealed partial class AppSession : ObservableObject
             Store = Store,
             Time = Time,
             Reporter = Reporter,
+            Identity = Identity,
         };
         Who = null;
         Household = null;
@@ -503,7 +546,6 @@ public sealed partial class AppSession : ObservableObject
         }
         if (signedIn != connection || Phase != Phase.Ready || Readable(fresh) is not { } readable) return;
         me = readable;
-        // A plain http session moves to TLS at the next launch, not under the screens showing.
         KeepKey();
         if (readable.Locked == true || readable.ActiveProfileId != browsing || Profiles.All(p => p.Id != browsing))
         {

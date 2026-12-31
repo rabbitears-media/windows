@@ -18,10 +18,16 @@ public sealed class ErrorReporter(string appVersion = "unknown", TimeProvider? t
     /// <summary>reportClientErrors' entries maxItems.</summary>
     internal const int BatchLimit = 25;
 
+    internal const int RecentLimit = 10;
+
+    /// <summary>The detail the server keeps of a troubleshooting entry.</summary>
+    internal const int ReportLimit = 4000;
+
     private readonly TimeProvider time = time ?? TimeProvider.System;
     private readonly HashSet<string> seen = [];
     private readonly List<DateTimeOffset> recent = [];
     private readonly List<ClientError> held = [];
+    private readonly List<ClientError> latest = [];
     private RabbitEarsApiClient? api;
 
     /// <param name="context">Where: the screen or operation, as `home` or `getMe`.</param>
@@ -34,17 +40,46 @@ public sealed class ErrorReporter(string appVersion = "unknown", TimeProvider? t
             recent.RemoveAll(t => at - t >= TimeSpan.FromHours(1));
             if (recent.Count >= HourlyLimit || held.Count >= BatchLimit || !seen.Add(context + "\n" + message)) return;
             recent.Add(at);
-            held.Add(new ClientError
+            var entry = new ClientError
             {
                 Id = Guid.CreateVersion7(),
                 At = at,
                 Message = string.IsNullOrWhiteSpace(message) ? "Unknown error." : message,
                 Context = context.Length == 0 ? "app" : context,
                 Detail = string.IsNullOrEmpty(detail) ? null : detail,
-            });
+            };
+            held.Add(entry);
+            latest.Insert(0, entry);
+            if (latest.Count > RecentLimit) latest.RemoveAt(RecentLimit);
         }
         Send();
     }
+
+    /// <summary>The last errors taken this launch, newest first, for Troubleshooting.</summary>
+    public IReadOnlyList<ClientError> Recent()
+    {
+        lock (held) return [.. latest];
+    }
+
+    /// <summary>Sends <paramref name="report"/> to the server's Logs at once as one troubleshooting entry, cut to the 4000 characters the server keeps.</summary>
+    internal static Task SendTroubleshootingAsync(RabbitEarsApiClient api, string appVersion, string report, TimeProvider time) =>
+        api.ClientErrors.PostAsync(new ClientErrorBatch
+        {
+            AppVersion = appVersion,
+            OsVersion = RuntimeInformation.OSDescription,
+            Entries =
+            [
+                new ClientError
+                {
+                    Id = Guid.CreateVersion7(),
+                    At = time.GetUtcNow(),
+                    Message = "Troubleshooting details",
+                    Context = "troubleshooting",
+                    Detail = report.Length > ReportLimit ? report[..ReportLimit] : report,
+                    Level = ClientError_level.Troubleshooting,
+                },
+            ],
+        });
 
     /// <summary>An exception nothing expected, with its type and stack as the detail.</summary>
     public void Report(string context, Exception error) => Report(context, error.Message, error.ToString());

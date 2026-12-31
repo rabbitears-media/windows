@@ -104,15 +104,32 @@ public sealed partial class SettingsPage : ScreenPage
 
     private async void OnLinkTv(object sender, RoutedEventArgs e) => await ShowAsync(new LinkTvDialog(ViewModel.CreateLinkTv()));
 
-    // One dialog at a time: a second ShowAsync on the same window throws.
-    private async Task ShowAsync(ContentDialog dialog)
+    private async void OnPin(object sender, RoutedEventArgs e) => await ShowAsync(new OwnPinDialog(ViewModel.CreatePin()));
+
+    private async void OnDeleteAccount(object sender, RoutedEventArgs e) => await ShowAsync(new DeleteAccountDialog(ViewModel.CreateDeleteAccount()));
+
+    private async void OnLeave(object sender, RoutedEventArgs e)
     {
-        if (dialogShown) return;
+        var confirm = new ContentDialog
+        {
+            Title = SettingsViewModel.LeaveTitle,
+            Content = new TextBlock { Text = SettingsViewModel.LeaveMessage, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "Leave",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await ShowAsync(confirm) == ContentDialogResult.Primary) await ViewModel.LeaveCommand.ExecuteAsync(null);
+    }
+
+    // One dialog at a time: a second ShowAsync on the same window throws.
+    private async Task<ContentDialogResult> ShowAsync(ContentDialog dialog)
+    {
+        if (dialogShown) return ContentDialogResult.None;
         dialogShown = true;
         dialog.XamlRoot = XamlRoot;
         try
         {
-            await dialog.ShowAsync();
+            return await dialog.ShowAsync();
         }
         finally
         {

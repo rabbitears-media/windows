@@ -13,10 +13,15 @@ namespace RabbitEars.Core;
 /// <summary>The view model of each route's screen, which both apps' pages bind.</summary>
 public static class Screens
 {
-    /// <summary>Settings works with the whole session (sign-out, this device); every other screen with the browsing profile.</summary>
-    public static ScreenViewModel Create(Route route, AppSession session) => route is SettingsRoute
-        ? new SettingsViewModel(session)
-        : Create(route, session.SignedIn ?? throw new InvalidOperationException("No profile is browsing."));
+    /// <summary>Settings and some of its pages work with the whole session (sign-out, this device); every other screen with the browsing profile.</summary>
+    public static ScreenViewModel Create(Route route, AppSession session) => route switch
+    {
+        SettingsRoute => new SettingsViewModel(session),
+        HouseholdSettingsRoute => new HouseholdSettingsViewModel(session),
+        TroubleshootingRoute => new TroubleshootingViewModel(session),
+        WhatsNewRoute => new WhatsNewViewModel(session.Client),
+        _ => Create(route, session.SignedIn ?? throw new InvalidOperationException("No profile is browsing.")),
+    };
 
     public static ScreenViewModel Create(Route route, SignedIn signedIn) => route switch
     {
@@ -44,6 +49,8 @@ public static class Screens
         PlayerRoute r => new PlayerViewModel(signedIn, r),
         StationPlayerRoute r => new StationPlayerViewModel(signedIn, r),
         WatchTogetherRoute r => new WatchTogetherViewModel(signedIn, r),
+        FriendsRoute => new FriendsViewModel(signedIn),
+        CreditsRoute => new CreditsViewModel(signedIn),
         _ => throw new NotSupportedException($"No screen for {route}."),
     };
 

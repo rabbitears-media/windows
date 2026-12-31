@@ -221,6 +221,99 @@
                 </Grid>
             </StackPanel>
 
+            <!-- Pages of their own. -->
+            <StackPanel Margin="0,40,0,0" Spacing="12">
+                <Button
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    AutomationProperties.Name="Household"
+                    Command="{x:Bind ViewModel.OpenHouseholdCommand}"
+                    Style="{StaticResource RootButton}"
+                    Visibility="{x:Bind ViewModel.OffersHousehold, Mode=OneWay}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="Household" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="20">
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="28"
+                                Glyph="&#xE76C;" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <Button
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    AutomationProperties.Name="Credits"
+                    Command="{x:Bind ViewModel.OpenCreditsCommand}"
+                    Style="{StaticResource RootButton}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="Credits" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="20">
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="28"
+                                Glyph="&#xE76C;" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <Button
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    AutomationProperties.Name="Troubleshooting"
+                    Command="{x:Bind ViewModel.OpenTroubleshootingCommand}"
+                    Style="{StaticResource RootButton}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="Troubleshooting" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="20">
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="28"
+                                Glyph="&#xE76C;" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <Button
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    AutomationProperties.Name="What’s new"
+                    Command="{x:Bind ViewModel.OpenWhatsNewCommand}"
+                    Style="{StaticResource RootButton}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="What’s new" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="20">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind ViewModel.AppVersion}" />
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="28"
+                                Glyph="&#xE76C;" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+            </StackPanel>
+
             <!-- About. -->
             <TextBlock Style="{StaticResource SettingsHeading}" Text="About" />
             <ItemsControl ItemsSource="{x:Bind ViewModel.About}">

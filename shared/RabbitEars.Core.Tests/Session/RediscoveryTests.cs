@@ -1,0 +1,142 @@
+using System.Runtime.CompilerServices;
+using RabbitEars.Core.Session;
+using RabbitEars.Core.Settings;
+
+namespace RabbitEars.Core.Tests.Session;
+
+/// <summary>A server on the local network found again at a new address, proved by its id before the token goes there.</summary>
+public class RediscoveryTests
+{
+    private const string Old = "https://192.168.1.5:8477";
+    private const string Pin = "c28794b89695225f78e05e354bf829e5b53296653f9ad329ea8771c63629ee6e";
+    private const string ServerId = "01a2cbfa-6231-7813-a5e3-4bb2cb4b6dbd";
+
+    private sealed class Found(params string[] addresses) : IServerDiscovery
+    {
+        public int Browses { get; private set; }
+
+        public async IAsyncEnumerable<FoundServer> BrowseAsync([EnumeratorCancellation] CancellationToken cancel)
+        {
+            Browses++;
+            foreach (var address in addresses)
+            {
+                await Task.Yield();
+                yield return new FoundServer("Media", address);
+            }
+        }
+    }
+
+    private static MemoryStore Store(string? serverId = ServerId)
+    {
+        var store = Kit.SignedInStore(Old + "/", Pin);
+        store.Set("server-id", serverId);
+        return store;
+    }
+
+    /// <summary>A server that answers Health with another server's id.</summary>
+    private static FakeServer Impostor() =>
+        Kit.Server().Json("GET", "/health", """{"status":"ok","version":"0.63.0","serverName":"Media","serverId":"01a2cbfa-0000-7000-8000-00000000beef"}""");
+
+    private static AppSession Session(Network network, MemoryStore store, IServerDiscovery discovery) =>
+        new(Kit.Windows, store, network) { Discovery = discovery, Probe = (_, _, _) => Task.FromException<string>(new IOException("No handshake.")) };
+
+    [Fact]
+    public async Task TheFirstServerFoundThatProvesItsIdIsReachedThereAndTheSignInKept()
+    {
+        var impostor = Impostor();
+        var server = Kit.Server();
+        var network = new Network().Serve("https://192.168.1.20:8477", impostor).Serve("https://192.168.1.9:8477", server);
+        var store = Store();
+        var session = Session(network, store, new Found("192.168.1.20:8477", "192.168.1.9:8477"));
+        await session.LaunchAsync(Kit.Cancel);
+
+        Assert.Equal(Phase.Who, session.Phase);
+        Assert.Equal(new Uri("https://192.168.1.9:8477/"), session.Connection!.Endpoint.BaseUri);
+        Assert.Equal(Pin, session.Connection.Endpoint.Pin);
+        Assert.Equal(Old + "/", store.Get("server"));
+        Assert.Equal("https://192.168.1.9:8477/", store.Get("server-address"));
+        Assert.Equal(["/health"], impostor.Requests.Select(r => r.Path));
+        Assert.False(network.TokenSentTo("https://192.168.1.20:8477", impostor));
+        Assert.Equal("/health", server.Requests[0].Path);
+        Assert.Null(server.Requests[0].Authorization());
+        Assert.NotNull(session.Known(session.Connection.Endpoint));
+    }
+
+    [Fact]
+    public async Task TheNextLaunchGoesWhereTheServerWasLastFound()
+    {
+        var server = Kit.Server();
+        var network = new Network().Serve("https://192.168.1.9:8477", server);
+        var store = Store();
+        store.Set("server-address", "https://192.168.1.9:8477/");
+        var discovery = new Found();
+        var session = Session(network, store, discovery);
+        await session.LaunchAsync(Kit.Cancel);
+
+        Assert.Equal(Phase.Who, session.Phase);
+        Assert.Equal(0, discovery.Browses);
+        Assert.DoesNotContain(network.Asked, u => u.Host == "192.168.1.5");
+    }
+
+    [Fact]
+    public async Task WhatThisDeviceKeepsForTheServerSurvivesItsMove()
+    {
+        var server = Kit.Server();
+        var network = new Network().Serve("https://192.168.1.9:8477", server);
+        var store = Store();
+        store.Set($"profile-memory 192.168.1.5:8477 {Kit.ActiveId()}", $"1 1 {Kit.ActiveId()}");
+        store.Set($"profile 192.168.1.5:8477 {Kit.ActiveId()} sort", "title");
+        var session = Session(network, store, new Found("192.168.1.9:8477"));
+        await session.LaunchAsync(Kit.Cancel);
+
+        Assert.Equal(Phase.Ready, session.Phase);
+        Assert.Equal("title", new ProfileValues(session.SignedIn!).Get("sort"));
+    }
+
+    [Fact]
+    public async Task NoCandidateIsAskedOverPlainHttpNorWithoutTheServersIdKnown()
+    {
+        var plain = Kit.Server();
+        var network = new Network().Serve("http://192.168.1.9:8477", plain);
+        var session = Session(network, Store(), new Found("192.168.1.9:8477"));
+        await session.LaunchAsync(Kit.Cancel);
+        Assert.Equal(Phase.Unreachable, session.Phase);
+        Assert.Empty(plain.Requests);
+
+        var unknown = new Found("192.168.1.9:8477");
+        var withoutId = Session(new Network().Serve("https://192.168.1.9:8477", Kit.Server()), Store(serverId: null), unknown);
+        await withoutId.LaunchAsync(Kit.Cancel);
+        Assert.Equal(Phase.Unreachable, withoutId.Phase);
+        Assert.Equal(0, unknown.Browses);
+    }
+
+    [Fact]
+    public async Task ALaunchKeepsTheServersId()
+    {
+        var store = Store(serverId: null);
+        var session = Session(new Network().Serve(Old, Kit.Server()), store, new Found());
+        await session.LaunchAsync(Kit.Cancel);
+
+        Assert.Equal(Phase.Who, session.Phase);
+        Assert.Equal(ServerId, store.Get("server-id"));
+    }
+
+    [Fact]
+    public async Task ASignInForgetsWhereAServerWasLastFound()
+    {
+        var server = Kit.Server().Json("POST", "/auth/sign-in", Kit.SignInResult(Kit.Me()), 201);
+        var store = new MemoryStore();
+        store.Set("server-address", "https://192.168.1.9:8477/");
+        var session = Session(new Network().Serve(Kit.Https, server), store, new Found());
+        await session.LaunchAsync(Kit.Cancel);
+        session.Server.Address = "media.example.com";
+        await session.Server.CheckAsync();
+        session.SignIn!.Email = "admin@example.test";
+        session.SignIn.Password = "correct horse";
+        await session.SignIn.SignInCommand.ExecuteAsync(null);
+
+        Assert.Equal(Phase.Who, session.Phase);
+        Assert.Null(store.Get("server-address"));
+        Assert.Equal(new Uri("https://media.example.com/"), session.Connection!.Endpoint.BaseUri);
+    }
+}

@@ -15,6 +15,7 @@ namespace RabbitEars.Core.Server;
 public sealed class ServerConnection : IDisposable
 {
     private readonly HttpClient http;
+    private readonly HttpClientRequestAdapter adapter;
     private readonly SynchronizationContext? context = SynchronizationContext.Current;
 
     /// <param name="transport">The network, which tests replace; by default a handler that validates the endpoint's pin.</param>
@@ -26,7 +27,8 @@ public sealed class ServerConnection : IDisposable
         {
             ConnectTimeout = TimeSpan.FromSeconds(10),
             AutomaticDecompression = DecompressionMethods.All,
-            SslOptions = { RemoteCertificateValidationCallback = ServerKey.Validation(endpoint.Pin) },
+            // The pin as it is now: a connection that moves validates at its new endpoint.
+            SslOptions = { RemoteCertificateValidationCallback = (sender, certificate, chain, errors) => ServerKey.Validation(Endpoint.Pin)(sender, certificate, chain, errors) },
         };
         // Callers retry with their own bounded backoff; Kiota's would wait and retry inside each call.
         var handlers = KiotaClientFactory.CreateDefaultHandlers().Where(h => h is not RetryHandler).ToList();
@@ -37,13 +39,24 @@ public sealed class ServerConnection : IDisposable
         {
             Timeout = TimeSpan.FromSeconds(45),
         };
-        Api = new RabbitEarsApiClient(new HttpClientRequestAdapter(new AnonymousAuthenticationProvider(), httpClient: http)
+        adapter = new HttpClientRequestAdapter(new AnonymousAuthenticationProvider(), httpClient: http)
         {
             BaseUrl = endpoint.ApiBase.ToString(),
-        });
+        };
+        Api = new RabbitEarsApiClient(adapter);
     }
 
-    public ServerEndpoint Endpoint { get; }
+    public ServerEndpoint Endpoint { get; private set; }
+
+    /// <summary>
+    /// The same server, reached from now on at to: every request after this goes there, the token
+    /// with it, so to must be at least as trusted as where the connection was.
+    /// </summary>
+    internal void Move(ServerEndpoint to)
+    {
+        Endpoint = to;
+        adapter.BaseUrl = to.ApiBase.ToString();
+    }
 
     public RabbitEarsApiClient Api { get; }
 

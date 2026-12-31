@@ -9,5 +9,7 @@
     <ProjectReference Include="../RabbitEars.Api/RabbitEars.Api.csproj" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <InternalsVisibleTo Include="RabbitEars.Core.Tests" />
+    <!-- What's new reads the app's own changelog. -->
+    <EmbeddedResource Include="../../changelog-windows.json;../../changelog-xbox.json" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

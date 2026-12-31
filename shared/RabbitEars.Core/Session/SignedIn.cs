@@ -43,4 +43,9 @@ public sealed class SignedIn
 
     /// <summary>Where a screen reports a field it could not read or a failure nothing expected.</summary>
     public ErrorReporter Reporter { get; init; } = new();
+
+    /// <summary>The authority of the address signed in at, which what this device keeps per server is keyed by wherever the server is reached now.</summary>
+    internal string? Identity { get; init; }
+
+    internal string ServerIdentity => Identity ?? Server.Endpoint.BaseUri.Authority;
 }

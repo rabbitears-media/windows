@@ -11,13 +11,13 @@ public class SettingsTests
     public static TheoryData<string> Sets => [.. Contract.Sets];
 
     /// <summary>Settings for the adult browsing, over the set's server answering Me as changed.</summary>
-    private static async Task<(AppSession Session, FakeServer Server, SettingsViewModel Settings)> Settings(
-        string set = "current", Action<JsonObject>? me = null, bool kid = false, ClientInfo? client = null)
+    internal static async Task<(AppSession Session, FakeServer Server, SettingsViewModel Settings)> Settings(
+        string set = "current", Action<JsonObject>? me = null, bool kid = false, ClientInfo? client = null, string? profile = null, TimeProvider? time = null)
     {
         var server = Kit.Server(set).Json("GET", "/me", Kit.Me(set, me));
-        var session = Kit.Session(new Network().Serve(Kit.Https, server), Kit.SignedInStore(), client);
+        var session = Kit.Session(new Network().Serve(Kit.Https, server), Kit.SignedInStore(), client, time);
         await session.LaunchAsync(Kit.Cancel);
-        await session.Who!.ChooseCommand.ExecuteAsync(session.Who.Profiles.First(p => p.Name == (kid ? "Kit" : "admin@example.test")));
+        await session.Who!.ChooseCommand.ExecuteAsync(session.Who.Profiles.First(p => p.Name == (profile ?? (kid ? "Kit" : "admin@example.test"))));
         var settings = new SettingsViewModel(session);
         await settings.AppearAsync();
         return (session, server, settings);

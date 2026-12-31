@@ -56,6 +56,28 @@
                 Style="{StaticResource SessionNote}"
                 Text="{x:Bind LinkTvDetail}"
                 Visibility="{x:Bind ui:Show.If(ViewModel.OffersLinkTv), Mode=OneWay}" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button
+                    Click="OnPin"
+                    Content="PIN…"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersPin), Mode=OneWay}" />
+                <HyperlinkButton
+                    Content="Admin"
+                    NavigateUri="{x:Bind ViewModel.AdminUrl, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Some(ViewModel.AdminUrl), Mode=OneWay}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button
+                    Click="OnLeave"
+                    Content="Leave this household…"
+                    Foreground="{StaticResource DangerBrush}"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersLeave), Mode=OneWay}" />
+                <Button
+                    Click="OnDeleteAccount"
+                    Content="Delete account…"
+                    Foreground="{StaticResource DangerBrush}"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersDeleteAccount), Mode=OneWay}" />
+            </StackPanel>
 
             <TextBlock Style="{StaticResource SettingsHeading}" Text="Playback" />
             <Grid ColumnSpacing="16">
@@ -221,6 +243,37 @@
                     AutomationProperties.Name="Skip PIN"
                     IsOn="{x:Bind ViewModel.SkipPin, Mode=TwoWay}" />
             </Grid>
+
+            <StackPanel Margin="0,24,0,0" Spacing="4">
+                <HyperlinkButton
+                    Command="{x:Bind ViewModel.OpenHouseholdCommand}"
+                    Content="Household"
+                    Style="{StaticResource SessionLink}"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersHousehold), Mode=OneWay}" />
+                <HyperlinkButton
+                    Command="{x:Bind ViewModel.OpenFriendsCommand}"
+                    Content="Friends"
+                    Style="{StaticResource SessionLink}"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersFriends), Mode=OneWay}" />
+                <HyperlinkButton
+                    Command="{x:Bind ViewModel.OpenCreditsCommand}"
+                    Content="Credits"
+                    Style="{StaticResource SessionLink}" />
+                <HyperlinkButton
+                    Command="{x:Bind ViewModel.OpenTroubleshootingCommand}"
+                    Content="Troubleshooting"
+                    Style="{StaticResource SessionLink}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <HyperlinkButton
+                        Command="{x:Bind ViewModel.OpenWhatsNewCommand}"
+                        Content="What’s new"
+                        Style="{StaticResource SessionLink}" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Style="{StaticResource SessionNote}"
+                        Text="{x:Bind ViewModel.AppVersion}" />
+                </StackPanel>
+            </StackPanel>
 
             <TextBlock Style="{StaticResource SettingsHeading}" Text="About" />
             <ItemsControl ItemsSource="{x:Bind ViewModel.About}">

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 
 namespace RabbitEars.Core.Settings;
@@ -27,6 +28,8 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     public const string IntroDetail = "What the player does in a title’s intro, once the server has found it.";
     public const string CreditsDetail = "What the player does in the credits; skipping credits that run to the end goes on to what’s up next.";
     public const string LinkTvDetail = "Sign in a TV with the code it shows.";
+    public const string LeaveTitle = "Leave this household?";
+    public const string LeaveMessage = "You stay in your own household, and nothing of yours is deleted.";
 
     public static readonly IReadOnlyList<Choice<int>> SkipChoices = [.. new[] { 10, 20, 30, 60 }.Select(s => new Choice<int>(s, $"{s} seconds"))];
 
@@ -53,18 +56,19 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         var device = SessionText.Device(session.Client);
         DeviceTitle = $"This {device}";
         RememberDetail = $"Open as the last profile used on this {device}, without Who’s watching.";
-        var endpoint = signedIn.Server.Endpoint;
-        About =
-        [
-            new("App", session.Client.AppVersion),
-            new("Server", session.NameOf(endpoint)),
-            new("Server address", endpoint.Encrypted ? endpoint.Display : $"{endpoint.Display} (not encrypted)"),
-            new("Server version", session.Known(endpoint)?.Version ?? "Unknown"),
-            new("Built for API", ClientInfo.ApiVersion),
-        ];
+        About = AboutRows(session, signedIn.Server.Endpoint);
         Apply();
         signedIn.MeChanged += Apply;
     }
+
+    internal static List<AboutRow> AboutRows(AppSession session, ServerEndpoint endpoint) =>
+    [
+        new("App", session.Client.AppVersion),
+        new("Server", session.NameOf(endpoint)),
+        new("Server address", endpoint.Encrypted ? endpoint.Display : $"{endpoint.Display} (not encrypted)"),
+        new("Server version", session.Known(endpoint)?.Version ?? "Unknown"),
+        new("Built for API", ClientInfo.ApiVersion),
+    ];
 
     [ObservableProperty]
     public partial string ProfileName { get; private set; } = "";
@@ -126,9 +130,36 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     /// <summary>The colors show unless the Gravatar stands in for the monogram.</summary>
     public bool ShowsColors => !(OffersGravatar && UseGravatar);
 
-    /// <summary>Why the last change was not saved; it is put back.</summary>
+    /// <summary>Why the last change was not saved, which is put back, or why leaving the household failed.</summary>
     [ObservableProperty]
     public partial string? SaveError { get; private set; }
+
+    /// <summary>PIN…, on the desktop: an adult of the device household sets their own.</summary>
+    [ObservableProperty]
+    public partial bool OffersPin { get; private set; }
+
+    /// <summary>Leave this household…, on the desktop: the adult browsing only visits it.</summary>
+    [ObservableProperty]
+    public partial bool OffersLeave { get; private set; }
+
+    /// <summary>Delete account…, on the desktop, for an adult.</summary>
+    [ObservableProperty]
+    public partial bool OffersDeleteAccount { get; private set; }
+
+    /// <summary>Admin, on the desktop, for an adult who administers the server: its admin pages in the browser; null otherwise.</summary>
+    [ObservableProperty]
+    public partial Uri? AdminUrl { get; private set; }
+
+    /// <summary>Friends, on the desktop, for an adult.</summary>
+    [ObservableProperty]
+    public partial bool OffersFriends { get; private set; }
+
+    /// <summary>Household, for an adult with a household to show.</summary>
+    [ObservableProperty]
+    public partial bool OffersHousehold { get; private set; }
+
+    /// <summary>The installed app's version, shown beside What's new.</summary>
+    public string AppVersion => session.Client.AppVersion;
 
     /// <summary>`This PC` or `This Xbox`: Remember profile and Skip PIN.</summary>
     public string DeviceTitle { get; }
@@ -159,6 +190,42 @@ public sealed partial class SettingsViewModel : ScreenViewModel
 
     /// <summary>The Link a TV form, for a dialog the page opens.</summary>
     public LinkTvViewModel CreateLinkTv() => new(signedIn);
+
+    /// <summary>The PIN… form, for a dialog the page opens.</summary>
+    public OwnPinViewModel CreatePin() => new(session);
+
+    /// <summary>The Delete account… confirmation, for a dialog the page opens.</summary>
+    public DeleteAccountViewModel CreateDeleteAccount() => new(session);
+
+    /// <summary>Leaves the household once the page has asked <see cref="LeaveTitle"/>.</summary>
+    [RelayCommand]
+    public async Task LeaveAsync()
+    {
+        SaveError = null;
+        try
+        {
+            await session.LeaveHouseholdAsync();
+        }
+        catch (Exception e)
+        {
+            SaveError = Describe(e);
+        }
+    }
+
+    [RelayCommand]
+    public void OpenHousehold() => signedIn.Navigator.Go(new HouseholdSettingsRoute());
+
+    [RelayCommand]
+    public void OpenFriends() => signedIn.Navigator.Go(new FriendsRoute());
+
+    [RelayCommand]
+    public void OpenCredits() => signedIn.Navigator.Go(new CreditsRoute());
+
+    [RelayCommand]
+    public void OpenTroubleshooting() => signedIn.Navigator.Go(new TroubleshootingRoute());
+
+    [RelayCommand]
+    public void OpenWhatsNew() => signedIn.Navigator.Go(new WhatsNewRoute());
 
     [RelayCommand]
     public void ToggleHomeRow(HomeRowChoice row) => SaveHomeRows(rows => rows.Select(r => r.Kind == row.Kind ? r with { Enabled = !r.Enabled } : r).ToList());
@@ -240,6 +307,14 @@ public sealed partial class SettingsViewModel : ScreenViewModel
             SubtitleLanguage = profile.SubtitleLanguage ?? "";
             Color = SessionText.Color(profile).ToUpperInvariant();
             OffersGravatar = IsAdult && signedIn.Me.Gravatar == true;
+            var desktop = session.Client.Name == ClientName.Windows;
+            OffersPin = desktop && IsAdult && profile.Present != true;
+            OffersLeave = desktop && IsAdult && profile.Present == true;
+            OffersDeleteAccount = desktop && IsAdult;
+            // As media is reached: plain http on the server's own network, which a browser opens without the pinned key.
+            AdminUrl = desktop && IsAdult && profile.IsAdmin == true ? new Uri(signedIn.Server.Endpoint.MediaBase, "/admin/") : null;
+            OffersFriends = desktop && IsAdult;
+            OffersHousehold = IsAdult && signedIn.Me.Household is not null;
             UseGravatar = profile.UseGravatar ?? true;
             var memory = session.Memory;
             RememberProfile = memory.Remember;
