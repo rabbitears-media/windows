@@ -12,8 +12,13 @@ namespace RabbitEars.Core.Playlists;
 /// <summary>
 /// One entry of a playlist. Number is its place from 1; Detail what it stands for; Route the page
 /// choosing it opens, null for a song or video, which plays; WatchStep 0 to 100 (see WatchSteps).
+/// Progress, 0 to 100, fills its bar: a movie's or episode's saved place in the edition the entry
+/// plays, a video's place, else a container's partial watch step; 0 draws none.
 /// </summary>
-public sealed record EntryRow(Guid Id, string Number, string Title, string Detail, string? Artwork, CardShape Shape, int WatchStep, bool IsCurrent, Route? Route);
+public sealed record EntryRow(Guid Id, string Number, string Title, string Detail, string? Artwork, CardShape Shape, int WatchStep, double Progress, bool IsCurrent, Route? Route)
+{
+    public bool HasProgress => Progress > 0;
+}
 
 /// <summary>A music playlist to play: Screens hands it to the session's music player.</summary>
 public sealed record MusicPlaylistPlay(Guid PlaylistId, string Name, IReadOnlyList<MusicSong> Songs, int Start, bool Shuffled);
@@ -36,6 +41,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     private int? nextOffset;
     private bool loadingMore;
     private HashSet<Guid> itemIds = [];
+    private Dictionary<Guid, WatchState>? states;
 
     public PlaylistViewModel(SignedIn signedIn, PlaylistRoute route)
     {
@@ -173,8 +179,9 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         var count = read.ItemCount ?? 0;
         var index = resumes ? Math.Min(progress!.Index!.Value, Math.Max(0, count - 1)) : 0;
         var row = music || count == 0 ? null : await ReadPlayRowAsync(index, cancel);
+        var marks = await ReadStatesAsync(loaded, cancel);
         IsFavorite = await favorite is not null;
-        (playlist, place, playRow) = (read, resumes ? progress : null, row);
+        (playlist, place, playRow, states) = (read, resumes ? progress : null, row, marks);
         entries.Clear();
         entries.AddRange(loaded);
         nextOffset = next;
@@ -186,6 +193,26 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         try
         {
             return await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Progress.GetAsync(cancellationToken: cancel);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    // Only a server that filters watch states by id is asked: the whole watch state is too much for a few bars.
+    private async Task<Dictionary<Guid, WatchState>?> ReadStatesAsync(IEnumerable<PlaylistEntry> of, CancellationToken cancel)
+    {
+        if (!signedIn.Features.Has(ServerFeatures.WatchStateFilters)) return null;
+        var ids = of.Where(e => e.Kind is PlaylistEntryKind.Movie or PlaylistEntryKind.Episode).Select(e => e.ItemId).OfType<Guid>().Distinct();
+        try
+        {
+            var pages = await Task.WhenAll(ids.Chunk(100).Select(chunk => signedIn.Api.Profiles[signedIn.ProfileId].WatchState.GetAsync(q =>
+            {
+                q.QueryParameters.ItemIds = [.. chunk.Select(i => (Guid?)i)];
+                q.QueryParameters.Limit = 100;
+            }, cancel)));
+            return pages.SelectMany(p => p?.Items ?? []).Where(s => s.ItemId is not null).GroupBy(s => s.ItemId!.Value).ToDictionary(g => g.Key, g => g.First());
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -256,7 +283,22 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         };
         var entryId = e.Id ?? Guid.Empty;
         return new EntryRow(entryId, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), PlaylistText.EntryTitle(e), PlaylistText.EntryDetail(e),
-            string.IsNullOrEmpty(art) ? null : art, shape, e.WatchStep ?? 0, place?.EntryId is { } current && current == entryId, route);
+            string.IsNullOrEmpty(art) ? null : art, shape, e.WatchStep ?? 0, Progress(e), place?.EntryId is { } current && current == entryId, route);
+    }
+
+    private double Progress(PlaylistEntry e)
+    {
+        if (e.Kind == PlaylistEntryKind.Video)
+            return e.Video is { PositionMs: > 0 and var at, DurationMs: > 0 and var length } ? Math.Min(100, at * 100.0 / length) : 0;
+        if (e.Kind is PlaylistEntryKind.Movie or PlaylistEntryKind.Episode && states is not null)
+        {
+            var length = e.DurationMs is > 0 and var ms ? ms : e.Item?.Metadata?.RuntimeMinutes * 60_000L ?? 0;
+            return e.ItemId is { } item && states.TryGetValue(item, out var s) && s.PositionMs is > 0 and var at
+                && (e.EditionId is null || s.EditionId == e.EditionId) && length > 0
+                ? Math.Min(100, at * 100.0 / length)
+                : 0;
+        }
+        return WatchSteps.IsPartial(e.WatchStep ?? 0) ? e.WatchStep!.Value : 0;
     }
 
     private static string RowTitle(PlaylistPlayOrderItem row) => row.Item is { } item ? Titles.Title(item) : row.Video?.Title ?? row.Song?.Title ?? "";
@@ -275,6 +317,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
             entries.AddRange(page?.Items ?? []);
             nextOffset = page?.NextOffset is { } n && n > at ? n : null;
             itemIds = [.. entries.Select(e => e.ItemId).OfType<Guid>()];
+            if (states is not null && await ReadStatesAsync(page?.Items ?? [], cancel) is { } more)
+                foreach (var (item, state) in more) states[item] = state;
             RenderEntries();
             HasMore = nextOffset is not null;
         }

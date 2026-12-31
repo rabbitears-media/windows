@@ -12,13 +12,13 @@ public class PlaylistViewModelTests
     private static readonly string[] ThreeRows = [Row(1, 1, "Alien"), Row(2, 2, "Brazil"), Row(3, 3, "Casino")];
 
     private static (PlaylistViewModel Vm, FakeServer Server, Trail Trail, RabbitEars.Core.Session.SignedIn SignedIn) Open(
-        string? playlist = null, string[]? entries = null, string[]? order = null, string? progress = null, Me? me = null)
+        string? playlist = null, string[]? entries = null, string[]? order = null, string? progress = null, Me? me = null, string[]? features = null)
     {
         var server = new FakeServer().Json("GET", $"{Base}/{{id}}", playlist ?? Playlist(7, "Weekend"))
             .Paged($"{Base}/{{id}}/entries", entries ?? Three)
             .Paged($"{Base}/{{id}}/play-order", order ?? ThreeRows);
         if (progress is not null) server.Json("GET", $"{Base}/{{id}}/progress", progress);
-        var signedIn = server.SignIn(me ?? Adult());
+        var signedIn = server.SignIn(me ?? Adult(), features);
         return (new PlaylistViewModel(signedIn, new PlaylistRoute(P(7))), server, new Trail(signedIn), signedIn);
     }
 
@@ -376,6 +376,58 @@ public class PlaylistViewModelTests
         await vm.AppearAsync();
         await vm.ToggleWatchedCommand.ExecuteAsync(null);
         Assert.Equal(("Nothing to mark.", "Mark as Watched"), (vm.ActionError, vm.WatchedLabel));
+    }
+
+    private static string Title(int n, string kind, int step, string extra = "") =>
+        $$"""{"id":"{{Id(1000 + n)}}","kind":"{{kind}}","itemId":"{{Id(n)}}","editionId":"{{Id(900 + n)}}","itemCount":1,"durationMs":6000000,"watchStep":{{step}},"item":{{Item(n, "T" + n, kind)}}{{extra}}}""";
+
+    private static string State(int item, long position, int edition, bool watched = false) =>
+        $$"""{"itemId":"{{Id(item)}}","positionMs":{{position}},"editionId":"{{Id(edition)}}","watched":{{(watched ? "true" : "false")}},"playCount":0,"changedAt":"2026-01-02T03:04:05Z"}""";
+
+    [Fact]
+    public async Task ARowsBarIsItsSavedPlaceInItsOwnEditionAVideosPositionOrAContainersWatchStep()
+    {
+        var video = $$$"""{"id":"{{{Id(1005)}}}","kind":"video","itemId":"{{{Id(5)}}}","itemCount":1,"durationMs":120000,"watchStep":25,"video":{"id":"{{{Id(5)}}}","title":"Clip","channelTitle":"Chan","watched":false,"positionMs":30000,"durationMs":120000}}""";
+        var show = $$"""{"id":"{{Id(1004)}}","kind":"show","itemId":"{{Id(4)}}","itemCount":6,"durationMs":6000000,"watchStep":40,"item":{{Item(4, "Lost", "show")}}}""";
+        var entries = new[] { Title(1, "movie", 25), Title(2, "movie", 35), Title(3, "episode", 100), show, video, Title(6, "movie", 0) };
+        var (vm, server, _, _) = Open(Playlist(7, "Mix", count: 11), entries, features: [RabbitEars.Core.Server.ServerFeatures.WatchStateFilters]);
+        // Movie 2's place is in another edition than its entry plays; episode 3 is watched and played again.
+        server.Json("GET", $"/profiles/{Profile}/watch-state", Page(State(1, 1_500_000, 901), State(2, 3_000_000, 999), State(3, 3_000_000, 903, watched: true)));
+        await vm.AppearAsync();
+
+        Assert.Equal([25.0, 0, 50, 40, 25, 0], vm.Entries.Select(r => r.Progress));
+        Assert.Equal([true, false, true, true, true, false], vm.Entries.Select(r => r.HasProgress));
+        var query = Assert.Single(server.Sent("GET", $"/profiles/{Profile}/watch-state")).Query;
+        Assert.Equal([Id(1), Id(2), Id(3), Id(6)], System.Text.RegularExpressions.Regex.Matches(query, "itemIds=([0-9a-f-]{36})").Select(m => m.Groups[1].Value));
+    }
+
+    [Fact]
+    public async Task ANextPageOfEntriesReadsItsOwnTitlesStates()
+    {
+        var many = Enumerable.Range(1, 150).Select(n => Title(n, "movie", 0)).ToArray();
+        var (vm, server, _, _) = Open(Playlist(7, "Big", count: 150), many, features: [RabbitEars.Core.Server.ServerFeatures.WatchStateFilters]);
+        server.On("GET", $"/profiles/{Profile}/watch-state", sent =>
+            FakeServer.Answer(200, sent.Query.Contains(Id(120)) ? Page(State(120, 3_000_000, 1020)) : Page()));
+        await vm.AppearAsync();
+        await vm.LoadMoreAsync();
+        Assert.Equal((150, 50.0), (vm.Entries.Count, vm.Entries[119].Progress));
+        Assert.Equal([100, 50], server.Sent("GET", $"/profiles/{Profile}/watch-state").Select(s => System.Text.RegularExpressions.Regex.Matches(s.Query, "itemIds=").Count));
+    }
+
+    [Fact]
+    public async Task AServerWithoutWatchStateFiltersOrWhoseStatesDoNotReadKeepsTheWatchStepBar()
+    {
+        var entries = new[] { Title(1, "movie", 35), Title(2, "movie", 100) };
+        var (old, oldServer, _, _) = Open(Playlist(7, "Mix", count: 2), entries);
+        await old.AppearAsync();
+        Assert.Equal([35.0, 0], old.Entries.Select(r => r.Progress));
+        Assert.Empty(oldServer.Sent("GET", $"/profiles/{Profile}/watch-state"));
+
+        var (vm, server, _, _) = Open(Playlist(7, "Mix", count: 2), entries, features: [RabbitEars.Core.Server.ServerFeatures.WatchStateFilters]);
+        server.On("GET", $"/profiles/{Profile}/watch-state", _ => FakeServer.Refusal(500, "internal"));
+        await vm.AppearAsync();
+        Assert.Null(vm.Error);
+        Assert.Equal([35.0, 0], vm.Entries.Select(r => r.Progress));
     }
 
     [Fact]
