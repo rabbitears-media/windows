@@ -54,6 +54,16 @@ describe("useLive", () => {
     await waitFor(() => expect(heard).toEqual([[{ id: ITEM }, { id: COLLECTION }]]));
   });
 
+  it("tells the end of another device's play, but not its start, which changes no watch state", async () => {
+    const OTHER = "0190a000-0000-7000-8000-0000000000a2";
+    const { heard } = await follow([
+      [{ kind: "playback", change: "ended", itemId: ITEM, sessionId: SESSION }],
+      [{ kind: "playback", change: "started", itemId: ITEM, sessionId: SESSION }],
+      [{ kind: "watch_state", itemId: OTHER }],
+    ]);
+    await waitFor(() => expect(heard).toEqual([[{ id: ITEM }], [{ id: OTHER }]]));
+  });
+
   it("has every screen read all it shows again after a library's scan", async () => {
     const { heard } = await follow([[{ kind: "watch_state", itemId: ITEM }, { kind: "library" }]]);
     await waitFor(() => expect(heard).toEqual([[]]));

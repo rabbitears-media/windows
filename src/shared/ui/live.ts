@@ -18,14 +18,18 @@ const page: Visibility = {
   },
 };
 
-/** The title a watch event names, or the playlist or collection whose progress moved. */
+/**
+ * The title a watch event names, or the playlist or collection whose progress
+ * moved. A play's start writes no watch state; its end or move tells where a
+ * position that played on stopped.
+ */
 function changed(e: LiveEvent): Change[] {
   if (e.kind === "playback" && e.change === "moved" && e.itemId)
     return [{ id: e.itemId, moved: e.sessionId }];
   const id =
     e.kind === "progress"
       ? (e.playlistId ?? e.collectionId)
-      : e.kind === "watch_state" || e.kind === "playback"
+      : e.kind === "watch_state" || (e.kind === "playback" && e.change === "ended")
         ? e.itemId
         : undefined;
   return id ? [{ id }] : [];
