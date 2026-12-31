@@ -178,6 +178,22 @@ describe("the last server", () => {
     expect(m.phase.kind).toBe("server");
   });
 
+  it("finds a plain-http server at port 80 again from the address it offers", async () => {
+    const m = model();
+    const plain = { base: "http://media.lan", encrypted: false, health: { version: "0.61.1" } };
+    await m.signedIn(plain as never, { token: "t", me } as never);
+    expect(m.lastServer).toBe("media.lan:80");
+    const asked: string[] = [];
+    const again = await findServer(m.lastServer, async (req) => {
+      asked.push(new URL(req.url).origin);
+      return req.url.startsWith("http://media.lan/")
+        ? json({ status: "ok", version: "0.61.1" })
+        : json({ error: "not found" }, 404);
+    });
+    expect(again.base).toBe("http://media.lan");
+    expect(asked).toEqual(["https://media.lan:80", "http://media.lan"]);
+  });
+
   it("stays when the server no longer takes the token", async () => {
     kept.set("server", "https://media.example.com");
     kept.set("token", "revoked");

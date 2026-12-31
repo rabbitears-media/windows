@@ -177,7 +177,11 @@ export class AppModel {
 
   /** The server last signed in to, as the Server field reads it; empty before a first sign-in. */
   get lastServer(): string {
-    return this.o.storage.get(KEYS.base)?.replace(/^https?:\/\//, "") ?? "";
+    const base = this.o.storage.get(KEYS.base);
+    if (!base) return "";
+    const host = base.replace(/^https?:\/\//, "");
+    // A plain-http base without a port was typed with :80, which the address check reads as that port.
+    return base.startsWith("http:") && !/:\d+$/.test(host) ? `${host}:80` : host;
   }
 
   /** Picks up the kept sign-in: Who's watching when there is one, else the server. */
