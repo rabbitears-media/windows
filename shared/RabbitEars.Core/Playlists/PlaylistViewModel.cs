@@ -85,11 +85,15 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     [ObservableProperty]
     public partial string? Artwork { get; private set; }
 
+    /// <summary>The owner set an image of its own: Remove image applies.</summary>
+    [ObservableProperty]
+    public partial bool HasImage { get; private set; }
+
     /// <summary>An adult who owns it or may write to it, and its entries are not chosen by rules.</summary>
     [ObservableProperty]
     public partial bool CanEditEntries { get; private set; }
 
-    /// <summary>The owner, an adult: rename, delete and share.</summary>
+    /// <summary>The owner, an adult: rename, delete, share and set its image.</summary>
     [ObservableProperty]
     public partial bool CanManage { get; private set; }
 
@@ -154,6 +158,9 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
 
     /// <summary>The dialog for adding people to it; null for anyone but its owner.</summary>
     public PlaylistSharesViewModel? CreateShares() => CanManage ? new PlaylistSharesViewModel(signedIn, id, Name) : null;
+
+    /// <summary>The Set image dialog, which reloads this screen once it changes the image; null for anyone but its owner.</summary>
+    public PlaylistImageViewModel? CreateImageEditor() => CanManage ? new PlaylistImageViewModel(signedIn, id, HasImage, ReloadAsync) : null;
 
     /// <summary>The dialog for the rules of an owner's smart playlist; null for any other.</summary>
     public SmartRulesViewModel? CreateRulesEditor() =>
@@ -238,7 +245,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         SharedBy = PlaylistText.SharedBy(p);
         IsSmart = p.Smart == true;
         IsMusic = p.Kind == PlaylistKind.Music;
-        Artwork = !string.IsNullOrEmpty(p.ImageUrl) ? p.ImageUrl : string.IsNullOrEmpty(p.PosterUrl) ? null : p.PosterUrl;
+        HasImage = !string.IsNullOrEmpty(p.ImageUrl);
+        Artwork = HasImage ? p.ImageUrl : string.IsNullOrEmpty(p.PosterUrl) ? null : p.PosterUrl;
         CanEditEntries = adult && p.Access is PlaylistAccess.Owner or PlaylistAccess.Write && !IsSmart;
         CanManage = adult && p.Access == PlaylistAccess.Owner;
         CanEditRules = CanManage && IsSmart;
@@ -463,6 +471,15 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         if (on) await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].PutAsync();
         else await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].DeleteAsync();
         IsFavorite = on;
+    });
+
+    /// <summary>Removes the owner's image, so its first title's poster shows again.</summary>
+    [RelayCommand]
+    private Task RemoveImageAsync() => Guarded(async () =>
+    {
+        signedIn.Live.Hold(EventKind.Playlist, id);
+        await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Image.DeleteAsync();
+        await ReloadAsync();
     });
 
     /// <summary>Takes the entry out of the playlist.</summary>
