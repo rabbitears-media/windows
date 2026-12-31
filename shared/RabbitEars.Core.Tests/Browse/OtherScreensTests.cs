@@ -1,5 +1,6 @@
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
+using RabbitEars.Core.Playlists;
 
 namespace RabbitEars.Core.Tests.Browse;
 
@@ -195,6 +196,23 @@ public class OtherScreensTests
         var favorites = new FavoritesViewModel(B.SignIn(server), new FavoritesRoute());
         await favorites.AppearAsync();
         Assert.Equal("/i?v=1", favorites.Sections.Single().Cards.Single().Artwork);
+    }
+
+    [Fact]
+    public async Task AFavoritePlaylistIsDrawnAsItsPlaylistTileIs()
+    {
+        var server = Base()
+            .Json("GET", "/profiles/{id}/favorites", B.Page([$$"""{"itemId":"{{B.Id(700)}}","kind":"playlist"}""", $$"""{"itemId":"{{B.Id(701)}}","kind":"playlist"}"""]))
+            .On("GET", "/profiles/{id}/playlists/{id}", sent => FakeServer.Answer(200, sent.Path.Contains(B.Id(700).ToString())
+                ? $$"""{"id":"{{B.Id(700)}}","name":"Mix","kind":"music","itemCount":2,"durationMs":360000,"shared":true,"ownerName":"Ann"}"""
+                : $$"""{"id":"{{B.Id(701)}}","name":"Clips","kind":"youtube","itemCount":1,"durationMs":60000}"""));
+        var favorites = new FavoritesViewModel(B.SignIn(server), new FavoritesRoute());
+        await favorites.AppearAsync();
+        var mix = new Playlist { Id = B.Id(700), Name = "Mix", Kind = PlaylistKind.Music, ItemCount = 2, DurationMs = 360000, Shared = true, OwnerName = "Ann" };
+        var clips = new Playlist { Id = B.Id(701), Name = "Clips", Kind = PlaylistKind.Youtube, ItemCount = 1, DurationMs = 60000 };
+        var cards = favorites.Sections.Single().Cards;
+        Assert.Equal([PlaylistTile.Of(mix)!.Card, PlaylistTile.Of(clips)!.Card], cards);
+        Assert.Equal([(CardShape.Square, true), (CardShape.Landscape, false)], cards.Select(c => (c.Shape, c.Subtitle!.Contains("Shared by Ann"))));
     }
 
     // Search.
