@@ -105,4 +105,21 @@ public class AddToPlaylistViewModelTests
         Assert.Equal(Id(902), last.GetProperty("editionId").GetString());
         Assert.Equal((false, true, "Added to Weekend"), (vm.AsksEdition, vm.IsDone, vm.Message));
     }
+
+    [Fact]
+    public async Task APlaylistsTitlesGoInAsOneBatchWithoutItsCollections()
+    {
+        var collection = "{\"id\":\"" + Id(1004) + "\",\"kind\":\"collection\",\"collectionId\":\"" + Id(4) + "\",\"itemCount\":2}";
+        var server = new FakeServer().Paged(Base, Lists)
+            .Paged($"{Base}/{Id(8)}/entries", [Entry(1, "Alien"), collection, Entry(2, "Brazil")])
+            .On("POST", $"{Base}/{{id}}/entries/batch", _ => FakeServer.Answer(204));
+        var vm = new AddToPlaylistViewModel(server.SignIn(Adult()), new AddTarget(PlaylistKind.Movies, PlaylistId: P(8)));
+        await vm.AppearAsync();
+        await vm.AddCommand.ExecuteAsync(vm.Playlists[0]);
+        var sent = Assert.Single(server.Sent("POST", $"{Base}/{{id}}/entries/batch"));
+        Assert.Contains(Id(1), sent.Path);
+        Assert.Equal([Id(1), Id(2)], sent.Json.GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("itemId").GetString()));
+        Assert.Empty(server.Sent("POST", $"{Base}/{{id}}/entries"));
+        Assert.Equal((true, "Added to Weekend"), (vm.IsDone, vm.Message));
+    }
 }

@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="using:RabbitEars.Ui"
     xmlns:local="using:RabbitEars.Desktop"
+    xmlns:playlists="using:RabbitEars.Core.Playlists"
     xmlns:stations="using:RabbitEars.Core.Stations">
     <ui:ScreenPage.Resources>
         <!-- A day of the week the schedule may keep to. -->
@@ -184,6 +185,21 @@
                     Text="{x:Bind ViewModel.FormError, Mode=OneWay}"
                     TextWrapping="Wrap"
                     Visibility="{x:Bind ui:Show.Text(ViewModel.FormError), Mode=OneWay}" />
+
+                <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.AsksEdition, Mode=OneWay}">
+                    <TextBlock FontWeight="SemiBold" Text="Which edition?" />
+                    <ListView
+                        IsItemClickEnabled="True"
+                        ItemClick="ChooseEdition"
+                        ItemsSource="{x:Bind ViewModel.Editions}"
+                        SelectionMode="None">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="playlists:EditionChoice">
+                                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Spacing="10">
                     <Button

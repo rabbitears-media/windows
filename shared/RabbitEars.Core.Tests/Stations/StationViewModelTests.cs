@@ -129,6 +129,9 @@ public class StationViewModelTests
         Assert.Equal("image/jpeg", upload.Request.Content!.Headers.ContentType!.MediaType);
         Assert.Null(vm.ImageError);
         Assert.Equal(4, server.Sent("GET", "/stations/{id}").Count);
+
+        await vm.SetImageFromFileAsync(null, "image/jpeg");
+        Assert.Equal(("That file is not an image.", 3), (vm.ImageError, server.Sent("PUT", "/stations/{id}/image").Count));
     }
 
     [Fact]
@@ -178,5 +181,18 @@ public class StationViewModelTests
         Assert.Equal(
             [("Iron Man, poster", ArtworkKind.Poster, "/api/v2/artwork/poster/1"), ("Iron Man, backdrop", ArtworkKind.Backdrop, "/api/v2/artwork/backdrop/1"), ("Salt, poster", ArtworkKind.Poster, "/p")],
             vm.ArtChoices.Select(c => (c.Label, c.Kind, c.Artwork!)));
+    }
+
+    [Fact]
+    public async Task AYouTubeStationsArtChoicesAreItsVideosAndChannelsArt()
+    {
+        var server = Server(Station(7, "Clips", "youtube"));
+        server.Json("GET", $"/profiles/{Profile}/playlists/{Id(507)}/entries", Page(
+            $$"""{"id":"{{Id(60)}}","playlistId":"{{Id(507)}}","position":0,"kind":"video","itemId":"{{Id(1)}}","video":{"id":"{{Id(1)}}","title":"Launch","posterUrl":"/v"} }""",
+            $$"""{"id":"{{Id(61)}}","playlistId":"{{Id(507)}}","position":1,"kind":"channel","itemId":"{{Id(2)}}","channel":{"id":"{{Id(2)}}","title":"Space","posterUrl":"/c"} }"""));
+        var vm = Open(server);
+        await vm.AppearAsync();
+        await vm.LoadArtChoicesAsync();
+        Assert.Equal([("Launch, poster", "/v"), ("Space, poster", "/c")], vm.ArtChoices.Select(c => (c.Label, c.Artwork)));
     }
 }

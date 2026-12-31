@@ -18,6 +18,9 @@ namespace RabbitEars.Core.Playlists;
 public sealed record EntryRow(Guid Id, string Number, string Title, string Detail, string? Artwork, CardShape Shape, int WatchStep, double Progress, bool IsCurrent, Route? Route)
 {
     public bool HasProgress => Progress > 0;
+
+    /// <summary>What its menu's Add to playlist and Add to station add: what the entry stands for, in the edition the server chooses; null for a kind this client does not know.</summary>
+    public AddTarget? Add { get; init; }
 }
 
 /// <summary>A music playlist to play: Screens hands it to the session's music player.</summary>
@@ -156,6 +159,9 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     /// <summary>The title of the confirmation to show before <see cref="DeleteCommand"/>.</summary>
     public string DeleteQuestion => $"Delete “{Name}”?";
 
+    /// <summary>What Add to playlist and Add to station put elsewhere: what its entries stand for; null until it has a title, song or video in it.</summary>
+    public AddTarget? Adds => Kind is { } kind && entries.Any(e => e.ItemId is not null) ? new(kind, PlaylistId: id) : null;
+
     /// <summary>The dialog for adding people to it; null for anyone but its owner.</summary>
     public PlaylistSharesViewModel? CreateShares() => CanManage ? new PlaylistSharesViewModel(signedIn, id, Name) : null;
 
@@ -291,8 +297,21 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         };
         var entryId = e.Id ?? Guid.Empty;
         return new EntryRow(entryId, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), PlaylistText.EntryTitle(e), PlaylistText.EntryDetail(e),
-            string.IsNullOrEmpty(art) ? null : art, shape, e.WatchStep ?? 0, Progress(e), place?.EntryId is { } current && current == entryId, route);
+            string.IsNullOrEmpty(art) ? null : art, shape, e.WatchStep ?? 0, Progress(e), place?.EntryId is { } current && current == entryId, route)
+        {
+            Add = AddOf(e),
+        };
     }
+
+    private static AddTarget? AddOf(PlaylistEntry e) => (e.Kind, e.ItemId) switch
+    {
+        (PlaylistEntryKind.Collection, _) => (e.CollectionId ?? e.Collection?.Id) is { } collection ? new(PlaylistKind.Movies, CollectionId: collection) : null,
+        (PlaylistEntryKind.Movie, { } item) => new(PlaylistKind.Movies, item),
+        (PlaylistEntryKind.Show or PlaylistEntryKind.Season or PlaylistEntryKind.Episode, { } item) => new(PlaylistKind.Tv, item),
+        (PlaylistEntryKind.Song or PlaylistEntryKind.Album or PlaylistEntryKind.Artist, { } item) => new(PlaylistKind.Music, item),
+        (PlaylistEntryKind.Video or PlaylistEntryKind.Channel, { } item) => new(PlaylistKind.Youtube, item),
+        _ => null,
+    };
 
     private double Progress(PlaylistEntry e)
     {
@@ -529,13 +548,16 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         });
     }
 
-    /// <summary>Deletes the playlist, then goes back. The page asks <see cref="DeleteQuestion"/> and <see cref="DeleteMessage"/> first.</summary>
+    /// <summary>
+    /// Deletes the playlist, then leaves its page while it is shown; a tile's menu, which only reads it,
+    /// stays where it is. The page asks <see cref="DeleteQuestion"/> and <see cref="DeleteMessage"/> first.
+    /// </summary>
     [RelayCommand]
     private Task DeleteAsync() => Guarded(async () =>
     {
         signedIn.Live.Hold(EventKind.Playlist, id);
         await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].DeleteAsync();
-        signedIn.Navigator.Back();
+        if (IsShown) signedIn.Navigator.Back();
     });
 
     private async Task<bool> Guarded(Func<Task> act)

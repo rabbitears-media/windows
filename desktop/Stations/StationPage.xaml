@@ -139,6 +139,7 @@
                                 <Button.Flyout>
                                     <Flyout x:Name="ImageFlyout" Placement="BottomEdgeAlignedLeft">
                                         <StackPanel Width="440" Spacing="12">
+                                            <Button Click="ChooseFile" Content="Choose a file…" />
                                             <TextBlock FontWeight="SemiBold" Text="Set from a link" />
                                             <Grid ColumnSpacing="8">
                                                 <Grid.ColumnDefinitions>

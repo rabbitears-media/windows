@@ -146,6 +146,7 @@ public class PlaylistViewModelTests
         await vm.AppearAsync();
         Assert.Null(vm.Entries[0].Route);
         Assert.Equal(("Clip", CardShape.Landscape), (vm.Entries[0].Title, vm.Entries[0].Shape));
+        Assert.Equal(new AddTarget(PlaylistKind.Youtube, P(5)), vm.Entries[0].Add);
         await vm.OpenCommand.ExecuteAsync(vm.Entries[0]);
         Assert.Equal(P(5), Played(trail).ItemId);
 
@@ -469,5 +470,28 @@ public class PlaylistViewModelTests
 
         Assert.Equal(P(2), Assert.Single(server.Sent("POST", "/playback/sessions")).Json.GetProperty("itemId").GetGuid());
         Assert.Equal("Playing from Road", music.PlayingFrom);
+    }
+
+    [Fact]
+    public async Task EachEntryAddsWhatItStandsForToItsKindOfPlaylist()
+    {
+        var collection = "{\"id\":\"" + Id(1004) + "\",\"kind\":\"collection\",\"collectionId\":\"" + Id(4) + "\",\"itemCount\":2}";
+        var (vm, _, _, _) = Open(entries: [Entry(1, "Alien", extra: ",\"editionId\":\"" + Id(901) + "\""), Entry(2, "Lost", "episode"), collection]);
+        await vm.AppearAsync();
+        Assert.Equal(
+            [new(PlaylistKind.Movies, P(1)), new(PlaylistKind.Tv, P(2)), new AddTarget(PlaylistKind.Movies, CollectionId: P(4))],
+            vm.Entries.Select(e => e.Add));
+    }
+
+    [Fact]
+    public async Task APlaylistAddsWhatItsEntriesStandForOnceOneIsATitle()
+    {
+        var collection = "{\"id\":\"" + Id(1004) + "\",\"kind\":\"collection\",\"collectionId\":\"" + Id(4) + "\",\"itemCount\":2}";
+        var (vm, _, _, _) = Open(entries: [collection]);
+        await vm.AppearAsync();
+        Assert.Null(vm.Adds);
+        var (full, _, _, _) = Open(entries: [collection, Entry(2, "Brazil")]);
+        await full.AppearAsync();
+        Assert.Equal(new AddTarget(PlaylistKind.Movies, PlaylistId: P(7)), full.Adds);
     }
 }

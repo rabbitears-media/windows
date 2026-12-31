@@ -104,4 +104,25 @@ public class PlaylistsViewModelTests
         vm.OpenCommand.Execute(vm.Movies[0]);
         Assert.Equal(new PlaylistRoute(P(1)), Assert.Single(trail.Routes));
     }
+
+    [Fact]
+    public async Task ATilesMenuReadsItsPlaylistAndItsDeleteLeavesThisScreenBe()
+    {
+        var server = ListOf(Playlist(7, "Weekend"))
+            .Json("GET", $"{Base}/{{id}}", Playlist(7, "Weekend"))
+            .Paged($"{Base}/{{id}}/entries", [Entry(1, "Alien")])
+            .Paged($"{Base}/{{id}}/play-order", [Row(1, 1, "Alien")])
+            .Json("GET", $"/profiles/{{id}}/favorites/{{id}}", $$"""{"itemId":"{{Id(7)}}","kind":"playlist"}""")
+            .Json("DELETE", $"{Base}/{{id}}", "", 204);
+        var signedIn = server.SignIn(Adult());
+        var trail = new Trail(signedIn);
+        var vm = new PlaylistsViewModel(signedIn, new PlaylistsRoute());
+        await vm.AppearAsync();
+
+        using var menu = await vm.ReadMenuAsync(Assert.Single(vm.Movies));
+        Assert.Equal(("Weekend", "Unfavorite", true, new AddTarget(PlaylistKind.Movies, PlaylistId: P(7))), (menu.Name, menu.FavoriteLabel, menu.CanManage, menu.Adds));
+        await menu.DeleteCommand.ExecuteAsync(null);
+        Assert.Single(server.Sent("DELETE", $"{Base}/{{id}}"));
+        Assert.Equal((null, 0), (menu.ActionError, trail.Backs));
+    }
 }

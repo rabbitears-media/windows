@@ -43,4 +43,14 @@ public sealed partial class HomePage : ScreenPage
     {
         if ((sender as FrameworkElement)?.Tag is Card card) ViewModel.DismissCommand.Execute(card);
     }
+
+    private void AddToPlaylist(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is Card { Add: { } target }) AddMenu.AddToPlaylist(this, target);
+    }
+
+    private void AddToStation(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is Card { Add: { } target }) AddMenu.AddToStation(this, target);
+    }
 }

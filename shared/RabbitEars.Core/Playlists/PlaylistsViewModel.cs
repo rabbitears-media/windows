@@ -42,6 +42,18 @@ public sealed partial class PlaylistsViewModel : ScreenViewModel
     [RelayCommand]
     private void Open(PlaylistTile tile) => signedIn.Navigator.Go(tile.Card.Route);
 
+    /// <summary>
+    /// A tile's right-click menu: its playlist's own view model, read now, so the menu offers what the
+    /// playlist's page does. It is never shown, so its Delete leaves this screen be; reload this screen
+    /// after what the menu changes, and dispose it once the menu is done. Its Error says why a read failed.
+    /// </summary>
+    public async Task<PlaylistViewModel> ReadMenuAsync(PlaylistTile tile)
+    {
+        var menu = (PlaylistViewModel)Screens.Create(new PlaylistRoute(tile.Id), signedIn);
+        await menu.ReloadAsync();
+        return menu;
+    }
+
     /// <summary>Makes an empty playlist. False for a blank name or a refusal, which <see cref="CreateError"/> words.</summary>
     public async Task<bool> CreateAsync(PlaylistKind kind, string name, CancellationToken cancel = default)
     {

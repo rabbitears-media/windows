@@ -45,8 +45,8 @@ public sealed record StationsRoute : Route;
 
 public sealed record StationRoute(Guid StationId) : Route;
 
-/// <summary>A new station without an id, else the station to edit.</summary>
-public sealed record StationEditRoute(Guid? StationId) : Route;
+/// <summary>A new station without an id, else the station to edit; a new one may be made for what <see cref="Adds"/> names, which goes in once it is made.</summary>
+public sealed record StationEditRoute(Guid? StationId, AddTarget? Adds = null) : Route;
 
 public sealed record PlaylistsRoute : Route;
 

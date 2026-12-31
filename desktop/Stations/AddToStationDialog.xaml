@@ -71,6 +71,7 @@
                 Foreground="{StaticResource SubtleTextBrush}"
                 Text="No stations yet."
                 Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Stations.Count), Mode=OneWay}" />
+            <Button Click="NewStation" Content="New station…" />
         </StackPanel>
 
         <ProgressRing

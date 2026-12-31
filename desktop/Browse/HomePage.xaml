@@ -173,6 +173,17 @@
                                                     Click="Dismiss"
                                                     Tag="{x:Bind}"
                                                     Text="Dismiss" />
+                                                <MenuFlyoutSeparator Visibility="{x:Bind ui:AddMenu.IsAdult}" />
+                                                <MenuFlyoutItem
+                                                    Click="AddToPlaylist"
+                                                    Tag="{x:Bind}"
+                                                    Text="Add to playlist"
+                                                    Visibility="{x:Bind ui:AddMenu.IsAdult}" />
+                                                <MenuFlyoutItem
+                                                    Click="AddToStation"
+                                                    Tag="{x:Bind}"
+                                                    Text="Add to station"
+                                                    Visibility="{x:Bind ui:AddMenu.IsAdult}" />
                                             </MenuFlyout>
                                         </Grid.ContextFlyout>
                                         <Grid

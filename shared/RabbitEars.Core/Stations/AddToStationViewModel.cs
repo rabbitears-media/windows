@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
-using RabbitEars.Core.Format;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
 
@@ -22,19 +21,18 @@ public sealed record StationChoice(Guid Id, Guid PlaylistId, string Name, string
 public sealed partial class AddToStationViewModel : ScreenViewModel
 {
     private readonly SignedIn signedIn;
-    private readonly PlaylistKind kind;
-    private readonly Guid? itemId;
-    private readonly Guid? collectionId;
-    private Guid? editionId;
+    private AddTarget target;
     private StationChoice? pending;
 
     public AddToStationViewModel(SignedIn signedIn, PlaylistKind kind, Guid? itemId = null, Guid? collectionId = null, Guid? editionId = null)
+        : this(signedIn, new AddTarget(kind, itemId, collectionId, editionId))
+    {
+    }
+
+    public AddToStationViewModel(SignedIn signedIn, AddTarget target)
     {
         this.signedIn = signedIn;
-        this.kind = kind;
-        this.itemId = itemId;
-        this.collectionId = collectionId;
-        this.editionId = editionId;
+        this.target = target;
     }
 
     public ObservableCollection<StationChoice> Stations { get; } = [];
@@ -76,19 +74,23 @@ public sealed partial class AddToStationViewModel : ScreenViewModel
             var page = await signedIn.Api.Stations.GetAsync(q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
             return (page?.Items, page?.NextOffset);
         });
-        Stations.Patch([.. all.Where(s => s.Mine == true && s.Kind == kind && s.Smart != true && s.Id is not null && s.PlaylistId is not null)
+        Stations.Patch([.. all.Where(s => s.Mine == true && s.Kind == target.Kind && s.Smart != true && s.Id is not null && s.PlaylistId is not null)
             .Select(s => new StationChoice(s.Id!.Value, s.PlaylistId!.Value, s.Name ?? "", StationText.Visibility(s.Visibility)))], s => s.Id);
     }
 
     [RelayCommand]
     private Task AddAsync(StationChoice station) => Run(() => AddToAsync(station));
 
+    /// <summary>New station…: the station editor, made for the title, which goes in once the station is made.</summary>
+    [RelayCommand]
+    private void NewStation() => signedIn.Navigator.Go(new StationEditRoute(null, target));
+
     /// <summary>Adds the title as the edition picked to the station it was meant for.</summary>
     [RelayCommand]
     private Task ChooseEditionAsync(EditionChoice edition) => Run(async () =>
     {
         if (pending is not { } station) return;
-        editionId = edition.Id;
+        target = target with { EditionId = edition.Id };
         AsksEdition = false;
         await AddToAsync(station);
     });
@@ -114,35 +116,14 @@ public sealed partial class AddToStationViewModel : ScreenViewModel
     private async Task AddToAsync(StationChoice station)
     {
         pending = station;
-        try
+        if (await EntryAdd.AddAsync(signedIn, station.PlaylistId, target) is { } editions)
         {
-            await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[station.PlaylistId].Entries.PostAsync(
-                new PlaylistEntryInput { ItemId = itemId, CollectionId = collectionId, EditionId = editionId });
-        }
-        catch (Exception e) when (e is not OperationCanceledException && editionId is null && itemId is not null && Access.FieldsOf(e).Any(f => f.Field == "editionId"))
-        {
-            // The title has several editions and the server will not choose.
-            await AskEditionAsync(itemId.Value);
+            Editions.Patch(editions, e => e.Id);
+            AsksEdition = true;
             return;
         }
         Message = $"Added to {station.Name}";
         AsksReschedule = true;
-    }
-
-    private async Task AskEditionAsync(Guid item)
-    {
-        var read = await signedIn.Api.Items[item].GetAsync();
-        Editions.Patch([.. (read?.Editions ?? []).Where(e => e.Id is not null).Select(e => new EditionChoice(e.Id!.Value, Label(e)))], e => e.Id);
-        AsksEdition = Editions.Count > 0;
-        if (!AsksEdition) throw new InvalidOperationException("The server named no edition to add.");
-    }
-
-    // shortcut: the same words as AddToPlaylistViewModel's Which edition?; share them when Playlists/ settles.
-    private static string Label(Edition edition)
-    {
-        var qualities = (edition.Copies ?? []).Select(c => c.Quality).Where(q => !string.IsNullOrEmpty(q)).Distinct();
-        var minutes = edition.RuntimeMs is { } ms ? (int)Math.Min(int.MaxValue, (ms + 30_000) / 60_000) : (int?)null;
-        return Words.Join(edition.Name, minutes is null ? null : TimeText.Runtime(minutes), string.Join(", ", qualities));
     }
 
     private async Task Run(Func<Task> act)

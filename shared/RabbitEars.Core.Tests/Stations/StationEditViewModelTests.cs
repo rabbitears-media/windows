@@ -7,13 +7,15 @@ namespace RabbitEars.Core.Tests.Stations;
 
 public class StationEditViewModelTests
 {
-    private static (StationEditViewModel Vm, FakeServer Server, Trail Trail) New(Guid? station = null, string? existing = null, Me? me = null)
+    private static (StationEditViewModel Vm, FakeServer Server, Trail Trail) New(Guid? station = null, string? existing = null, Me? me = null, AddTarget? adds = null)
     {
         var server = new FakeServer();
         if (existing is not null) server.Json("GET", "/stations/{id}", existing);
         var signedIn = server.SignIn(me ?? Adult());
-        return (new StationEditViewModel(signedIn, new StationEditRoute(station)), server, new Trail(signedIn));
+        return (new StationEditViewModel(signedIn, new StationEditRoute(station, adds)), server, new Trail(signedIn));
     }
+
+    private const string Entries = $"/profiles/{{id}}/playlists/{{id}}/entries";
 
     private static string Body(FakeServer server, string method) => Assert.Single(server.Sent(method, method == "POST" ? "/stations" : "/stations/{id}")).Body!;
 
@@ -181,5 +183,58 @@ public class StationEditViewModelTests
         range.FromTime = TimeSpan.FromMinutes(9 * 60 + 5);
         Assert.Equal("09:05", range.From);
         await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task ANewStationMadeForATitleTakesItsKindPutsItInAndClosesWithoutOpeningIt()
+    {
+        var (vm, server, trail) = New(adds: new AddTarget(PlaylistKind.Tv, Guid.Parse(Id(50))));
+        server.Json("POST", "/stations", Station(9, "Sitcoms", "tv"), 201).Json("POST", Entries, "{}", 201);
+        Assert.Equal((PlaylistKind.Tv, StationTiming.Half_hour), (vm.Kind, vm.Timing));
+        vm.Name = "Sitcoms";
+        await vm.SaveCommand.ExecuteAsync(null);
+        var added = Assert.Single(server.Sent("POST", Entries));
+        Assert.Contains(Id(509), added.Path);
+        Assert.Equal(Id(50), added.Json.GetProperty("itemId").GetString());
+        Assert.Equal((1, 0, false), (trail.Backs, trail.Routes.Count, vm.CanSave));
+    }
+
+    [Fact]
+    public async Task ANewStationForATitleOfSeveralEditionsAsksWhichThenPutsThatOneIn()
+    {
+        var (vm, server, trail) = New(adds: new AddTarget(PlaylistKind.Movies, Guid.Parse(Id(50))));
+        var calls = 0;
+        server.Json("POST", "/stations", Station(9, "Marvel"), 201)
+            .On("POST", Entries, _ => ++calls == 1
+                ? FakeServer.Answer(400, """{"code":"bad_request","message":"Choose an edition.","fields":[{"field":"editionId","message":"Choose an edition."}]}""")
+                : FakeServer.Answer(201, "{}"))
+            .Json("GET", "/items/{id}", $$"""{"id":"{{Id(50)}}","kind":"movie","editions":[{"id":"{{Id(901)}}","name":"Theatrical"},{"id":"{{Id(902)}}","name":"Extended"}]}""");
+        vm.Name = "Marvel";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal((true, 0, false), (vm.AsksEdition, trail.Backs, vm.CanSave));
+        Assert.Equal(["Theatrical", "Extended"], vm.Editions.Select(e => e.Label));
+
+        await vm.ChooseEditionCommand.ExecuteAsync(vm.Editions[1]);
+        Assert.Equal(Id(902), server.Sent("POST", Entries)[^1].Json.GetProperty("editionId").GetString());
+        Assert.Single(server.Sent("POST", "/stations"));
+        Assert.Equal((false, 1), (vm.AsksEdition, trail.Backs));
+    }
+
+    [Fact]
+    public async Task ARefusedAddSaysWhyAndNeverMakesASecondStation()
+    {
+        var (vm, server, trail) = New(adds: new AddTarget(PlaylistKind.Movies, CollectionId: Guid.Parse(Id(60))));
+        server.Json("POST", "/stations", Station(9, "Marvel"), 201)
+            .On("POST", Entries, _ => FakeServer.Refusal(400, "wrong_kind", "The item does not belong in this kind of playlist."));
+        vm.Name = "Marvel";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(("The item does not belong in this kind of playlist.", false, 0), (vm.FormError, vm.CanSave, trail.Backs));
+    }
+
+    [Fact]
+    public void AnExistingStationIgnoresWhatTheRouteAdds()
+    {
+        var (vm, _, _) = New(Guid.Parse(Id(9)), adds: new AddTarget(PlaylistKind.Music, Guid.Parse(Id(50))));
+        Assert.Equal(PlaylistKind.Movies, vm.Kind);
     }
 }
