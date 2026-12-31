@@ -75,6 +75,7 @@ export function Shell() {
     [],
   );
   const top = stack[stack.length - 1];
+  const under = (stack.length > 1 ? stack[stack.length - 2].title : undefined) ?? shown.title;
   const full = !!top && FULL_WINDOW.has(top.route);
   const offered = sections.map((s) => s.key).join(" ");
   // The keys are listened for once and read these as of the last commit, so a key pressed as soon
@@ -188,9 +189,9 @@ export function Shell() {
           <main className="main">
             <header className="toolbar">
               {top && (
-                <button className="back" aria-label={`Back to ${shown.title}`} onClick={nav.back}>
+                <button className="back" aria-label={`Back to ${under}`} onClick={nav.back}>
                   <Svg svg={ChevronLeft} size={16} />
-                  {shown.title}
+                  {under}
                 </button>
               )}
               <h1 className="page-title">{top ? (top.title ?? "") : shown.title}</h1>

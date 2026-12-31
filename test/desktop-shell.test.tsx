@@ -87,6 +87,17 @@ describe("Shell", () => {
     expect(field.value).toBe("");
   });
 
+  it("labels Back with the page it returns to, not the section", async () => {
+    await shell();
+    fireEvent.click(screen.getByRole("button", { name: "Sprite Fright" }));
+    await waitFor(() => expect(toolbarTitle()).toBe("Sprite Fright"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "s" } });
+    const back = await screen.findByRole("button", { name: "Back to Sprite Fright" });
+    expect(back.textContent?.trim()).toBe("Sprite Fright");
+    fireEvent.click(back);
+    expect(screen.getByRole("button", { name: "Back to Home" }).textContent?.trim()).toBe("Home");
+  });
+
   it("opens a section with Ctrl and its number, and lists the shortcuts on ?", async () => {
     await shell();
     await key("2", { ctrlKey: true });
