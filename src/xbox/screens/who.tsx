@@ -3,7 +3,7 @@ import { ApiError } from "@rabbit-ears/core";
 import { color } from "@rabbit-ears/core/data";
 import { possessive } from "@rabbit-ears/core/format";
 import { useState, useSyncExternalStore } from "react";
-import { pinError, type Profile } from "../../shared/app/model";
+import { monogram, pinError, type Profile } from "../../shared/app/model";
 import { ImageOr } from "../../shared/ui/image";
 import { Button, FocusGroup, useFocusRef } from "../focus";
 import { Icon } from "../icon";
@@ -129,7 +129,7 @@ export function Face({ profile, size }: { profile: Profile; size: number }) {
         background: profile.color ?? color(profile.id),
       }}
     >
-      <ImageOr path={profile.avatarUrl} fallback={profile.name.slice(0, 1).toUpperCase()} />
+      <ImageOr path={profile.avatarUrl} fallback={monogram(profile.name)} />
     </div>
   );
 }

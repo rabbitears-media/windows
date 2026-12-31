@@ -4,7 +4,7 @@ import { ok } from "@rabbit-ears/core";
 import { Reporter } from "@rabbit-ears/core/report";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_VERSION } from "../src/shared/app/mismatch";
-import { AppModel, type ClientName, type Storage } from "../src/shared/app/model";
+import { AppModel, monogram, type ClientName, type Storage } from "../src/shared/app/model";
 import { findServer } from "../src/shared/app/server";
 import { json } from "./support";
 
@@ -826,4 +826,22 @@ describe("requests", () => {
       expect(sent[0].headers.get("X-Client-Version")).toBe(__APP_VERSION__);
     },
   );
+});
+
+describe("monogram", () => {
+  it("is a plain name's first letter, uppercased", () => {
+    expect(monogram("avery")).toBe("A");
+  });
+
+  it("keeps an emoji whole", () => {
+    expect(monogram("😀 Dad")).toBe("😀");
+  });
+
+  it("keeps a ZWJ emoji sequence whole", () => {
+    expect(monogram("👨‍👩‍👧 Family")).toBe("👨‍👩‍👧");
+  });
+
+  it("is empty for an empty name", () => {
+    expect(monogram("")).toBe("");
+  });
 });

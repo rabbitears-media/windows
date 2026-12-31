@@ -65,6 +65,12 @@ function address(base: string): string {
 
 export type Profile = Schemas["Account"];
 
+const graphemes = new Intl.Segmenter();
+
+/** A profile's avatar letter: the name's first grapheme, so an emoji is never cut. */
+export const monogram = (name: string): string =>
+  ([...graphemes.segment(name)][0]?.segment ?? "").toUpperCase();
+
 /** What the PIN prompt says of a refused choose. */
 export function pinError(e: unknown): string {
   if (e instanceof ApiError && e.code === "pin_locked")

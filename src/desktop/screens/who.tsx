@@ -4,7 +4,7 @@ import { color } from "@rabbit-ears/core/data";
 import { possessive } from "@rabbit-ears/core/format";
 import { Lock } from "lucide-static";
 import { useRef, useState } from "react";
-import { pinError, type Profile } from "../../shared/app/model";
+import { monogram, pinError, type Profile } from "../../shared/app/model";
 import { ImageOr } from "../../shared/ui/image";
 import { useModel } from "../../shared/ui/model-context";
 import { useReady } from "../../shared/ui/ready";
@@ -22,7 +22,7 @@ export function Avatar({ profile, size }: { profile: Profile; size: number }) {
         background: profile.color ?? color(profile.id),
       }}
     >
-      <ImageOr path={profile.avatarUrl} fallback={profile.name.slice(0, 1).toUpperCase()} />
+      <ImageOr path={profile.avatarUrl} fallback={monogram(profile.name)} />
     </span>
   );
 }
