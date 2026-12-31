@@ -205,6 +205,56 @@ public class SettingsTests
     }
 
     [Fact]
+    public async Task FriendsAndHouseholdCountWhatWaitsOnTheAdultAgainOnAHouseholdEvent()
+    {
+        var (session, server, settings) = await Settings();
+        Assert.Equal((null, "Friends", null, "Household"), (settings.FriendsBadge, settings.FriendsLabel, settings.HouseholdBadge, settings.HouseholdLabel));
+
+        server.Json("GET", "/friend-requests", """
+            {"incoming":[{"id":"01a2cbfa-4444-7000-8000-000000000001","fromName":"Sam","createdAt":"2026-12-30T12:00:00Z","expiresAt":"2027-01-29T12:00:00Z"},
+                         {"id":"01a2cbfa-4444-7000-8000-000000000002","fromName":"Bo","createdAt":"2026-12-30T12:00:00Z","expiresAt":"2027-01-29T12:00:00Z"},
+                         {"id":"01a2cbfa-4444-7000-8000-000000000003","createdAt":"2026-12-30T12:00:00Z","expiresAt":"2027-01-29T12:00:00Z"}],
+             "outgoing":[{"id":"01a2cbfa-4444-7000-8000-000000000004","email":"robin@example.test","createdAt":"2026-12-01T12:00:00Z","expiresAt":"2026-12-31T12:00:00Z"}]}
+            """);
+        server.Json("GET", "/household/offers", """
+            {"incoming":[{"id":"01a2cbfa-1111-7000-8000-000000000001","profileId":"01a2cbfa-2222-7000-8000-000000000001","profileName":"Ada","profileKind":"kid",
+              "fromName":"Sam","createdAt":"2026-12-30T12:00:00Z","expiresAt":"2027-01-29T12:00:00Z"}],"outgoing":[]}
+            """);
+        session.SignedIn!.Live.Dispatch(new Event { Kind = EventKind.Household });
+
+        await Kit.Until(() => settings.FriendsBadge is not null && settings.HouseholdBadge is not null);
+        Assert.Equal(("2", "Friends, 2 waiting", "1", "Household, 1 waiting"), (settings.FriendsBadge, settings.FriendsLabel, settings.HouseholdBadge, settings.HouseholdLabel));
+
+        server.On("GET", "/friend-requests", _ => FakeServer.Refusal(500, "internal", "Down."));
+        server.Json("GET", "/household/offers", """{"incoming":[],"outgoing":[]}""");
+        await settings.ReloadAsync();
+        Assert.Equal(("2", null, "Household"), (settings.FriendsBadge, settings.HouseholdBadge, settings.HouseholdLabel));
+        Assert.Null(settings.Error);
+    }
+
+    [Fact]
+    public async Task OnlyWhatTheAdultAnswersIsCountedAndNothingOnTheXbox()
+    {
+        var (_, visitorServer, visitor) = await Settings(profile: "Robin", me: me => me["profiles"]!.AsArray().Add(new JsonObject
+        {
+            ["id"] = "01a2cbfa-3333-7000-8000-000000000001",
+            ["name"] = "Robin",
+            ["kind"] = "adult",
+            ["present"] = true,
+        }));
+        Assert.Single(visitorServer.Sent("GET", "/friend-requests"));
+        Assert.Empty(visitorServer.Sent("GET", "/household/offers"));
+
+        foreach (var (kid, client) in new[] { (true, Kit.Windows), (false, Kit.Xbox) })
+        {
+            var (_, server, settings) = await Settings(kid: kid, client: client);
+            Assert.Empty(server.Sent("GET", "/friend-requests"));
+            Assert.Empty(server.Sent("GET", "/household/offers"));
+            Assert.Null(settings.FriendsBadge);
+        }
+    }
+
+    [Fact]
     public async Task AProfilesOwnValuesAreKeptApart()
     {
         var (session, _, _) = await Settings();
