@@ -1,3 +1,5 @@
+using RabbitEars.Api.Models;
+
 namespace RabbitEars.Core;
 
 // Every screen behind sign-in, by what it shows. Both apps map each to a page of their own; a view
@@ -5,8 +7,8 @@ namespace RabbitEars.Core;
 
 public sealed record HomeRoute : Route;
 
-/// <summary>A movie or TV library's titles.</summary>
-public sealed record LibraryRoute(Guid LibraryId) : Route;
+/// <summary>The titles of every library of a kind: Movies or TV.</summary>
+public sealed record LibraryRoute(LibraryKind Kind) : Route;
 
 /// <summary>A movie, show, season or episode, by its item id; the view model tells which.</summary>
 public sealed record ItemRoute(Guid ItemId) : Route;
