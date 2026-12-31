@@ -20,6 +20,9 @@ public partial class App : Application
         InitializeComponent();
     }
 
+    /// <summary>The one window, once launched.</summary>
+    internal static MainWindow? Window => window;
+
     public static AppSession Session { get; } = new(
         new ClientInfo(ClientName.Windows, PackageVersion(), new EasClientDeviceInformation().SystemProductName),
         new WindowsStore());
