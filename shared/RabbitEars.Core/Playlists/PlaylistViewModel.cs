@@ -21,7 +21,7 @@ public sealed record MusicPlaylistPlay(Guid PlaylistId, string Name, IReadOnlyLi
 /// A playlist: its entries, paged; Play or Resume, Shuffle, playing from an entry, the profile's
 /// place in it, and for those who may, renaming, deleting, reordering and removing entries.
 /// </summary>
-public sealed partial class PlaylistViewModel : ScreenViewModel
+public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
 {
     private const int PageSize = 100;
 
@@ -238,6 +238,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
     private static string RowTitle(PlaylistPlayOrderItem row) => row.Item is { } item ? Titles.Title(item) : row.Video?.Title ?? row.Song?.Title ?? "";
 
     /// <summary>Reads the next page of entries; does nothing while one is being read or none remain.</summary>
+    Task IPaged.LoadMoreAsync() => LoadMoreAsync();
+
     public async Task LoadMoreAsync(CancellationToken cancel = default)
     {
         if (loadingMore || nextOffset is not { } at) return;

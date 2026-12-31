@@ -8,7 +8,7 @@ namespace RabbitEars.Core.Browse;
 /// calls <see cref="LoadMoreAsync"/> when it nears the end while <see cref="HasMore"/>. A reload reads
 /// again as many pages as are shown and patches them in place.
 /// </summary>
-public abstract partial class PagedViewModel : ScreenViewModel
+public abstract partial class PagedViewModel : ScreenViewModel, IPaged
 {
     /// <summary>Titles asked for per page.</summary>
     public const int PageSize = 60;
