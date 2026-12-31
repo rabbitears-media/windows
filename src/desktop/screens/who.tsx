@@ -78,7 +78,7 @@ export function WhoView() {
         ))}
       </div>
       {pinFor && (
-        <div className="card pin" onKeyDown={(e) => e.key === "Escape" && ask()}>
+        <div className="card pin" key={pinFor.id} onKeyDown={(e) => e.key === "Escape" && ask()}>
           <h2>{`Enter ${possessive(pinFor.name)} PIN`}</h2>
           <input
             className="input"

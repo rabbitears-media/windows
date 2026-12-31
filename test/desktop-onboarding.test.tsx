@@ -156,6 +156,17 @@ describe("a PIN", () => {
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   });
 
+  it("focuses the PIN field again when a second profile is chosen", async () => {
+    await open(() => null);
+    fireEvent.click(screen.getByTestId("profile-Kit"));
+    const lee = screen.getByTestId("profile-Lee");
+    // A click puts focus on the button it presses.
+    lee.focus();
+    fireEvent.click(lee);
+    await screen.findByText("Enter Lee’s PIN");
+    expect(document.activeElement).toBe(screen.getByLabelText("PIN"));
+  });
+
   it("does not submit before the fourth digit", async () => {
     const { calls } = await open(() => null);
     fireEvent.click(screen.getByTestId("profile-Kit"));
