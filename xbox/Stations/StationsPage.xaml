@@ -12,7 +12,7 @@
             </ResourceDictionary.MergedDictionaries>
             <!-- Tune in, from the Menu button on a station. -->
             <MenuFlyout x:Key="TileMenu">
-                <MenuFlyoutItem Click="OnMenuTuneIn" Text="Tune in" />
+                <MenuFlyoutItem Click="OnMenuTuneIn" FontSize="28" Text="Tune in" />
             </MenuFlyout>
             <DataTemplate x:Key="TileTemplate" x:DataType="stations:StationTile">
                 <ContentControl

@@ -43,7 +43,7 @@ public sealed partial class PlaylistPage : ScreenPage
 
     private static void Add(MenuFlyout menu, string text, Action act)
     {
-        var item = new MenuFlyoutItem { Text = text };
+        var item = new MenuFlyoutItem { Text = text, FontSize = 28 };
         item.Click += (_, _) => act();
         menu.Items.Add(item);
     }

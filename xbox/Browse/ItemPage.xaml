@@ -12,7 +12,7 @@
             </ResourceDictionary.MergedDictionaries>
             <!-- Play, from the Menu button on an episode. -->
             <MenuFlyout x:Key="EpisodeMenu">
-                <MenuFlyoutItem Click="OnMenuPlayEpisode" Text="Play" />
+                <MenuFlyoutItem Click="OnMenuPlayEpisode" FontSize="28" Text="Play" />
             </MenuFlyout>
             <DataTemplate x:Key="EditionTemplate" x:DataType="browse:EditionChoice">
                 <StackPanel Orientation="Horizontal" Spacing="16">

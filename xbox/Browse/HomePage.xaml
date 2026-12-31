@@ -12,8 +12,8 @@
             </ResourceDictionary.MergedDictionaries>
             <!-- Dismiss and Play, from the Menu button on a Continue watching card. -->
             <MenuFlyout x:Key="CardMenu">
-                <MenuFlyoutItem Click="OnMenuPlay" Text="Play" />
-                <MenuFlyoutItem Click="OnMenuDismiss" Text="Dismiss" />
+                <MenuFlyoutItem Click="OnMenuPlay" FontSize="28" Text="Play" />
+                <MenuFlyoutItem Click="OnMenuDismiss" FontSize="28" Text="Dismiss" />
             </MenuFlyout>
             <DataTemplate x:Key="ShelfTemplate" x:DataType="browse:HomeShelf">
                 <StackPanel Margin="0,0,0,16" Spacing="8">
