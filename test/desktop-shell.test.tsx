@@ -305,3 +305,78 @@ describe("Shell's pages under a pushed page", () => {
     expect(requests().slice(shown)).toEqual([`GET ${STATES}/${movie.id}`]);
   });
 });
+
+describe("Shell's sections", () => {
+  const STATES = `/profiles/${PROFILE}/watch-state`;
+  const HOME = `/profiles/${PROFILE}/home`;
+  const other = item("movie", { parsedTitle: "Charge" });
+
+  async function sections() {
+    const s = await browsing({
+      "GET /libraries": { items: [{ id: "l1", kind: "movies", name: "Movies" }] },
+      [`GET ${HOME}`]: { rows: [] },
+      "GET /items": { items: [movie, other] },
+      [`GET ${STATES}`]: { items: [] },
+      [`GET ${STATES}/${movie.id}`]: () => notFound(),
+    });
+    render(
+      <ModelProvider model={s.model}>
+        <Shell />
+      </ModelProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("navigation", { name: "Sections" }).textContent).toContain("Movies"),
+    );
+    await key("2", { ctrlKey: true });
+    const card = await screen.findByRole("button", { name: "Sprite Fright" });
+    return { ...s, card };
+  }
+
+  it("keep a library visited, as it was, when another section is chosen and Movies again", async () => {
+    const { to, card } = await sections();
+    await key("1", { ctrlKey: true });
+    expect(card.closest(".content")?.getAttribute("style")).toContain("display: none");
+    await key("2", { ctrlKey: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole("button", { name: "Sprite Fright" })).toBe(card);
+    expect(to("/items")).toHaveLength(1);
+    expect(to(STATES)).toHaveLength(1);
+  });
+
+  it("read Home again on each visit, as it holds no more than one read", async () => {
+    const { to } = await sections();
+    expect(to(HOME)).toHaveLength(1);
+    await key("1", { ctrlKey: true });
+    await waitFor(() => expect(to(HOME)).toHaveLength(2));
+  });
+
+  it("do nothing while hidden, and read only the title changed once shown", async () => {
+    const { model, calls, to } = await sections();
+    await key("1", { ctrlKey: true });
+    await waitFor(() => expect(to(HOME)).toHaveLength(2));
+    // Home, shown, reads the change; Movies, hidden, must not.
+    const requests = () =>
+      calls.map((c) => `${c.method} ${c.path}`).filter((r) => !r.endsWith("/home"));
+    const before = requests().length;
+    model.announce({ id: movie.id });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(requests().slice(before)).toEqual([]);
+    await key("2", { ctrlKey: true });
+    await waitFor(() => expect(requests().slice(before)).toEqual([`GET ${STATES}/${movie.id}`]));
+  });
+
+  it("draw only the section shown anew on Ctrl+R", async () => {
+    const { to } = await sections();
+    await key("1", { ctrlKey: true });
+    await key("r", { ctrlKey: true });
+    await waitFor(() => expect(to(HOME)).toHaveLength(3));
+    expect(to("/items")).toHaveLength(1);
+    await key("2", { ctrlKey: true });
+    await key("r", { ctrlKey: true });
+    await waitFor(() => expect(to("/items")).toHaveLength(2));
+    await key("1", { ctrlKey: true });
+    await key("2", { ctrlKey: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(to("/items")).toHaveLength(2);
+  });
+});

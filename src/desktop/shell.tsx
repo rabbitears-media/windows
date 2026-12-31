@@ -1,10 +1,10 @@
 // The window once a profile is chosen, as on the Mac: a sidebar of sections
 // with the profile at its foot, a toolbar with Back, the page's title and
-// Search, and the page. Pages pushed over a section, each kept, hidden, under
-// the one over it, go back with the toolbar's Back, the mouse's back button,
-// Alt+Left or Backspace outside a text field, and forward again with the
-// mouse's forward button or Alt+Right; Ctrl+F goes to Search. The player fills
-// the window.
+// Search, and the page. A library section visited stays, hidden, while another
+// is chosen. Pages pushed over a section, each kept, hidden, under the one over
+// it, go back with the toolbar's Back, the mouse's back button, Alt+Left or
+// Backspace outside a text field, and forward again with the mouse's forward
+// button or Alt+Right; Ctrl+F goes to Search. The player fills the window.
 import { ok } from "@rabbit-ears/core";
 import { ChevronLeft, Film, House, Search, Tv } from "lucide-static";
 import {
@@ -51,7 +51,9 @@ export function Shell() {
     [],
   );
   const [kinds, setKinds] = useState<Set<string>>();
-  const [revision, setRevision] = useState(0);
+  // Per section, so Ctrl+R draws only the one shown anew.
+  const [revisions, setRevisions] = useState<Record<string, number>>({});
+  const [visited, setVisited] = useState<string[]>([]);
   const [help, setHelp] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -69,6 +71,8 @@ export function Shell() {
   }, [model]);
   const sections = SECTIONS.filter((s) => !s.library || kinds?.has(s.library));
   const shown = sections.find((s) => s.key === section) ?? sections[0];
+  // Home holds one read and goes unkept, so each visit shows what changed elsewhere.
+  const mounted = sections.filter((s) => s === shown || visited.includes(s.key));
   const nav: Nav = useMemo(
     () => ({
       push: (route, params = {}) => {
@@ -86,6 +90,9 @@ export function Shell() {
       section: (key) => {
         setPages({ stack: [], ahead: [] });
         setSection(key);
+        if (SECTIONS.some((s) => s.key === key && s.library)) {
+          setVisited((v) => (v.includes(key) ? v : [...v, key]));
+        }
       },
     }),
     [],
@@ -106,14 +113,14 @@ export function Shell() {
   // The keys are listened for once and read these as of the last commit, so a key pressed as soon
   // as a change is drawn, before its passive effects run, sees it.
   const depth = stack.length;
-  const latest = useRef({ full, help, offered, depth });
+  const latest = useRef({ full, help, offered, depth, shown: shown.key });
   useLayoutEffect(() => {
-    latest.current = { full, help, offered, depth };
+    latest.current = { full, help, offered, depth, shown: shown.key };
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      const { full, help, offered, depth } = latest.current;
+      const { full, help, offered, depth, shown } = latest.current;
       if (help) {
         if (e.key === "Escape") setHelp(false);
         return;
@@ -132,7 +139,7 @@ export function Shell() {
           return field.current?.select();
         case "refresh": {
           // The page shown is drawn anew; those under it are kept.
-          if (!depth) return setRevision((r) => r + 1);
+          if (!depth) return setRevisions((r) => ({ ...r, [shown]: (r[shown] ?? 0) + 1 }));
           const key = ++pushes;
           return setStack((s) => [...s.slice(0, -1), { ...s[s.length - 1], key }]);
         }
@@ -242,17 +249,19 @@ export function Shell() {
                 />
               </label>
             </header>
-            <Kept
-              key={`${shown.key} ${revision}`}
-              shown={!top}
-              at={0}
-              name={nameTitle}
-              className="content"
-            >
-              <PageBoundary name={shown.key}>
-                <shown.page params={{ library: shown.library ?? "" }} />
-              </PageBoundary>
-            </Kept>
+            {mounted.map((s) => (
+              <Kept
+                key={`${s.key} ${revisions[s.key] ?? 0}`}
+                shown={!top && s === shown}
+                at={0}
+                name={nameTitle}
+                className="content"
+              >
+                <PageBoundary name={s.key}>
+                  <s.page params={{ library: s.library ?? "" }} />
+                </PageBoundary>
+              </Kept>
+            ))}
             {stack.map((p) => !FULL_WINDOW.has(p.route) && page(p))}
           </main>
         </div>
