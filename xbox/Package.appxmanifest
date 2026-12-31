@@ -38,7 +38,7 @@
   <Applications>
     <Application Id="App"
       Executable="$targetnametoken$.exe"
-      EntryPoint="$targetentrypoint$">
+      EntryPoint="RabbitEars.Xbox.App">
       <uap:VisualElements
         DisplayName="Rabbit Ears"
         Description="Rabbit Ears"

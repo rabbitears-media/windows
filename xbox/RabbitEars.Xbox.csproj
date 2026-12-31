@@ -6,7 +6,7 @@
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <UseUwp>true</UseUwp>
-    <!-- The UWP XAML compiler, and a manifest entry point of the app class, not a full-trust one. -->
+    <!-- The UWP XAML compiler and packaging. -->
     <UseUwpTools>true</UseUwpTools>
     <EnableMsixTooling>true</EnableMsixTooling>
     <PublishAot>true</PublishAot>
