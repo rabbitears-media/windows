@@ -43,7 +43,7 @@ function candidates({ host, port }: Address): { base: string; encrypted: boolean
 
 class NoServer extends Error {}
 
-/** The first candidate whose health check answers; NoServer when none does. */
+/** The first candidate whose Health reads a version; NoServer when none does. */
 export async function findServer(
   input: string,
   fetch: (req: Request) => Promise<Response> = (r) => globalThis.fetch(r),
@@ -54,7 +54,7 @@ export async function findServer(
     try {
       const api = createApi({ baseUrl: c.base + API_BASE, fetch });
       const health = await patiently(ok(api.GET("/health")));
-      if (health.status === "ok") return { ...c, health };
+      if (typeof health.version === "string") return { ...c, health };
     } catch {
       // The next candidate, or none.
     }

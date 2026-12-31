@@ -392,6 +392,22 @@ describe("finding a server", () => {
     expect(await found).toMatchObject({ base: "http://media.lan:8477", encrypted: false });
     expect(asked).toEqual(["https://media.lan", "http://media.lan:8477"]);
   });
+
+  it.each([{ status: "degraded" }, {}])(
+    "takes a server whose Health has status %j when its version reads",
+    async (status) => {
+      const found = await findServer("media.lan", async () =>
+        json({ ...status, version: "0.61.1" }),
+      );
+      expect(found).toMatchObject({ base: "https://media.lan", encrypted: true });
+    },
+  );
+
+  it("finds no server when Health has no readable version", async () => {
+    await expect(findServer("media.lan", async () => json({ status: "ok" }))).rejects.toThrow(
+      "No Rabbit Ears server answered at media.lan.",
+    );
+  });
 });
 
 describe("sign-in", () => {
