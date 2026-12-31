@@ -242,6 +242,11 @@
                                     Style="{StaticResource TvButton}"
                                     Visibility="{x:Bind ui:Show.If(CanAddToPlaylist)}" />
                                 <Button
+                                    Click="OnAddToStation"
+                                    Content="Add to station"
+                                    Style="{StaticResource TvButton}"
+                                    Visibility="{x:Bind ui:Show.If(CanAddToPlaylist)}" />
+                                <Button
                                     Command="{x:Bind ViewModel.DismissCommand}"
                                     Content="Dismiss"
                                     Style="{StaticResource TvButton}"

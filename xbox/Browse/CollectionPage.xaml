@@ -111,6 +111,11 @@
                                     Content="Add to playlist"
                                     Style="{StaticResource TvButton}"
                                     Visibility="{x:Bind ui:Show.If(CanAddToPlaylist)}" />
+                                <Button
+                                    Click="OnAddToStation"
+                                    Content="Add to station"
+                                    Style="{StaticResource TvButton}"
+                                    Visibility="{x:Bind ui:Show.If(CanAddToPlaylist)}" />
                             </StackPanel>
                             <StackPanel
                                 Orientation="Horizontal"
