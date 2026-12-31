@@ -24,16 +24,18 @@ public class PlayerTogetherTests
 
     private sealed record Setup(PlayerViewModel Vm, FakePlayer Player, FakeServer Server, SharedState Room, SignedIn SignedIn);
 
+    private static FakeServer Server() => new FakeServer()
+        .Json("GET", "/items/{id}", Contract.Read("current", "getItem-movie.json"))
+        .Json("POST", "/playback/sessions", Stream, 201)
+        .Json("GET", "/media-files/{id}", File)
+        .On("PUT", "/playback/sessions/{id}/position", _ => FakeServer.Answer(204))
+        .On("DELETE", "/playback/sessions/{id}", _ => FakeServer.Answer(204))
+        .Json("POST", "/playback/sessions/{id}/events", """{"action":"continue"}""");
+
     /// <summary>The player opened for a Watch together that plays from 60 s, as details open it.</summary>
     private static async Task<Setup> Open(string state, Action<Account>? profile = null)
     {
-        var server = new FakeServer()
-            .Json("GET", "/items/{id}", Contract.Read("current", "getItem-movie.json"))
-            .Json("POST", "/playback/sessions", Stream, 201)
-            .Json("GET", "/media-files/{id}", File)
-            .On("PUT", "/playback/sessions/{id}/position", _ => FakeServer.Answer(204))
-            .On("DELETE", "/playback/sessions/{id}", _ => FakeServer.Answer(204))
-            .Json("POST", "/playback/sessions/{id}/events", """{"action":"continue"}""");
+        var server = Server();
         var room = new SharedState(server, state, 1);
         var me = Room.Profile();
         profile?.Invoke(me.Profiles![0]);
@@ -128,5 +130,59 @@ public class PlayerTogetherTests
         Assert.Single(s.Server.Sent("DELETE", "/playback/sessions/{id}"));
         Assert.Empty(s.Server.Sent("DELETE", "/watch-together/{id}"));
         Assert.True(s.Player.Closed);
+    }
+
+    [Fact]
+    public async Task WatchTogetherFromPlayingOnOpensOneFromThatSessionAndPlaysInItFromItsPosition()
+    {
+        const string theirs = "01a2cbfa-0000-7000-8000-00000000000d";
+        var server = Server()
+            .Json("GET", "/playback/sessions", $$"""{"items":[{"id":"{{theirs}}","deviceName":"Kitchen iPad","positionMs":125000,"thisDevice":false}]}""")
+            .Json("POST", "/watch-together", Room.State(1, positionMs: 125_000), 201);
+        _ = new SharedState(server, Room.State(1, positionMs: 125_000), 1);
+        var vm = new PlayerViewModel(server.SignIn(Room.Profile(), time: new ManualTime(Room.Start)), new PlayerRoute(new PlayRequest(Guid.Parse(Room.Item))));
+        var player = new FakePlayer();
+        vm.Attach(player, new DeviceFacts(ClientName.Windows, 1920, 1080));
+        await vm.AppearAsync();
+        Assert.Equal("Playing on Kitchen iPad at 2:05", vm.HandoffText);
+        Assert.Null(vm.Together);
+        await vm.WatchTogetherCommand.ExecuteAsync(null);
+        var opened = Assert.Single(server.Sent("POST", "/watch-together")).Json;
+        Assert.Equal(Room.Item, opened.GetProperty("itemId").GetString());
+        Assert.Equal(theirs, opened.GetProperty("fromSessionId").GetString());
+        Assert.Null(vm.HandoffText);
+        Assert.Equal(125_000, Assert.Single(server.Sent("POST", "/playback/sessions")).Json.GetProperty("positionMs").GetInt64());
+        Assert.Equal("In sync with Helga", vm.Together?.SyncLabel);
+        await Wait.Until(() => server.Sent("GET", "/watch-together/{id}").Count > 0);
+        Assert.Empty(server.Sent("POST", "/playback/sessions/{id}/move"));
+    }
+
+    [Fact]
+    public async Task OneAnotherDeviceOpenedFromThisPlayersSessionIsJoinedAndPlaysForBothFromHere()
+    {
+        const string other = "01a2cbfa-0000-7000-8000-00000000000e";
+        var server = Server().Json("POST", "/watch-together/{id}/join", Room.State(1));
+        _ = new SharedState(server, Room.State(2, playing: true, positionMs: 300_000), 2);
+        var signedIn = server.SignIn(Room.Profile(), time: new ManualTime(Room.Start));
+        var vm = new PlayerViewModel(signedIn, new PlayerRoute(new PlayRequest(Guid.Parse(Room.Item)) { PositionMs = 60_000 }));
+        var player = new FakePlayer();
+        vm.Attach(player, new DeviceFacts(ClientName.Windows, 1920, 1080));
+        await vm.AppearAsync();
+        player.Move(300_000);
+        Event Opened(string session) => new() { Kind = EventKind.Watch_together, Change = "opened", WatchTogetherId = Guid.Parse(Room.Id), SessionId = Guid.Parse(session) };
+        signedIn.Live.Dispatch(Opened(other));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Empty(server.Sent("POST", "/watch-together/{id}/join"));
+        signedIn.Live.Dispatch(Opened(Session));
+        await Wait.Until(() => server.Sent("POST", "/playback/sessions").Count == 2);
+        Assert.Contains("waits=true", Assert.Single(server.Sent("POST", "/watch-together/{id}/join")).Query);
+        var state = server.Sent("PUT", "/watch-together/{id}/state")[0];
+        Assert.True(state.Json.GetProperty("playing").GetBoolean());
+        Assert.Equal(300_000, state.Json.GetProperty("positionMs").GetInt64());
+        Assert.Contains("waits=true", state.Query);
+        Assert.Contains("positionMs=300000", Assert.Single(server.Sent("DELETE", "/playback/sessions/{id}")).Query);
+        Assert.Equal(300_000, server.Sent("POST", "/playback/sessions")[1].Json.GetProperty("positionMs").GetInt64());
+        Assert.NotNull(vm.Together);
+        Assert.False(vm.HasNext);
     }
 }

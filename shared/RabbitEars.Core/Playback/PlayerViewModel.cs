@@ -16,7 +16,8 @@ internal sealed record Following(PlayRequest Request, string Title, string? Line
 
 /// <summary>
 /// The video player of a movie, episode or YouTube video: resume or start over, a session on
-/// another device offered with Move here, position reports, the audio, subtitle and quality menus,
+/// another device offered with Move here or Watch Together, joining the Watch Together another
+/// device opens from this player's session, position reports, the audio, subtitle and quality menus,
 /// Skip Intro and Skip Credits, chapters and seek previews, and Next and Up next through a
 /// playlist, collection, shuffle or show, all in this one player.
 /// </summary>
@@ -32,6 +33,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
 
     private PlayRequest request;
     private Api.Models.PlaybackSession? elsewhere;
+    private MediaFile? file;
     private IReadOnlyList<Track> audioTracks = [];
     private Chapters chapters = Chapters.None;
     private SegmentSkips? skips;
@@ -50,15 +52,17 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     {
         request = route.Request;
         if (request.WatchTogetherId is { } id) Together = new WatchTogetherSync(signedIn, id, this);
+        Follow(signedIn.Live.On(EventKind.Watch_together, Asked));
     }
 
     /// <summary>
     /// The Watch together this plays in, which the viewer's play, pause and seek go to; null outside
     /// one. Nothing follows the title in one, and auto skips show the Skip control instead.
     /// </summary>
-    public WatchTogetherSync? Together { get; }
+    [ObservableProperty]
+    public partial WatchTogetherSync? Together { get; private set; }
 
-    /// <summary>"Playing on Kitchen iPad at 12:34": the profile plays this title on another device; Move here or Cancel (CloseCommand).</summary>
+    /// <summary>"Playing on Kitchen iPad at 12:34": the profile plays this title on another device; Move here, Watch Together or Cancel (CloseCommand).</summary>
     [ObservableProperty]
     public partial string? HandoffText { get; private set; }
 
@@ -192,6 +196,71 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         HandoffText = null;
         request = request with { PositionMs = at };
         await BeginAsync(Closing);
+    }
+
+    /// <summary>Opens a Watch together from the session on the other device, which joins it from its player, and plays in it here from that session's position.</summary>
+    [RelayCommand]
+    private async Task WatchTogetherAsync()
+    {
+        if (elsewhere is not { Id: { } from } there) return;
+        Guid id;
+        try
+        {
+            var opened = await SignedIn.Api.WatchTogether.PostAsync(new WatchTogetherInput { ItemId = request.ItemId, FromSessionId = from }, cancellationToken: Closing);
+            id = opened?.Id ?? throw new InvalidOperationException("The server answered no Watch Together.");
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failure = Describe(e);
+            return;
+        }
+        elsewhere = null;
+        HandoffText = null;
+        await PlayTogetherAsync(id, there.PositionMs);
+    }
+
+    /// <summary>Another device of the profile opened a Watch together from this player's session: this device joins it and plays for both from where it is.</summary>
+    private void Asked(Event e)
+    {
+        if (e.Change != "opened" || e.WatchTogetherId is not { } id || Together is not null || IsClosed || over
+            || Session is not { } session || e.SessionId is null || e.SessionId != session.Stream?.SessionId) return;
+        Run(async () =>
+        {
+            try
+            {
+                await SignedIn.Api.WatchTogether[id].Join.PostAsync(q => q.QueryParameters.Waits = true, Closing);
+                await SignedIn.Api.WatchTogether[id].State.PutAsync(new WatchTogetherStateInput { Playing = true, PositionMs = ReportMs },
+                    q => q.QueryParameters.Waits = true, Closing);
+            }
+            catch (Exception failure) when (failure is not OperationCanceledException)
+            {
+                // It plays on here alone.
+                return;
+            }
+            if (IsClosed || over || session != Session || Together is not null) return;
+            var at = ReportMs;
+            over = true;
+            Player.Pause();
+            try
+            {
+                await session.EndAsync(at);
+            }
+            catch (Exception failure) when (failure is not OperationCanceledException)
+            {
+                // The server ends a session nobody reports on after 30 minutes.
+            }
+            await PlayTogetherAsync(id, at);
+        });
+    }
+
+    /// <summary>The title again in the Watch together id from ms, as every member plays it: its default edition, and nothing after it.</summary>
+    private async Task PlayTogetherAsync(Guid id, long? ms)
+    {
+        Together = new WatchTogetherSync(SignedIn, id, this);
+        // Auto skips show the Skip control in it.
+        FileRead(file);
+        Together.Start();
+        await PlayAsync(new PlayRequest(request.ItemId) { PositionMs = ms, WatchTogetherId = id });
     }
 
     private async Task BeginAsync(CancellationToken cancel)
@@ -356,6 +425,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     /// <summary>The file's audio tracks, chapters, segments and length: the audio menu, the chapter list and the Skip control.</summary>
     protected override void FileRead(MediaFile? file)
     {
+        this.file = file;
         audioTracks = [.. (file?.Tracks ?? []).Where(t => t.Kind == TrackKind.Audio).OrderBy(t => t.StreamIndex ?? 0)];
         fileMs = file?.DurationMs;
         chapters = file is null ? Chapters.None : new Chapters(file.Chapters ?? []);
