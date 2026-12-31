@@ -16,7 +16,15 @@ public sealed partial class AppSession
     /// <summary>How long a check waits on an address before it counts as not answering.</summary>
     internal static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long no search for a lost server starts after the first that found nothing.</summary>
+    internal static readonly TimeSpan Rest = TimeSpan.FromSeconds(15);
+
+    internal static readonly TimeSpan LongestRest = TimeSpan.FromMinutes(2);
+
     private readonly Dictionary<Uri, Health> healths = [];
+    private Task<bool>? searching;
+    private DateTimeOffset restUntil;
+    private int fruitless;
 
     /// <summary>
     /// Where the server at a typed, pasted or found address answers, having sent it nothing but
@@ -199,22 +207,40 @@ public sealed partial class AppSession
             : stored;
 
     /// <summary>
-    /// Me where signedIn reaches; when nothing answers there, where the server is found again on
-    /// the local network, the connection moving there, and the address kept, before Me is asked.
+    /// A request signed in got no answer at from: true once the connection has moved where the
+    /// server proves itself, or already had. Nothing is looked for in the background. A search
+    /// under way is joined; after one that found nothing, none starts for a rest that doubles each
+    /// time, from <see cref="Rest"/> to <see cref="LongestRest"/>.
     /// </summary>
-    private async Task<Me?> FindMeAsync(ServerConnection signedIn, CancellationToken cancel)
+    private async Task<bool> LostAsync(ServerConnection signedIn, ServerEndpoint from, CancellationToken cancel)
     {
-        try
+        if (signedIn != connection || !foreground) return false;
+        if (signedIn.Endpoint != from) return true;
+        if (searching is not { IsCompleted: false })
         {
-            return await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
+            if (Time.GetUtcNow() < restUntil) return false;
+            searching = SearchAsync(signedIn);
         }
-        catch (Exception e) when (Network(e) && !cancel.IsCancellationRequested)
+        return await searching.WaitAsync(cancel);
+    }
+
+    /// <summary>Moves signedIn to the first address on the local network that proves the server, kept for the next launch.</summary>
+    private async Task<bool> SearchAsync(ServerConnection signedIn)
+    {
+        var lost = signedIn.Endpoint;
+        var found = await RediscoverAsync(lost, default);
+        if (signedIn != connection) return false;
+        if (found is null)
         {
-            if (await RediscoverAsync(signedIn.Endpoint, cancel) is not { } found) throw;
-            signedIn.Move(found);
-            Store.Set(AddressSetting, found.BaseUri.ToString());
-            return await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
+            fruitless++;
+            restUntil = Time.GetUtcNow() + TimeSpan.FromSeconds(Math.Min(LongestRest.TotalSeconds, Rest.TotalSeconds * Math.Pow(2, fruitless - 1)));
+            return false;
         }
+        fruitless = 0;
+        restUntil = default;
+        signedIn.Move(found);
+        Store.Set(AddressSetting, found.BaseUri.ToString());
+        return true;
     }
 
     /// <summary>

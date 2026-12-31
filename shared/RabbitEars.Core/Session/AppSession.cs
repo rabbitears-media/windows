@@ -200,7 +200,7 @@ public sealed partial class AppSession : ObservableObject
         Me? fresh;
         try
         {
-            fresh = await FindMeAsync(signedIn, cancel);
+            fresh = await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
         }
         // Only the server's own code says it no longer knows the device; a proxy's 401 does not.
         catch (ApiFailure f) when (f.SignedOut)
@@ -499,6 +499,7 @@ public sealed partial class AppSession : ObservableObject
     {
         var signedIn = new ServerConnection(endpoint, Client, token, transport);
         signedIn.Refused += failure => Refused(signedIn, failure);
+        signedIn.Lost = (from, cancel) => LostAsync(signedIn, from, cancel);
         connection = signedIn;
         live = new LiveEvents(signedIn.Api, Time);
         live.On(EventKind.Household, e => _ = RereadAsync());
@@ -581,6 +582,9 @@ public sealed partial class AppSession : ObservableObject
         browsing = null;
         pinPrompt = null;
         locking = Task.CompletedTask;
+        searching = null;
+        restUntil = default;
+        fruitless = 0;
         features = ServerFeatures.None;
         SignedIn = null;
         Who = null;

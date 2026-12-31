@@ -37,8 +37,11 @@ public class RediscoveryTests
     private static FakeServer Impostor() =>
         Kit.Server().Json("GET", "/health", """{"status":"ok","version":"0.63.0","serverName":"Media","serverId":"01a2cbfa-0000-7000-8000-00000000beef"}""");
 
-    private static AppSession Session(Network network, MemoryStore store, IServerDiscovery discovery) =>
-        new(Kit.Windows, store, network) { Discovery = discovery, Probe = (_, _, _) => Task.FromException<string>(new IOException("No handshake.")) };
+    private static AppSession Session(Network network, MemoryStore store, IServerDiscovery discovery, TimeProvider? time = null) =>
+        new(Kit.Windows, store, network, time) { Discovery = discovery, Probe = (_, _, _) => Task.FromException<string>(new IOException("No handshake.")) };
+
+    private static Task<Api.Models.Me?> Me(AppSession session, CancellationToken? cancel = null) =>
+        session.Connection!.Api.Me.GetAsync(cancellationToken: cancel ?? Kit.Cancel);
 
     [Fact]
     public async Task TheFirstServerFoundThatProvesItsIdIsReachedThereAndTheSignInKept()
@@ -122,21 +125,70 @@ public class RediscoveryTests
     }
 
     [Fact]
-    public async Task ASignInForgetsWhereAServerWasLastFound()
+    public async Task AServerThatMovesWhileSignedInIsFollowedByItsIdAndTheRequestSentThere()
     {
-        var server = Kit.Server().Json("POST", "/auth/sign-in", Kit.SignInResult(Kit.Me()), 201);
-        var store = new MemoryStore();
-        store.Set("server-address", "https://192.168.1.9:8477/");
-        var session = Session(new Network().Serve(Kit.Https, server), store, new Found());
+        var server = Kit.Server();
+        var impostor = Impostor();
+        var network = new Network().Serve(Old, server).Serve("https://192.168.1.20:8477", impostor);
+        var store = Store();
+        var session = Session(network, store, new Found("192.168.1.20:8477", "192.168.1.9:8477"));
         await session.LaunchAsync(Kit.Cancel);
-        session.Server.Address = "media.example.com";
-        await session.Server.CheckAsync();
-        session.SignIn!.Email = "admin@example.test";
-        session.SignIn.Password = "correct horse";
-        await session.SignIn.SignInCommand.ExecuteAsync(null);
+        network.Drop(Old).Serve("https://192.168.1.9:8477", server);
 
-        Assert.Equal(Phase.Who, session.Phase);
-        Assert.Null(store.Get("server-address"));
-        Assert.Equal(new Uri("https://media.example.com/"), session.Connection!.Endpoint.BaseUri);
+        await session.Connection!.Api.Profiles[Kit.ActiveId()].Preferences.PutAsync(new Api.Models.ProfilePreferences { Autoplay = false }, cancellationToken: Kit.Cancel);
+
+        Assert.Equal(new Uri("https://192.168.1.9:8477/"), session.Connection.Endpoint.BaseUri);
+        Assert.Equal(Pin, session.Connection.Endpoint.Pin);
+        Assert.Equal("https://192.168.1.9:8477/", store.Get("server-address"));
+        var put = Assert.Single(server.Sent("PUT", "/profiles/{id}/preferences"));
+        Assert.Equal("""{"autoplay":false}""", put.Json.GetRawText());
+        Assert.Equal("https://192.168.1.9:8477", put.Request.RequestUri!.GetLeftPart(UriPartial.Authority));
+        Assert.NotNull(put.Authorization());
+        Assert.Equal(["/health"], impostor.Requests.Select(r => r.Path));
+        Assert.False(network.TokenSentTo("https://192.168.1.20:8477", impostor));
+    }
+
+    [Fact]
+    public async Task NothingIsLookedForInTheBackgroundNorForACallerThatGaveUp()
+    {
+        var discovery = new Found("192.168.1.9:8477");
+        var network = new Network().Serve(Old, Kit.Server());
+        var session = Session(network, Store(), discovery);
+        await session.LaunchAsync(Kit.Cancel);
+        network.Drop(Old).Serve("https://192.168.1.9:8477", Kit.Server());
+
+        session.SetForeground(false);
+        await Assert.ThrowsAsync<HttpRequestException>(() => Me(session));
+        Assert.Equal(0, discovery.Browses);
+
+        session.SetForeground(true);
+        network.Hold(Old);
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(Kit.Cancel);
+        var asked = network.Asked.Count;
+        var call = Me(session, giveUp.Token);
+        await Kit.Until(() => network.Asked.Count > asked);
+        await giveUp.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        Assert.Equal(0, discovery.Browses);
+    }
+
+    [Fact]
+    public async Task AfterASearchFindsNothingNoneStartsForAWhileThatGrows()
+    {
+        var time = new ManualTime();
+        var discovery = new Found();
+        var network = new Network().Serve(Old, Kit.Server());
+        var session = Session(network, Store(), discovery, time);
+        await session.LaunchAsync(Kit.Cancel);
+        network.Drop(Old);
+
+        List<int> browses = [];
+        foreach (var wait in new[] { 0, 0, 15, 15, 15, 30, 30 })
+        {
+            time.Advance(TimeSpan.FromSeconds(wait));
+            await Assert.ThrowsAsync<HttpRequestException>(() => Me(session));
+            browses.Add(discovery.Browses);
+        }
+        Assert.Equal([1, 1, 2, 2, 3, 3, 4], browses);
     }
 }
