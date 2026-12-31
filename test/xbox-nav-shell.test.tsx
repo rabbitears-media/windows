@@ -1,6 +1,7 @@
 import { getCurrentFocusKey, setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WebView } from "../src/shared/platform/host";
 import { startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/shared/ui/model-context";
 import { dispatch } from "../src/xbox/nav";
@@ -70,7 +71,26 @@ async function shell() {
   return model;
 }
 
-afterEach(cleanup);
+const global = globalThis as { chrome?: { webview?: WebView } };
+/** Whether the shell lets the system take B, as it last heard. */
+let root: boolean | undefined;
+
+beforeEach(() => {
+  global.chrome = {
+    webview: {
+      addEventListener: () => {},
+      postMessage: (m) => {
+        const r = m as { type?: string; on?: boolean };
+        if (r.type === "root") root = r.on;
+      },
+    },
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  delete global.chrome;
+});
 
 describe("a pushed screen", () => {
   it("keeps the D-pad in it, away from the tabs it hides", async () => {
@@ -153,5 +173,20 @@ describe("the notice", () => {
     expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
     await press(KEY.enter);
     await waitFor(() => expect(getCurrentFocusKey()).toBe("open"));
+  });
+});
+
+describe("Back on Home", () => {
+  it("is the system's, unless a screen is pushed or focus rests on another tab", async () => {
+    await shell();
+    expect(root).toBe(true);
+    await act(() => setFocus("tab-search"));
+    await waitFor(() => expect(root).toBe(false));
+    await act(() => setFocus("tab-home"));
+    await waitFor(() => expect(root).toBe(true));
+    await act(() => setFocus("open"));
+    await press(KEY.enter);
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
+    expect(root).toBe(false);
   });
 });

@@ -1,10 +1,11 @@
 import { Reporter } from "@rabbit-ears/core/report";
+import type { ReactElement } from "react";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AppModel } from "../src/shared/app/model";
 import type { Found } from "../src/shared/app/server";
 import type { WebView } from "../src/shared/platform/host";
-import { dispatch } from "../src/xbox/nav";
+import { dispatch, useCommands } from "../src/xbox/nav";
 import { HouseholdScreen } from "../src/xbox/screens/household";
 import { ServerScreen, UnencryptedScreen } from "../src/xbox/screens/server";
 import { SignInScreen } from "../src/xbox/screens/sign-in";
@@ -57,14 +58,31 @@ async function signedIn(routes: Record<string, Answer> = {}, households: unknown
   return world;
 }
 
+/** The app's command listener, over screen. */
+function Commands({ screen }: { screen: ReactElement }) {
+  useCommands();
+  return screen;
+}
+
 const global = globalThis as { chrome?: { webview?: WebView } };
 let sent: unknown[] = [];
+/** Whether the shell lets the system take B, as it last heard; the shell keeps it across pages. */
+let root: boolean | undefined;
 const exited = () => sent.some((m) => (m as { type?: string }).type === "exit");
 const back = () => act(() => void dispatch("back"));
 
 beforeEach(() => {
   sent = [];
-  global.chrome = { webview: { addEventListener: () => {}, postMessage: (m) => sent.push(m) } };
+  global.chrome = {
+    webview: {
+      addEventListener: () => {},
+      postMessage: (m) => {
+        sent.push(m);
+        const r = m as { type?: string; on?: boolean };
+        if (r.type === "root") root = r.on;
+      },
+    },
+  };
 });
 
 afterEach(() => {
@@ -73,18 +91,22 @@ afterEach(() => {
 });
 
 describe("Back on the first screen of a flow", () => {
-  it("leaves the app from the server screen", () => {
+  it("is the system's on the server screen, which suspends the app", () => {
     const { model } = app();
-    renderScreen(model, <ServerScreen />);
+    renderScreen(model, <Commands screen={<ServerScreen />} />);
+    expect(root).toBe(true);
     back();
-    expect(exited()).toBe(true);
+    expect(exited()).toBe(false);
   });
 
-  it("leaves the app from Who's watching", async () => {
+  it("is the system's on Who's watching, until the PIN pad opens", async () => {
     const { model } = await signedIn();
     renderScreen(model, <WhoScreen />);
+    expect(root).toBe(true);
     back();
-    expect(exited()).toBe(true);
+    expect(exited()).toBe(false);
+    fireEvent.click(screen.getByTestId("profile-Avery"));
+    expect(root).toBe(false);
   });
 });
 
@@ -94,6 +116,7 @@ describe("Back on a later onboarding screen goes one step back", () => {
     renderScreen(model, <WhoScreen />);
     fireEvent.click(screen.getByTestId("profile-Avery"));
     screen.getByText("Enter Avery’s PIN");
+    expect(root).toBe(false);
     back();
     expect(exited()).toBe(false);
     expect(screen.queryByText("Enter Avery’s PIN")).toBeNull();
@@ -105,6 +128,7 @@ describe("Back on a later onboarding screen goes one step back", () => {
     renderScreen(model, <SignInScreen found={FOUND} />);
     fireEvent.click(screen.getByRole("button", { name: "Sign in with a password instead" }));
     screen.getByText("Sign in to Den");
+    expect(root).toBe(false);
     back();
     expect(exited()).toBe(false);
     screen.getByText("Link this Xbox");
@@ -113,6 +137,7 @@ describe("Back on a later onboarding screen goes one step back", () => {
   it("goes from the code to choosing another server", async () => {
     const { model } = app();
     renderScreen(model, <SignInScreen found={FOUND} />);
+    expect(root).toBe(false);
     back();
     expect(exited()).toBe(false);
     await waitFor(() => expect(model.phase.kind).toBe("server"));
@@ -122,6 +147,7 @@ describe("Back on a later onboarding screen goes one step back", () => {
     const { model } = app();
     model.chose({ ...FOUND, encrypted: false });
     renderScreen(model, <UnencryptedScreen />);
+    expect(root).toBe(false);
     back();
     expect(exited()).toBe(false);
     await waitFor(() => expect(model.phase.kind).toBe("server"));
@@ -131,6 +157,7 @@ describe("Back on a later onboarding screen goes one step back", () => {
     const { model, to } = await signedIn({}, HOUSEHOLDS);
     expect(model.phase.kind).toBe("household");
     renderScreen(model, <HouseholdScreen households={HOUSEHOLDS} />);
+    expect(root).toBe(false);
     back();
     expect(exited()).toBe(false);
     await waitFor(() => expect(model.phase.kind).toBe("server"));

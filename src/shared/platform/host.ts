@@ -107,7 +107,7 @@ export function shareSignIn(base?: string, token?: string) {
   webView()?.postMessage(message);
 }
 
-/** Leaves the app, as Back does on the first screen; a browser has nowhere to go. */
+/** Leaves the app; a browser has nowhere to go. */
 export function exitApp() {
   webView()?.postMessage({ type: "exit" });
 }
@@ -131,6 +131,11 @@ export function answerShellClosing() {
     if ((e.data as { type?: string })?.type !== "closing") return;
     void Promise.allSettled([...closings].map((close) => close())).then(() => exitApp());
   });
+}
+
+/** Tells the Xbox shell whether Back is the system's to take, which suspends the app, or the page's. */
+export function shareRoot(on: boolean) {
+  webView()?.postMessage({ type: "root", on });
 }
 
 /** While on, the shell keeps the screen from dimming, which it cannot tell video playing from idle. */

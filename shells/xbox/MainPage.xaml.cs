@@ -30,6 +30,8 @@ namespace RabbitEars.Xbox
         private readonly FetchBridge bridge = new FetchBridge();
         private readonly DisplayRequest display = new DisplayRequest();
         private bool awake;
+        // Whether the page has nothing for B to close, as the page last said; B is then the system's.
+        private bool root;
         private WebView2 view;
 
         // When the page last had to start over; a fourth time within five minutes ends the attempts.
@@ -225,8 +227,8 @@ namespace RabbitEars.Xbox
                             imageToken = message.GetNamedString("token");
                         }
                         break;
-                    case "exit":
-                        Application.Current.Exit();
+                    case "root":
+                        root = message.GetNamedBoolean("on", false);
                         break;
                     // Video plays in the page, where the system cannot see it; without this the TV dims.
                     case "awake":
@@ -257,16 +259,18 @@ namespace RabbitEars.Xbox
             args.Request.Headers.SetHeader("Authorization", "Bearer " + imageToken);
         }
 
-        // B on the controller; the page dedupes it against the Escape key it also sees.
+        // B on the controller; the page dedupes it against the Escape key it also sees. Unhandled, at
+        // the page's root, the system takes it and suspends the app, as the Home button does.
         private void OnBackRequested(object sender, BackRequestedEventArgs e)
         {
-            e.Handled = true;
             if (failed)
             {
+                e.Handled = true;
                 Application.Current.Exit();
                 return;
             }
-            view?.CoreWebView2?.PostWebMessageAsJson("{\"type\":\"back\"}");
+            e.Handled = !root;
+            if (e.Handled) view?.CoreWebView2?.PostWebMessageAsJson("{\"type\":\"back\"}");
         }
     }
 }

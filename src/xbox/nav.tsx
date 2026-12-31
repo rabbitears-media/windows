@@ -1,40 +1,53 @@
 // The controller's commands and the screen stack. Back pops the top screen,
-// and on the first screen leaves the app; a screen may take a command first.
+// and on the first screen is the system's, which suspends the app; a screen
+// may take a command first.
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
-import { exitApp, onShellBack } from "../shared/platform/host";
+import { onShellBack, shareRoot } from "../shared/platform/host";
 import { useShown } from "../shared/ui/shown";
 import { commandOf, type Command } from "./keys";
 
 type Handler = () => boolean | void;
-const handlers: { command: Command; run: React.RefObject<Handler> }[] = [];
+type Takes = () => boolean;
+const handlers: {
+  command: Command;
+  run: React.RefObject<Handler>;
+  takes: React.RefObject<Takes>;
+}[] = [];
+const always: Takes = () => true;
+const never: Takes = () => false;
 
 /**
- * Runs fn on command while the calling screen shows; the newest screen's
- * handler goes first, and returning false passes the command on, as a screen
- * kept hidden under another does.
+ * Runs fn on command while the calling screen shows and takes says it takes
+ * the command; the newest screen's handler goes first, and returning false
+ * passes the command on, as a screen kept hidden under another does. A Back
+ * handler's takes must read only what a render, or a call to updateRoot,
+ * follows, as the shell learns from it ahead of the press.
  */
-export function useCommand(command: Command, fn: Handler) {
+export function useCommand(command: Command, fn: Handler, takes: Takes = always) {
   const shown = useShown();
   const run = useRef(fn);
+  const taking = useRef(takes);
   useEffect(() => {
-    run.current = shown ? fn : () => false;
-  });
-  useEffect(() => {
-    const entry = { command, run };
+    const entry = { command, run, takes: taking };
     handlers.push(entry);
     return () => {
       handlers.splice(handlers.indexOf(entry), 1);
+      updateRoot();
     };
   }, [command]);
+  useEffect(() => {
+    run.current = fn;
+    taking.current = shown ? takes : never;
+    updateRoot();
+  });
 }
 
-/** Gives command to the newest handler that takes it; Back that none takes leaves the app. */
+/** Gives command to the newest handler that takes it. */
 export function dispatch(command: Command): boolean {
   for (let i = handlers.length - 1; i >= 0; i--) {
     const h = handlers[i];
-    if (h.command === command && h.run.current() !== false) return true;
+    if (h.command === command && h.takes.current() && h.run.current() !== false) return true;
   }
-  if (command === "back") exitApp();
   return false;
 }
 
@@ -46,9 +59,38 @@ export function dispatch(command: Command): boolean {
 const SAME_PRESS_MS = 300;
 let lastBack = 0;
 
+/** Set while a Back the page took may still arrive a second time, which must then reach the page. */
+let settling: ReturnType<typeof setTimeout> | undefined;
+/** What the shell last heard. */
+let root: boolean | undefined;
+
+function settle() {
+  clearTimeout(settling);
+  settling = setTimeout(() => {
+    settling = undefined;
+    updateRoot();
+  }, SAME_PRESS_MS);
+  updateRoot();
+}
+
+/**
+ * Tells the shell whether Back is the system's: when no screen takes it, no
+ * text field is open, and no press the page took is still arriving.
+ */
+export function updateRoot() {
+  const on =
+    !settling &&
+    !(document.activeElement instanceof HTMLInputElement) &&
+    !handlers.some((h) => h.command === "back" && h.takes.current());
+  if (on === root) return;
+  root = on;
+  shareRoot(on);
+}
+
 /** Records a Back press a control took for itself, as a text field closing, so its second arrival is the same press. */
 export function swallowBack() {
   lastBack = performance.now();
+  settle();
 }
 
 /** Listens for the keys and the shell's Back for as long as the app runs. */
@@ -60,7 +102,7 @@ export function useCommands() {
         if (now - lastBack < SAME_PRESS_MS) return;
         lastBack = now;
       }
-      dispatch(command);
+      if (dispatch(command) && command === "back") settle();
     };
     const onKey = (e: KeyboardEvent) => {
       const command = commandOf(e);
@@ -69,8 +111,16 @@ export function useCommands() {
       give(command);
     };
     window.addEventListener("keydown", onKey);
+    // A text field opening or closing.
+    window.addEventListener("focusin", updateRoot);
+    window.addEventListener("focusout", updateRoot);
     onShellBack(() => give("back"));
-    return () => window.removeEventListener("keydown", onKey);
+    updateRoot();
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("focusin", updateRoot);
+      window.removeEventListener("focusout", updateRoot);
+    };
   }, []);
 }
 

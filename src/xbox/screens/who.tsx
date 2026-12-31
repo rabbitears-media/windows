@@ -39,10 +39,11 @@ export function WhoScreen() {
     setPinFor(profile);
     setError(undefined);
   };
-  useCommand("back", () => {
-    if (!pinFor) return false;
-    ask();
-  });
+  useCommand(
+    "back",
+    () => ask(),
+    () => !!pinFor,
+  );
   if (pinFor)
     return (
       <div className="page who">

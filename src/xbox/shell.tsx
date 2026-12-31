@@ -1,8 +1,8 @@
 // Browsing: the top bar of tabs over the tab's screen, and screens pushed over
 // both, each kept, hidden, under the one over it. Focus resting on a tab, or
 // Down from it, shows it.
-// Back closes the top pushed screen, then returns to Home, then leaves the
-// app; Y opens Search.
+// Back closes the top pushed screen, then returns to Home, then is the
+// system's; Y opens Search.
 import {
   doesFocusableExist,
   getCurrentFocusKey,
@@ -25,7 +25,7 @@ import { ShownContext } from "../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "./focus";
 import { Icon } from "./icon";
 import { useModel } from "../shared/ui/model-context";
-import { NavProvider, useCommand, type Nav, type Params } from "./nav";
+import { NavProvider, updateRoot, useCommand, type Nav, type Params } from "./nav";
 import { ROUTES, TABS, type Tab } from "./routes";
 import { Face } from "./screens/who";
 
@@ -92,15 +92,15 @@ export function Shell() {
     }),
     [show],
   );
-  useCommand("back", () => {
-    if (stack.length) return nav.pop();
-    if ((resting.current?.key ?? shown.key) !== "home") {
+  useCommand(
+    "back",
+    () => {
+      if (stack.length) return nav.pop();
       nav.tab("home");
       setFocus("tab-home");
-      return;
-    }
-    return false;
-  });
+    },
+    () => stack.length > 0 || (resting.current?.key ?? shown.key) !== "home",
+  );
   useCommand("search", () => {
     nav.tab("search");
     setFocus("tab-search");
@@ -116,6 +116,7 @@ export function Shell() {
           onRest={(key) => {
             clearTimeout(resting.current?.timer);
             resting.current = { key, timer: setTimeout(() => show(key), SETTLE_MS) };
+            updateRoot();
           }}
           onLeave={() => {
             const key = resting.current?.key;
