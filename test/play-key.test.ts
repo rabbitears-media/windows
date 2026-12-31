@@ -71,6 +71,60 @@ describe("titlePlay", () => {
     expect(s.to(`/profiles/${PROFILE}/watch-state`)[0].query.get("parentId")).toBe(show.id);
   });
 
+  describe("of a show from a server without its progress, as the server picks its next episode", () => {
+    const show = item("show");
+    const serving = (
+      seasons: ReturnType<typeof item>[],
+      episodes: ReturnType<typeof item>[],
+      states: unknown[],
+    ) =>
+      fakeServer({
+        "GET /items": (c) => page(c.query.get("kind") === "season" ? seasons : episodes),
+        [`GET ${STATES}`]: page(states),
+      });
+
+    it("orders played times by the instant, not as text", async () => {
+      const s1 = item("season", { seasonNumber: 1, parentId: show.id });
+      const [e1, e2, e3] = [1, 2, 3].map((n) =>
+        item("episode", { seasonNumber: 1, episodeNumber: n, parentId: s1.id }),
+      );
+      const s = serving(
+        [s1],
+        [e1, e2, e3],
+        [
+          state(e1.id, { watched: true, lastPlayedAt: "2026-01-01T00:00:22.131Z" }),
+          state(e2.id, { watched: true, lastPlayedAt: "2026-01-01T00:00:22.13Z" }),
+        ],
+      );
+      expect(await titlePlay(s.ctx, show)).toEqual({ id: e2.id, positionMs: 0 });
+    });
+
+    it("takes an episode as special by its season's number, not its own", async () => {
+      const s1 = item("season", { seasonNumber: 1, parentId: show.id });
+      const s0 = item("season", { seasonNumber: 0, parentId: show.id });
+      const a = item("episode", { episodeNumber: 1, parentId: s1.id });
+      const b = item("episode", { episodeNumber: 1, parentId: s0.id });
+      const s = serving([s0, s1], [a, b], [state(a.id, { watched: true })]);
+      expect(await titlePlay(s.ctx, show)).toEqual({ id: a.id, positionMs: 0 });
+    });
+
+    it("breaks a tie of episode numbers by id", async () => {
+      const s1 = item("season", { seasonNumber: 1, parentId: show.id });
+      const low = item("episode", {
+        id: "0190a000-0000-7000-8000-00000000aaaa",
+        episodeNumber: 1,
+        parentId: s1.id,
+      });
+      const high = item("episode", {
+        id: "0190a000-0000-7000-8000-00000000bbbb",
+        episodeNumber: 1,
+        parentId: s1.id,
+      });
+      const s = serving([s1], [high, low], []);
+      expect(await titlePlay(s.ctx, show)).toEqual({ id: low.id, positionMs: 0 });
+    });
+  });
+
   it("resumes a season's episode in the edition its position was saved in", async () => {
     const season = item("season", { seasonNumber: 2 });
     const e1 = item("episode", { seasonNumber: 2, episodeNumber: 1 });

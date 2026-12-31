@@ -229,6 +229,24 @@ describe("loadDetail", () => {
     ]);
   });
 
+  it("picks a show's Play by its seasons' numbers, from a server without one show's progress", async () => {
+    const show = item("show");
+    const specials = item("season", { seasonNumber: 0, parentId: show.id });
+    const s1 = item("season", { seasonNumber: 1, parentId: show.id });
+    const a = item("episode", { episodeNumber: 1, parentId: s1.id });
+    const b = item("episode", { episodeNumber: 1, parentId: specials.id });
+    const s = fakeServer({
+      [`GET /items/${show.id}`]: show,
+      "GET /items": (c) =>
+        c.query.get("kind") === "season"
+          ? page([specials, s1])
+          : page(c.query.get("parentId") === s1.id ? [a] : [b]),
+      [`GET ${STATES}`]: page([state(a.id, { watched: true })]),
+    });
+    const d = await loadDetail(s.ctx, show.id, none);
+    expect(d.target).toEqual({ episode: a, resume: false });
+  });
+
   it("reads a show's every episode and state, from a server without one show's progress", async () => {
     const show = item("show");
     const specials = item("season", { seasonNumber: 0, parentId: show.id });

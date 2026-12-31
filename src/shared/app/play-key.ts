@@ -6,10 +6,10 @@ import { ApiError, type Schemas } from "@rabbit-ears/core";
 import {
   episodesOf,
   inProgress,
-  items,
   oneShowProgress,
   playTarget,
   showProgress,
+  showSeasons as seasonsOfShow,
   watchState,
   watchStates,
   type Item,
@@ -57,24 +57,17 @@ export function playParams(r: PlayRequest, alone?: boolean): Record<string, stri
   };
 }
 
-const byNumber = (a: Item, b: Item) => (a.episodeNumber ?? 0) - (b.episodeNumber ?? 0);
-
-// As core's seasonsOf orders them: by number, specials (season 0 or none) last.
-const specialsLast = (a: Item, b: Item) => (a.seasonNumber || 99) - (b.seasonNumber || 99);
-
 // A listing's items of a kind a newer server adds are left out.
 const isEpisode = (i: Item) => i.kind === "episode";
 
-/** A season's episodes in play order. */
+/** A season's episodes in play order, as core's episodesOf orders them. */
 export async function seasonEpisodes(ctx: ViewerCtx, seasonId: string): Promise<Item[]> {
-  return (await episodesOf(ctx, seasonId)).filter(isEpisode).sort(byNumber);
+  return (await episodesOf(ctx, seasonId)).filter(isEpisode);
 }
 
-/** A show's seasons, specials last. */
+/** A show's seasons, specials last, as core's showSeasons orders them. */
 export async function showSeasons(ctx: ViewerCtx, showId: string): Promise<Item[]> {
-  return (await items(ctx.api, { kind: "season", parentId: showId }))
-    .filter((s) => s.kind === "season")
-    .sort(specialsLast);
+  return (await seasonsOfShow(ctx, showId)).filter((s) => s.kind === "season");
 }
 
 /** Every episode of seasons in play order, season by season. */
@@ -109,7 +102,7 @@ export const episodeCount = (p: Schemas["ShowProgress"], seasonId: string) =>
  */
 export async function titlePlay(
   ctx: ViewerCtx,
-  item: Pick<Item, "id" | "kind">,
+  item: Pick<Item, "id" | "kind" | "seasonNumber">,
 ): Promise<PlayRequest | undefined> {
   const progress = item.kind === "show" ? await showProgressOf(ctx, item.id) : undefined;
   if (progress) {
@@ -125,13 +118,13 @@ export async function titlePlay(
     return episode && resumeOrStart(episode.id, false);
   }
   if (item.kind === "show" || item.kind === "season") {
+    // playTarget reads only a season's id and seasonNumber.
+    const seasons = item.kind === "show" ? await showSeasons(ctx, item.id) : [item as Item];
     const [episodes, states] = await Promise.all([
-      item.kind === "show"
-        ? showSeasons(ctx, item.id).then((seasons) => episodesIn(ctx, seasons))
-        : seasonEpisodes(ctx, item.id),
+      item.kind === "show" ? episodesIn(ctx, seasons) : seasonEpisodes(ctx, item.id),
       watchStates(ctx, item.id),
     ]);
-    const target = playTarget(episodes, states);
+    const target = playTarget(episodes, states, seasons);
     return (
       target &&
       resumeOrStart(target.episode.id, target.resume, savedEdition(states.get(target.episode.id)))

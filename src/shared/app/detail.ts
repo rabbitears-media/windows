@@ -142,7 +142,13 @@ export async function loadDetail(ctx: ViewerCtx, id: string, report: Report): Pr
           episodesIn(ctx, seasons),
           watchStates(ctx, id),
         ]);
-        return { ...base, seasons, episodes, states, target: playTarget(episodes, states) };
+        return {
+          ...base,
+          seasons,
+          episodes,
+          states,
+          target: playTarget(episodes, states, seasons),
+        };
       }
       const next = progress.nextEpisodeId;
       const opening = seasons.find((s) => episodeCount(progress, s.id) > 0);
@@ -173,7 +179,7 @@ export async function loadDetail(ctx: ViewerCtx, id: string, report: Report): Pr
         watchStates(ctx, id),
         item.parentId ? getItem(ctx, item.parentId) : undefined,
       ]);
-      return { ...base, episodes, states, show, target: playTarget(episodes, states) };
+      return { ...base, episodes, states, show, target: playTarget(episodes, states, [item]) };
     }
     case "episode": {
       const [state, season, show, rel, fs] = await Promise.all([

@@ -20,7 +20,7 @@ export function usePlayOn(nav: Nav, context: string, alone?: boolean) {
   const request = (r: PlayRequest) => nav.push("player", playParams(r, alone));
   return {
     request,
-    title: (item: Pick<Item, "id" | "kind">) => () => {
+    title: (item: Pick<Item, "id" | "kind" | "seasonNumber">) => () => {
       if (pending.current) return;
       pending.current = true;
       titlePlay(model.viewer, item)
