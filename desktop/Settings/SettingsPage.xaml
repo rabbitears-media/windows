@@ -245,16 +245,52 @@
             </Grid>
 
             <StackPanel Margin="0,24,0,0" Spacing="4">
-                <HyperlinkButton
-                    Command="{x:Bind ViewModel.OpenHouseholdCommand}"
-                    Content="Household"
-                    Style="{StaticResource SessionLink}"
-                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersHousehold), Mode=OneWay}" />
-                <HyperlinkButton
-                    Command="{x:Bind ViewModel.OpenFriendsCommand}"
-                    Content="Friends"
-                    Style="{StaticResource SessionLink}"
-                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersFriends), Mode=OneWay}" />
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersHousehold), Mode=OneWay}">
+                    <HyperlinkButton
+                        AutomationProperties.Name="{x:Bind ViewModel.HouseholdLabel, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.OpenHouseholdCommand}"
+                        Content="Household"
+                        Style="{StaticResource SessionLink}" />
+                    <Border
+                        Padding="7,1"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AccessibilityView="Raw"
+                        Background="{StaticResource DangerBrush}"
+                        CornerRadius="9"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.HouseholdBadge), Mode=OneWay}">
+                        <TextBlock
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Foreground="White"
+                            Text="{x:Bind ViewModel.HouseholdBadge, Mode=OneWay}" />
+                    </Border>
+                </StackPanel>
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersFriends), Mode=OneWay}">
+                    <HyperlinkButton
+                        AutomationProperties.Name="{x:Bind ViewModel.FriendsLabel, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.OpenFriendsCommand}"
+                        Content="Friends"
+                        Style="{StaticResource SessionLink}" />
+                    <Border
+                        Padding="7,1"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AccessibilityView="Raw"
+                        Background="{StaticResource DangerBrush}"
+                        CornerRadius="9"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.FriendsBadge), Mode=OneWay}">
+                        <TextBlock
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Foreground="White"
+                            Text="{x:Bind ViewModel.FriendsBadge, Mode=OneWay}" />
+                    </Border>
+                </StackPanel>
                 <HyperlinkButton
                     Command="{x:Bind ViewModel.OpenCreditsCommand}"
                     Content="Credits"
