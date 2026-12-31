@@ -52,6 +52,40 @@ describe("launching with a kept sign-in", () => {
   });
 });
 
+describe("launching with a kept profile", () => {
+  const profiles = [
+    { id: "0190a000-0000-7000-8000-00000000000a", name: "Avery", hasPin: false },
+    { id: "0190a000-0000-7000-8000-00000000000b", name: "Kit", hasPin: true },
+  ];
+  const launch = (last: string) =>
+    app(
+      {
+        "GET /me": { profiles },
+        [`POST /profiles/${last}/unlock`]: null,
+        "POST /me/lock": null,
+      },
+      Promise.resolve(),
+      new Map([
+        ["server", "http://s"],
+        ["token", "t"],
+        ["last-profile", last],
+      ]),
+    );
+
+  it("goes straight to browsing as the profile last used when it has no PIN", async () => {
+    const { model, calls } = launch(profiles[0].id);
+    await waitFor(() => expect(model.phase.kind).toBe("browsing"));
+    expect(screen.queryByTestId("profile-Avery")).toBeNull();
+    expect(calls.map((c) => c.key)).not.toContain("POST /me/lock");
+  });
+
+  it("shows Who's watching when that profile has a PIN", async () => {
+    const { model } = launch(profiles[1].id);
+    await screen.findByTestId("profile-Kit");
+    expect(model.phase.kind).toBe("who");
+  });
+});
+
 describe("signing in", () => {
   it("keeps the email and password typed while the server was checked", async () => {
     let answer!: () => void;

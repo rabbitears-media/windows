@@ -96,6 +96,87 @@ describe("launch", () => {
     expect(sent.map((s) => s.path)).toEqual(["/me", "/health", "/me/lock"]);
   });
 
+  describe("resuming the profile last used here", () => {
+    const launch = (client: ClientName, last: string | null = avery.id) => {
+      kept.set("server", BASE);
+      kept.set("token", "t");
+      if (last) kept.set("last-profile", last);
+      return model(client);
+    };
+    const asked = () => sent.map((s) => `${s.method} ${s.path}`);
+
+    it("browses as a PIN-less last profile on the desktop, without locking the device", async () => {
+      const m = launch("windows");
+      await m.start();
+      expect(m.phase.kind).toBe("browsing");
+      expect(m.profile?.id).toBe(avery.id);
+      expect(asked()).toEqual(["GET /me", "GET /health", `POST /profiles/${avery.id}/unlock`]);
+    });
+
+    it("resumes on a retry as on a launch", async () => {
+      const m = launch("windows", null);
+      await m.start();
+      expect(m.phase.kind).toBe("who");
+      kept.set("last-profile", avery.id);
+      await m.retry();
+      expect(m.phase.kind).toBe("browsing");
+      expect(m.profile?.id).toBe(avery.id);
+    });
+
+    it("opens Who's watching when the last profile has a PIN", async () => {
+      const m = launch("windows", kit.id);
+      await m.start();
+      expect(m.phase.kind).toBe("who");
+      expect(asked()).not.toContain(`POST /profiles/${kit.id}/unlock`);
+      expect(asked()).toContain("POST /me/lock");
+    });
+
+    it("opens Who's watching when the last profile is no longer in the household", async () => {
+      const m = launch("windows", "0190a000-0000-7000-8000-0000000000ff");
+      await m.start();
+      expect(m.phase.kind).toBe("who");
+    });
+
+    it("opens Who's watching when none was used here", async () => {
+      const m = launch("windows", null);
+      await m.start();
+      expect(m.phase.kind).toBe("who");
+    });
+
+    it("opens Who's watching on the Xbox, which asks every launch", async () => {
+      const m = launch("xbox");
+      await m.start();
+      expect(m.phase.kind).toBe("who");
+      expect(asked()).not.toContain(`POST /profiles/${avery.id}/unlock`);
+    });
+
+    it("opens Who's watching when the unlock fails", async () => {
+      routes[`POST /profiles/${avery.id}/unlock`] = () => json({ message: "boom" }, 500);
+      const m = launch("windows");
+      await m.start();
+      expect(m.phase.kind).toBe("who");
+      expect(asked()).toContain("POST /me/lock");
+    });
+
+    it("signs out, not on to Who's watching, when the unlock answers unauthorized", async () => {
+      routes[`POST /profiles/${avery.id}/unlock`] = () =>
+        json({ code: "unauthorized", message: "sign in required" }, 401);
+      const m = launch("windows");
+      await m.start();
+      expect(m.phase.kind).toBe("server");
+      expect(asked()).not.toContain("POST /me/lock");
+    });
+
+    it("does not resume after a sign-in or switching profile", async () => {
+      const m = launch("windows");
+      await m.signedIn(found, { token: "t", me } as never);
+      expect(m.phase.kind).toBe("who");
+      await m.choose(avery as never);
+      await m.switchProfile();
+      expect(m.phase.kind).toBe("who");
+    });
+  });
+
   it("locks the device as Who's watching opens, at launch and on a retry", async () => {
     kept.set("server", BASE);
     kept.set("token", "t");

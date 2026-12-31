@@ -200,7 +200,7 @@ export class AppModel {
     return (this.phase.kind === "server" && this.phase.address) || this.lastServer;
   }
 
-  /** Picks up the kept sign-in: Who's watching when there is one, else the server. */
+  /** Picks up the kept sign-in: the last profile or Who's watching when there is one, else the server. */
   async start() {
     const base = this.o.storage.get(KEYS.base);
     const token = this.o.storage.get(KEYS.token);
@@ -209,14 +209,14 @@ export class AppModel {
     this.connect(base, token);
     if (me) this.me = JSON.parse(me);
     await this.refreshMe();
-    if (this.client && this.phase.kind === "starting") await this.showWho();
+    await this.finishLaunch();
   }
 
   /** Asks the server again from a mismatch, going on as a launch does once its Me can be used. */
   async retry() {
     this.go({ kind: "starting" });
     await this.refreshMe();
-    if (this.client && this.phase.kind === "starting") await this.showWho();
+    await this.finishLaunch();
   }
 
   /**
@@ -382,6 +382,23 @@ export class AppModel {
     if (unauthorized(e) && this.client) return this.signOut();
     this.o.reporter.report(context, e);
     if (message) this.tell(message);
+  }
+
+  /**
+   * Once a launch has its Me: the desktop browses as the profile last used here when it is still in
+   * the household and has no PIN, as the Mac and the web do; else, and on the Xbox, Who's watching.
+   */
+  private async finishLaunch() {
+    if (!this.client || this.phase.kind !== "starting") return;
+    const last = this.profiles.find((p) => p.id === this.lastProfile);
+    if (this.o.client === "windows" && last && !last.hasPin) {
+      try {
+        await this.choose(last);
+      } catch {
+        // Falls through to Who's watching, which asks again.
+      }
+    }
+    if (this.client && this.phase.kind === "starting") await this.showWho();
   }
 
   /** Opens Who's watching and locks the device there; a lock that fails leaves the device as it was. */
