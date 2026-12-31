@@ -36,6 +36,20 @@ describe("usePlayOn", () => {
     await waitFor(() => expect(pushes).toEqual([{ route: "player", params: { id: movie.id } }]));
   });
 
+  it("plays a title once when asked again while its read is pending, and again after", async () => {
+    const movie = item("movie");
+    const { pushes, play } = await hook({
+      [`GET ${STATES}/${movie.id}`]: state(movie.id, { positionMs: 60000 }),
+    });
+    play.title(movie)();
+    play.title(movie)();
+    await waitFor(() => expect(pushes).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(pushes).toHaveLength(1);
+    play.title(movie)();
+    await waitFor(() => expect(pushes).toHaveLength(2));
+  });
+
   it("reports a title it cannot read under its context and tells the viewer", async () => {
     const movie = item("movie");
     const { model, pushes, play } = await hook({
