@@ -69,6 +69,13 @@ export interface ControllerOptions {
 
 export const NO_WAY = "No way to play this on this device.";
 
+/**
+ * The waits before each new read of a sidecar whose read failed: the server's first read of a
+ * file's text subtitles extracts them from the whole file, which can outlast the shell's bound on
+ * a request, and runs on for a later read to collect.
+ */
+export const SIDECAR_RETRY_MS = [10_000, 20_000, 40_000, 80_000];
+
 export class PlayerController {
   phase: Phase = "starting";
   error: string | undefined;
@@ -112,6 +119,8 @@ export class PlayerController {
   private pending: Promise<unknown> | undefined;
   private closing: Promise<void> | undefined;
   private off = new AbortController();
+  // Aborted once the sidecars being read are no longer the element's: their reads stop.
+  private sidecarsOff: AbortController | undefined;
   private runtimeMs: number | undefined;
   private listeners = new Set<() => void>();
   private ticks = new Set<() => void>();
@@ -498,6 +507,7 @@ export class PlayerController {
   }
 
   private clearSource() {
+    this.sidecarsOff?.abort();
     this.hls?.destroy();
     this.hls = undefined;
     this.level = undefined;
@@ -576,26 +586,25 @@ export class PlayerController {
           { once: true },
         );
     }
-    await this.sidecars(s, mine);
-    if (mine !== this.gen) return;
+    this.sidecars(s);
     void video.play()?.catch(() => {});
   }
 
-  /** Replaces the subtitle tracks with the stream's sidecars; one that fails to load is left out. */
-  private async sidecars(s: Stream, mine: number) {
+  /**
+   * Replaces the subtitle tracks with the stream's sidecars, each added in its place once it
+   * loads; one that fails is read again after each of SIDECAR_RETRY_MS, then left out.
+   */
+  private sidecars(s: Stream) {
     const video = this.video!;
-    const texts = await Promise.all(
-      s.sidecars.map((sc) => {
-        const url = serverUrl(this.o.base, sc.url);
-        return url
-          ? this.o.fetchText(url).catch((e) => void this.o.report("player.sidecar", e))
-          : undefined;
-      }),
-    );
-    const tracks: HTMLTrackElement[] = [];
-    for (const [i, sc] of s.sidecars.entries()) {
-      const text = texts[i];
-      if (text === undefined) continue;
+    this.sidecarsOff?.abort();
+    const off = (this.sidecarsOff = new AbortController()).signal;
+    dropTracks(video);
+    const placed: HTMLTrackElement[] = [];
+    s.sidecars.forEach(async (sc, i) => {
+      const url = serverUrl(this.o.base, sc.url);
+      if (!url) return;
+      const text = await this.readSidecar(url, off);
+      if (text === undefined || off.aborted) return;
       const vtt = sc.format === "srt" ? srtToVtt(text) : text;
       const tr = document.createElement("track");
       tr.kind = "subtitles";
@@ -604,12 +613,27 @@ export class PlayerController {
       tr.label = sc.title || (sc.language ? language(sc.language) : "Subtitles");
       tr.dataset.id = sc.trackId;
       tr.dataset.forced = String(sc.forced);
-      tracks.push(tr);
+      placed[i] = tr;
+      video.insertBefore(tr, placed.slice(i + 1).find(Boolean) ?? null);
+      this.showTracks();
+    });
+  }
+
+  /** The sidecar's text; undefined once off, or reported once its last read has failed. */
+  private async readSidecar(url: string, off: AbortSignal): Promise<string | undefined> {
+    for (let n = 0; ; n++) {
+      try {
+        return await this.o.fetchText(url);
+      } catch (e) {
+        if (off.aborted) return;
+        if (n === SIDECAR_RETRY_MS.length) return void this.o.report("player.sidecar", e);
+        await new Promise<void>((wake) => {
+          const t = setTimeout(wake, SIDECAR_RETRY_MS[n]);
+          off.addEventListener("abort", () => (clearTimeout(t), wake()), { once: true });
+        });
+        if (off.aborted) return;
+      }
     }
-    if (mine !== this.gen) return tracks.forEach((tr) => URL.revokeObjectURL(tr.src));
-    dropTracks(video);
-    video.append(...tracks);
-    this.showTracks();
   }
 
   /** Shows the sidecar the choice names: the forced one for "forced", none for "off". */
@@ -688,7 +712,7 @@ export class PlayerController {
     if (u.action === "restart") await this.attach(u.stream, u.stream.positionMs);
     else {
       this.stream = u.stream;
-      await this.sidecars(u.stream, this.gen);
+      this.sidecars(u.stream);
     }
   }
 

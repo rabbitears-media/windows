@@ -5,6 +5,7 @@ import type { Snapshot } from "../src/shared/player/capabilities";
 import {
   NO_WAY,
   PlayerController,
+  SIDECAR_RETRY_MS,
   foreignLevels,
   type ControllerOptions,
 } from "../src/shared/player/controller";
@@ -387,13 +388,15 @@ describe("subtitles", () => {
     });
   });
 
-  it("reads every sidecar at once, keeping their order and leaving out one that fails", async () => {
-    const sidecar = (trackId: string) => ({
-      trackId,
-      format: "webvtt",
-      forced: false,
-      url: `/api/v2/streams/k/0/${trackId}.vtt`,
-    });
+  const sidecar = (trackId: string) => ({
+    trackId,
+    format: "webvtt",
+    forced: false,
+    url: `/api/v2/streams/k/0/${trackId}.vtt`,
+  });
+  const ids = (v: HTMLVideoElement) => [...v.querySelectorAll("track")].map((t) => t.dataset.id);
+
+  it("reads every sidecar at once, adding each in its place as it loads", async () => {
     const { c, video, fetchText } = setup(
       stream({ sidecars: [sidecar("a"), sidecar("b"), sidecar("c")] }),
     );
@@ -402,25 +405,109 @@ describe("subtitles", () => {
       .mockReturnValueOnce(new Promise((r) => (giveA = r)))
       .mockRejectedValueOnce(new TypeError("down"))
       .mockResolvedValueOnce("WEBVTT");
-    const opening = c.open(video.v);
+    await c.open(video.v);
     await settle();
     expect(fetchText).toHaveBeenCalledTimes(3);
+    expect(ids(video.v)).toEqual(["c"]);
     giveA("WEBVTT");
-    await opening;
-    const ids = [...video.v.querySelectorAll("track")].map((t) => t.dataset.id);
-    expect(ids).toEqual(["a", "c"]);
+    await settle();
+    expect(ids(video.v)).toEqual(["a", "c"]);
+    await vi.advanceTimersByTimeAsync(SIDECAR_RETRY_MS[0]);
+    expect(ids(video.v)).toEqual(["a", "b", "c"]);
   });
 
-  it("plays on without a sidecar that fails to load", async () => {
+  it("plays without waiting for a sidecar, showing it once it loads", async () => {
+    const { c, video, fetchText } = setup(stream({ sidecars: [sidecar("full")] }));
+    let give!: (text: string) => void;
+    fetchText.mockReturnValueOnce(new Promise((r) => (give = r)));
+    void c.open(video.v);
+    await settle();
+    expect(video.v.play).toHaveBeenCalled();
+    expect(video.v.querySelectorAll("track")).toHaveLength(0);
+    give("WEBVTT");
+    await settle();
+    expect(video.v.querySelector("track")?.dataset.shown).toBe("true");
+  });
+
+  it("plays on at once after a subtitle pick, showing its sidecar once it loads", async () => {
     const { c, video, fetchText } = setup(
-      stream({
-        sidecars: [{ trackId: "t1", format: "webvtt", forced: false, url: "/api/v2/x.vtt" }],
-      }),
+      stream(),
+      {},
+      {
+        [`PUT /playback/sessions/${SESSION}/tracks`]: json({
+          action: "continue",
+          stream: stream({ sidecars: [sidecar("t9")] }),
+        }),
+      },
     );
+    await c.open(video.v);
+    let give!: (text: string) => void;
+    fetchText.mockReturnValueOnce(new Promise((r) => (give = r)));
+    void c.selectSubtitles("t9");
+    await settle();
+    expect(c.paused).toBe(false);
+    give("WEBVTT");
+    await settle();
+    expect(ids(video.v)).toEqual(["t9"]);
+    expect(video.v.querySelector("track")?.dataset.shown).toBe("true");
+  });
+
+  it("keeps the last pick's sidecar when an earlier pick's loads after it", async () => {
+    let picks = 0;
+    const { c, video, fetchText } = setup(
+      stream(),
+      {},
+      {
+        [`PUT /playback/sessions/${SESSION}/tracks`]: () =>
+          json({
+            action: "continue",
+            stream: stream({ sidecars: [sidecar(picks++ === 0 ? "a" : "b")] }),
+          })(),
+      },
+    );
+    await c.open(video.v);
+    let giveA!: (text: string) => void;
+    fetchText.mockReturnValueOnce(new Promise((r) => (giveA = r)));
+    void c.selectSubtitles("a");
+    await settle();
+    void c.selectSubtitles("b");
+    await settle();
+    giveA("WEBVTT");
+    await settle();
+    expect(ids(video.v)).toEqual(["b"]);
+  });
+
+  it("reads a sidecar that fails again after each wait, then plays on without it, reporting it once", async () => {
+    const { c, video, fetchText, report } = setup(stream({ sidecars: [sidecar("t1")] }));
     fetchText.mockRejectedValue(new TypeError("down"));
     await c.open(video.v);
+    video.st.readyState = 4;
+    video.fire("loadeddata");
+    await settle();
+    expect(fetchText).toHaveBeenCalledTimes(1);
+    for (const [i, ms] of SIDECAR_RETRY_MS.entries()) {
+      await vi.advanceTimersByTimeAsync(ms - 1);
+      expect(fetchText).toHaveBeenCalledTimes(i + 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchText).toHaveBeenCalledTimes(i + 2);
+    }
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(fetchText).toHaveBeenCalledTimes(SIDECAR_RETRY_MS.length + 1);
+    expect(report.mock.calls.filter(([context]) => context === "player.sidecar")).toHaveLength(1);
     expect(video.v.querySelectorAll("track")).toHaveLength(0);
     expect(video.v.play).toHaveBeenCalled();
+  });
+
+  it("reads no sidecar again once closed, leaving no timer", async () => {
+    const { c, video, fetchText, report } = setup(stream({ sidecars: [sidecar("t1")] }));
+    fetchText.mockRejectedValue(new TypeError("down"));
+    await c.open(video.v);
+    await settle();
+    await c.close();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(fetchText).toHaveBeenCalledTimes(1);
+    expect(report).not.toHaveBeenCalledWith("player.sidecar", expect.anything());
   });
 });
 
