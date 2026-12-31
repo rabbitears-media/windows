@@ -65,6 +65,13 @@ export function Shell() {
   const [revisions, setRevisions] = useState<Record<string, number>>({});
   const [visited, setVisited] = useState<string[]>([]);
   const [help, setHelp] = useState(false);
+  // Set as Ctrl+R draws a page anew with focus in it, for the page that replaces it to take.
+  const lost = useRef(false);
+  const takeLost = useCallback(() => {
+    const was = lost.current;
+    lost.current = false;
+    return was;
+  }, []);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let live = true;
@@ -179,6 +186,7 @@ export function Shell() {
           return field.current?.select();
         case "refresh": {
           setLibrariesRead((n) => n + 1);
+          lost.current = !!document.activeElement?.closest(".main > .content");
           // The page shown is drawn anew; those under it are kept.
           if (!depth) return setRevisions((r) => ({ ...r, [shown]: (r[shown] ?? 0) + 1 }));
           const key = ++pushes;
@@ -240,6 +248,7 @@ export function Shell() {
         shown={p === top}
         at={p.key}
         name={nameTitle}
+        takeLost={takeLost}
         className={fullWindow ? undefined : "content"}
       >
         <PageBoundary name={p.route} onFail={fullWindow ? leaveFailed : undefined}>
@@ -303,6 +312,7 @@ export function Shell() {
                 shown={!top && s === shown}
                 at={0}
                 name={nameTitle}
+                takeLost={takeLost}
                 className="content"
               >
                 <PageBoundary name={s.key}>
@@ -320,21 +330,37 @@ export function Shell() {
   );
 }
 
-/** A page of the stack, hidden under a page pushed over it; shown again, it is scrolled where it was. */
+/**
+ * A page of the stack, hidden under a page pushed over it; shown again, it is scrolled where it was,
+ * and, if focus was lost with the page that covered it, the control that last had focus in it has it
+ * again. A page drawn anew has no such control, so it takes focus itself when `takeLost` says it was
+ * focused before.
+ */
 function Kept(p: {
   shown: boolean;
   at: number;
   name: (at: number, title: string) => void;
+  takeLost: () => boolean;
   className?: string;
   children: ReactNode;
 }) {
-  const { shown, at, name } = p;
+  const { shown, at, name, takeLost } = p;
   const named = useCallback((title: string) => name(at, title), [name, at]);
   const box = useRef<HTMLDivElement>(null);
   const scrolled = useRef(0);
+  const focused = useRef<EventTarget | null>(null);
   useLayoutEffect(() => {
     if (shown && box.current) box.current.scrollTop = scrolled.current;
   }, [shown]);
+  useLayoutEffect(() => {
+    const page = box.current;
+    const was = focused.current;
+    const drawnAnew = shown && takeLost();
+    const holder = document.activeElement;
+    if (!shown || !page || (holder && holder !== document.body)) return;
+    if (was instanceof HTMLElement && was.isConnected && page.contains(was)) was.focus();
+    else if (drawnAnew) page.focus();
+  }, [shown, takeLost]);
   return (
     <ShownContext.Provider value={shown}>
       <TitleContext.Provider value={named}>
@@ -342,6 +368,10 @@ function Kept(p: {
           ref={box}
           className={p.className}
           style={shown ? undefined : { display: "none" }}
+          tabIndex={-1}
+          onFocus={(e) => {
+            focused.current = e.target;
+          }}
           onScroll={(e) => {
             if (shown) scrolled.current = e.currentTarget.scrollTop;
           }}

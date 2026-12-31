@@ -384,3 +384,7 @@ button.link {
   overflow-y: auto;
   padding: 8px 24px 32px;
 }
+
+.content:focus-visible {
+  outline: none;
+}

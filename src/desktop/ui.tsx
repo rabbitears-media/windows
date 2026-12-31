@@ -2,11 +2,22 @@
 // progress bar, title cards, and playing or opening a title.
 import { stepLabel, type WatchStep } from "@rabbit-ears/core/watched";
 import { Play } from "lucide-static";
-import type { CSSProperties } from "react";
+import { useEffect, type CSSProperties, type RefObject } from "react";
 import { Art } from "../shared/ui/image";
 import { opener, usePlayOn } from "../shared/ui/play";
 import { WatchMark as Mark } from "../shared/ui/watch-mark";
 import { useNav } from "./nav";
+
+/** Takes focus into `into`, if given, as it mounts, and gives it back to where it was as it unmounts. */
+export function useFocusReturn(into?: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const before = document.activeElement;
+    into?.current?.focus();
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+    };
+  }, [into]);
+}
 
 export function Svg({ svg, size = 18 }: { svg: string; size?: number }) {
   const sized = svg

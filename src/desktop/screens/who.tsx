@@ -3,7 +3,7 @@ import { ApiError } from "@rabbit-ears/core";
 import { color } from "@rabbit-ears/core/data";
 import { possessive } from "@rabbit-ears/core/format";
 import { Lock } from "lucide-static";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { pinError, type Profile } from "../../shared/app/model";
 import { ImageOr } from "../../shared/ui/image";
 import { useModel } from "../../shared/ui/model-context";
@@ -32,6 +32,7 @@ export function WhoView() {
   const [pinFor, setPinFor] = useState<Profile>();
   const [pin, setPin] = useState("");
   const [error, setError] = useState<unknown>();
+  const opener = useRef<Element | null>(null);
   useReady(!pinFor && model.profiles.length > 0 && "who");
   const choose = async (profile: Profile, code?: string) => {
     setError(undefined);
@@ -44,6 +45,10 @@ export function WhoView() {
     }
   };
   const ask = (profile?: Profile) => {
+    // The card goes with the profile's button, which takes focus back.
+    if (profile) opener.current = document.activeElement;
+    else if (opener.current instanceof HTMLElement && opener.current.isConnected)
+      opener.current.focus();
     setPinFor(profile);
     setPin("");
     setError(undefined);

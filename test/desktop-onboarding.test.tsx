@@ -191,6 +191,20 @@ describe("a PIN", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("PIN"));
   });
 
+  it("gives focus back to the profile's button when the prompt is cancelled or Escaped", async () => {
+    await open(() => null);
+    const kit = screen.getByTestId("profile-Kit");
+    // A click puts focus on the button it presses.
+    kit.focus();
+    fireEvent.click(kit);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(kit);
+    kit.focus();
+    fireEvent.click(kit);
+    fireEvent.keyDown(screen.getByLabelText("PIN"), { key: "Escape" });
+    expect(document.activeElement).toBe(kit);
+  });
+
   it("does not submit before the fourth digit", async () => {
     const { calls } = await open(() => null);
     fireEvent.click(screen.getByTestId("profile-Kit"));

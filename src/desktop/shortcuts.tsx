@@ -1,5 +1,6 @@
 // The keyboard shortcuts, as the Mac's sheet lists them, in Windows' keys.
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { useFocusReturn } from "./ui";
 
 const GROUPS: [string, [string, string][]][] = [
   [
@@ -32,7 +33,7 @@ const GROUPS: [string, [string, string][]][] = [
 
 export function Shortcuts({ close }: { close: () => void }) {
   const done = useRef<HTMLButtonElement>(null);
-  useEffect(() => done.current?.focus(), []);
+  useFocusReturn(done);
   return (
     <div className="scrim" onClick={close}>
       <div

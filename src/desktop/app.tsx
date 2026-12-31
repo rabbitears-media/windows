@@ -5,7 +5,7 @@ import { useModel } from "../shared/ui/model-context";
 import { HouseholdView, MismatchView, SignInView, UnencryptedView } from "./screens/sign-in";
 import { WhoView } from "./screens/who";
 import { Shell } from "./shell";
-import { Message } from "./ui";
+import { Message, useFocusReturn } from "./ui";
 
 export function App() {
   const model = useModel();
@@ -38,13 +38,7 @@ export function App() {
 /** A line to read until OK, which takes focus and gives it back where it was when the notice goes. */
 function Notice({ text, onDone }: { text: string; onDone(): void }) {
   const ok = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const before = document.activeElement;
-    ok.current?.focus();
-    return () => {
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
-    };
-  }, []);
+  useFocusReturn(ok);
   return (
     <div className="card notice" role="alert">
       <span>{text}</span>

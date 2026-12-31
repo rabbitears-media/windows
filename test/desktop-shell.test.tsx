@@ -243,6 +243,67 @@ describe("Shell", () => {
   });
 });
 
+describe("Shell's focus", () => {
+  // A click puts focus on the button it presses; the test's click does not. A browser lets go of
+  // focus in what is hidden under the page; jsdom does not.
+  const open = async () => {
+    const card = screen.getByRole("button", { name: CARD });
+    card.focus();
+    fireEvent.click(card);
+    await screen.findByRole("button", { name: "Play" });
+    card.blur();
+  };
+
+  it("returns to the card that opened a page on Backspace", async () => {
+    await shell();
+    await open();
+    await key("Backspace");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: CARD }));
+  });
+
+  it("returns to the card that opened a page on the toolbar's Back, which goes with the page", async () => {
+    await shell();
+    await open();
+    screen.getByRole("button", { name: "Back to Home" }).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Home" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: CARD }));
+  });
+
+  it("returns to the control that opened the sheet of shortcuts, on Escape and on Done", async () => {
+    await shell();
+    const card = screen.getByRole("button", { name: CARD });
+    card.focus();
+    await key("?", { shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Done" }));
+    await key("Escape");
+    expect(document.activeElement).toBe(card);
+    await key("?", { shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(document.activeElement).toBe(card);
+  });
+
+  it("falls to the page, not the window, on Ctrl+R, which draws the page anew", async () => {
+    await shell();
+    await open();
+    screen.getByRole("button", { name: "Play" }).focus();
+    await key("r", { ctrlKey: true });
+    await screen.findByRole("button", { name: "Play" });
+    const page = screen.getByRole("button", { name: "Play" }).closest(".content");
+    expect(document.activeElement).toBe(page);
+  });
+
+  it("does not take focus from the sidebar when a section is chosen again", async () => {
+    await shell();
+    const card = screen.getByRole("button", { name: CARD });
+    card.focus();
+    fireEvent.click(screen.getByRole("button", { name: "Movies" }));
+    const home = screen.getByRole("button", { name: /^Home/ });
+    home.focus();
+    fireEvent.click(home);
+    expect(document.activeElement).toBe(home);
+  });
+});
+
 describe("Shell's pages under a pushed page", () => {
   const SESSION = "0190a000-0000-7000-8000-000000000d07";
   const STATES = `/profiles/${PROFILE}/watch-state`;
