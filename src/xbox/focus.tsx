@@ -172,13 +172,9 @@ export function Field(p: {
   label: string;
   secret?: boolean;
   type?: "email" | "url" | "text";
-  autoFocus?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const { ref: fref, focused } = useFocusRef({
-    onPress: () => input.current?.focus(),
-    autoFocus: p.autoFocus,
-  });
+  const { ref: fref, focused } = useFocusRef({ onPress: () => input.current?.focus() });
   // DOM focus goes back to the field, which the D-pad still holds.
   const close = () => fref.current?.focus({ preventScroll: true });
   return (
