@@ -20,6 +20,9 @@
                     <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="{x:Bind Line}" />
                 </StackPanel>
             </DataTemplate>
+            <DataTemplate x:Key="AudioTemplate" x:DataType="browse:AudioChoice">
+                <TextBlock Text="{x:Bind Label}" />
+            </DataTemplate>
             <DataTemplate x:Key="ForTemplate" x:DataType="browse:ForChoice">
                 <Button
                     HorizontalAlignment="Stretch"
@@ -276,6 +279,15 @@
                                     ItemsSource="{x:Bind ViewModel.Editions}"
                                     SelectedItem="{x:Bind ViewModel.SelectedEdition, Mode=TwoWay}"
                                     Visibility="{x:Bind ui:Show.If(ViewModel.HasEditions), Mode=OneWay}" />
+                                <ComboBox
+                                    MinWidth="360"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Audio"
+                                    FontSize="26"
+                                    ItemTemplate="{StaticResource AudioTemplate}"
+                                    ItemsSource="{x:Bind ViewModel.AudioTracks}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedAudio, Mode=TwoWay}"
+                                    Visibility="{x:Bind ui:Show.If(ViewModel.HasAudioChoices), Mode=OneWay}" />
                             </StackPanel>
                             <TextBlock
                                 Style="{StaticResource ErrorText}"
