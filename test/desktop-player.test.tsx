@@ -452,7 +452,7 @@ describe("PlayerPage", () => {
     await flush();
     await act(async () => fireEvent.click(view.getByRole("button", { name: "Subtitles" })));
     const choices = view.getAllByRole("menuitemradio").map((b) => b.textContent?.trim());
-    expect(choices).toEqual(["Off", "Only for other languages"]);
+    expect(choices).toEqual(["Off", "Only for non-English"]);
   });
 
   it("names a subtitle track by its title when the title names the language", async () => {
@@ -469,7 +469,7 @@ describe("PlayerPage", () => {
     const choices = view.getAllByRole("menuitemradio").map((b) => b.textContent?.trim());
     expect(choices).toEqual([
       "Off",
-      "Only for other languages",
+      "Only for non-English",
       "English SDH",
       "English Commentary",
     ]);

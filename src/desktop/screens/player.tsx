@@ -546,7 +546,7 @@ function SubtitleMenu(p: {
   });
   const rows = [
     { key: "off", title: "Off" },
-    { key: "forced", title: "Only for other languages" },
+    { key: "forced", title: "Only for non-English" },
     ...p.rows,
   ];
   // Opened, the checked choice takes focus; a press outside the menu and its button closes it.
