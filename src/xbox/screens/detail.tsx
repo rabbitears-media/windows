@@ -28,6 +28,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type ComponentProps,
@@ -293,7 +294,6 @@ function PlayableDetail({ d }: { d: Detail }) {
                 {eds.length > 1 && editionId ? (
                   <Choice
                     label="Edition"
-                    focusKey="detail-edition"
                     value={editionId}
                     shown={eds.find((e) => e.id === editionId)?.name ?? ""}
                     options={eds.map((e) => ({ key: e.id, title: editionLabel(e) }))}
@@ -303,7 +303,6 @@ function PlayableDetail({ d }: { d: Detail }) {
                 {audio.tracks.length && audio.shown ? (
                   <Choice
                     label="Audio"
-                    focusKey="detail-audio"
                     icon="volume-2"
                     value={audio.shown.id}
                     shown={audioLabel(audio.shown)}
@@ -343,7 +342,6 @@ function PlayableDetail({ d }: { d: Detail }) {
  */
 function Choice(p: {
   label: string;
-  focusKey: string;
   icon?: IconName;
   value: string;
   shown: string;
@@ -351,13 +349,14 @@ function Choice(p: {
   pick(key: string): void;
 }) {
   const [open, setOpen] = useState(false);
+  const key = useId();
   const close = () => {
     setOpen(false);
-    setFocus(p.focusKey);
+    setFocus(key);
   };
   return (
     <div className="choice">
-      <HeaderButton focusKey={p.focusKey} label={p.label} onPress={() => setOpen(!open)}>
+      <HeaderButton focusKey={key} label={p.label} onPress={() => setOpen(!open)}>
         {p.icon ? <Icon name={p.icon} /> : null}
         <span>{p.shown}</span>
         <Icon name="chevron-down" />

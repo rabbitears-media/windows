@@ -1,5 +1,5 @@
 import { setFocus } from "@noriginmedia/norigin-spatial-navigation";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { WebView } from "../src/shared/platform/host";
 import { startFocus } from "../src/xbox/focus";
@@ -9,6 +9,16 @@ import { PROFILE, browsing, item, page, state } from "./support";
 
 const STATES = `/profiles/${PROFILE}/watch-state`;
 const meta = { provider: "tmdb" as const, status: "matched" as const, runtimeMinutes: 10 };
+
+const KEY = { enter: 13, right: 39 };
+
+/** A controller press, past the navigation's key throttle, and the moves it settles into. */
+async function press(keyCode: number) {
+  await new Promise((r) => setTimeout(r, 100));
+  fireEvent.keyDown(window, { keyCode });
+  fireEvent.keyUp(window, { keyCode });
+  await act(() => new Promise((r) => setTimeout(r, 30)));
+}
 
 const global = globalThis as { chrome?: { webview?: WebView } };
 /** Whether the shell lets the system take B, as it last heard. */
@@ -77,6 +87,52 @@ describe("a library tab shown again", () => {
     await waitFor(() => expect(root).toBe(false));
     await tab("Home");
     await waitFor(() => expect(root).toBe(true));
+  });
+
+  it("reaches each kept tab's own Sort, with TV and Movies both kept", async () => {
+    startFocus();
+    const movie = item("movie", { parsedTitle: "Sprite Fright", metadata: meta });
+    const show = item("show", { parsedTitle: "Agent 327", metadata: meta });
+    const { model } = await browsing({
+      "GET /libraries": page([
+        { id: "l1", kind: "movies", name: "Movies" },
+        { id: "l2", kind: "tv", name: "TV" },
+      ]),
+      [`GET /profiles/${PROFILE}/home`]: { rows: [] },
+      "GET /items": (c) => page([c.query.get("kind") === "show" ? show : movie]),
+      [`GET ${STATES}`]: page([]),
+    });
+    render(
+      <ModelProvider model={model}>
+        <Shell />
+      </ModelProvider>,
+    );
+    const tab = async (name: string) =>
+      fireEvent.click(await screen.findByRole("tab", { name, hidden: true }));
+    await tab("Movies");
+    await screen.findByRole("button", { name: "Sprite Fright" });
+    await tab("TV");
+    await screen.findByRole("button", { name: "Agent 327" });
+    for (const [name, group] of [
+      ["Movies", "library-movie"],
+      ["TV", "library-show"],
+    ]) {
+      await tab(name);
+      // Onto the tab's Unwatched, its first control.
+      await act(() => setFocus(group));
+      const at = document.activeElement!;
+      const bar = at.closest<HTMLElement>(".library-bar")!;
+      expect(at).toBe(within(bar).getByRole("button", { name: /^Unwatched/ }));
+      await press(KEY.right);
+      const sort = within(bar).getByRole("button", { name: /^Sort:/ });
+      expect(document.activeElement).toBe(sort);
+      await press(KEY.enter);
+      await screen.findByRole("button", { name: "Reverse order", hidden: true });
+      // A on the sort already chosen, focused as the menu opens, closes it.
+      await press(KEY.enter);
+      expect(screen.queryByRole("button", { name: "Reverse order", hidden: true })).toBeNull();
+      expect(document.activeElement).toBe(sort);
+    }
   });
 
   it("gives focus entering the tabs' screen to the tab shown, not one kept hidden", async () => {

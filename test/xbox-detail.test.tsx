@@ -1,5 +1,6 @@
 // A movie's Xbox details page: its Edition and Audio picks beside Play, as tvOS's.
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { DetailScreen } from "../src/xbox/screens/detail";
 import { PROFILE, browsing, item, notFound, page, renderScreen, state } from "./support";
@@ -69,6 +70,38 @@ describe("DetailScreen edition choice", () => {
     expect(pushes).toEqual([
       { route: "player", params: { id: movie.id, positionMs: "0", edition: "e1" } },
     ]);
+  });
+
+  it("gives focus back to its own Edition once a page stacked over it is gone", async () => {
+    const editions = [cut("Theatrical", true, "e1"), cut("Extended", false, "e2")];
+    const under = item("movie", { parsedTitle: "Sprite Fright", editions });
+    const over = item("movie", { parsedTitle: "Charge", editions });
+    const routes = Object.fromEntries(
+      [under, over].flatMap((m) => [
+        [`GET /items/${m.id}`, m],
+        [`GET ${STATES}/${m.id}`, () => notFound()],
+        [`GET /items/${m.id}/related`, { collections: [] }],
+      ]),
+    );
+    const { model } = await browsing({ ...routes, "GET /media-files": page([]) });
+    let pop = () => {};
+    function Stacked() {
+      const [top, setTop] = useState(true);
+      pop = () => setTop(false);
+      return (
+        <>
+          <DetailScreen params={{ id: under.id }} />
+          {top ? <DetailScreen params={{ id: over.id }} /> : null}
+        </>
+      );
+    }
+    renderScreen(model, <Stacked />);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Edition" })).toHaveLength(2));
+    act(() => pop());
+    const edition = screen.getByRole("button", { name: "Edition" });
+    press("Edition");
+    press("Extended · 2h · 1080p");
+    await waitFor(() => expect(document.activeElement).toBe(edition));
   });
 
   it("offers no choice for a title of one edition", async () => {

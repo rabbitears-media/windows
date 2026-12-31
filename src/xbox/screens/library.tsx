@@ -6,7 +6,7 @@ import {
   type NextFocusResolver,
 } from "@noriginmedia/norigin-spatial-navigation";
 import { TRY_AGAIN } from "@rabbit-ears/core/copy";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   SORTS,
   caption,
@@ -31,7 +31,6 @@ import "../browse.css";
 
 // Six to a line: six tiles and the gaps between them fill the width between the gutters.
 const TILE = 254;
-const SORT_BUTTON = "library-sort";
 
 export function LibraryScreen({ params }: { params: Params }) {
   const model = useModel();
@@ -44,6 +43,7 @@ export function LibraryScreen({ params }: { params: Params }) {
   const [reversed, setReversed] = useState(kept.reversed);
   const [unwatched, setUnwatched] = useState(kept.filters.unwatched);
   const [menu, setMenu] = useState(false);
+  const sortKey = useId();
   const load = useCallback(
     () =>
       loadTitles(model.viewer, kind, (c, e) => model.fail(c, e))
@@ -79,7 +79,7 @@ export function LibraryScreen({ params }: { params: Params }) {
   useReady(titles && `library ${params.library}`);
   const closeMenu = () => {
     setMenu(false);
-    setFocus(SORT_BUTTON);
+    setFocus(sortKey);
   };
   return (
     <div className="page browse">
@@ -97,7 +97,7 @@ export function LibraryScreen({ params }: { params: Params }) {
             </div>
             <div style={{ position: "relative" }}>
               <Button
-                focusKey={SORT_BUTTON}
+                focusKey={sortKey}
                 label={`Sort: ${SORTS.find((s) => s.key === sort)!.title}`}
                 onPress={() => setMenu(!menu)}
               >
