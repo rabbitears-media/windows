@@ -11,17 +11,12 @@ public sealed partial class AddToPlaylistDialog : ContentDialog
     {
         ViewModel = viewModel;
         InitializeComponent();
-        Opened += OnOpened;
+        ViewModel.PropertyChanged += OnChanged;
         Closed += OnClosed;
+        _ = ViewModel.AppearAsync();
     }
 
     public AddToPlaylistViewModel ViewModel { get; }
-
-    private void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
-    {
-        ViewModel.PropertyChanged += OnChanged;
-        _ = ViewModel.AppearAsync();
-    }
 
     private void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
     {
