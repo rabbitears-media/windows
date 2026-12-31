@@ -15,19 +15,21 @@ internal sealed class WindowPlacement
     private readonly OverlappedPresenter presenter;
     private RectInt32 restored;
 
+    // As last seen not minimized: a minimized window's state no longer says whether it was maximized.
+    private bool maximized;
+
     public WindowPlacement(AppWindow window, OverlappedPresenter presenter)
     {
         this.window = window;
         this.presenter = presenter;
         restored = new RectInt32(window.Position.X, window.Position.Y, window.Size.Width, window.Size.Height);
-        // A maximized or full-screen window's bounds are not the ones to restore.
+        // A maximized, minimized or full-screen window's bounds are not the ones to restore.
         window.Changed += (_, change) =>
         {
-            if (
-                (change.DidPositionChange || change.DidSizeChange)
-                && window.Presenter == presenter
-                && presenter.State == OverlappedPresenterState.Restored
-            )
+            if (window.Presenter != presenter || presenter.State == OverlappedPresenterState.Minimized)
+                return;
+            maximized = presenter.State == OverlappedPresenterState.Maximized;
+            if ((change.DidPositionChange || change.DidSizeChange) && !maximized)
                 restored = new RectInt32(window.Position.X, window.Position.Y, window.Size.Width, window.Size.Height);
         };
     }
@@ -41,7 +43,8 @@ internal sealed class WindowPlacement
         if (DisplayArea.GetFromRect(bounds, DisplayAreaFallback.None) is null)
             return false;
         window.MoveAndResize(bounds);
-        if ((bool)saved["maximized"])
+        maximized = (bool)saved["maximized"];
+        if (maximized)
             presenter.Maximize();
         return true;
     }
@@ -54,7 +57,7 @@ internal sealed class WindowPlacement
             ["y"] = restored.Y,
             ["width"] = restored.Width,
             ["height"] = restored.Height,
-            ["maximized"] = presenter.State == OverlappedPresenterState.Maximized,
+            ["maximized"] = maximized,
         };
     }
 }
