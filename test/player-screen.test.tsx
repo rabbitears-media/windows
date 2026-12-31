@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppModel } from "../src/shared/app/model";
 import { startFocus } from "../src/xbox/focus";
 import { ModelProvider } from "../src/xbox/model-context";
-import { NavProvider, dispatch, type Nav } from "../src/xbox/nav";
+import { NavProvider, dispatch, useCommand, type Nav } from "../src/xbox/nav";
 import { PlayerScreen } from "../src/xbox/screens/player";
 
 const BASE = "http://192.168.1.20:8096";
@@ -287,6 +287,22 @@ describe("PlayerScreen", () => {
       query: { positionMs: "201000" },
     });
     expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
+  });
+
+  it("keeps Y from the Shell, which would close the player for Search", async () => {
+    const search = vi.fn();
+    function Shell() {
+      useCommand("search", search);
+      return null;
+    }
+    render(<Shell />);
+    const { calls, nav } = world({ id: ITEM });
+    await flush();
+    await act(async () => void dispatch("search"));
+    await flush();
+    expect(search).not.toHaveBeenCalled();
+    expect(nav.pop).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.key.startsWith("DELETE"))).toBe(false);
   });
 
   describe("at the end", () => {

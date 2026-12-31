@@ -176,6 +176,8 @@ export function PlayerScreen({ params }: { params: Params }) {
   useCommand("play", () => (upNext ? playNext() : commit()));
   useCommand("rewind", () => scrub(-behind));
   useCommand("forward", () => scrub(ahead));
+  // Y means nothing here; passed on, the Shell would close the player for Search.
+  useCommand("search", () => {});
 
   const pick = (choice: SubtitleChoice) => {
     setMenu(false);
