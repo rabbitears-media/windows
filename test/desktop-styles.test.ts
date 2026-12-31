@@ -21,3 +21,13 @@ describe("a card's play button", () => {
     expect(shown.every(blurred)).toBe(true);
   });
 });
+
+describe("the player's Play button", () => {
+  it("is blurred behind only while the controls show, as they hide by opacity alone", () => {
+    const big = rules
+      .filter((r) => /backdrop-filter:\s*blur/.test(r.body))
+      .flatMap((r) => r.selectors.filter((s) => s.endsWith(".player-icon.big")));
+    expect(big.length).toBeGreaterThan(0);
+    expect(big.filter((s) => !s.includes(".player-overlay:not(.hidden)"))).toEqual([]);
+  });
+});
