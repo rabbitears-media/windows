@@ -102,10 +102,13 @@ public class WatchTogetherViewModelTests
         Assert.Empty(banner.Faces);
     }
 
-    [Fact]
-    public async Task TheBannersJoinOpensWatchTogetherOrSaysWhyNot()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheBannersJoinOpensTheTitlesDetailsOrSaysWhyNot(bool video)
     {
-        var server = new FakeServer().Json("GET", "/watch-together", $$"""{"items":[{{OnVideo()}}]}""")
+        string Shown(string json) => video ? json : json.Replace("\"video\"", "\"movie\"");
+        var server = new FakeServer().Json("GET", "/watch-together", $$"""{"items":[{{Shown(OnVideo())}}]}""")
             .On("POST", "/watch-together/{id}/join", _ => FakeServer.Refusal(409, "conflict", "This Watch Together has ended."));
         var signedIn = server.SignIn(Room.Profile());
         var routes = new List<Route>();
@@ -115,11 +118,11 @@ public class WatchTogetherViewModelTests
         await banner.JoinCommand.ExecuteAsync(null);
         Assert.Equal("This Watch Together has ended.", banner.Error);
         Assert.Empty(routes);
-        server.Json("POST", "/watch-together/{id}/join", OnVideo().Replace(Room.JasonMember, Room.JasonMember + "," + Room.Mine));
+        server.Json("POST", "/watch-together/{id}/join", Shown(OnVideo().Replace(Room.JasonMember, Room.JasonMember + "," + Room.Mine)));
         await banner.JoinCommand.ExecuteAsync(null);
         Assert.Contains("waits=true", server.Sent("POST", "/watch-together/{id}/join")[1].Query);
         Assert.Null(banner.Error);
-        Assert.Equal([new WatchTogetherRoute()], routes);
+        Assert.Equal([video ? new VideoRoute(Guid.Parse(Video)) : new ItemRoute(Guid.Parse(Video))], routes);
         Assert.Null(banner.Text);
     }
 }

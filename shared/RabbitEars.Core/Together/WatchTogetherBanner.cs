@@ -63,18 +63,20 @@ public sealed partial class WatchTogetherBanner : ObservableObject, IDisposable
         Pick();
     }
 
-    /// <summary>Joins the one shown on this device, which waits for everyone, and opens Watch Together, where it plays.</summary>
+    /// <summary>Joins the one shown on this device, which waits for everyone, and opens the title's details, where it plays.</summary>
     [RelayCommand]
     private async Task JoinAsync()
     {
-        if (shown?.Id is not { } id) return;
+        if (shown is not { Id: { } id } before) return;
+        // Cleared first, so the same failure twice still tells the shell.
+        Error = null;
         try
         {
             var joined = await signedIn.Api.WatchTogether[id].Join.PostAsync(q => q.QueryParameters.Waits = true);
-            Error = null;
             open = [.. open.Select(w => w.Id == id && joined is not null ? joined : w)];
             Pick();
-            signedIn.Navigator.Go(new WatchTogetherRoute());
+            var title = joined ?? before;
+            if (title.ItemId is { } item) signedIn.Navigator.Go(title.Kind == WatchTogetherKind.Video ? new VideoRoute(item) : new ItemRoute(item));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
