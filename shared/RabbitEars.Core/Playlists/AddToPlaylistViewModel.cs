@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
-using RabbitEars.Core.Format;
 using RabbitEars.Core.Session;
 
 namespace RabbitEars.Core.Playlists;
@@ -23,19 +22,18 @@ public sealed record EditionChoice(Guid Id, string Label);
 public sealed partial class AddToPlaylistViewModel : ScreenViewModel
 {
     private readonly SignedIn signedIn;
-    private readonly PlaylistKind kind;
-    private readonly Guid? itemId;
-    private readonly Guid? collectionId;
-    private Guid? editionId;
+    private AddTarget target;
     private PlaylistChoice? pending;
 
     public AddToPlaylistViewModel(SignedIn signedIn, PlaylistKind kind, Guid? itemId = null, Guid? collectionId = null, Guid? editionId = null)
+        : this(signedIn, new AddTarget(kind, itemId, collectionId, editionId))
+    {
+    }
+
+    public AddToPlaylistViewModel(SignedIn signedIn, AddTarget target)
     {
         this.signedIn = signedIn;
-        this.kind = kind;
-        this.itemId = itemId;
-        this.collectionId = collectionId;
-        this.editionId = editionId;
+        this.target = target;
     }
 
     /// <summary>Playlists of the kind the profile owns or may write to, other than smart ones.</summary>
@@ -80,7 +78,7 @@ public sealed partial class AddToPlaylistViewModel : ScreenViewModel
                 q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
             return (page?.Items, page?.NextOffset);
         });
-        Playlists.Patch([.. all.Where(p => p.Kind == kind && p.Smart != true && p.Access is PlaylistAccess.Owner or PlaylistAccess.Write && p.Id is not null)
+        Playlists.Patch([.. all.Where(p => p.Kind == target.Kind && p.Smart != true && p.Access is PlaylistAccess.Owner or PlaylistAccess.Write && p.Id is not null)
             .Select(p => new PlaylistChoice(p.Id!.Value, p.Name ?? "", PlaylistText.Summary(p)))], p => p.Id);
     }
 
@@ -90,7 +88,7 @@ public sealed partial class AddToPlaylistViewModel : ScreenViewModel
     [RelayCommand(CanExecute = nameof(CanCreate))]
     private Task CreateAsync() => Run(async () =>
     {
-        var made = await signedIn.Api.Profiles[signedIn.ProfileId].Playlists.PostAsync(new PlaylistInput { Name = Access.Truncate(NewName.Trim(), 100), Kind = kind });
+        var made = await signedIn.Api.Profiles[signedIn.ProfileId].Playlists.PostAsync(new PlaylistInput { Name = Access.Truncate(NewName.Trim(), 100), Kind = target.Kind });
         if (made?.Id is not { } id) throw new InvalidOperationException("The server sent no playlist.");
         await AddToAsync(new PlaylistChoice(id, made.Name ?? NewName.Trim(), ""));
     });
@@ -102,7 +100,7 @@ public sealed partial class AddToPlaylistViewModel : ScreenViewModel
     private Task ChooseEditionAsync(EditionChoice edition) => Run(async () =>
     {
         if (pending is not { } playlist) return;
-        editionId = edition.Id;
+        target = target with { EditionId = edition.Id };
         AsksEdition = false;
         await AddToAsync(playlist);
     });
@@ -110,35 +108,15 @@ public sealed partial class AddToPlaylistViewModel : ScreenViewModel
     private async Task AddToAsync(PlaylistChoice playlist)
     {
         signedIn.Live.Hold(EventKind.Playlist, playlist.Id);
-        try
+        if (await EntryAdd.AddAsync(signedIn, playlist.Id, target) is { } editions)
         {
-            await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[playlist.Id].Entries.PostAsync(
-                new PlaylistEntryInput { ItemId = itemId, CollectionId = collectionId, EditionId = editionId });
-        }
-        catch (Exception e) when (e is not OperationCanceledException && editionId is null && itemId is not null && Access.FieldsOf(e).Any(f => f.Field == "editionId"))
-        {
-            // The title has several editions and the server will not choose.
             pending = playlist;
-            await AskEditionAsync(itemId.Value);
+            Editions.Patch(editions, e => e.Id);
+            AsksEdition = true;
             return;
         }
         Message = $"Added to {playlist.Name}";
         IsDone = true;
-    }
-
-    private async Task AskEditionAsync(Guid item)
-    {
-        var read = await signedIn.Api.Items[item].GetAsync();
-        Editions.Patch([.. (read?.Editions ?? []).Where(e => e.Id is not null).Select(e => new EditionChoice(e.Id!.Value, Label(e)))], e => e.Id);
-        AsksEdition = Editions.Count > 0;
-        if (!AsksEdition) throw new InvalidOperationException("The server named no edition to add.");
-    }
-
-    private static string Label(Edition edition)
-    {
-        var qualities = (edition.Copies ?? []).Select(c => c.Quality).Where(q => !string.IsNullOrEmpty(q)).Distinct();
-        var minutes = edition.RuntimeMs is { } ms ? (int)Math.Min(int.MaxValue, (ms + 30_000) / 60_000) : (int?)null;
-        return Words.Join(edition.Name, minutes is null ? null : TimeText.Runtime(minutes), string.Join(", ", qualities));
     }
 
     private async Task Run(Func<Task> act)
