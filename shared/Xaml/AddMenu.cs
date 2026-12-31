@@ -26,7 +26,7 @@ public static partial class AddMenu
     public static bool IsAdult => Browsing()?.Profile.Kind == RabbitEars.Api.Models.AccountKind.Adult;
 
     /// <summary>A page's own Add to playlist and Add to station: shown for an adult while the page has something to add.</summary>
-    public static Visibility Offers(AddTarget? target) => Show.If(IsAdult && target is not null);
+    public static Visibility Offers(AddTarget? target) => global::RabbitEars.Ui.Show.If(IsAdult && target is not null);
 
     public static void AddToPlaylist(FrameworkElement at, AddTarget target)
     {
