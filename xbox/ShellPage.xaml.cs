@@ -42,12 +42,24 @@ public sealed partial class ShellPage : ScreenPage
         navigation?.Back();
     }
 
+    // Home is showing, so its tab is the one marked.
+    private void OnTabsLoaded(object sender, RoutedEventArgs e) => Tabs.SelectedIndex = 0;
+
     private void OnTabClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is ShellSection section) navigation?.Start(section.Route);
     }
 
-    private void OnSearch(object sender, RoutedEventArgs e) => navigation?.Start(new SearchRoute());
+    // Search and Settings are not tabs, so no tab stays marked while they show.
+    private void OnSearch(object sender, RoutedEventArgs e)
+    {
+        Tabs.SelectedItem = null;
+        navigation?.Start(new SearchRoute());
+    }
 
-    private void OnSettings(object sender, RoutedEventArgs e) => navigation?.Start(new SettingsRoute());
+    private void OnSettings(object sender, RoutedEventArgs e)
+    {
+        Tabs.SelectedItem = null;
+        navigation?.Start(new SettingsRoute());
+    }
 }
