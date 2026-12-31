@@ -494,7 +494,10 @@ public class PlaylistViewModelTests
         await vm.AppearAsync();
         Assert.Null(vm.Adds);
         var (full, _, _, _) = Open(entries: [collection, Entry(2, "Brazil")]);
+        var changed = new List<string?>();
+        full.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         await full.AppearAsync();
         Assert.Equal(new AddTarget(PlaylistKind.Movies, PlaylistId: P(7)), full.Adds);
+        Assert.Contains(nameof(PlaylistViewModel.Adds), changed);
     }
 }

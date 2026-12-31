@@ -275,8 +275,11 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         EmptyNote = entries.Count == 0 ? (IsSmart ? "No title matches the rules yet." : "Nothing here yet.") : "";
     }
 
-    private void RenderEntries() =>
+    private void RenderEntries()
+    {
         Entries.Patch([.. entries.Select((e, i) => Row(e, i))], r => r.Id);
+        OnPropertyChanged(nameof(Adds));
+    }
 
     private EntryRow Row(PlaylistEntry e, int index)
     {

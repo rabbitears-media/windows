@@ -1,6 +1,7 @@
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
 using RabbitEars.Core.Music;
+using RabbitEars.Core.Tests.Music;
 using RabbitEars.Core.YouTube;
 
 namespace RabbitEars.Core.Tests;
@@ -38,6 +39,16 @@ public class AddTargetTests
         Assert.Null(AddTarget.Of(MusicCards.Recent(new MusicRecent { Kind = MusicRecentKind.Playlist, Playlist = new Playlist { Id = A } })));
         Assert.Null(AddTarget.Of("a string"));
         Assert.Null(AddTarget.Of(null));
+    }
+
+    [Fact]
+    public void AnAlbumArtistChannelOrVideoPageAddsWhatItShows()
+    {
+        var rig = new MusicRig();
+        Assert.Equal(new AddTarget(PlaylistKind.Music, A), new AlbumViewModel(rig.SignedIn, new AlbumRoute(A), rig.Player).Adds);
+        Assert.Equal(new AddTarget(PlaylistKind.Music, B), new ArtistViewModel(rig.SignedIn, new ArtistRoute(B), rig.Player).Adds);
+        Assert.Equal(new AddTarget(PlaylistKind.Youtube, A), new ChannelViewModel(rig.SignedIn, new ChannelRoute(A)).Adds);
+        Assert.Equal(new AddTarget(PlaylistKind.Youtube, B), new VideoViewModel(rig.SignedIn, B).Adds);
     }
 
     [Fact]

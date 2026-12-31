@@ -24,9 +24,13 @@ public sealed partial class AlbumViewModel : ScreenViewModel
         this.signedIn = signedIn;
         this.player = player;
         id = route.AlbumId;
+        Adds = AddTarget.ByRoute(route)!;
         FollowLive(signedIn.Live, EventKind.Library, e => e.LibraryId is null || e.LibraryId == libraryId);
         Follow(player.OnSongChanged(() => MusicCards.MarkPlaying(Tracks, player.PlayingSongId)));
     }
+
+    /// <summary>What Add to playlist and Add to station add: the album.</summary>
+    public AddTarget Adds { get; }
 
     [ObservableProperty]
     public partial string Title { get; private set; } = "";
