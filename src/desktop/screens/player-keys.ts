@@ -45,12 +45,14 @@ export interface MediaHandlers {
   pause(): void;
   back(): void;
   forward(): void;
+  /** Plays the title that follows, when one does. */
+  next?: () => void;
 }
 
 /**
- * Names the title on the system's media controls and routes their keys. With
- * no queue to move through, previous and next track skip as back and forward.
- * Returns the undoing of it.
+ * Names the title on the system's media controls and routes their keys. Next
+ * track plays the title that follows; with none, and for previous track, they
+ * skip as forward and back. Returns the undoing of it.
  */
 export function wireMediaSession(
   session: MediaSession,
@@ -66,7 +68,7 @@ export function wireMediaSession(
     ["seekbackward", h.back],
     ["seekforward", h.forward],
     ["previoustrack", h.back],
-    ["nexttrack", h.forward],
+    ["nexttrack", h.next ?? h.forward],
   ];
   for (const [a, fn] of actions) {
     try {

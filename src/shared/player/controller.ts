@@ -91,6 +91,8 @@ export class PlayerController {
   private pb: Playback;
   private cur: Start;
   private next: Start | undefined;
+  // What a Next before the end plays, once the server has named it.
+  private following: Start | undefined;
   private video: HTMLVideoElement | undefined;
   private hls: Hls | undefined;
   // Bumped by every attach and by close; work begun under an older value is dropped.
@@ -104,7 +106,8 @@ export class PlayerController {
   // The stalls of the item in play, which every throughput report carries.
   private stalls = 0;
   private stopStart: (() => void) | undefined;
-  private starting: Promise<unknown> | undefined;
+  // A session's start, or a Next's end of the one before, still in flight.
+  private pending: Promise<unknown> | undefined;
   private closing: Promise<void> | undefined;
   private off = new AbortController();
   private runtimeMs: number | undefined;
@@ -175,9 +178,10 @@ export class PlayerController {
     const pb = this.pb;
     void this.name();
     try {
-      const s = await (this.starting = pb.start());
+      const s = await (this.pending = pb.start());
       // Closed while the server was starting it: close ends the session; never play it.
       if (this.phase === "closed") return;
+      void this.peek();
       this.telemetry = setInterval(() => void this.throughput(), THROUGHPUT_MS);
       // The server may start a full track, as the profile's subtitle language picks one.
       this.subtitle = s.sidecars.find((sc) => !sc.forced)?.trackId ?? "forced";
@@ -242,8 +246,34 @@ export class PlayerController {
   async playNext() {
     const next = this.next;
     if (this.phase !== "up-next" || !next) return;
+    this.load(next);
+    await this.begin();
+  }
+
+  /** A title follows the one in play, which skipToNext plays. */
+  get hasNext(): boolean {
+    return !!this.following;
+  }
+
+  /** Ends the session at the position reached and plays what follows from its start. */
+  async skipToNext() {
+    const next = this.following;
+    if (this.phase !== "playing" || this.adjusting || !next) return;
+    const { pb, cur, showId } = this;
+    const at = this.positionMs;
+    clearInterval(this.telemetry);
+    this.load(next);
+    this.video?.pause();
+    await (this.pending = pb.end(at).catch((e) => this.o.report("player.end", e)));
+    this.o.played?.({ id: cur.itemId, showId });
+    if (!this.closing) await this.begin();
+  }
+
+  /** In place of the title in play, from the start of its session. */
+  private load(next: Start) {
     this.cur = next;
     this.next = undefined;
+    this.following = undefined;
     this.upNext = undefined;
     this.pb = this.playback(next);
     this.phase = "starting";
@@ -260,7 +290,6 @@ export class PlayerController {
     this.gen++;
     this.clearSource();
     this.changed();
-    await this.begin();
   }
 
   /** Stops playing and ends the session at the position reached; every call waits for that end. */
@@ -278,8 +307,9 @@ export class PlayerController {
     this.video?.pause();
     this.clearSource();
     this.changed();
-    // A start still in flight brings a session to end; the desktop window waits on this to close.
-    await this.starting?.catch(() => {});
+    // A start in flight brings a session to end, and an end in flight is waited for; the desktop
+    // window waits on this to close.
+    await this.pending?.catch(() => {});
     await this.pb.end(at).catch((e) => this.o.report("player.end", e));
     if (at !== undefined) this.o.played?.({ id: this.cur.itemId, showId: this.showId });
   }
@@ -396,7 +426,7 @@ export class PlayerController {
     const cur = this.cur;
     await pb.end(this.durationMs).catch((e) => this.o.report("player.end", e));
     this.o.played?.({ id: cur.itemId, showId: this.showId });
-    const ctx = { api: this.o.api, profile: { id: this.o.profileId } };
+    const ctx = this.ctx;
     const n = await upNext(ctx, cur.itemId, cur).catch((e) => this.o.report("player.next", e));
     const container: Container | undefined = cur.playlistId
       ? { kind: "playlist", id: cur.playlistId }
@@ -412,16 +442,23 @@ export class PlayerController {
       this.ended = true;
       return this.changed();
     }
-    this.next = {
-      itemId: n.itemId,
-      positionMs: 0,
-      editionId: n.editionId,
-      playlistId: cur.playlistId,
-      index: n.index,
-      collectionId: n.collectionId ?? cur.collectionId,
-    };
+    this.next = startOf(n, cur);
     this.upNext = { title: n.title, line: line || undefined };
     this.phase = "up-next";
+    this.changed();
+  }
+
+  private get ctx() {
+    return { api: this.o.api, profile: { id: this.o.profileId } };
+  }
+
+  /** Learns, when asked what plays next, what follows the title in play, for a Next before the end. */
+  private async peek() {
+    const cur = this.cur;
+    if (!this.o.askNext) return;
+    const n = await upNext(this.ctx, cur.itemId, cur).catch((e) => this.o.report("player.next", e));
+    if (!n || this.cur !== cur || this.phase === "closed") return;
+    this.following = startOf(n, cur);
     this.changed();
   }
 
@@ -669,6 +706,16 @@ export class PlayerController {
     this.changed();
   }
 }
+
+/** What the server names after cur, from its start, in cur's playlist or collection. */
+const startOf = (n: Schemas["UpNext"], cur: Start): Start => ({
+  itemId: n.itemId,
+  positionMs: 0,
+  editionId: n.editionId,
+  playlistId: cur.playlistId,
+  index: n.index,
+  collectionId: n.collectionId ?? cur.collectionId,
+});
 
 function dropTracks(v: HTMLVideoElement) {
   v.querySelectorAll("track").forEach((t) => {

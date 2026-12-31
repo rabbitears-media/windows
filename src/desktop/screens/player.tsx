@@ -1,10 +1,11 @@
 // The video player, filling the window as the Mac's: the picture, and over
 // it while the mouse moves, a key is pressed or it is paused, Back and the
 // title, skip back, play and skip forward, the scrub bar, volume, the stream's
-// quality, Subtitles and full screen. In an intro or credits, Skip Intro or
-// Skip Credits shows whether or not the rest does. The keys are the Mac's; the media keys
-// and Windows' media controls drive it through the Media Session API. At the
-// end, unless it plays alone, a card offers what plays next.
+// quality, Subtitles, Next while a title follows, and full screen. In an intro
+// or credits, Skip Intro or Skip Credits shows whether or not the rest does.
+// The keys are the Mac's; the media keys and Windows' media controls drive it
+// through the Media Session API. At the end, unless it plays alone, a card
+// offers what plays next.
 import { NEXT_UP } from "@rabbit-ears/core/copy";
 import { clock, join, language } from "@rabbit-ears/core/format";
 import { pillText } from "@rabbit-ears/core/quality";
@@ -19,6 +20,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  SkipForward,
   Volume1,
   Volume2,
   VolumeX,
@@ -189,6 +191,7 @@ export function PlayerPage({ params }: { params: Params }) {
   }, [c, menu, leave, wake, toggle, skip, behind, ahead, nudge, toggleFull, toggleMute]);
 
   const title = c.title;
+  const hasNext = c.hasNext;
   useEffect(() => {
     const session = navigator.mediaSession;
     if (!session || !title) return;
@@ -197,8 +200,9 @@ export function PlayerPage({ params }: { params: Params }) {
       pause: () => !c.paused && c.togglePlay(),
       back: () => skip(-behind),
       forward: () => skip(ahead),
+      ...(hasNext && { next: () => void c.skipToNext() }),
     });
-  }, [c, title, skip, behind, ahead]);
+  }, [c, title, skip, behind, ahead, hasNext]);
   const paused = c.paused;
   useEffect(() => {
     const session = navigator.mediaSession;
@@ -359,6 +363,15 @@ export function PlayerPage({ params }: { params: Params }) {
                         />
                       ) : null}
                     </div>
+                    {hasNext ? (
+                      <button
+                        className="player-icon"
+                        aria-label="Next"
+                        onClick={() => void c.skipToNext()}
+                      >
+                        <Svg svg={SkipForward} size={20} />
+                      </button>
+                    ) : null}
                     <button
                       className="player-icon"
                       aria-label={full ? "Exit full screen" : "Full screen"}

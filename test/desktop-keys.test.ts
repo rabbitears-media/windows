@@ -111,4 +111,22 @@ describe("wireMediaSession", () => {
     expect([...handlers.values()].every((h) => h === null)).toBe(true);
     expect(session.metadata).toBeNull();
   });
+
+  it("plays what follows on next track, when a title follows", () => {
+    const handlers = new Map<string, (() => void) | null>();
+    const session = {
+      metadata: null as unknown,
+      setActionHandler: (action: string, h: (() => void) | null) => handlers.set(action, h),
+    };
+    const calls: string[] = [];
+    wireMediaSession(session as unknown as MediaSession, "Sprite Fright", "", {
+      play: () => {},
+      pause: () => {},
+      back: () => {},
+      forward: () => calls.push("forward"),
+      next: () => calls.push("next"),
+    });
+    handlers.get("nexttrack")!();
+    expect(calls).toEqual(["next"]);
+  });
 });

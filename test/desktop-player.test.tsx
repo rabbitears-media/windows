@@ -615,6 +615,30 @@ describe("PlayerPage", () => {
       expect(starts(sent).at(-1)).toMatchObject({ itemId: NEXT });
     });
 
+    it("shows Next while a title follows, which plays it from its start", async () => {
+      const { sent, view, video, st, model } = world({ id: ITEM }, next);
+      await flush();
+      st.currentTime = 100;
+      await act(async () => void video.dispatchEvent(new Event("timeupdate")));
+      await act(async () => fireEvent.click(view.getByRole("button", { name: "Next" })));
+      await flush();
+      expect(starts(sent).at(-1)).toMatchObject({ itemId: NEXT, positionMs: 0 });
+      expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
+      expect(view.getByText("Next one")).toBeTruthy();
+      expect(view.queryByRole("button", { name: "Next" })).toBeNull();
+    });
+
+    it("shows no Next for a play alone, or when nothing follows", async () => {
+      const alone = world({ id: ITEM, alone: "1" }, next);
+      await flush();
+      expect(alone.view.queryByRole("button", { name: "Next" })).toBeNull();
+      cleanup();
+      const last = world({ id: ITEM }, { [UP_NEXT]: () => new Response(null, { status: 204 }) });
+      await flush();
+      expect(last.view.queryByRole("button", { name: "Full screen" })).toBeTruthy();
+      expect(last.view.queryByRole("button", { name: "Next" })).toBeNull();
+    });
+
     it("asks nothing for a play alone, and closes", async () => {
       const { video, calls, nav } = world({ id: ITEM, alone: "1" }, next);
       await end(video);

@@ -841,7 +841,7 @@ describe("up next", () => {
     const { c, calls } = await ends({ askNext: true }, { [UP_NEXT]: next() });
     const end = calls.findIndex((x) => x.key === END);
     expect(calls[end].query).toEqual({ positionMs: "2520000" });
-    expect(calls.findIndex((x) => x.key === UP_NEXT)).toBeGreaterThan(end);
+    expect(calls.findLastIndex((x) => x.key === UP_NEXT)).toBeGreaterThan(end);
     expect(c.phase).toBe("up-next");
     expect(c.upNext).toEqual({ title: "The Show · S2 E6 · Next" });
     expect(c.ended).toBe(false);
@@ -941,6 +941,78 @@ describe("up next", () => {
     await settle();
     expect(c.phase).toBe("closed");
     expect(c.upNext).toBeUndefined();
+  });
+
+  describe("on Next before the end", () => {
+    async function playing(over: Partial<ControllerOptions>, answers: Record<string, Answer>) {
+      const s = setup(stream(), over, {
+        [`GET /items/${NEXT}`]: json({ id: NEXT, kind: "movie", parsedTitle: "Next one" }),
+        [`DELETE /playback/sessions/${SESSION}`]: empty(),
+        ...answers,
+      });
+      await s.c.open(s.video.v);
+      await settle();
+      s.video.st.currentTime = 123.4;
+      s.video.fire("timeupdate");
+      return s;
+    }
+
+    it("ends the session where it is and plays the next row from its start", async () => {
+      const played = vi.fn();
+      const { c, calls, video } = await playing(
+        { askNext: true, played, playlistId: "p", index: 3 },
+        { [UP_NEXT]: next({ index: 4 }) },
+      );
+      expect(calls.find((x) => x.key === UP_NEXT)?.query).toEqual({ playlistId: "p", index: "3" });
+      expect(c.hasNext).toBe(true);
+      await c.skipToNext();
+      await settle();
+      const end = calls.findIndex((x) => x.key === END);
+      expect(calls[end].query).toEqual({ positionMs: "123400" });
+      const start = calls.findLastIndex((x) => x.key === "POST /playback/sessions");
+      expect(start).toBeGreaterThan(end);
+      expect(calls[start].body).toMatchObject({
+        itemId: NEXT,
+        playlistId: "p",
+        index: 4,
+        positionMs: 0,
+      });
+      expect(played.mock.calls).toEqual([[{ id: ITEM }]]);
+      expect(c.phase).toBe("playing");
+      expect(c.title).toBe("Next one");
+      expect(video.v.play).toHaveBeenCalled();
+    });
+
+    it("offers no Next when nothing follows, or unless asked", async () => {
+      const none = await playing(
+        { askNext: true },
+        { [UP_NEXT]: () => new Response(null, { status: 204 }) },
+      );
+      expect(none.c.hasNext).toBe(false);
+      const alone = await playing({}, { [UP_NEXT]: next() });
+      expect(alone.c.hasNext).toBe(false);
+      expect(keys(alone.calls)).not.toContain(UP_NEXT);
+    });
+
+    it("starts nothing once closed while the session was ending, and the close waits for that end", async () => {
+      const later = held();
+      const { c, calls } = await playing(
+        { askNext: true },
+        { [UP_NEXT]: next(), [END]: later.answer },
+      );
+      const skipping = c.skipToNext();
+      await settle();
+      let closed = false;
+      void c.close().then(() => (closed = true));
+      await settle();
+      expect(closed).toBe(false);
+      later.give(empty()());
+      await skipping;
+      await settle();
+      expect(closed).toBe(true);
+      expect(c.phase).toBe("closed");
+      expect(keys(calls).filter((k) => k === "POST /playback/sessions")).toHaveLength(1);
+    });
   });
 
   it("ends when nothing follows", async () => {
