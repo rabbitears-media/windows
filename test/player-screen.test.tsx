@@ -316,6 +316,30 @@ describe("PlayerScreen", () => {
     expect(model.announce).toHaveBeenCalledExactlyOnceWith({ id: ITEM });
   });
 
+  it.each([
+    ["Subtitles", "player-subtitles"],
+    ["Next", "player-next"],
+  ])(
+    "Back on the %s button returns focus to the bar; Back on the bar then closes",
+    async (name, key) => {
+      const UP_NEXT = `GET /profiles/${PROFILE}/up-next/${ITEM}`;
+      const { view, nav } = world(
+        { id: ITEM },
+        { [UP_NEXT]: () => json({ itemId: ITEM, kind: "movie", title: "Next one" }) },
+      );
+      await flush();
+      await act(async () => void setFocus(key));
+      expect(view.getByRole("button", { name }).classList).toContain("focused");
+      await act(async () => void dispatch("back"));
+      await flush();
+      expect(nav.pop).not.toHaveBeenCalled();
+      expect(view.getByRole("slider").classList).toContain("focused");
+      await act(async () => void dispatch("back"));
+      await flush();
+      expect(nav.pop).toHaveBeenCalledOnce();
+    },
+  );
+
   it("closes and tells where it went when another device takes the session with Move here", async () => {
     const { announce, calls, nav, model } = world(
       { id: ITEM },
