@@ -353,6 +353,13 @@ describe("shows", () => {
     expect(shows(page({ item: episode, show, season }), { id: show.id })).toBe(true);
   });
 
+  it("names on a show's page from its progress a title named without its show, as another device's watch of an episode", () => {
+    const progress = { showId: show.id, seasons: 2, episodes: 3, unwatched: 3, inProgress: false };
+    expect(shows(page({ item: show, progress, episodes: [episode] }), { id: later.id })).toBe(true);
+    // Without its progress, a show's page lists every episode.
+    expect(shows(page({ item: show, episodes: [episode] }), { id: later.id })).toBe(false);
+  });
+
   it("leaves out titles the page does not show", () => {
     expect(shows(page({}), { id: item("movie").id })).toBe(false);
     expect(shows(page({ item: season, show, episodes: [episode] }), played(later))).toBe(false);

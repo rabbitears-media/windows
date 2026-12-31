@@ -142,6 +142,28 @@ describe("reread", () => {
     expect(again).toMatchObject({ id: other.id, unwatched: 4, step: 60 });
   });
 
+  it("reads every show's progress once for episodes named without their show, as another device's watch", async () => {
+    const begun = item("show");
+    const other = item("show");
+    let progress = [{ showId: other.id, seasons: 1, episodes: 4, unwatched: 4, inProgress: false }];
+    const s = fakeServer({
+      "GET /items": page([begun, other]),
+      [`GET ${PROGRESS}`]: () => page(progress),
+    });
+    const titles = await loadTitles(s.ctx, "show", none);
+    progress = [
+      { showId: begun.id, seasons: 1, episodes: 4, unwatched: 3, inProgress: true },
+      progress[0],
+    ];
+    s.calls.length = 0;
+    const fresh = await reread(s.ctx, titles, [{ id: "an-episode" }, { id: "another" }]);
+    expect(s.calls.map((c) => c.path)).toEqual([PROGRESS]);
+    expect(patch(titles, fresh)).toMatchObject([
+      { id: begun.id, unwatched: 3, step: 25, line: titles[0].line },
+      { id: other.id, unwatched: 4 },
+    ]);
+  });
+
   it("fails as one show's progress fails other than not found, reading no other show's", async () => {
     const show = t("a-show", { kind: "show" });
     const s = fakeServer({
