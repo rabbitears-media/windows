@@ -201,7 +201,7 @@ describe("a PIN", () => {
 
   it("cancels the prompt on Escape", async () => {
     await enter(() => json({ code: "forbidden", message: "wrong PIN" }, 403));
-    await screen.findByText("That PIN isn’t right.");
+    await screen.findByText("Wrong PIN.");
     fireEvent.keyDown(screen.getByLabelText("PIN"), { key: "Escape" });
     expect(screen.queryByLabelText("PIN")).toBeNull();
   });
@@ -216,18 +216,18 @@ describe("a PIN", () => {
     await enter(() =>
       json({ code: "pin_locked", message: "too many wrong PINs; try again later" }, 403),
     );
-    await screen.findByText("Too many wrong PINs. Try again later.");
+    await screen.findByText("Too many tries. Try again in 15 minutes.");
   });
 
   it("takes no more digits once the profile is locked", async () => {
     const { calls } = await enter(() =>
       json({ code: "pin_locked", message: "too many wrong PINs; try again later" }, 403),
     );
-    await screen.findByText("Too many wrong PINs. Try again later.");
+    await screen.findByText("Too many tries. Try again in 15 minutes.");
     fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "5678" } });
     await new Promise((r) => setTimeout(r, 20));
     expect(calls.filter((c) => c.path.endsWith("/unlock"))).toHaveLength(1);
-    expect(screen.getByText("Too many wrong PINs. Try again later.")).toBeTruthy();
+    expect(screen.getByText("Too many tries. Try again in 15 minutes.")).toBeTruthy();
     expect(screen.getByLabelText("PIN")).toHaveProperty("value", "");
   });
 
@@ -238,10 +238,10 @@ describe("a PIN", () => {
 
   it("forgets the error and the digits when the prompt is cancelled", async () => {
     await enter(() => json({ code: "forbidden", message: "wrong PIN" }, 403));
-    await screen.findByText("That PIN isn’t right.");
+    await screen.findByText("Wrong PIN.");
     fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "99" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByText("That PIN isn’t right.")).toBeNull();
+    expect(screen.queryByText("Wrong PIN.")).toBeNull();
     fireEvent.click(screen.getByTestId("profile-Lee"));
     expect(screen.getByLabelText("PIN")).toHaveProperty("value", "");
   });

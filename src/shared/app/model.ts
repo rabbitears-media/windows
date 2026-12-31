@@ -58,8 +58,8 @@ export type Profile = Schemas["Account"];
 /** What the PIN prompt says of a refused choose. */
 export function pinError(e: unknown): string {
   if (e instanceof ApiError && e.code === "pin_locked")
-    return "Too many wrong PINs. Try again later.";
-  if (e instanceof ApiError && e.status === 403) return "That PIN isn’t right.";
+    return "Too many tries. Try again in 15 minutes.";
+  if (e instanceof ApiError && e.status === 403) return "Wrong PIN.";
   return e instanceof Error ? e.message : String(e);
 }
 

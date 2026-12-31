@@ -200,21 +200,21 @@ describe("a wrong PIN", () => {
 
   it("says so", async () => {
     await enter(() => json({ code: "forbidden", message: "wrong PIN" }, 403));
-    await screen.findByText("That PIN isn’t right.");
+    await screen.findByText("Wrong PIN.");
   });
 
   it("says the profile is locked after too many", async () => {
     await enter(() =>
       json({ code: "pin_locked", message: "too many wrong PINs; try again later" }, 403),
     );
-    await screen.findByText("Too many wrong PINs. Try again later.");
+    await screen.findByText("Too many tries. Try again in 15 minutes.");
   });
 
   it("takes no more digits once the profile is locked", async () => {
     const { to } = await enter(() =>
       json({ code: "pin_locked", message: "too many wrong PINs; try again later" }, 403),
     );
-    await screen.findByText("Too many wrong PINs. Try again later.");
+    await screen.findByText("Too many tries. Try again in 15 minutes.");
     expect(screen.getByRole("button", { name: "1" }).getAttribute("aria-disabled")).toBe("true");
     for (const k of ["1", "2", "3", "4"]) fireEvent.click(screen.getByRole("button", { name: k }));
     await new Promise((r) => setTimeout(r, 50));
@@ -224,10 +224,10 @@ describe("a wrong PIN", () => {
 
   it("is forgotten when the PIN pad closes", async () => {
     await enter(() => json({ code: "forbidden", message: "wrong PIN" }, 403));
-    await screen.findByText("That PIN isn’t right.");
+    await screen.findByText("Wrong PIN.");
     back();
     screen.getByText("Who’s watching?");
-    expect(screen.queryByText("That PIN isn’t right.")).toBeNull();
+    expect(screen.queryByText("Wrong PIN.")).toBeNull();
   });
 });
 
