@@ -9,6 +9,7 @@ public static class Pages
     {
         [typeof(HomeRoute)] = typeof(HomePage),
         [typeof(LibraryRoute)] = typeof(LibraryPage),
+        [typeof(StationsRoute)] = typeof(StationsPage),
     };
 
     public static Type For(Route route) =>
