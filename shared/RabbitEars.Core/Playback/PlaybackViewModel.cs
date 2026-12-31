@@ -113,7 +113,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     /// Kitchen iPad") or the server's admin stopped it; the page it goes back to shows it.
     /// </summary>
     [ObservableProperty]
-    public partial string? Notice { get; private set; }
+    public partial string? Notice { get; protected set; }
 
     /// <summary>"1080p · Auto · 8 Mb/s", "4K HDR · Direct play · 38 Mb/s"; "" until a stream plays.</summary>
     [ObservableProperty]
