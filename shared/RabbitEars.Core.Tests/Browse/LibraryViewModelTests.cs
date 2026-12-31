@@ -67,6 +67,13 @@ public class LibraryViewModelTests
     }
 
     [Fact]
+    public void OnlyTheMoviesLibraryOffersCollections()
+    {
+        Assert.True(Library(Server()).OffersCollections);
+        Assert.False(Library(Server(), LibraryKind.Tv).OffersCollections);
+    }
+
+    [Fact]
     public async Task TitleSortLeavesTheOrderToTheServerAndReversingReadsEverything()
     {
         var server = Server(B.Movie(11, "Alpha"), B.Movie(12, "Bravo"), B.Movie(13, "Charlie"));
