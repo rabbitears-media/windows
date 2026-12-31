@@ -9,6 +9,13 @@ public static class Pages
     {
         [typeof(HomeRoute)] = typeof(HomePage),
         [typeof(LibraryRoute)] = typeof(LibraryPage),
+        [typeof(ItemRoute)] = typeof(ItemPage),
+        [typeof(PersonRoute)] = typeof(PersonPage),
+        [typeof(SearchRoute)] = typeof(SearchPage),
+        [typeof(FavoritesRoute)] = typeof(FavoritesPage),
+        [typeof(CollectionsRoute)] = typeof(CollectionsPage),
+        [typeof(CollectionRoute)] = typeof(CollectionPage),
+        [typeof(OccasionRoute)] = typeof(OccasionPage),
         [typeof(PlaylistsRoute)] = typeof(PlaylistsPage),
         [typeof(PlaylistRoute)] = typeof(PlaylistPage),
         [typeof(StationsRoute)] = typeof(StationsPage),
