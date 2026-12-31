@@ -164,8 +164,10 @@ export async function reread(ctx: ViewerCtx, titles: Title[], changes: Change[])
 }
 
 /** titles with each of fresh in place of the title of its id. */
-export const patch = (titles: Title[], fresh: Title[]) =>
-  titles.map((t) => fresh.find((f) => f.id === t.id) ?? t);
+export function patch(titles: Title[], fresh: Title[]) {
+  const byId = new Map(fresh.map((f) => [f.id, f]));
+  return titles.map((t) => byId.get(t.id) ?? t);
+}
 
 /**
  * The titles that match, in the sort's order, its default direction or

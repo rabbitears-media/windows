@@ -164,6 +164,12 @@ describe("reread", () => {
     ]);
   });
 
+  it("puts each fresh title in place of the title of its id, keeping the rest", () => {
+    const titles = [t("a", {}), t("b", {}), t("c", {})];
+    const fresh = [t("c", { step: 100 }), t("a", { step: 50 })];
+    expect(patch(titles, fresh)).toEqual([fresh[1], titles[1], fresh[0]]);
+  });
+
   it("fails as one show's progress fails other than not found, reading no other show's", async () => {
     const show = t("a-show", { kind: "show" });
     const s = fakeServer({
