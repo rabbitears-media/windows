@@ -17,6 +17,7 @@ import {
 } from "react";
 import {
   SORTS,
+  anyShow,
   caption,
   choices,
   grid,
@@ -59,13 +60,16 @@ export function LibraryScreen({ params }: { params: Params }) {
   const [unwatched, setUnwatched] = useState(kept.filters.unwatched);
   const [menu, setMenu] = useState(false);
   const sortKey = useId();
-  useChanges((changes) => {
-    if (!titles) return;
-    if (!changes.length) return void reload();
-    refresh(reread(model.viewer, titles, changes), patch).catch((e) =>
-      model.fail("library.reread", e),
-    );
-  });
+  useChanges(
+    (changes) => {
+      if (!titles) return;
+      if (!changes.length) return void reload();
+      refresh(reread(model.viewer, titles, changes), patch).catch((e) =>
+        model.fail("library.reread", e),
+      );
+    },
+    (c) => !!titles && anyShow(titles, c),
+  );
   useEffect(() => {
     Object.assign(kept, { sort, reversed, filters: { unwatched } });
   }, [kept, sort, reversed, unwatched]);

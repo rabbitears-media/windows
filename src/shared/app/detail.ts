@@ -182,15 +182,19 @@ export function seasonTile(d: Detail, s: Item) {
   };
 }
 
+const lists = (d: Detail, id: string) =>
+  [d.item, d.show, d.season, ...d.episodes].some((i) => i?.id === id);
+
 /**
- * Whether the page shows what change names: its title, an episode it lists,
- * its show or season, or of a show any episode. A show's page from its
+ * Whether change may be any show's on the page: a show's page from its
  * progress lists few episodes, so one named without its show may be its own.
  */
+export const anyShow = (d: Detail, change: Change) =>
+  !!d.progress && !change.showId && !lists(d, change.id);
+
+/** Whether the page shows what change names: its title, an episode it lists, its show or season, or of a show any episode. */
 export const shows = (d: Detail, change: Change) =>
-  change.showId === d.item.id ||
-  (!!d.progress && !change.showId) ||
-  [d.item, d.show, d.season, ...d.episodes].some((i) => i?.id === change.id);
+  change.showId === d.item.id || lists(d, change.id) || anyShow(d, change);
 
 /** Marks the title watched when it is not all watched, else unwatched; a show or season marks its episodes. */
 export const toggleWatched = (ctx: ViewerCtx, d: Detail) =>

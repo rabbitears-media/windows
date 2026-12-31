@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import {
   SECTIONS,
   UNAVAILABLE,
+  anyShow,
   queryOf,
   search,
   touches,
@@ -24,9 +25,13 @@ export function SearchPage({ params }: { params: Params }) {
   const [found, setFound] = useState<{ q: string; hits?: Hits }>();
   // Asked again once something it may show is marked or played.
   const [round, setRound] = useState(0);
-  useChanges((changes) => {
-    if (touches(found?.q === q ? found.hits : undefined, changes)) setRound((r) => r + 1);
-  });
+  const known = found?.q === q ? found.hits : undefined;
+  useChanges(
+    (changes) => {
+      if (touches(known, changes)) setRound((r) => r + 1);
+    },
+    (c) => anyShow(known, c),
+  );
   usePageTitle("Search");
   useEffect(() => {
     if (!q) return;

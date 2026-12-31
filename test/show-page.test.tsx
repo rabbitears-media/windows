@@ -2,11 +2,12 @@
 // from every episode and state, which a server without one show's progress
 // (before 0.59.0) still answers with.
 import type { Schemas } from "@rabbit-ears/core";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { NavContext, type Nav } from "../src/desktop/nav";
 import { DetailPage } from "../src/desktop/screens/detail";
 import { ModelProvider } from "../src/shared/ui/model-context";
+import { AGGREGATE_MS } from "../src/shared/ui/shown";
 import { DetailScreen } from "../src/xbox/screens/detail";
 import {
   PROFILE,
@@ -179,6 +180,22 @@ describe.each(["xbox", "desktop"] as const)("a show's page on %s", (app) => {
       expect(s.played).toEqual([{ route: "player", params: { id: e12.id, edition: "extended" } }]);
       cleanup();
     }
+  });
+
+  it("reads itself again for an episode named without its show at most once a minute", async () => {
+    const { show, routes } = caminandes("some");
+    const s = await draw(app, show.id, routes(true));
+    const reads = () => s.to(`/items/${show.id}`).length;
+    act(() => s.model.announce({ id: "another-episode" }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reads()).toBe(1);
+    act(() => s.model.announce({ id: show.id }));
+    await waitFor(() => expect(reads()).toBe(2));
+    onTestFinished(() => void vi.useRealTimers());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + AGGREGATE_MS);
+    act(() => s.model.announce({ id: "yet-another-episode" }));
+    await waitFor(() => expect(reads()).toBe(3));
   });
 
   it("plays the first episode from the start with every one watched", async () => {

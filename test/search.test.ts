@@ -1,8 +1,16 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createApi } from "@rabbit-ears/core";
 import { createElement } from "react";
-import { describe, expect, it, vi } from "vitest";
-import { UNAVAILABLE, queryOf, search, touches, type Hits } from "../src/shared/app/search";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+  UNAVAILABLE,
+  anyShow,
+  queryOf,
+  search,
+  touches,
+  type Hits,
+} from "../src/shared/app/search";
+import { AGGREGATE_MS } from "../src/shared/ui/shown";
 import { SearchScreen } from "../src/xbox/screens/search";
 import {
   PROFILE,
@@ -185,6 +193,14 @@ describe("touches", () => {
   it("is true for a change naming no show when a show is among the hits", () => {
     expect(touches(withShow, [{ id: "x" }])).toBe(true);
   });
+
+  it("takes as any show's only a change naming neither a hit nor a show, with a show among the hits", () => {
+    expect(anyShow(withShow, { id: "x" })).toBe(true);
+    expect(anyShow(withShow, { id: "m" })).toBe(false);
+    expect(anyShow(withShow, { id: "x", showId: "s" })).toBe(false);
+    expect(anyShow(movies, { id: "x" })).toBe(false);
+    expect(anyShow(undefined, { id: "x" })).toBe(false);
+  });
 });
 
 describe("SearchScreen", () => {
@@ -247,6 +263,31 @@ describe("SearchScreen", () => {
     await screen.findByText("Beta Hydri 2", undefined, { timeout: 2000 });
     act(() => s.model.announce({ id: movie.id }));
     await screen.findByText("Beta Hydri 3", undefined, { timeout: 2000 });
+  });
+
+  it("asks again for an episode named without its show at most once a minute, with a show among its hits", async () => {
+    const show = item("show", { parsedTitle: "Delta Pavonis" });
+    const s = await browsing({
+      "GET /search": { ...empty, shows: [show] },
+      [`GET ${PROGRESS}/${show.id}`]: {
+        showId: show.id,
+        seasons: 1,
+        episodes: 2,
+        unwatched: 2,
+        inProgress: false,
+      },
+    });
+    renderScreen(s.model, createElement(SearchScreen, { params: {} }));
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "delta" } });
+    await screen.findByText("Delta Pavonis", undefined, { timeout: 2000 });
+    act(() => s.model.announce({ id: "an-episode" }));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(s.to("/search")).toHaveLength(1);
+    onTestFinished(() => void vi.useRealTimers());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + AGGREGATE_MS);
+    act(() => s.model.announce({ id: "another-episode" }));
+    await waitFor(() => expect(s.to("/search")).toHaveLength(2), { timeout: 2000 });
   });
 
   it("keeps its answer for a change that names none of its hits", async () => {

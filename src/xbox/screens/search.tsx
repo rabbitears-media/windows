@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import {
   SECTIONS,
   UNAVAILABLE,
+  anyShow,
   keepSearch,
   keptSearch,
   queryOf,
@@ -42,9 +43,13 @@ export function SearchScreen(_: { params: Params }) {
   // Asked again once something it may show is marked or played.
   const [round, setRound] = useState(0);
   const q = queryOf(text);
-  useChanges((changes) => {
-    if (touches(answer?.q === q ? answer.hits : undefined, changes)) setRound((r) => r + 1);
-  });
+  const known = answer?.q === q ? answer.hits : undefined;
+  useChanges(
+    (changes) => {
+      if (touches(known, changes)) setRound((r) => r + 1);
+    },
+    (c) => anyShow(known, c),
+  );
   // A kept answer shows at once and is asked again on mount, as the tab is unmounted while away.
   useEffect(() => {
     if (!q) return;

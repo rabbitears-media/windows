@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Change } from "../src/shared/app/model";
 import { useLive } from "../src/shared/ui/live";
 import { ModelProvider } from "../src/shared/ui/model-context";
+import { ShownContext, useChanges } from "../src/shared/ui/shown";
 import { PROFILE, browsing, json, type Call } from "./support";
 
 const ITEM = "0190a000-0000-7000-8000-0000000000a1";
@@ -153,5 +154,74 @@ describe("useLive", () => {
     visibility("visible");
     await new Promise((r) => setTimeout(r, 50));
     expect(to("/events")).toHaveLength(2);
+  });
+});
+
+describe("useChanges with changes that may be any show's", () => {
+  // "ep…" names an episode without its show; "held" a title the screen holds.
+  const anyShow = (c: Change) => !c.showId && c.id !== "held";
+
+  async function screen() {
+    const { model } = await browsing({});
+    vi.useFakeTimers();
+    let shown = true;
+    const apply = vi.fn<(changes: Change[]) => void>();
+    const view = renderHook(() => useChanges(apply, anyShow), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <ModelProvider model={model}>
+          <ShownContext.Provider value={shown}>{children}</ShownContext.Provider>
+        </ModelProvider>
+      ),
+    });
+    const show = (on: boolean) => ((shown = on), view.rerender());
+    const announce = (...changes: Change[]) => act(() => model.announce(...changes));
+    return { apply, show, announce, view };
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it("applies them at most once a minute while shown, the burst held at once when the minute ends", async () => {
+    const { apply, announce } = await screen();
+    // The screen read all it shows as it mounted.
+    announce({ id: "ep1" });
+    announce({ id: "held" }, { id: "ep2", showId: "a-show" });
+    expect(apply.mock.calls).toEqual([[[{ id: "held" }, { id: "ep2", showId: "a-show" }]]]);
+    announce({ id: "ep3" });
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(apply.mock.calls.slice(1)).toEqual([[[{ id: "ep1" }, { id: "ep3" }]]]);
+
+    announce({ id: "ep4" });
+    act(() => vi.advanceTimersByTime(59_999));
+    expect(apply).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(1));
+    expect(apply.mock.calls.slice(2)).toEqual([[[{ id: "ep4" }]]]);
+
+    act(() => vi.advanceTimersByTime(60_000));
+    announce({ id: "ep5" });
+    expect(apply.mock.calls.slice(3)).toEqual([[[{ id: "ep5" }]]]);
+  });
+
+  it("applies them at once on showing again, and leaves those waiting to an empty batch", async () => {
+    const { apply, announce, show } = await screen();
+    show(false);
+    announce({ id: "ep1" });
+    expect(apply).not.toHaveBeenCalled();
+    show(true);
+    expect(apply.mock.calls).toEqual([[[{ id: "ep1" }]]]);
+
+    announce({ id: "ep2" });
+    announce();
+    expect(apply.mock.calls.slice(1)).toEqual([[[]]]);
+    act(() => vi.advanceTimersByTime(120_000));
+    expect(apply).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for nothing once unmounted", async () => {
+    const { apply, announce, view } = await screen();
+    announce({ id: "ep1" });
+    view.unmount();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(apply).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

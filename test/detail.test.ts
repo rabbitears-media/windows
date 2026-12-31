@@ -14,6 +14,7 @@ import {
   relatedLine,
   seasonTile,
   seasonTitle,
+  anyShow,
   shows,
   subtitleLabel,
   toggleWatched,
@@ -359,6 +360,16 @@ describe("shows", () => {
     expect(shows(page({ item: show, progress, episodes: [episode] }), { id: later.id })).toBe(true);
     // Without its progress, a show's page lists every episode.
     expect(shows(page({ item: show, episodes: [episode] }), { id: later.id })).toBe(false);
+  });
+
+  it("names as any show's on a show's page from its progress only a title it lists named without its show", () => {
+    const progress = { showId: show.id, seasons: 2, episodes: 3, unwatched: 3, inProgress: false };
+    const fromProgress = page({ item: show, progress, episodes: [episode] });
+    expect(anyShow(fromProgress, { id: later.id })).toBe(true);
+    expect(anyShow(fromProgress, { id: episode.id })).toBe(false);
+    expect(anyShow(fromProgress, { id: show.id })).toBe(false);
+    expect(anyShow(fromProgress, played(later))).toBe(false);
+    expect(anyShow(page({ item: show, episodes: [episode] }), { id: later.id })).toBe(false);
   });
 
   it("leaves out titles the page does not show", () => {

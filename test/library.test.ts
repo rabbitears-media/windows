@@ -1,8 +1,9 @@
 import { SpatialNavigation, setFocus } from "@noriginmedia/norigin-spatial-navigation";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
+  anyShow,
   caption,
   choices,
   grid,
@@ -11,6 +12,7 @@ import {
   reread,
   type Title,
 } from "../src/shared/app/library";
+import { AGGREGATE_MS } from "../src/shared/ui/shown";
 import { LibraryScreen } from "../src/xbox/screens/library";
 import {
   PROFILE,
@@ -164,6 +166,14 @@ describe("reread", () => {
     ]);
   });
 
+  it("takes as any show's only a change naming neither a title held nor a show, on a tab of shows", () => {
+    const shows = [t("a-show", { kind: "show" })];
+    expect(anyShow(shows, { id: "an-episode" })).toBe(true);
+    expect(anyShow(shows, { id: "a-show" })).toBe(false);
+    expect(anyShow(shows, { id: "an-episode", showId: "a-show" })).toBe(false);
+    expect(anyShow([t("a-movie", {})], { id: "an-episode" })).toBe(false);
+  });
+
   it("puts each fresh title in place of the title of its id, keeping the rest", () => {
     const titles = [t("a", {}), t("b", {}), t("c", {})];
     const fresh = [t("c", { step: 100 }), t("a", { step: 50 })];
@@ -266,6 +276,33 @@ describe("LibraryScreen", () => {
     expect(screen.queryByRole("button", { name: "Zed" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Alpha" }));
     expect(pushes).toEqual([{ route: "detail", params: { id: alpha.id } }]);
+  });
+
+  it("reads every show's progress again for an episode named without its show at most once a minute", async () => {
+    const PROGRESS = `/profiles/${PROFILE}/show-progress`;
+    const show = item("show", { parsedTitle: "Alpha" });
+    const s = await browsing({
+      "GET /items": page([show]),
+      [`GET ${PROGRESS}`]: page([]),
+      [`GET ${PROGRESS}/${show.id}`]: {
+        showId: show.id,
+        seasons: 1,
+        episodes: 2,
+        unwatched: 2,
+        inProgress: false,
+      },
+    });
+    renderScreen(s.model, createElement(LibraryScreen, { params: { library: "tv" } }));
+    await screen.findByText("1 show");
+    act(() => s.model.announce({ id: "an-episode" }));
+    act(() => s.model.announce({ id: "an-episode", showId: show.id }));
+    await waitFor(() => expect(s.to(`${PROGRESS}/${show.id}`)).toHaveLength(1));
+    expect(s.to(PROGRESS)).toHaveLength(1);
+    onTestFinished(() => void vi.useRealTimers());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + AGGREGATE_MS);
+    act(() => s.model.announce({ id: "another-episode" }));
+    await waitFor(() => expect(s.to(PROGRESS)).toHaveLength(2));
   });
 
   async function movies(count: number) {

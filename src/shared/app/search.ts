@@ -101,6 +101,8 @@ export async function search(
   return Object.fromEntries(Object.entries(hits).filter(([, h]) => h.length));
 }
 
+const listed = (hits: Hits) => Object.values(hits).flatMap((h) => h ?? []);
+
 /**
  * Whether changes may touch hits: any change at all while they are not known or the batch is
  * empty, one naming a hit or its show, or, with a show among the hits, one naming no show (an
@@ -108,11 +110,16 @@ export async function search(
  */
 export function touches(hits: Hits | undefined, changes: Change[]): boolean {
   if (!hits || !changes.length) return true;
-  const all = Object.values(hits).flatMap((h) => h ?? []);
-  const ids = new Set(all.map((h) => h.id));
-  const shows = all.some((h) => h.kind === "show");
-  return changes.some((c) => ids.has(c.id) || (c.showId ? ids.has(c.showId) : shows));
+  const ids = new Set(listed(hits).map((h) => h.id));
+  return changes.some((c) => ids.has(c.id) || (c.showId ? ids.has(c.showId) : anyShow(hits, c)));
 }
+
+/** Whether change may be any show's among hits: one names no hit nor show, with a show among them. */
+export const anyShow = (hits: Hits | undefined, change: Change) =>
+  !!hits &&
+  !change.showId &&
+  listed(hits).some((h) => h.kind === "show") &&
+  !listed(hits).some((h) => h.id === change.id);
 
 /** The last search of each profile, kept while the app runs, as the tab is taken down when left. */
 const kept = new Map<string, { query: string; hits?: Hits }>();

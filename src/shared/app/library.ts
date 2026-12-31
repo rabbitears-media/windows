@@ -140,15 +140,22 @@ const movieWatch = (w: WatchState | undefined, minutes: number | undefined) => (
 });
 
 /**
+ * Whether change may be any show's of titles: it names neither a title nor
+ * its show, as another device's watch names an episode.
+ */
+export const anyShow = (titles: Title[], change: Change) =>
+  !change.showId &&
+  titles.some((t) => t.kind === "show") &&
+  !titles.some((t) => t.id === change.id);
+
+/**
  * Each of titles a change names, read again: a movie's watch state, a show's
- * progress, named by the show or by its episode's or season's. A change that
- * names neither a title nor its show, as another device's watch names an
- * episode, may be any show's: every show's progress is read again, at once.
+ * progress, named by the show or by its episode's or season's. For a change
+ * that may be any show's, every show's progress is read again.
  */
 export async function reread(ctx: ViewerCtx, titles: Title[], changes: Change[]): Promise<Title[]> {
   const named = new Set(changes.flatMap((c) => [c.id, c.showId]));
-  const ids = new Set(titles.map((t) => t.id));
-  if (titles.some((t) => t.kind === "show") && changes.some((c) => !c.showId && !ids.has(c.id))) {
+  if (changes.some((c) => anyShow(titles, c))) {
     const all = await showProgress(ctx);
     return titles.map((t) => ({ ...t, ...showWatch(all.get(t.id)) }));
   }

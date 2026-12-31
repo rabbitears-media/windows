@@ -34,6 +34,7 @@ import {
   genres,
   loadDetail,
   neighbors,
+  anyShow,
   playFile,
   playableHeading,
   ratingOf,
@@ -86,9 +87,12 @@ export function DetailPage({ params }: { params: Params }) {
     reload,
   } = useLoad("detail.load", () => loadDetail(model.viewer, params.id, (c, e) => model.fail(c, e)));
   useEffect(() => reload(), [reload]);
-  useChanges((changes) => {
-    if (d && (!changes.length || changes.some((c) => shows(d, c)))) reload();
-  });
+  useChanges(
+    (changes) => {
+      if (d && (!changes.length || changes.some((c) => shows(d, c)))) reload();
+    },
+    (c) => !!d && anyShow(d, c),
+  );
   usePageTitle(
     d &&
       (d.item.kind === "season" && d.show

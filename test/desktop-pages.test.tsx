@@ -1,7 +1,7 @@
 import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { NavContext, type Nav } from "../src/desktop/nav";
 import { DetailPage } from "../src/desktop/screens/detail";
 import { HomePage } from "../src/desktop/screens/home";
@@ -9,9 +9,18 @@ import { LibraryPage } from "../src/desktop/screens/library";
 import { SearchPage } from "../src/desktop/screens/search";
 import type { AppModel } from "../src/shared/app/model";
 import { ModelProvider } from "../src/shared/ui/model-context";
+import { AGGREGATE_MS } from "../src/shared/ui/shown";
 import { PROFILE, browsing, item, json, notFound, page, state } from "./support";
 
 const STATES = `/profiles/${PROFILE}/watch-state`;
+const PROGRESS = `/profiles/${PROFILE}/show-progress`;
+
+/** A minute on, as the clock reads. */
+function aMinuteOn() {
+  onTestFinished(() => void vi.useRealTimers());
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + AGGREGATE_MS);
+}
 
 function show(model: AppModel, ui: ReactElement) {
   const pushes: { route: string; params: Record<string, string> }[] = [];
@@ -113,6 +122,32 @@ describe("LibraryPage", () => {
     });
     expect(names()).toEqual(["Alpha", "Bravo"]);
     expect(screen.getByRole("button", { name: "Default order" })).toBeTruthy();
+  });
+});
+
+describe("LibraryPage of shows", () => {
+  it("reads every show's progress again for an episode named without its show at most once a minute", async () => {
+    const a = item("show", { parsedTitle: "Alpha" });
+    const { model, to } = await browsing({
+      "GET /items": page([a]),
+      [`GET ${PROGRESS}`]: page([]),
+      [`GET ${PROGRESS}/${a.id}`]: {
+        showId: a.id,
+        seasons: 1,
+        episodes: 2,
+        unwatched: 2,
+        inProgress: false,
+      },
+    });
+    show(model, <LibraryPage params={{ library: "tv" }} />);
+    await screen.findByText("1 show");
+    act(() => model.announce({ id: "an-episode" }));
+    act(() => model.announce({ id: "an-episode", showId: a.id }));
+    await waitFor(() => expect(to(`${PROGRESS}/${a.id}`)).toHaveLength(1));
+    expect(to(PROGRESS)).toHaveLength(1);
+    aMinuteOn();
+    act(() => model.announce({ id: "another-episode" }));
+    await waitFor(() => expect(to(PROGRESS)).toHaveLength(2));
   });
 });
 
@@ -594,6 +629,38 @@ describe("SearchPage", () => {
     await screen.findByText("Movies");
     expect(to("/search")).toHaveLength(1);
     act(() => model.announce({ id: movie.id }));
+    await waitFor(() => expect(to("/search")).toHaveLength(2));
+  });
+
+  it("asks again for an episode named without its show at most once a minute, with a show among its hits", async () => {
+    const tv = item("show", { parsedTitle: "Spring" });
+    const { model, to } = await browsing({
+      "GET /search": {
+        movies: [],
+        shows: [tv],
+        episodes: [],
+        people: [],
+        artists: [],
+        albums: [],
+        songs: [],
+        channels: [],
+        videos: [],
+      },
+      [`GET ${PROGRESS}/${tv.id}`]: {
+        showId: tv.id,
+        seasons: 1,
+        episodes: 2,
+        unwatched: 2,
+        inProgress: false,
+      },
+    });
+    show(model, <SearchPage params={{ q: "spr" }} />);
+    await screen.findByText("Spring");
+    act(() => model.announce({ id: "an-episode" }));
+    await new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS + 200));
+    expect(to("/search")).toHaveLength(1);
+    aMinuteOn();
+    act(() => model.announce({ id: "another-episode" }));
     await waitFor(() => expect(to("/search")).toHaveLength(2));
   });
 

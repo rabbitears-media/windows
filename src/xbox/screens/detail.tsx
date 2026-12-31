@@ -43,6 +43,7 @@ import {
   genres,
   loadDetail,
   neighbors,
+  anyShow,
   playFile,
   playableHeading,
   ratingOf,
@@ -91,9 +92,12 @@ function useDetail(id: string) {
     reload,
   } = useLoad("detail.load", () => loadDetail(model.viewer, id, (c, e) => model.fail(c, e)));
   useEffect(() => reload(), [reload]);
-  useChanges((changes) => {
-    if (d && (!changes.length || changes.some((c) => shows(d, c)))) reload();
-  });
+  useChanges(
+    (changes) => {
+      if (d && (!changes.length || changes.some((c) => shows(d, c)))) reload();
+    },
+    (c) => !!d && anyShow(d, c),
+  );
   return { d, failed, reload };
 }
 

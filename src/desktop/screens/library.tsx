@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Square, SquareCheck } from "lucide-static";
 import { useEffect, useMemo, useState } from "react";
 import {
   SORTS,
+  anyShow,
   caption,
   choices,
   grid,
@@ -31,13 +32,16 @@ export function LibraryPage({ params }: { params: Params }) {
     refresh,
   } = useLoad("library.load", () => loadTitles(model.viewer, kind, (c, e) => model.fail(c, e)));
   useEffect(() => reload(), [reload]);
-  useChanges((changes) => {
-    if (!titles) return;
-    if (!changes.length) return void reload();
-    refresh(reread(model.viewer, titles, changes), patch).catch((e) =>
-      model.fail("library.reread", e),
-    );
-  });
+  useChanges(
+    (changes) => {
+      if (!titles) return;
+      if (!changes.length) return void reload();
+      refresh(reread(model.viewer, titles, changes), patch).catch((e) =>
+        model.fail("library.reread", e),
+      );
+    },
+    (c) => !!titles && anyShow(titles, c),
+  );
   // Kept per profile and tab for as long as the app runs.
   const kept = choices(model.profile!.id, kind);
   const [sort, setSort] = useState<Sort>(kept.sort);
