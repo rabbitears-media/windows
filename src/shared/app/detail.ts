@@ -297,6 +297,7 @@ export function fileSize(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let n = bytes;
   let i = 0;
-  for (; n >= 1000 && i < units.length - 1; i++) n /= 1000;
+  // By the value as printed, so one that rounds up to 1000.0 moves to the next unit.
+  for (; Number(n.toFixed(1)) >= 1000 && i < units.length - 1; i++) n /= 1000;
   return i === 0 ? `${bytes} B` : `${n.toFixed(1)} ${units[i]}`;
 }

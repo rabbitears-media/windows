@@ -423,6 +423,13 @@ describe("specs", () => {
     expect(fileSize(110_600_000)).toBe("110.6 MB");
     expect(fileSize(4_250_000_000)).toBe("4.3 GB");
   });
+
+  it("sizes a file that rounds up to a thousand of a unit in the next unit", () => {
+    expect(fileSize(999_960)).toBe("1.0 MB");
+    expect(fileSize(999_960_000)).toBe("1.0 GB");
+    expect(fileSize(999_949_999)).toBe("999.9 MB");
+    expect(fileSize(999_960_000_000)).toBe("1.0 TB");
+  });
 });
 
 describe("titles", () => {
