@@ -77,6 +77,8 @@ function held() {
   return { answer: () => p, give };
 }
 
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
 const options = (over = {}) => ({
   profileId: PROFILE,
   itemId: ITEM,
@@ -225,7 +227,7 @@ describe("Playback once ended", () => {
     expect(calls.filter((c) => c.key === "POST /playback/sessions")).toHaveLength(1);
   });
 
-  it("ends a session that started again while it was ending", async () => {
+  it("ends, once the server answers, a session starting again as it ends, at the final position", async () => {
     const again = held();
     let starts = 0;
     const { api, calls } = fakeApi({
@@ -237,12 +239,37 @@ describe("Playback once ended", () => {
     await pb.start();
     const failing = pb.failed(1000, "decode");
     await vi.waitFor(() => expect(starts).toBe(2));
-    await pb.end(1000);
+    let ended = false;
+    const ending = pb.end(2000).then(() => (ended = true));
+    await tick();
+    expect(ended).toBe(false);
     again.give(json(stream({ sessionId: OTHER }), 201)());
+    await ending;
     expect(await failing).toBeUndefined();
-    expect(calls.map((c) => c.key).filter((k) => k.startsWith("DELETE"))).toEqual([
-      `DELETE /playback/sessions/${SESSION}`,
-      `DELETE /playback/sessions/${OTHER}`,
+    expect(calls.filter((c) => c.key.startsWith("DELETE"))).toMatchObject([
+      { key: `DELETE /playback/sessions/${OTHER}`, query: { positionMs: "2000" } },
+    ]);
+  });
+
+  it("has a second end wait for the first's, ending the session once", async () => {
+    const later = held();
+    const { api, calls } = fakeApi({
+      "POST /playback/sessions": json(stream(), 201),
+      [`DELETE /playback/sessions/${SESSION}`]: later.answer,
+    });
+    const pb = new Playback(api, options());
+    await pb.start();
+    const first = pb.end(2000);
+    let second = false;
+    void pb.end(1000).then(() => (second = true));
+    await tick();
+    expect(second).toBe(false);
+    later.give(empty()());
+    await first;
+    await tick();
+    expect(second).toBe(true);
+    expect(calls.filter((c) => c.key.startsWith("DELETE"))).toMatchObject([
+      { key: `DELETE /playback/sessions/${SESSION}`, query: { positionMs: "2000" } },
     ]);
   });
 });

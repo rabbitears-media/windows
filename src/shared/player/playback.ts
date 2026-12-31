@@ -41,7 +41,9 @@ export class Playback {
   private again = false;
   // Set by end: nothing starts again after it.
   private closed = false;
-  private endedId: string | undefined;
+  // The latest start, which end waits for so that it ends the session that start brings.
+  private starting: Promise<unknown> | undefined;
+  private ending: Promise<void> | undefined;
 
   constructor(
     private api: Api,
@@ -49,7 +51,11 @@ export class Playback {
   ) {}
 
   /** Starts the session, at positionMs when given, else where the options say. */
-  async start(positionMs?: number): Promise<Stream> {
+  start(positionMs?: number): Promise<Stream> {
+    return (this.starting = this.create(positionMs));
+  }
+
+  private async create(positionMs?: number): Promise<Stream> {
     const o = this.o;
     const position = positionMs ?? o.positionMs;
     this.stream = await ok(
@@ -162,20 +168,24 @@ export class Playback {
     if (this.closed) return undefined;
     this.again = true;
     const stream = await this.start(at(positionMs));
-    // Ended while the server was starting it again: the new session ends too.
-    if (this.closed) return void (await this.end());
+    // Ended while the server was starting it again: that end ends the new session.
+    if (this.closed) return undefined;
     return { action: "restart", stream };
   }
 
   /**
-   * Ends the session, recording positionMs as its final position when given. Nothing starts again
-   * after; a session already ended is not ended twice.
+   * Ends the session once a start in flight has answered, recording positionMs as its final
+   * position when given. Nothing starts again after; a later call waits for the first's end.
    */
-  async end(positionMs?: number) {
+  end(positionMs?: number): Promise<void> {
     this.closed = true;
+    return (this.ending ??= this.finish(positionMs));
+  }
+
+  private async finish(positionMs?: number) {
+    await this.starting?.catch(() => {});
     const id = this.stream?.sessionId;
-    if (!id || id === this.endedId) return;
-    this.endedId = id;
+    if (!id) return;
     const query = positionMs === undefined ? {} : { positionMs: at(positionMs) };
     await this.api.DELETE("/playback/sessions/{sessionId}", {
       params: { path: { sessionId: id }, query },

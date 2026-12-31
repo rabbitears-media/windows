@@ -839,7 +839,7 @@ describe("an answer after closing", () => {
     expect(keys(calls).filter((k) => k === "POST /playback/sessions")).toHaveLength(1);
   });
 
-  it("ends a session the server started again as the viewer left", async () => {
+  it("ends a session the server started again as the viewer left, before close resolves", async () => {
     const OTHER = "0190a000-0000-7000-8000-000000000008";
     const later = held();
     let starts = 0;
@@ -855,13 +855,15 @@ describe("an answer after closing", () => {
     await c.open(video.v);
     fails(video);
     await vi.waitFor(() => expect(starts).toBe(2));
-    await c.close();
-    later.give(json(hlsStream({ sessionId: OTHER }), 201)());
+    let closed = false;
+    const closing = c.close().then(() => (closed = true));
     await settle();
+    expect(closed).toBe(false);
+    later.give(json(hlsStream({ sessionId: OTHER }), 201)());
+    await closing;
     quiet(c, video);
-    expect(keys(calls).filter((k) => k.startsWith("DELETE"))).toEqual([
-      END,
-      `DELETE /playback/sessions/${OTHER}`,
+    expect(calls.filter((x) => x.key.startsWith("DELETE"))).toMatchObject([
+      { key: `DELETE /playback/sessions/${OTHER}`, query: { positionMs: "90000" } },
     ]);
   });
 });
@@ -1040,6 +1042,21 @@ describe("up next", () => {
     expect(c.phase).toBe("up-next");
     expect(c.upNext).toEqual({ title: "The Show · S2 E6 · Next" });
     expect(report).toHaveBeenCalledWith("player.place", expect.anything());
+  });
+
+  it("has a close while the session ends at the video's end wait for that end", async () => {
+    const later = held();
+    const { c, calls } = await ends({ askNext: true }, { [END]: later.answer });
+    let closed = false;
+    void c.close().then(() => (closed = true));
+    await settle();
+    expect(closed).toBe(false);
+    later.give(empty()());
+    await settle();
+    expect(closed).toBe(true);
+    expect(calls.filter((x) => x.key === END)).toMatchObject([
+      { query: { positionMs: "2520000" } },
+    ]);
   });
 
   it("offers nothing once closed while the server was asked", async () => {

@@ -97,6 +97,7 @@ export class PlayerController {
   /** The variant hls.js has switched to in the stream in play, once it has. */
   level: Level | undefined;
 
+  // The session the latest begin made: through a Next's end of it, close waits on that end.
   private pb: Playback;
   private cur: Start;
   private next: Start | undefined;
@@ -115,8 +116,6 @@ export class PlayerController {
   // The stalls of the item in play, which every throughput report carries.
   private stalls = 0;
   private stopStart: (() => void) | undefined;
-  // A session's start, or a Next's end of the one before, still in flight.
-  private pending: Promise<unknown> | undefined;
   private closing: Promise<void> | undefined;
   private off = new AbortController();
   // Aborted once the sidecars being read are no longer the element's: their reads stop.
@@ -187,10 +186,10 @@ export class PlayerController {
   }
 
   private async begin() {
-    const pb = this.pb;
+    const pb = (this.pb = this.playback(this.cur));
     void this.name();
     try {
-      const s = await (this.pending = pb.start());
+      const s = await pb.start();
       // Closed while the server was starting it: close ends the session; never play it.
       if (this.phase === "closed") return;
       void this.peek();
@@ -276,7 +275,7 @@ export class PlayerController {
     clearInterval(this.telemetry);
     this.load(next);
     this.video?.pause();
-    await (this.pending = pb.end(at).catch((e) => this.o.report("player.end", e)));
+    await pb.end(at).catch((e) => this.o.report("player.end", e));
     this.o.played?.({ id: cur.itemId, showId });
     if (!this.closing) await this.begin();
   }
@@ -287,7 +286,6 @@ export class PlayerController {
     this.next = undefined;
     this.following = undefined;
     this.upNext = undefined;
-    this.pb = this.playback(next);
     this.phase = "starting";
     this.stream = undefined;
     this.title = "";
@@ -319,9 +317,8 @@ export class PlayerController {
     this.video?.pause();
     this.clearSource();
     this.changed();
-    // A start in flight brings a session to end, and an end in flight is waited for; the desktop
-    // window waits on this to close.
-    await this.pending?.catch(() => {});
+    // The end waits for a start in flight, and for an end already begun; the desktop window waits on
+    // this to close.
     await this.pb.end(at).catch((e) => this.o.report("player.end", e));
     if (at !== undefined) this.o.played?.({ id: this.cur.itemId, showId: this.showId });
   }
