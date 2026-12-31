@@ -121,6 +121,19 @@ describe("entries", () => {
     expect(hero.play).toEqual({ id: ep.id });
   });
 
+  it("draws a movie's year from the release date when its filename has none", () => {
+    const meta = {
+      provider: "tmdb" as const,
+      status: "matched" as const,
+      runtimeMinutes: 114,
+      releaseDate: "2026-03-01",
+    };
+    expect(entrySub({ item: item("movie", { metadata: meta }) })).toBe("1h 54m · 2026");
+    expect(entrySub({ item: item("movie", { parsedYear: 1999, metadata: meta }) })).toBe(
+      "1h 54m · 1999",
+    );
+  });
+
   it("names an episode on a tile by its own title, a season by its show", () => {
     expect(tileTitle({ item: ep })).toBe("The Pilot");
     expect(entrySub({ item: ep })).toBe("30m · The Show");

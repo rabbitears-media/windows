@@ -27,8 +27,7 @@ import {
 } from "@rabbit-ears/core/format";
 import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
 import { containerStep, countsOf, markWatched, type WatchStep } from "@rabbit-ears/core/watched";
-import { showStep, stepOf } from "./home";
-import { yearOf } from "./library";
+import { showStep, stepOf, yearOf } from "./home";
 import type { Change } from "./model";
 import { episodeCount, episodesIn, seasonEpisodes, showProgressOf, showSeasons } from "./play-key";
 

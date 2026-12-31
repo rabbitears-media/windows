@@ -13,7 +13,7 @@ import {
 } from "@rabbit-ears/core/data";
 import { join, plural, runtime, showSub } from "@rabbit-ears/core/format";
 import type { WatchStep } from "@rabbit-ears/core/watched";
-import { showStep, stepOf } from "./home";
+import { showStep, stepOf, yearOf } from "./home";
 import type { Change } from "./model";
 import { showProgressFor } from "./play-key";
 
@@ -55,12 +55,6 @@ export interface Filters {
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 const ms = (iso?: string) => (iso ? Date.parse(iso) : undefined);
-
-export const yearOf = (i: Schemas["Item"]) =>
-  i.parsedYear ??
-  (/^\d{4}/.test(i.metadata?.releaseDate ?? "")
-    ? Number(i.metadata!.releaseDate!.slice(0, 4))
-    : undefined);
 
 /**
  * The movies or shows the profile sees, each with its watch state's or its

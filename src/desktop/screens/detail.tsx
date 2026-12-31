@@ -48,8 +48,7 @@ import {
   type MediaFile,
   type Track,
 } from "../../shared/app/detail";
-import { stepOf } from "../../shared/app/home";
-import { yearOf } from "../../shared/app/library";
+import { stepOf, yearOf } from "../../shared/app/home";
 import { resumeOrStart, savedEdition } from "../../shared/app/play-key";
 import { useModel } from "../../shared/ui/model-context";
 import { useMarkWatched } from "../../shared/ui/mark-watched";

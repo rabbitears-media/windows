@@ -57,8 +57,7 @@ import {
   type MediaFile,
   type Track,
 } from "../../shared/app/detail";
-import { stepOf } from "../../shared/app/home";
-import { yearOf } from "../../shared/app/library";
+import { stepOf, yearOf } from "../../shared/app/home";
 import { resumeOrStart, savedEdition, type PlayRequest } from "../../shared/app/play-key";
 import { useLoad } from "../../shared/ui/load";
 import { useChanges } from "../../shared/ui/shown";

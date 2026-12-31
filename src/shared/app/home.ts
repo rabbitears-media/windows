@@ -13,7 +13,7 @@ import {
   today as localDay,
   type ViewerCtx,
 } from "@rabbit-ears/core/data";
-import { episodeSubOut, join, left, movieSub, runtime, showSub } from "@rabbit-ears/core/format";
+import { episodeSubOut, join, left, runtime, showSub } from "@rabbit-ears/core/format";
 import { placeIn } from "@rabbit-ears/core/progress";
 import { containerStep, titleStep, type WatchStep } from "@rabbit-ears/core/watched";
 import { savedEdition, type PlayRequest } from "./play-key";
@@ -98,13 +98,20 @@ const containerOf = (e: HomeEntry) =>
       ? { name: e.collection.name, progress: e.collectionProgress }
       : undefined;
 
+/** A title's year: the filename's, else the metadata release year. */
+export const yearOf = (i: Schemas["Item"]) =>
+  i.parsedYear ??
+  (/^\d{4}/.test(i.metadata?.releaseDate ?? "")
+    ? Number(i.metadata!.releaseDate!.slice(0, 4))
+    : undefined);
+
 /** What a tile of the entry says under its title, as a movie's `1h 20m · 1964`. */
 export function entrySub(e: HomeEntry): string {
   const { item } = e;
   if (!item) return "";
   const where = containerOf(e);
   if (where) return placeIn(where.progress, where.name);
-  if (item.kind === "movie") return movieSub(item);
+  if (item.kind === "movie") return join(runtime(item.metadata?.runtimeMinutes), yearOf(item));
   if (item.kind === "show") return showSub(item, e.showProgress?.seasons);
   if (item.kind === "episode") return episodeSubOut(item, item.showTitle);
   return runtime(item.metadata?.runtimeMinutes);

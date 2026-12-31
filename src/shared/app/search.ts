@@ -12,9 +12,9 @@ import {
 } from "@rabbit-ears/core/data";
 import { episodeSubOut, join, runtime, showSub } from "@rabbit-ears/core/format";
 import type { WatchStep } from "@rabbit-ears/core/watched";
-import { showStep } from "./home";
+import { showStep, yearOf } from "./home";
 import type { Change } from "./model";
-import { titleMarks, yearOf } from "./library";
+import { titleMarks } from "./library";
 import { showProgressFor } from "./play-key";
 
 export type Section = "movies" | "tv";
