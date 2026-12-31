@@ -25,11 +25,15 @@ public sealed partial class VideoViewModel : ScreenViewModel
     {
         this.signedIn = signedIn;
         id = videoId;
+        Adds = AddTarget.ByRoute(new VideoRoute(videoId))!;
         FollowLive(signedIn.Live, EventKind.Library, e => e.LibraryId is null || e.LibraryId == libraryId);
         FollowLive(signedIn.Live, EventKind.Watch_state, e => e.ItemId is { } item && shown.Contains(item));
     }
 
     public Guid VideoId => id;
+
+    /// <summary>What Add to playlist and Add to station add: the video.</summary>
+    public AddTarget Adds { get; }
 
     [ObservableProperty]
     public partial string Title { get; private set; } = "";

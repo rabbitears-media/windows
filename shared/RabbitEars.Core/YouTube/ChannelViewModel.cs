@@ -28,6 +28,7 @@ public sealed partial class ChannelViewModel : ScreenViewModel
     {
         this.signedIn = signedIn;
         id = route.ChannelId;
+        Adds = AddTarget.ByRoute(route)!;
         VideoSort = new(signedIn, null,
         [
             new("Newest", YouTubeVideoSort.Newest, false), new("Oldest", YouTubeVideoSort.Oldest, true),
@@ -66,6 +67,13 @@ public sealed partial class ChannelViewModel : ScreenViewModel
 
     [ObservableProperty]
     public partial bool CanPlay { get; private set; }
+
+    /// <summary>The video Play plays, which a Watch Together here plays too; null without one.</summary>
+    [ObservableProperty]
+    public partial Guid? PlayItemId { get; private set; }
+
+    /// <summary>What Add to playlist and Add to station add: the channel.</summary>
+    public AddTarget Adds { get; }
 
     /// <summary>Why the watched toggle failed, as a person reads it; null once it succeeds.</summary>
     [ObservableProperty]
@@ -148,6 +156,7 @@ public sealed partial class ChannelViewModel : ScreenViewModel
         play = (await resume)?.Items?.FirstOrDefault() ?? (await newest)?.Items?.FirstOrDefault();
         PlayLabel = play?.PositionMs > 0 ? "Resume" : "Play";
         CanPlay = play is not null;
+        PlayItemId = play?.Id;
     }
 
     private Func<int, CancellationToken, Task<ListPage<Card>>> VideoListing()

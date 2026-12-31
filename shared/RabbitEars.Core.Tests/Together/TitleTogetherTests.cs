@@ -219,6 +219,41 @@ public class TitleTogetherTests
     }
 
     [Fact]
+    public async Task OnACollectionsPageItIsOnTheMoviePlayPlaysAndFollowsItAsThePlaceMoves()
+    {
+        var progress = $$"""{"collectionId":"{{B.Id(600)}}","status":"next","index":1,"count":2,"itemId":"{{B.Id(11)}}"}""";
+        var server = new FakeServer()
+            .Json("GET", "/profiles/{id}/watch-state", B.Page([]))
+            .Json("GET", $"/collections/{B.Id(600)}", $$"""{"id":"{{B.Id(600)}}","name":"Saga","movieCount":2}""")
+            .Json("GET", $"/collections/{B.Id(600)}/movies", B.Page([B.Movie(10, "One"), B.Movie(11, "Two")]))
+            .Json("GET", $"/items/{B.Id(11)}", B.Movie(11, "Two"))
+            .Json("GET", "/watch-together", Page());
+        var signedIn = B.SignIn(server);
+        var collection = new CollectionViewModel(signedIn, new CollectionRoute(B.Id(600)));
+        using var together = TitleTogether.For(signedIn, collection, () => collection.PlayItemId);
+        await together.AppearAsync();
+        Assert.Null(together.ItemId);
+        Assert.False(together.CanOpen);
+        await collection.AppearAsync();
+        Assert.Equal(B.Id(10), together.ItemId);
+        await Wait.Until(() => server.Sent("GET", "/watch-together").Count == 1);
+        Assert.Contains($"itemId={B.Id(10)}", server.Sent("GET", "/watch-together")[0].Query);
+
+        server.Json("GET", $"/profiles/{{id}}/collections/{B.Id(600)}/progress", progress);
+        await collection.ReloadAsync();
+        Assert.Equal(B.Id(11), together.ItemId);
+        await Wait.Until(() => server.Sent("GET", "/watch-together").Count == 2);
+        Assert.Contains($"itemId={B.Id(11)}", server.Sent("GET", "/watch-together")[1].Query);
+
+        // Gone with the page: a later change of the collection's place moves it no more.
+        together.Dispose();
+        server.Json("GET", $"/profiles/{{id}}/collections/{B.Id(600)}/progress", progress.Replace("\"next\"", "\"complete\""));
+        await collection.ReloadAsync();
+        Assert.Equal(B.Id(10), collection.PlayItemId);
+        Assert.Equal(B.Id(11), together.ItemId);
+    }
+
+    [Fact]
     public async Task OneThatIsGoneIsNoLongerShown()
     {
         var server = new FakeServer().Json("GET", "/watch-together", Page(Lobby(1)))

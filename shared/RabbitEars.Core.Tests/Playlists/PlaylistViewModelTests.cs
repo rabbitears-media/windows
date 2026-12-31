@@ -35,6 +35,7 @@ public class PlaylistViewModelTests
         Assert.Equal(("Alien", "1h 40m", "/api/v2/artwork/poster/1"), (first.Title, first.Detail, first.Artwork));
         Assert.Equal(new ItemRoute(P(1)), first.Route);
         Assert.False(vm.HasProgress);
+        Assert.Equal(P(1), vm.PlayItemId);
 
         await vm.PlayCommand.ExecuteAsync(null);
         var play = Played(trail);
@@ -72,6 +73,7 @@ public class PlaylistViewModelTests
         Assert.Equal(("Resume", "2 of 3 · Brazil", true), (vm.PlayLabel, vm.PlaySpan, vm.HasProgress));
         Assert.Equal([false, true, false], vm.Entries.Select(r => r.IsCurrent));
         Assert.Contains(server.Sent("GET", $"{Base}/{{id}}/play-order"), s => s.Query.Contains("offset=1") && s.Query.Contains("limit=1"));
+        Assert.Equal(P(2), vm.PlayItemId);
 
         await vm.PlayCommand.ExecuteAsync(null);
         var play = Played(trail);
@@ -442,6 +444,7 @@ public class PlaylistViewModelTests
         vm.MusicPlayRequested += played.Add;
         await vm.AppearAsync();
         Assert.Equal(("Play", null, true), (vm.PlayLabel, vm.PlaySpan, vm.CanPlay));
+        Assert.Null(vm.PlayItemId);
         Assert.Empty(server.Sent("GET", $"{Base}/{{id}}/progress"));
         Assert.Equal(("Song 1", "Ann · Hits"), (vm.Entries[0].Title, vm.Entries[0].Detail));
 
@@ -491,7 +494,10 @@ public class PlaylistViewModelTests
         await vm.AppearAsync();
         Assert.Null(vm.Adds);
         var (full, _, _, _) = Open(entries: [collection, Entry(2, "Brazil")]);
+        var changed = new List<string?>();
+        full.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         await full.AppearAsync();
         Assert.Equal(new AddTarget(PlaylistKind.Movies, PlaylistId: P(7)), full.Adds);
+        Assert.Contains(nameof(PlaylistViewModel.Adds), changed);
     }
 }

@@ -17,4 +17,8 @@ public sealed partial class ArtistPage : ScreenPage
     private void PlaySong(object sender, ItemClickEventArgs e) => ViewModel.PlaySongCommand.Execute(e.ClickedItem);
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
+
+    private void AddToPlaylist(object sender, RoutedEventArgs e) => AddMenu.AddToPlaylist(this, ViewModel.Adds);
+
+    private void AddToStation(object sender, RoutedEventArgs e) => AddMenu.AddToStation(this, ViewModel.Adds);
 }

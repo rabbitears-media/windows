@@ -83,6 +83,7 @@ public class OtherScreensTests
         Assert.Equal("2 of 3 · Two", collection.PlayLine);
         Assert.Equal(B.Id(11).ToString(), collection.CurrentKey);
         Assert.True(collection.HasProgress);
+        Assert.Equal(B.Id(11), collection.PlayItemId);
         collection.PlayCommand.Execute(null);
         var request = Assert.IsType<PlayerRoute>(routes[^1]).Request;
         Assert.Equal((B.Id(11), (Guid?)B.Id(600), (Guid?)B.Id(5)), (request.ItemId, request.CollectionId, request.EditionId));
@@ -99,6 +100,7 @@ public class OtherScreensTests
         Assert.Equal("", collection.PlayLine);
         Assert.Null(collection.CurrentKey);
         Assert.False(collection.HasProgress);
+        Assert.Equal(B.Id(10), collection.PlayItemId);
         collection.PlayCommand.Execute(null);
         Assert.Equal(B.Id(10), Assert.IsType<PlayerRoute>(routes[^1]).Request.ItemId);
     }

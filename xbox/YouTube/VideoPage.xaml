@@ -164,6 +164,21 @@
                                 Content="{x:Bind ViewModel.WatchLabel, Mode=OneWay}"
                                 Style="{StaticResource TvButton}" />
                         </StackPanel>
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Spacing="16"
+                            Visibility="{x:Bind ui:Show.Unless(Together.InLobby), Mode=OneWay}">
+                            <Button
+                                Click="OnAddToPlaylist"
+                                Content="Add to playlist"
+                                Style="{StaticResource TvButton}"
+                                Visibility="{x:Bind ui:AddMenu.Offers(ViewModel.Adds)}" />
+                            <Button
+                                Click="OnAddToStation"
+                                Content="Add to station"
+                                Style="{StaticResource TvButton}"
+                                Visibility="{x:Bind ui:AddMenu.Offers(ViewModel.Adds)}" />
+                        </StackPanel>
                         <!-- Watch Together: open a lobby, Join the open one, or the in-sync pill and Leave. -->
                         <StackPanel
                             Orientation="Horizontal"

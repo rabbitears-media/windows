@@ -56,4 +56,8 @@ public sealed partial class VideoPage : ScreenPage
     }
 
     private void OnRetry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
+
+    private void OnAddToPlaylist(object sender, RoutedEventArgs e) => AddMenu.AddToPlaylist(this, ViewModel.Adds);
+
+    private void OnAddToStation(object sender, RoutedEventArgs e) => AddMenu.AddToStation(this, ViewModel.Adds);
 }

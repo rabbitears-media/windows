@@ -4,7 +4,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="using:RabbitEars.Ui"
-    xmlns:local="using:RabbitEars.Desktop">
+    xmlns:local="using:RabbitEars.Desktop"
+    xmlns:together="using:RabbitEars.Core.Together">
     <Grid>
         <GridView
             Padding="32,0,32,32"
@@ -63,6 +64,73 @@
                                 Foreground="{StaticResource GoldBrush}"
                                 Text="{x:Bind ViewModel.PlayLine, Mode=OneWay}"
                                 Visibility="{x:Bind ui:Show.Text(ViewModel.PlayLine), Mode=OneWay}" />
+
+                            <!-- Watch Together: who is in the lobby while nobody has pressed play. -->
+                            <Border
+                                MaxWidth="560"
+                                Margin="0,8,0,0"
+                                Padding="14"
+                                HorizontalAlignment="Left"
+                                Background="{StaticResource RaisedBrush}"
+                                BorderBrush="{StaticResource GoldBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Visibility="{x:Bind Together.InLobby, Mode=OneWay}">
+                                <StackPanel Spacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE716;" />
+                                        <TextBlock FontWeight="Bold" Text="{x:Bind Together.LobbyHeading, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <ItemsControl ItemsSource="{x:Bind Together.Members}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="together:MemberRow">
+                                                <Border
+                                                    Height="26"
+                                                    Padding="3,0,12,0"
+                                                    Background="#1AFFFFFF"
+                                                    CornerRadius="13">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <Grid
+                                                            Width="20"
+                                                            Height="20"
+                                                            VerticalAlignment="Center"
+                                                            Background="{x:Bind local:SessionLook.Fill(Color)}"
+                                                            CornerRadius="10">
+                                                            <TextBlock
+                                                                HorizontalAlignment="Center"
+                                                                VerticalAlignment="Center"
+                                                                FontSize="10"
+                                                                FontWeight="SemiBold"
+                                                                Foreground="White"
+                                                                Text="{x:Bind Initial}" />
+                                                            <Image ui:Art.Url="{x:Bind AvatarUrl}" Stretch="UniformToFill" />
+                                                        </Grid>
+                                                        <TextBlock
+                                                            VerticalAlignment="Center"
+                                                            FontSize="13"
+                                                            FontWeight="SemiBold"
+                                                            Text="{x:Bind Name}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{StaticResource SubtleTextBrush}"
+                                        Text="The lobby will stay open until someone presses play."
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
                             <StackPanel
                                 Margin="0,8,0,0"
                                 Orientation="Horizontal"
@@ -70,13 +138,27 @@
                                 <Button
                                     Command="{x:Bind ViewModel.PlayCommand}"
                                     IsEnabled="{x:Bind ViewModel.CanPlay, Mode=OneWay}"
-                                    Style="{StaticResource AccentButtonStyle}">
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Visibility="{x:Bind ui:Show.Unless(Together.InSync), Mode=OneWay}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <FontIcon
                                             FontFamily="{StaticResource IconFont}"
                                             FontSize="14"
                                             Glyph="&#xE768;" />
                                         <TextBlock Text="{x:Bind ViewModel.PlayLabel, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Button>
+                                <!-- In a Watch Together, Play plays for every member. -->
+                                <Button
+                                    Command="{x:Bind Together.PlayTogetherCommand}"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Visibility="{x:Bind Together.InSync, Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE768;" />
+                                        <TextBlock Text="Play Together" />
                                     </StackPanel>
                                 </Button>
                                 <Button Command="{x:Bind ViewModel.ShuffleCommand}">
@@ -90,14 +172,75 @@
                                 </Button>
                                 <Button Command="{x:Bind ViewModel.ToggleWatchedCommand}" Content="{x:Bind ViewModel.WatchedLabel, Mode=OneWay}" />
                                 <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
+                                <Button AutomationProperties.Name="More actions" Visibility="{x:Bind local:ListLook.More(Together.CanOpen), Mode=OneWay}">
+                                    <FontIcon
+                                        FontFamily="{StaticResource IconFont}"
+                                        FontSize="14"
+                                        Glyph="&#xE712;" />
+                                    <Button.Flyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem
+                                                Command="{x:Bind Together.OpenCommand}"
+                                                Text="Watch Together"
+                                                Visibility="{x:Bind Together.CanOpen, Mode=OneWay}" />
+                                            <MenuFlyoutItem
+                                                Click="AddToPlaylist"
+                                                Text="Add to playlist"
+                                                Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
+                                            <MenuFlyoutItem
+                                                Click="AddToStation"
+                                                Text="Add to station"
+                                                Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
+
+                                <!-- Watch Together: Leave in the lobby, the in-sync chip once it plays, or Join. -->
                                 <Button
-                                    Click="AddToPlaylist"
-                                    Content="Add to playlist"
-                                    Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
+                                    Command="{x:Bind Together.LeaveCommand}"
+                                    Content="Leave"
+                                    Visibility="{x:Bind Together.InLobby, Mode=OneWay}" />
+                                <Border
+                                    Height="32"
+                                    Padding="14,0,6,0"
+                                    VerticalAlignment="Center"
+                                    Background="#2930D158"
+                                    CornerRadius="8"
+                                    Visibility="{x:Bind ui:TogetherLook.TextUnless(Together.SyncLabel, Together.InLobby), Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            VerticalAlignment="Center"
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="13"
+                                            Foreground="#FF30D158"
+                                            Glyph="&#xE716;" />
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Foreground="#FF30D158"
+                                            Text="{x:Bind Together.SyncLabel, Mode=OneWay}" />
+                                        <Button
+                                            Padding="8,2"
+                                            VerticalAlignment="Center"
+                                            Command="{x:Bind Together.LeaveCommand}"
+                                            Content="Leave"
+                                            FontSize="11" />
+                                    </StackPanel>
+                                </Border>
                                 <Button
-                                    Click="AddToStation"
-                                    Content="Add to station"
-                                    Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
+                                    BorderBrush="{StaticResource GoldBrush}"
+                                    Command="{x:Bind Together.JoinCommand}"
+                                    Foreground="{StaticResource GoldBrush}"
+                                    Visibility="{x:Bind ui:Show.Text(Together.JoinLabel), Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE716;" />
+                                        <TextBlock Text="{x:Bind Together.JoinLabel, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <StackPanel
                                 Orientation="Horizontal"
@@ -112,6 +255,11 @@
                                 Text="{x:Bind ViewModel.Notice, Mode=OneWay}"
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind ui:Show.Text(ViewModel.Notice), Mode=OneWay}" />
+                            <TextBlock
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind Together.Error, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ui:Show.Text(Together.Error), Mode=OneWay}" />
                         </StackPanel>
                     </Grid>
                 </Grid>

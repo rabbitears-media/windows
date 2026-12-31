@@ -19,4 +19,8 @@ public sealed partial class AlbumPage : ScreenPage
     private void OnSong(object sender, ItemClickEventArgs e) => ViewModel.PlaySongCommand.Execute(e.ClickedItem);
 
     private void OnRetry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
+
+    private void OnAddToPlaylist(object sender, RoutedEventArgs e) => AddMenu.AddToPlaylist(this, ViewModel.Adds);
+
+    private void OnAddToStation(object sender, RoutedEventArgs e) => AddMenu.AddToStation(this, ViewModel.Adds);
 }

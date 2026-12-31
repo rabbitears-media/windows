@@ -61,6 +61,16 @@
                                     <TextBlock Text="Shuffle" />
                                 </StackPanel>
                             </Button>
+                            <Button
+                                Click="OnAddToPlaylist"
+                                Content="Add to playlist"
+                                Style="{StaticResource TvButton}"
+                                Visibility="{x:Bind ui:AddMenu.Offers(ViewModel.Adds)}" />
+                            <Button
+                                Click="OnAddToStation"
+                                Content="Add to station"
+                                Style="{StaticResource TvButton}"
+                                Visibility="{x:Bind ui:AddMenu.Offers(ViewModel.Adds)}" />
                         </StackPanel>
                     </StackPanel>
                 </Grid>

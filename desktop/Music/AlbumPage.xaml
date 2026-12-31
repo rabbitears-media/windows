@@ -105,6 +105,18 @@
                                 Content="Play"
                                 Style="{StaticResource AccentButtonStyle}" />
                             <Button Command="{x:Bind ViewModel.ShuffleCommand}" Content="Shuffle" />
+                            <Button AutomationProperties.Name="More actions" Visibility="{x:Bind ui:AddMenu.IsAdult}">
+                                <FontIcon
+                                    FontFamily="{StaticResource IconFont}"
+                                    FontSize="14"
+                                    Glyph="&#xE712;" />
+                                <Button.Flyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem Click="AddToPlaylist" Text="Add to playlist" />
+                                        <MenuFlyoutItem Click="AddToStation" Text="Add to station" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
                         </StackPanel>
                         <TextBlock
                             MaxWidth="720"

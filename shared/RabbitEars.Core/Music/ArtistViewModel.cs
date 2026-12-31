@@ -24,9 +24,13 @@ public sealed partial class ArtistViewModel : ScreenViewModel
         this.signedIn = signedIn;
         this.player = player;
         id = route.ArtistId;
+        Adds = AddTarget.ByRoute(route)!;
         FollowLive(signedIn.Live, EventKind.Library, e => e.LibraryId is null || e.LibraryId == libraryId);
         Follow(player.OnSongChanged(() => MusicCards.MarkPlaying(Popular, player.PlayingSongId)));
     }
+
+    /// <summary>What Add to playlist and Add to station add: the artist.</summary>
+    public AddTarget Adds { get; }
 
     [ObservableProperty]
     public partial string Name { get; private set; } = "";

@@ -17,6 +17,14 @@ public static class PlaylistLook
 
     public static Visibility Several(int count) => Show.If(count > 1);
 
+    public static Visibility Both(bool first, bool second) => Show.If(first && second);
+
+    /// <summary>A playlist's More shows while it has a row: Watch Together, the adds, or its owner's.</summary>
+    public static Visibility More(bool canOpen, AddTarget? adds, bool manage) => Show.If(canOpen || manage || (AddMenu.IsAdult && adds is not null));
+
+    /// <summary>The owner's rows follow a divider when rows show above them.</summary>
+    public static Visibility OwnerBreak(bool canOpen, AddTarget? adds, bool manage) => Show.If(manage && (canOpen || (AddMenu.IsAdult && adds is not null)));
+
     public static double TileWidth(CardShape shape) => shape == CardShape.Landscape ? 260 : 150;
 
     public static double ArtHeight(CardShape shape) => shape switch
