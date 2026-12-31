@@ -167,6 +167,9 @@ public sealed partial class MainWindow : Window
         var core = WebView.CoreWebView2;
 
         core.Settings.IsStatusBarEnabled = false;
+        // Ctrl+wheel zoom relayouts the page with no Ctrl+0 to undo it while browser keys are off. Windows'
+        // text size, which the WebView2 control renders the page by, and pinch zoom still enlarge it.
+        core.Settings.IsZoomControlEnabled = false;
 #if !DEBUG
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreDefaultContextMenusEnabled = false;
