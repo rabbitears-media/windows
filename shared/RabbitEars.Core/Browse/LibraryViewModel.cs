@@ -68,6 +68,9 @@ public sealed partial class LibraryViewModel : PagedViewModel
     /// <summary>Whether the Unwatched filter and the Last watched sort are offered: the server lists watch-state-filters.</summary>
     public bool OffersUnwatched { get; }
 
+    /// <summary>Whether a view of the movie collections is offered: collections group movies, not shows.</summary>
+    public bool OffersCollections => !tv;
+
     /// <summary>Whether the For pick is offered: the active profile is an adult.</summary>
     public bool OffersAudience { get; }
 

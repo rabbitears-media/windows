@@ -18,6 +18,7 @@
                 SelectionMode="Single"
                 IsItemClickEnabled="True"
                 ItemClick="OnTabClick"
+                Loaded="OnTabsLoaded"
                 ScrollViewer.HorizontalScrollMode="Disabled">
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate>

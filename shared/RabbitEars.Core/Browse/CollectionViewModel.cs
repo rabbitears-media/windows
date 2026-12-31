@@ -28,6 +28,9 @@ public sealed partial class CollectionViewModel : PagedViewModel
         Follow(signedIn.Live.On(EventKind.Progress, _ => Changed()));
     }
 
+    /// <summary>The collection's id, as Add to playlist takes it.</summary>
+    public Guid CollectionId => collectionId;
+
     [ObservableProperty]
     public partial string Name { get; private set; } = "";
 

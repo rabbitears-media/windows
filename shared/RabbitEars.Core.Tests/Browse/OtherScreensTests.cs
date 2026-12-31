@@ -74,6 +74,7 @@ public class OtherScreensTests
         var (_, collection, routes) = Saga(Progress("resuming"), B.State(11, positionMs: 600_000, edition: 5));
         await collection.AppearAsync();
 
+        Assert.Equal(B.Id(600), collection.CollectionId);
         Assert.Equal("Saga", collection.Name);
         Assert.Equal("3 movies · 2 unwatched", collection.Line);
         Assert.Equal(["One", "Two", "Three"], collection.Items.Select(c => c.Title));
