@@ -30,6 +30,7 @@ import { subtitleLabel } from "../../shared/app/detail";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
 import { usePosition } from "../../shared/player/position";
 import { closeWithWindow } from "../../shared/platform/host";
+import { serverImage } from "../../shared/ui/image";
 import { useModel } from "../../shared/ui/model-context";
 import { controllerOptions, useAutoplay, useCountdown, useRolling } from "../../shared/ui/player";
 import { useReady } from "../../shared/ui/ready";
@@ -203,18 +204,40 @@ export function PlayerPage({ params }: { params: Params }) {
 
   const title = c.title;
   const hasNext = c.hasNext;
+  const poster = c.poster;
+  // The system fetches the artwork itself, which the shell's image filter may not see to give the
+  // token, so the poster is read with the token here and handed over as an object URL.
+  const [art, setArt] = useState<{ poster: string; src: string }>();
+  useEffect(() => {
+    const url = model.url(poster);
+    if (!url || !poster) return;
+    let live = true;
+    serverImage(url, model.fetch, model.bearer)
+      .then((src) => live && setArt({ poster, src }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [model, poster]);
+  const artwork = art && art.poster === poster ? art.src : undefined;
   useEffect(() => {
     const session = navigator.mediaSession;
     if (!session || !title) return;
-    return wireMediaSession(session, title, c.line, {
-      play: () => c.paused && c.togglePlay(),
-      pause: () => !c.paused && c.togglePlay(),
-      back: () => skip(-behind),
-      forward: () => skip(ahead),
-      seekTo: (ms) => c.seek(ms, c.paused),
-      ...(hasNext && { next: () => void c.skipToNext() }),
-    });
-  }, [c, title, skip, behind, ahead, hasNext]);
+    return wireMediaSession(
+      session,
+      title,
+      c.line,
+      {
+        play: () => c.paused && c.togglePlay(),
+        pause: () => !c.paused && c.togglePlay(),
+        back: () => skip(-behind),
+        forward: () => skip(ahead),
+        seekTo: (ms) => c.seek(ms, c.paused),
+        ...(hasNext && { next: () => void c.skipToNext() }),
+      },
+      artwork,
+    );
+  }, [c, title, skip, behind, ahead, hasNext, artwork]);
   // The system runs the clock on from the rate, so only the moments that move it are reported.
   useEffect(() => {
     const session = navigator.mediaSession;

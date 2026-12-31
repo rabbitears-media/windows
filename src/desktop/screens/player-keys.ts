@@ -51,18 +51,23 @@ export interface MediaHandlers {
 }
 
 /**
- * Names the title on the system's media controls and routes their keys. Next
- * track plays the title that follows; with none, and for previous track, they
- * skip as forward and back. Returns the undoing of it.
+ * Names the title, with its artwork, on the system's media controls and routes
+ * their keys. Next track plays the title that follows; with none, and for
+ * previous track, they skip as forward and back. Returns the undoing of it.
  */
 export function wireMediaSession(
   session: MediaSession,
   title: string,
   line: string,
   h: MediaHandlers,
+  artwork?: string,
 ): () => void {
   if (typeof MediaMetadata !== "undefined")
-    session.metadata = new MediaMetadata({ title, ...(line && { artist: line }) });
+    session.metadata = new MediaMetadata({
+      title,
+      ...(line && { artist: line }),
+      ...(artwork && { artwork: [{ src: artwork }] }),
+    });
   const actions: [MediaSessionAction, MediaSessionActionHandler][] = [
     ["play", () => h.play()],
     ["pause", () => h.pause()],

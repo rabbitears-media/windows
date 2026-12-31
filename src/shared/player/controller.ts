@@ -101,6 +101,8 @@ export class PlayerController {
   title = "";
   /** An episode's code and name under the title. */
   line = "";
+  /** The image path of the item's own poster, as the server gives it. */
+  poster: string | undefined;
   /** The video played to its end with nothing to follow: the screen closes. */
   ended = false;
   /**
@@ -335,6 +337,7 @@ export class PlayerController {
     this.stream = undefined;
     this.title = "";
     this.line = "";
+    this.poster = undefined;
     this.runtimeMs = undefined;
     this.subtitleTracks = [];
     this.skips = undefined;
@@ -456,6 +459,7 @@ export class PlayerController {
       const edition = item.editions?.find((e) => (editionId ? e.id === editionId : e.isDefault));
       const minutes = item.metadata?.runtimeMinutes;
       this.showId = item.showId;
+      this.poster = item.posterUrl;
       this.runtimeMs = edition?.runtimeMs ?? (minutes ? minutes * 60_000 : undefined);
       if (item.kind === "episode") {
         this.title = item.showTitle ?? itemTitle(item);

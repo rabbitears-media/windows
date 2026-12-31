@@ -456,6 +456,51 @@ describe("PlayerPage", () => {
     expect(handlers.get("play")).toBeNull();
   });
 
+  it("shows the title's poster on Windows' media controls, read with the device's token", async () => {
+    vi.stubGlobal(
+      "MediaMetadata",
+      class {
+        constructor(public init: MediaMetadataInit) {}
+      },
+    );
+    const session = {
+      metadata: null as unknown,
+      playbackState: "none",
+      setActionHandler: () => {},
+      setPositionState: vi.fn(),
+    };
+    Object.defineProperty(navigator, "mediaSession", { value: session, configurable: true });
+    const createObjectURL = URL.createObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:poster");
+    try {
+      const { model } = world(
+        { id: ITEM },
+        {
+          [`GET /items/${ITEM}`]: () =>
+            json({
+              id: ITEM,
+              kind: "movie",
+              parsedTitle: "Sprite Fright",
+              posterUrl: "/api/v2/items/p/image",
+            }),
+        },
+      );
+      Object.assign(model, { url: (p?: string) => p && BASE + p, bearer: "device-token" });
+      await flush();
+      expect((session.metadata as { init: MediaMetadataInit }).init).toEqual({
+        title: "Sprite Fright",
+        artwork: [{ src: "blob:poster" }],
+      });
+      const read = vi
+        .mocked(model.fetch)
+        .mock.calls.map(([r]) => r)
+        .find((r) => r.url === `${BASE}/api/v2/items/p/image`);
+      expect(read?.headers.get("Authorization")).toBe("Bearer device-token");
+    } finally {
+      URL.createObjectURL = createObjectURL;
+    }
+  });
+
   it("gives Windows' media controls the position and length, takes their scrub, and clears them", async () => {
     const handlers = new Map<string, ((d?: { seekTime?: number }) => void) | null>();
     const session = {
