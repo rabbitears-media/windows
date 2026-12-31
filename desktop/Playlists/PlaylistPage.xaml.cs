@@ -37,11 +37,21 @@ public sealed partial class PlaylistPage : ScreenPage
         if ((sender as FrameworkElement)?.Tag is EntryRow row) ViewModel.RemoveEntryCommand.Execute(row);
     }
 
-    // The menu's items past Open (its separator and Remove) are for those who may edit the entries.
+    private void AddToPlaylist(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is EntryRow { Add: { } target }) AddMenu.AddToPlaylist(this, target);
+    }
+
+    private void AddToStation(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is EntryRow { Add: { } target }) AddMenu.AddToStation(this, target);
+    }
+
+    // The menu's items past the adds (its separator and Remove) are for those who may edit the entries.
     private void EntryMenuOpening(object sender, object e)
     {
         if (sender is not MenuFlyout menu) return;
-        foreach (var item in menu.Items.Skip(2)) item.Visibility = Show.If(ViewModel.CanEditEntries);
+        foreach (var item in menu.Items.Skip(4)) item.Visibility = Show.If(ViewModel.CanEditEntries);
     }
 
     // The list has moved the dragged row within Entries itself: its place there is the entry's new place.

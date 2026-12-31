@@ -26,6 +26,16 @@
                             Click="OpenEntryMenu"
                             Tag="{x:Bind}"
                             Text="Open" />
+                        <MenuFlyoutItem
+                            Click="AddToPlaylist"
+                            Tag="{x:Bind}"
+                            Text="Add to playlist"
+                            Visibility="{x:Bind ui:AddMenu.IsAdult}" />
+                        <MenuFlyoutItem
+                            Click="AddToStation"
+                            Tag="{x:Bind}"
+                            Text="Add to station"
+                            Visibility="{x:Bind ui:AddMenu.IsAdult}" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem
                             Click="RemoveEntry"
