@@ -16,9 +16,9 @@ import {
 import { useChanges } from "../../shared/ui/shown";
 import { Field, FocusGroup } from "../focus";
 import { Icon } from "../icon";
-import { useModel } from "../model-context";
+import { useModel } from "../../shared/ui/model-context";
 import type { Params } from "../nav";
-import { useReady } from "../ready";
+import { useReady } from "../../shared/ui/ready";
 import { PlayKeyScope, Tile, useOpen, usePlay } from "../tiles";
 import "../browse.css";
 

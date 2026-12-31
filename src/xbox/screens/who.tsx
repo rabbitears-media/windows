@@ -6,9 +6,9 @@ import { useState, useSyncExternalStore } from "react";
 import { pinError, type Profile } from "../../shared/app/model";
 import { ImageOr } from "../../shared/ui/image";
 import { Button, FocusGroup, useFocusRef } from "../focus";
-import { useModel } from "../model-context";
+import { useModel } from "../../shared/ui/model-context";
 import { useCommand } from "../nav";
-import { useReady } from "../ready";
+import { useReady } from "../../shared/ui/ready";
 import { Brand } from "./page";
 
 /** The server's name; absent until its Health answers, and when the server has none. */

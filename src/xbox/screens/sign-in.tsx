@@ -6,9 +6,9 @@ import type { Found } from "../../shared/app/server";
 import { DEVICE_MODEL } from "../../shared/platform/host";
 import { serverImage } from "../../shared/ui/image";
 import { Button, Field, FocusGroup } from "../focus";
-import { useModel } from "../model-context";
+import { useModel } from "../../shared/ui/model-context";
 import { useCommand } from "../nav";
-import { useReady } from "../ready";
+import { useReady } from "../../shared/ui/ready";
 import { Brand, Page } from "./page";
 
 // The link runs here, not in LinkView, so a look at the password sign-in keeps its code: a device

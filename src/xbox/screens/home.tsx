@@ -19,9 +19,9 @@ import {
 } from "../../shared/app/home";
 import { useChanges } from "../../shared/ui/shown";
 import { Button, FocusGroup } from "../focus";
-import { useModel } from "../model-context";
+import { useModel } from "../../shared/ui/model-context";
 import type { Params } from "../nav";
-import { useReady } from "../ready";
+import { useReady } from "../../shared/ui/ready";
 import {
   Art,
   Bar,

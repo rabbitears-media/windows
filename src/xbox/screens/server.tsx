@@ -2,9 +2,9 @@ import { useState } from "react";
 import { mismatchDetail, mismatchTitle } from "../../shared/app/mismatch";
 import { findServer } from "../../shared/app/server";
 import { Button, Field, FocusGroup } from "../focus";
-import { useModel } from "../model-context";
+import { useModel } from "../../shared/ui/model-context";
 import { useCommand } from "../nav";
-import { useReady } from "../ready";
+import { useReady } from "../../shared/ui/ready";
 import { Page } from "./page";
 
 export function ServerScreen() {

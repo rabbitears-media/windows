@@ -24,7 +24,7 @@ import { PageBoundary } from "../shared/ui/page-boundary";
 import { ShownContext } from "../shared/ui/shown";
 import { Button, FocusGroup, useFocusRef } from "./focus";
 import { Icon } from "./icon";
-import { useModel } from "./model-context";
+import { useModel } from "../shared/ui/model-context";
 import { NavProvider, useCommand, type Nav, type Params } from "./nav";
 import { ROUTES, TABS, type Tab } from "./routes";
 import { Face } from "./screens/who";

@@ -5,7 +5,7 @@ import { appReporter } from "../shared/platform/report";
 import { localStore } from "../shared/platform/storage";
 import { App } from "./app";
 import { startFocus } from "./focus";
-import { ModelProvider } from "./model-context";
+import { ModelProvider } from "../shared/ui/model-context";
 import "./theme.css";
 
 // The shell keeps its keep-awake across a reload of the page, as after a crash during playback.

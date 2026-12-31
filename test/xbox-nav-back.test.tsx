@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AppModel } from "../src/shared/app/model";
 import type { WebView } from "../src/shared/platform/host";
 import { startFocus } from "../src/xbox/focus";
-import { ModelProvider } from "../src/xbox/model-context";
+import { ModelProvider } from "../src/shared/ui/model-context";
 import { NavProvider, useCommands } from "../src/xbox/nav";
 import { ServerScreen } from "../src/xbox/screens/server";
 

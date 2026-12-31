@@ -19,9 +19,9 @@ import { keepAwake } from "../../shared/platform/host";
 import { controllerOptions, useAutoplay, useCountdown, useRolling } from "../../shared/ui/player";
 import { Button, FocusGroup } from "../focus";
 import { Icon } from "../icon";
-import { useModel } from "../model-context";
+import { useModel } from "../../shared/ui/model-context";
 import { useCommand, useNav, type Params } from "../nav";
-import { useReady } from "../ready";
+import { useReady } from "../../shared/ui/ready";
 import "../player.css";
 
 /** The controls fade this long after the last press while playing. */

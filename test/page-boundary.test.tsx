@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Shell as DesktopShell } from "../src/desktop/shell";
 import { useModel } from "../src/shared/ui/model-context";
 import { startFocus } from "../src/xbox/focus";
-import { ModelProvider } from "../src/xbox/model-context";
+import { ModelProvider } from "../src/shared/ui/model-context";
 import { dispatch } from "../src/xbox/nav";
 import { Shell as XboxShell } from "../src/xbox/shell";
 import { browsing, page } from "./support";

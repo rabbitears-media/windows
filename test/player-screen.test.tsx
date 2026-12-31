@@ -4,7 +4,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppModel } from "../src/shared/app/model";
 import { startFocus } from "../src/xbox/focus";
-import { ModelProvider } from "../src/xbox/model-context";
+import { ModelProvider } from "../src/shared/ui/model-context";
 import { NavProvider, dispatch, useCommand, type Nav } from "../src/xbox/nav";
 import { PlayerScreen } from "../src/xbox/screens/player";
 

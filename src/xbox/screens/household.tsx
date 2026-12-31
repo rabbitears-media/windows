@@ -1,9 +1,9 @@
 import type { Schemas } from "@rabbit-ears/core";
 import { useState } from "react";
 import { Button, FocusGroup } from "../focus";
-import { useModel } from "../model-context";
+import { useModel } from "../../shared/ui/model-context";
 import { useCommand } from "../nav";
-import { useReady } from "../ready";
+import { useReady } from "../../shared/ui/ready";
 import { Page } from "./page";
 
 /** An adult in several households: which one this Xbox joins. */

@@ -7,7 +7,7 @@ import { render } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
 import { AppModel } from "../src/shared/app/model";
 import { startFocus } from "../src/xbox/focus";
-import { ModelProvider } from "../src/xbox/model-context";
+import { ModelProvider } from "../src/shared/ui/model-context";
 import { NavProvider, type Nav, type Params } from "../src/xbox/nav";
 
 export const PROFILE = "0190a000-0000-7000-8000-00000000000a";

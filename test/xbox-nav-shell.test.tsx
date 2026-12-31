@@ -2,7 +2,7 @@ import { getCurrentFocusKey, setFocus } from "@noriginmedia/norigin-spatial-navi
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startFocus } from "../src/xbox/focus";
-import { ModelProvider } from "../src/xbox/model-context";
+import { ModelProvider } from "../src/shared/ui/model-context";
 import { dispatch } from "../src/xbox/nav";
 import { Shell } from "../src/xbox/shell";
 import { browsing, page } from "./support";

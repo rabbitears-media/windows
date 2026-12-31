@@ -61,9 +61,9 @@ import { Button, FocusGroup, useFocusRef } from "../focus";
 import { Icon, WatchMark } from "../icon";
 import { useMarkWatched } from "../../shared/ui/mark-watched";
 import { usePlayability } from "../../shared/ui/playability";
-import { useModel } from "../model-context";
+import { useModel } from "../../shared/ui/model-context";
 import { useNav, type Params } from "../nav";
-import { useReady } from "../ready";
+import { useReady } from "../../shared/ui/ready";
 import { Art, Bar, PlayKeyScope, Tile, WatchDot, useOpen, usePlay, usePlayKey } from "../tiles";
 import "../browse.css";
 

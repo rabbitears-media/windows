@@ -1,6 +1,6 @@
 // The app from launch: onboarding by the model's phase, then the shell.
 import { useEffect } from "react";
-import { useModel } from "./model-context";
+import { useModel } from "../shared/ui/model-context";
 import { useCommands } from "./nav";
 import { SignInScreen } from "./screens/sign-in";
 import { HouseholdScreen } from "./screens/household";
