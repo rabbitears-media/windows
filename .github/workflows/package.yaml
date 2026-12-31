@@ -36,6 +36,13 @@ jobs:
       - if: github.ref_type == 'tag' && env.WINDOWS_SIGNING_PFX_BASE64 == ''
         run: echo "::warning::WINDOWS_SIGNING_PFX_BASE64 is not set, so the sideload packages are signed with a throwaway certificate"
       - run: pwsh -NoProfile -File ${{ matrix.app }}/package.ps1 -Mode SideloadOnly
+      # The XAML compiler's generated code, which a build error may point into and macOS cannot produce.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.app }}-generated
+          path: ${{ matrix.app }}/obj/**/*.g.cs
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.app }}-sideload
