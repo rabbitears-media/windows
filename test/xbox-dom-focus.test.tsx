@@ -4,10 +4,11 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppModel } from "../src/shared/app/model";
 import type { Found } from "../src/shared/app/server";
+import { HouseholdScreen } from "../src/xbox/screens/household";
 import { ServerScreen } from "../src/xbox/screens/server";
 import { SignInScreen } from "../src/xbox/screens/sign-in";
 import { WhoScreen } from "../src/xbox/screens/who";
-import { fakeServer, renderScreen } from "./support";
+import { fakeServer, json, renderScreen, type Answer } from "./support";
 
 const FOUND = {
   base: "http://s",
@@ -28,7 +29,7 @@ async function press(keyCode: number) {
   await act(() => new Promise((r) => setTimeout(r, 30)));
 }
 
-function app() {
+function app(routes: Record<string, Answer> = {}) {
   const server = fakeServer({
     "POST /device-links": {
       id: "l1",
@@ -37,6 +38,7 @@ function app() {
       expiresAt: new Date(Date.now() + 600_000).toISOString(),
       pollToken: "t1",
     },
+    ...routes,
   });
   return new AppModel({
     storage: { get: () => undefined, set: () => {} },
@@ -47,8 +49,8 @@ function app() {
   });
 }
 
-async function who(profiles = [AVERY, BLAKE]) {
-  const model = app();
+async function who(profiles = [AVERY, BLAKE], routes: Record<string, Answer> = {}) {
+  const model = app(routes);
   await model.signedIn(FOUND, {
     token: "t",
     me: { profiles, account: { name: "Avery" } },
@@ -135,5 +137,68 @@ describe("a live region", () => {
   it("announces the link code", async () => {
     renderScreen(app(), <SignInScreen found={FOUND} />);
     expect(await screen.findByRole("status", { name: "Code 7KQ4MNP2" })).toBeTruthy();
+  });
+
+  it("announces a server check that finds no server", async () => {
+    renderScreen(app(), <ServerScreen />);
+    const input = screen.getByRole("textbox", { name: "Server address" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(input, { target: { value: "nowhere.lan" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "No Rabbit Ears server answered at nowhere.lan.",
+    );
+  });
+
+  it("announces a refused password", async () => {
+    renderScreen(
+      app({ "POST /auth/sign-in": () => json({ code: "unauthorized", message: "no" }, 401) }),
+      <SignInScreen found={FOUND} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with a password instead" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Email" }), {
+      target: { value: "avery@example.com" },
+    });
+    const secret = screen.getByPlaceholderText("Password");
+    fireEvent.change(secret, { target: { value: "secret" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.keyDown(secret, { key: "Enter" });
+    expect((await screen.findByRole("alert")).textContent).toBe("Email or password is wrong.");
+  });
+
+  it("announces a refused household", async () => {
+    const households = [
+      { id: "h1", name: "The Den" },
+      { id: "h2", name: "Away" },
+    ];
+    const model = app({
+      "PUT /me/household": () => json({ code: "internal", message: "The server broke." }, 500),
+    });
+    await model.signedIn(FOUND, { token: "t", me: { profiles: [] }, households } as never);
+    renderScreen(model, <HouseholdScreen households={households} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Away · Visiting" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("The server broke.");
+  });
+
+  it("announces a wrong PIN, and not the hint it replaces", async () => {
+    await who([AVERY], {
+      [`POST /profiles/${AVERY.id}/unlock`]: () => json({ code: "forbidden", message: "no" }, 403),
+    });
+    fireEvent.click(screen.getByTestId("profile-Avery"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    screen.getByText("Forgot it? An adult in your household can reset it.");
+    for (const k of ["1", "2", "3", "4"]) fireEvent.click(screen.getByRole("button", { name: k }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Wrong PIN.");
+    expect(screen.queryByText(/Forgot it/)).toBeNull();
+  });
+
+  it("announces a profile without a PIN that cannot be chosen", async () => {
+    await who([BLAKE], {
+      [`POST /profiles/${BLAKE.id}/unlock`]: () => json({ code: "internal", message: "no" }, 500),
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByTestId("profile-Blake"));
+    expect((await screen.findByRole("alert")).textContent).toBeTruthy();
   });
 });

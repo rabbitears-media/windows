@@ -36,6 +36,15 @@ export function Brand({ name }: { name?: string }) {
   );
 }
 
+/** An error line, announced as it appears; mounted always, as a screen reader needs, and hidden while there is none. */
+export function ErrorLine({ message }: { message?: string }) {
+  return (
+    <div className="error" role="alert" hidden={!message}>
+      {message}
+    </div>
+  );
+}
+
 /** A full screen of onboarding: the server's name over a title, its content, and an error when there is one. */
 export function Page(p: { title: string; name?: string; error?: string; children: ReactNode }) {
   return (
@@ -43,7 +52,7 @@ export function Page(p: { title: string; name?: string; error?: string; children
       <Brand name={p.name} />
       <h1>{p.title}</h1>
       {p.children}
-      {p.error && <div className="error">{p.error}</div>}
+      <ErrorLine message={p.error} />
     </div>
   );
 }

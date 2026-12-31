@@ -97,6 +97,17 @@ describe("the link screen", () => {
     screen.getByRole("button", { name: "Get a new code" });
   });
 
+  it("announces a code that expired, and not the countdown", async () => {
+    linkScreen(later(10));
+    await code();
+    screen.getByText(/^Waiting for approval/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    cleanup();
+    linkScreen(later(-1));
+    await code();
+    expect((await screen.findByRole("alert")).textContent).toBe("This code expired.");
+  });
+
   it("shows only the current code's QR, however late an older one's arrives", async () => {
     const { image } = linkScreen(later(-1));
     await screen.findByText("0001");

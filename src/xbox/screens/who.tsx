@@ -10,7 +10,7 @@ import { Icon } from "../icon";
 import { useModel } from "../../shared/ui/model-context";
 import { useCommand } from "../nav";
 import { useReady } from "../../shared/ui/ready";
-import { Brand } from "./page";
+import { Brand, ErrorLine } from "./page";
 
 /** The server's name; absent until its Health answers, and when the server has none. */
 function useServerName(): string | undefined {
@@ -58,9 +58,12 @@ export function WhoScreen() {
             locked={error instanceof ApiError && error.code === "pin_locked"}
             onDone={(pin) => choose(pinFor, pin)}
           />
-          <p style={{ margin: "32px auto", color: error ? "var(--accent)" : undefined }}>
-            {error ? pinError(error) : "Forgot it? An adult in your household can reset it."}
-          </p>
+          <ErrorLine message={error ? pinError(error) : undefined} />
+          {!error && (
+            <p style={{ margin: "32px auto" }}>
+              Forgot it? An adult in your household can reset it.
+            </p>
+          )}
           <Button title="Back" onPress={() => ask()} />
         </FocusGroup>
       </div>
@@ -80,7 +83,7 @@ export function WhoScreen() {
           />
         ))}
       </FocusGroup>
-      {error ? <div className="error">{pinError(error)}</div> : null}
+      <ErrorLine message={error ? pinError(error) : undefined} />
       <FocusGroup className="household">
         <span>{`This Xbox is in ${model.householdLabel}.`}</span>
         <Button title="Sign in as someone else" onPress={() => model.signOut()} />

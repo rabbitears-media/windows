@@ -9,7 +9,7 @@ import { Button, Field, FocusGroup } from "../focus";
 import { useModel } from "../../shared/ui/model-context";
 import { useCommand } from "../nav";
 import { useReady } from "../../shared/ui/ready";
-import { Brand, Page } from "./page";
+import { Brand, ErrorLine, Page } from "./page";
 
 // The link runs here, not in LinkView, so a look at the password sign-in keeps its code: a device
 // can't withdraw a link, and the server refuses more than a few pending at once.
@@ -77,6 +77,7 @@ function LinkView(p: {
     state.kind === "starting" ||
     state.kind === "approved" ||
     (expires !== undefined && expires > now);
+  const status = linkStatus(state, expires === undefined ? undefined : (expires - now) / 1000);
   return (
     <div className="page">
       <Brand name={found.health.serverName} />
@@ -111,9 +112,10 @@ function LinkView(p: {
           {qr && <img src={qr} alt="Code to scan" />}
         </div>
       </div>
-      <div className="status">
-        {linkStatus(state, expires === undefined ? undefined : (expires - now) / 1000)}
+      <div className="status" hidden={!live}>
+        {live && status}
       </div>
+      <ErrorLine message={live ? undefined : status} />
       <FocusGroup className="row" autoFocus>
         {!live && <Button title="Get a new code" onPress={p.renew} />}
         <Button title="Sign in with a password instead" autoFocus onPress={p.password} />
