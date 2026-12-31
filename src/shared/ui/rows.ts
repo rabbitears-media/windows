@@ -12,9 +12,33 @@ interface Span {
   to: number;
   before: number;
   after: number;
+  /** Absent until measured. */
+  columns?: number;
+  stride?: number;
 }
 
 const unmeasured = (count: number): Span => ({ count, from: 0, to: FIRST, before: 0, after: 0 });
+
+const rowsOf = (count: number, columns: number, stride: number, first: number, last: number) => ({
+  count,
+  columns,
+  stride,
+  from: first * columns,
+  to: last * columns,
+  before: first * stride,
+  after: (Math.ceil(count / columns) - last) * stride,
+});
+
+/**
+ * The rows measured for another count, cut to count's and one at least: the
+ * scroll stays where it was, and a card remains to measure by.
+ */
+function recount(s: Span, count: number): Span {
+  const { columns, stride } = s;
+  if (!columns || !stride) return unmeasured(count);
+  const last = Math.min(Math.ceil(count / columns), s.to / columns);
+  return rowsOf(count, columns, stride, Math.min(s.from / columns, Math.max(0, last - 1)), last);
+}
 
 /**
  * Which of a grid's count cards to draw: those of the rows near the window,
@@ -50,13 +74,7 @@ export function useRows(count: number) {
           last = Math.max(last, at + 1);
         } else setPin(undefined);
       }
-      const next = {
-        count,
-        from: first * columns,
-        to: last * columns,
-        before: first * stride,
-        after: (rows - last) * stride,
-      };
+      const next = rowsOf(count, columns, stride, first, last);
       setSpan((s) => (JSON.stringify(s) === JSON.stringify(next) ? s : next));
     };
     measure();
@@ -67,10 +85,9 @@ export function useRows(count: number) {
       removeEventListener("resize", measure);
     };
   }, [count, shown, pin]);
-  // A span measured for another count may hold no card to measure by.
   return {
     ref,
-    span: measured.count === count ? measured : unmeasured(count),
+    span: measured.count === count ? measured : recount(measured, count),
     reveal: (index: number) => setPin({ count, index }),
   };
 }

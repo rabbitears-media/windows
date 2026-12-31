@@ -351,7 +351,7 @@ describe("LibraryScreen's window", () => {
       filters: { unwatched: false },
     });
     const s = await browsing({
-      "GET /items": page(all),
+      "GET /items": () => page(all),
       [`GET /profiles/${PROFILE}/watch-state`]: page(
         all.slice(0, 50).map((m) => state(m.id, { watched: true })),
       ),
@@ -366,7 +366,7 @@ describe("LibraryScreen's window", () => {
     const names = () =>
       [...grid.querySelectorAll(".tile")].map((c) => c.getAttribute("aria-label"));
     const pad = (name: "before" | "after") => grid.style.getPropertyValue(`--${name}`);
-    return { all, grid, filter, names, pad };
+    return { model: s.model, all, grid, filter, names, pad };
   }
   const scroll = (grid: HTMLElement) => act(() => void fireEvent.scroll(grid));
   const key = (id: string) => `library-movie-${id}`;
@@ -425,6 +425,39 @@ describe("LibraryScreen's window", () => {
       expect(document.activeElement?.getAttribute("aria-label")).toBe("M046");
       expect(names()).toHaveLength(60);
       expect(names()[0]).toBe("M012");
+    } finally {
+      undo();
+    }
+  });
+
+  it("keeps its rows, and the tile focused drawn and focused, as a title above leaves", async () => {
+    // Cut back, as a browser cuts a scroll, to the end of what the grid draws.
+    let top = 0;
+    const undo = stubGrid(() => {
+      const g = document.querySelector<HTMLElement>(".grid")!;
+      const px = (name: string) => parseFloat(g.style.getPropertyValue(name));
+      const height = px("--before") + Math.ceil(g.children.length / 6) * 240 + px("--after");
+      return (top = Math.min(top, height - 768));
+    });
+    try {
+      const { model, all, grid, names } = await hundred();
+      await scroll(grid);
+      top = 12 * 240;
+      await scroll(grid);
+      // Rows 9 to 16 of 17.
+      expect(names()[0]).toBe("M054");
+      await act(() => setFocus(key(all[72].id)));
+      const tile = await waitFor(() => {
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("M072");
+        return document.activeElement;
+      });
+
+      // A scan removes the first title, and the grid is read again.
+      all.shift();
+      act(() => model.announce());
+      await waitFor(() => expect(names()[0]).toBe("M055"));
+      expect(names()).toContain("M072");
+      expect(document.activeElement).toBe(tile);
     } finally {
       undo();
     }
