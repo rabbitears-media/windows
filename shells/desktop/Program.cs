@@ -25,7 +25,7 @@ public static class Program
         }
 
         instance.Activated += (_, _) => App.Reactivate();
-        Application.Start(_ =>
+        Application.Start(callback =>
         {
             SynchronizationContext.SetSynchronizationContext(
                 new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread())
