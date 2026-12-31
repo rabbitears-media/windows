@@ -40,7 +40,7 @@ export function controllerOptions(
       if (!r.ok) throw new Error(`Subtitles answered ${r.status}`);
       return r.text();
     },
-    report: (context, e) => model.fail(context, e),
+    report: (context, e, message) => model.fail(context, e, message),
     loadHls: () => import("hls.js").then((m) => m.default),
     hlsViaLibrary: hlsLibrarySupported,
     xbox,

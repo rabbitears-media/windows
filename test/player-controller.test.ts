@@ -338,6 +338,40 @@ describe("subtitles", () => {
     expect(video.v.querySelector("track")?.dataset.shown).toBe("false");
   });
 
+  it("puts the subtitles before back and says so when the server refuses a pick", async () => {
+    const { c, video, report } = setup(
+      stream({ sidecars: [sidecar("full")] }),
+      {},
+      { [`PUT /playback/sessions/${SESSION}/tracks`]: () => json({ code: "unavailable" }, 503) },
+    );
+    await c.open(video.v);
+    await settle();
+    await c.selectSubtitles("t9");
+    expect(report).toHaveBeenCalledWith(
+      "player.tracks",
+      expect.anything(),
+      "Couldn’t change subtitles.",
+    );
+    expect(c.subtitle).toBe("full");
+    expect(video.v.querySelector("track")?.dataset.shown).toBe("true");
+    expect(c.paused).toBe(false);
+  });
+
+  it("closes with the session's notice, not a failed pick, when the session was moved", async () => {
+    const { c, video, report } = setup(
+      stream(),
+      {},
+      {
+        [POSITION]: () => json({ code: "not_found" }, 404),
+        [`GET /playback/sessions/${SESSION}`]: { id: SESSION, movedToDeviceName: "Living Room" },
+      },
+    );
+    await c.open(video.v);
+    await c.selectSubtitles("t9");
+    expect(c.notice).toBe("Moved to Living Room");
+    expect(report).not.toHaveBeenCalledWith("player.tracks", expect.anything(), expect.anything());
+  });
+
   it("starts on an audio track picked, which a subtitle pick keeps", async () => {
     const { c, calls, video } = setup(
       stream(),
@@ -447,6 +481,28 @@ describe("subtitles", () => {
     expect(c.positionMs).toBe(100_000);
     const at = calls.findIndex((x) => x.key.endsWith("/tracks"));
     expect(calls[at - 1]).toMatchObject({ key: POSITION, body: { paused: true } });
+  });
+
+  it("keeps a later pick when the server refuses an earlier one", async () => {
+    const answers = [held(), held()];
+    let n = 0;
+    const { c, video } = setup(
+      stream(),
+      {},
+      { [`PUT /playback/sessions/${SESSION}/tracks`]: () => answers[n++].answer() },
+    );
+    await c.open(video.v);
+    await settle();
+    const first = c.selectSubtitles("t9");
+    await settle();
+    const second = c.selectSubtitles("off");
+    await settle();
+    answers[0].give(json({ code: "unavailable" }, 503));
+    await first;
+    expect(c.subtitle).toBe("off");
+    answers[1].give(json({ action: "continue", stream: stream() }));
+    await second;
+    expect(c.subtitle).toBe("off");
   });
 
   it("plays on after two picks in one round trip whose answers restart the stream", async () => {

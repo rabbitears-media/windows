@@ -499,6 +499,26 @@ describe("PlayerPage", () => {
     expect(document.activeElement).toBe(subtitles);
   });
 
+  it("says so and keeps the subtitles before when the server refuses a pick", async () => {
+    const { view, model } = world(
+      { id: ITEM },
+      { [`PUT /playback/sessions/${SESSION}/tracks`]: () => json({ code: "unavailable" }, 503) },
+    );
+    await flush();
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "Subtitles" })));
+    await act(async () => fireEvent.click(view.getByRole("menuitemradio", { name: "Off" })));
+    await flush();
+    expect(model.fail).toHaveBeenCalledWith(
+      "player.tracks",
+      expect.anything(),
+      "Couldn’t change subtitles.",
+    );
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "Subtitles" })));
+    expect(
+      view.getByRole("menuitemradio", { name: "Only for non-English", checked: true }),
+    ).toBeTruthy();
+  });
+
   it("names the subtitle choices as the Mac does", async () => {
     const { view } = world();
     await flush();

@@ -274,6 +274,31 @@ describe("PlayerScreen", () => {
     expect(view.getByRole("button", { name: "Only for non-English", pressed: true })).toBeTruthy();
   });
 
+  it("says so and keeps the subtitles before when the server refuses a pick", async () => {
+    const { view, model } = world(
+      { id: ITEM },
+      { [`PUT /playback/sessions/${SESSION}/tracks`]: () => json({ code: "unavailable" }, 503) },
+    );
+    await flush();
+    const press = async (keyCode: number) => {
+      await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { keyCode })));
+      await act(async () => void window.dispatchEvent(new KeyboardEvent("keyup", { keyCode })));
+      await act(() => vi.advanceTimersByTimeAsync(200));
+    };
+    await press(38);
+    await press(13);
+    await press(38);
+    await press(13);
+    await flush();
+    expect(model.fail).toHaveBeenCalledWith(
+      "player.tracks",
+      expect.anything(),
+      "Couldn’t change subtitles.",
+    );
+    await press(13);
+    expect(view.getByRole("button", { name: "Only for non-English", pressed: true })).toBeTruthy();
+  });
+
   it("names a subtitle track by its title when the title names the language", async () => {
     const tracks = [
       { id: "a", kind: "subtitle", language: "eng", title: "English SDH", forced: false },

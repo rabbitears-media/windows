@@ -35,6 +35,9 @@ export const LONG_PAUSE_MS = 20 * 60_000;
 
 const at = (ms: number) => Math.max(0, Math.round(ms));
 
+/** The session ended without this player, as its message tells the viewer. */
+export class Ended extends Error {}
+
 export class Playback {
   stream!: Stream;
   // Set by starting again after the server ended the session; an answer from the new one clears it.
@@ -165,22 +168,33 @@ export class Playback {
     return last;
   }
 
-  /** The pick replaces the session's whole selection, and a session started again keeps it. */
+  /**
+   * The pick replaces the session's whole selection, and a session started again keeps it. A pick
+   * that fails leaves the selection before it, unless a later pick has replaced it meanwhile.
+   */
   async tracks(
     sel: Schemas["TrackSelection"],
     positionMs: number,
     paused = false,
   ): Promise<Update> {
-    this.o.audioTrackId = sel.audioTrackId;
-    this.o.subtitleTrackId = sel.subtitleTrackId;
-    return (
-      (await this.resume(positionMs, paused)) ??
-      this.take(
-        await ok(
-          this.api.PUT("/playback/sessions/{sessionId}/tracks", { ...this.path, body: sel }),
-        ),
-      )
-    );
+    const o = this.o;
+    const was = { audioTrackId: o.audioTrackId, subtitleTrackId: o.subtitleTrackId };
+    o.audioTrackId = sel.audioTrackId;
+    o.subtitleTrackId = sel.subtitleTrackId;
+    try {
+      return (
+        (await this.resume(positionMs, paused)) ??
+        this.take(
+          await ok(
+            this.api.PUT("/playback/sessions/{sessionId}/tracks", { ...this.path, body: sel }),
+          ),
+        )
+      );
+    } catch (e) {
+      if (o.audioTrackId === sel.audioTrackId && o.subtitleTrackId === sel.subtitleTrackId)
+        Object.assign(o, was);
+      throw e;
+    }
   }
 
   /**
@@ -228,7 +242,7 @@ export class Playback {
   private async restart(positionMs: number): Promise<Update | undefined> {
     // A session another device took with Move here, or the server's admin stopped, is not started again.
     const notice = await this.notice();
-    if (notice) throw new Error(notice);
+    if (notice) throw new Ended(notice);
     if (this.closed) return undefined;
     this.again = true;
     const stream = await this.start(at(positionMs));

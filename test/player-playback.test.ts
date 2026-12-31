@@ -216,6 +216,40 @@ describe("Playback", () => {
     await pb.start();
     expect(calls[3].body).toMatchObject(sel);
   });
+
+  it("keeps the selection before a refused pick for a later start", async () => {
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: null,
+      [`PUT /playback/sessions/${SESSION}/tracks`]: () => json({ code: "unavailable" }, 503),
+    });
+    const pb = new Playback(api, options({ audioTrackId: "a", subtitleTrackId: "s" }));
+    await pb.start();
+    await expect(pb.tracks({ audioTrackId: "a", subtitleTrackId: "t" }, 1000)).rejects.toThrow();
+    await pb.start();
+    expect(calls.at(-1)?.body).toMatchObject({ audioTrackId: "a", subtitleTrackId: "s" });
+  });
+
+  it("keeps a later pick when an earlier one is refused", async () => {
+    const answers = [held(), held()];
+    let n = 0;
+    const { api, calls } = fakeServer({
+      "POST /playback/sessions": () => json(stream(), 201),
+      [`PUT /playback/sessions/${SESSION}/position`]: null,
+      [`PUT /playback/sessions/${SESSION}/tracks`]: () => answers[n++].answer(),
+    });
+    const pb = new Playback(api, options({ subtitleTrackId: "s" }));
+    await pb.start();
+    const first = pb.tracks({ subtitleTrackId: "t" }, 1000);
+    const second = pb.tracks({ subtitleTrackId: "u" }, 1000);
+    await vi.waitFor(() => expect(n).toBe(2));
+    answers[0].give(json({ code: "unavailable" }, 503));
+    await expect(first).rejects.toThrow();
+    answers[1].give(json({ action: "continue", stream: stream() }));
+    await second;
+    await pb.start();
+    expect(calls.at(-1)?.body).toMatchObject({ subtitleTrackId: "u" });
+  });
 });
 
 describe("Playback groups", () => {

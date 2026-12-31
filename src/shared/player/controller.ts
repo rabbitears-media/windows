@@ -13,6 +13,7 @@ import { levelIndex, rungTelemetry, type Level, type Stream } from "@rabbit-ears
 import { Skips, skipMode, skipTo, type Segment, type SkipMode } from "@rabbit-ears/core/segments";
 import type { Groups, Snapshot } from "./capabilities";
 import {
+  Ended,
   LONG_PAUSE_MS,
   Playback,
   THROUGHPUT_MS,
@@ -50,7 +51,8 @@ export interface ControllerOptions {
   snapshot: () => Promise<Snapshot>;
   /** Reads a sidecar subtitle file. */
   fetchText: (url: string) => Promise<string>;
-  report: (context: string, e: unknown) => void;
+  /** Reports e, and shows message when given. */
+  report: (context: string, e: unknown, message?: string) => void;
   loadHls: () => Promise<HlsClass>;
   hlsViaLibrary: () => Promise<boolean>;
   /**
@@ -741,13 +743,19 @@ export class PlayerController {
   /** Picks subtitles: the server sends the track's sidecar, or burns a picture-based one in. */
   async selectSubtitles(choice: SubtitleChoice) {
     if (choice === this.subtitle) return;
+    const was = this.subtitle;
     this.subtitle = choice;
     this.showTracks();
     this.changed();
-    await this.tracks({
+    const refused = await this.tracks({
       audioTrackId: this.cur.audioTrackId,
       subtitleTrackId: choice === "off" || choice === "forced" ? undefined : choice,
     });
+    // The choice before stands again, unless a later pick has replaced this one.
+    if (!refused || this.subtitle !== choice) return;
+    this.subtitle = was;
+    this.showTracks();
+    this.changed();
   }
 
   private async fail(reason: string) {
@@ -793,11 +801,13 @@ export class PlayerController {
   }
 
   /**
-   * Replaces the session's selection of tracks. A pick made while another waits on its answer
-   * keeps that one's playing state, not its pause, and only the last pick's answer is applied.
+   * Replaces the session's selection of tracks, answering whether that failed. A pick made while
+   * another waits on its answer keeps that one's playing state, not its pause, and only the last
+   * pick's answer is applied. A session found ended without this player closes it with its notice.
    */
-  private async tracks(sel: Schemas["TrackSelection"]) {
-    if (this.phase !== "playing") return;
+  private async tracks(sel: Schemas["TrackSelection"]): Promise<boolean> {
+    if (this.phase !== "playing") return false;
+    let refused = false;
     const v = this.video!;
     const pick = (this.pick = { playing: this.pick?.playing ?? !v.paused });
     this.adjusting = true;
@@ -806,13 +816,18 @@ export class PlayerController {
       const u = await this.pb.tracks(sel, this.positionMs, !pick.playing);
       if (this.pick === pick) await this.apply(u, !pick.playing);
     } catch (e) {
-      this.o.report("player.tracks", e);
+      if (e instanceof Ended) this.notice = e.message;
+      else {
+        this.o.report("player.tracks", e, "Couldn’t change subtitles.");
+        refused = true;
+      }
     }
-    if (this.pick !== pick) return;
+    if (this.pick !== pick) return refused;
     this.pick = undefined;
     this.adjusting = false;
     if (pick.playing && this.phase === "playing") this.play(v);
     this.changed();
+    return refused;
   }
 }
 
