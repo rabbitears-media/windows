@@ -8,7 +8,7 @@ import { dispatch } from "../src/xbox/nav";
 import { Shell } from "../src/xbox/shell";
 import { browsing, page } from "./support";
 
-const loading = vi.hoisted(() => ({ finish: () => {} }));
+const loading = vi.hoisted(() => ({ finish: () => {}, reload: () => {} }));
 
 // Two tabs with two controls each, and pushed screens with one, at once or once loaded: what is
 // reachable stays plain.
@@ -37,6 +37,7 @@ vi.mock("../src/xbox/routes", async () => {
     const [loaded, setLoaded] = useState(false);
     useEffect(() => {
       loading.finish = () => setLoaded(true);
+      loading.reload = () => setLoaded(false);
     }, []);
     return loaded ? <Detail /> : <div>Loading…</div>;
   }
@@ -162,16 +163,50 @@ describe("the notice", () => {
     await waitFor(() => expect(getCurrentFocusKey()).toBe("open"));
   });
 
-  it("gives focus to the screen shown when the control it had is gone", async () => {
+  it("gives focus to the screen shown when Back dismisses it after the control it had is gone", async () => {
     const model = await shell();
+    await act(() => setFocus("open-slowly"));
     await press(KEY.enter);
+    act(() => loading.finish());
     await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
     act(() => model.tell("Couldn’t save that."));
     await waitFor(() => expect(getCurrentFocusKey()).not.toBe("play"));
-    act(() => void dispatch("back"));
+    act(() => loading.reload());
     expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+    act(() => void dispatch("back"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(getCurrentFocusKey()).not.toBe("play");
+    act(() => loading.finish());
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
+    act(() => void dispatch("back"));
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("open-slowly"));
+    await act(() => setFocus("open"));
+  });
+
+  it("is dismissed by Back, which leaves the screen under it open", async () => {
+    const model = await shell();
     await press(KEY.enter);
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
+    act(() => model.tell("Couldn’t play it."));
+    await waitFor(() => expect(getCurrentFocusKey()).not.toBe("play"));
+    act(() => void dispatch("back"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    screen.getByRole("button", { name: "Play" });
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("play"));
+    act(() => void dispatch("back"));
     await waitFor(() => expect(getCurrentFocusKey()).toBe("open"));
+  });
+});
+
+describe("Back on Home with a notice up", () => {
+  it("dismisses the notice, and is the system's again once it is gone", async () => {
+    const model = await shell();
+    expect(root).toBe(true);
+    act(() => model.tell("Couldn’t save that."));
+    await waitFor(() => expect(root).toBe(false));
+    act(() => void dispatch("back"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await waitFor(() => expect(root).toBe(true));
   });
 });
 

@@ -311,6 +311,7 @@ function Notice({ text, shown, onDone }: { text: string; shown: string; onDone()
   const [before] = useState(() => getCurrentFocusKey());
   // Focus moves before the notice goes, so its OK is not focused as it unmounts.
   const done = () => setFocus(before && doesFocusableExist(before) ? before : shown).then(onDone);
+  useCommand("back", () => void done());
   return (
     <div className="notice" role="alert">
       <span>{text}</span>
