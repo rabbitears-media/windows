@@ -6,48 +6,41 @@ is invited to one.
 
 ------------------------------------------------------------------------
 ## How It Works
-- Each app is a TypeScript and React web app in a thin native shell that
-  shows it in a WebView2: `src/xbox/` is the Xbox app, driven by the
-  controller's D-pad, full screen in a UWP shell in `shells/xbox/`;
-  `src/desktop/` is the desktop app, for mouse, keyboard and touch, in a
-  WinUI 3 window in `shells/desktop/`. What the apps share is in
-  `src/shared/`.
-- The apps talk only to a Rabbit Ears server, through its REST API, using the
-  server's JavaScript core package, `@rabbit-ears/core`: the typed API client
-  generated from the server's spec, and the domain logic every JavaScript
-  client shares. Every read goes to the API, as in the web and Roku clients;
-  nothing is kept on the device but the sign-in (with its account and
-  profiles as last read), the profile last used here, and the last server's
-  address.
-- The apps are built against one server release: the core package's version,
-  whose spec `openapi.yaml` is, with its watch step and possessive cases in
-  `test/resources/`. A test fails when they disagree, or when the app calls
-  an operation the spec lacks. `make core VERSION=<v>` moves them all to
-  another release.
-- The server's API answers only its own origin, and the bundled page has
-  another, so the page hands each API request to the shell, which makes it
-  natively (`src/shared/platform/host.ts`). The page loads the server's
-  images itself, and the shell adds the device's token to those requests
-  alone. Video streams, which the server opens to every origin under a
-  stream key, load in the page directly. The shells serve the page from
-  `http://app.rabbit-ears.internal/`: an https page could not load the
-  server's plain-http media on the LAN. Page and shells change their messages
-  together.
-- The Xbox cannot browse the network for servers, so the server's address is
-  typed. A TV is signed in with a code an adult approves on another device, or
-  with a password.
-- `make build` writes the web app to `dist/` with the version stamped in. On
-  Windows, `make package-xbox` and `make package-desktop` package it in each
-  shell, into `build/xbox/` and `build/desktop/`. Without the
-  `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` secrets, a
-  sideload package is signed with a throwaway certificate for its manifest's
-  Publisher.
-- `make screenshots` writes the store screenshots in headless Chromium, signed
-  in to the demo server: `screenshots/xbox/` at 1920x1080 and
-  `screenshots/windows/` at 1440x900.
-- The version is `M.m.N`: `M.m` from `package.json`'s `version`, which only
-  the owner raises, and `N`, the commit count, which the build stamps and
-  never commits. The packages' version is `M.m.N.0`.
+- Each app is a native XAML app on .NET 10 with pages of its own:
+  `desktop/` is the desktop app, a WinUI 3 (Windows App SDK) window for
+  mouse, keyboard and touch; `xbox/` is the Xbox app, a UWP app on modern
+  .NET compiled ahead of time, full screen and driven by the controller.
+- Everything below the pages is shared, in plain .NET class libraries that
+  build and test on macOS and Linux: `shared/RabbitEars.Api` is the API client
+  Kiota generates from the server's spec, `openapi.yaml`, and
+  `shared/RabbitEars.Core` holds the server connection, sign-in, the view
+  model of every screen, playback logic and live events. The pages bind to
+  those view models, and their code-behind only connects platform events.
+  `shared/RabbitEars.Windows` holds the Windows pieces both apps use:
+  settings and credential storage and the players on `Windows.Media`.
+  `shared/Xaml/` holds the theme and page plumbing both apps compile in.
+- The apps talk only to a Rabbit Ears server, through its REST API. Every
+  read goes to the API; nothing is kept on the device but the sign-in, the
+  profile last used here, and the last server's address. Each screen follows
+  only the server's live events about what it shows.
+- Video plays in the platform player, `Windows.Media`'s `MediaPlayer`:
+  direct play, or HLS with MPEG-TS segments, as Windows' adaptive streaming
+  does not play fragmented MP4 HLS, with subtitles as WebVTT sidecars.
+- The apps are built against one server release: `openapi.yaml`, with its
+  watch step and possessive cases in `shared/RabbitEars.Core.Tests/Resources/`
+  and its recorded answers in `shared/RabbitEars.Core.Tests/Contract/`. A test
+  fails when `ClientInfo.ApiVersion` disagrees with the spec, and `make check`
+  fails when the generated client does. `make spec VERSION=<v>` moves them
+  all to another release.
+- `make check` builds and tests `shared/` on any OS. On Windows,
+  `make package-xbox` and `make package-desktop` build and package each app,
+  into `build/xbox/` and `build/desktop/`; CI does both on every push to
+  `main`. Without the `WINDOWS_SIGNING_PFX_BASE64` and
+  `WINDOWS_SIGNING_PFX_PASSWORD` secrets, a sideload package is signed with a
+  throwaway certificate for its manifest's Publisher.
+- The version is `M.m.N`: `M.m` from `version.json`, which only the owner
+  raises, and `N`, the commit count, which the build stamps and never
+  commits. The packages' version is `M.m.N.0`.
 - `make deploy` tags `origin/main` `v<M.m.N>` once CI is green there. The
   tag's release job attaches both apps' sideload packages to the GitHub
   release, and each app's Store package once its `Package.appxmanifest` has
@@ -56,26 +49,25 @@ is invited to one.
 
 ------------------------------------------------------------------------
 ## Requirements
-- `make`, Node 24 and `curl`.
-- `make package-xbox`: Windows with Visual Studio's Universal Windows
+- `make`, the .NET 10 SDK or newer, Ruby and `curl`.
+- `make package-xbox`: Windows with Visual Studio 2026's Universal Windows
   Platform workload and PowerShell 7; CI runs it.
 - `make package-desktop`: Windows with the .NET 10 SDK, the Windows SDK and
   PowerShell 7; CI runs it.
-- `make screenshots`: `.envrc.local` from `.envrc.local.sample`, loaded by
-  direnv.
 - An Xbox in Developer Mode to run a sideloaded Xbox package.
 - `make deps` installs the rest.
 
 ------------------------------------------------------------------------
 ## Repository
-- `src/shared/` models, the shell bridge and helpers every app uses.
-- `src/xbox/` the Xbox app's D-pad navigation and screens.
-- `src/desktop/` the desktop app's window layout and pages.
-- `shells/xbox/` the Xbox app's UWP shell and its packaging script.
-- `shells/desktop/` the desktop app's WinUI 3 shell and its packaging
-  script.
-- `test/` Vitest suites, run in jsdom.
-- `scripts/` spec, screenshot and release tooling.
+- `shared/RabbitEars.Api/` the generated API client.
+- `shared/RabbitEars.Core/` everything below the views.
+- `shared/RabbitEars.Core.Tests/` xUnit tests, against servers in memory.
+- `shared/RabbitEars.Windows/` storage and players on Windows APIs.
+- `shared/Xaml/` the theme and page plumbing both apps compile in.
+- `desktop/` the desktop app and its packaging script.
+- `xbox/` the Xbox app and its packaging script.
+- `scripts/` spec, code generation and release tooling.
+- `screenshots/` store screenshots.
 
 
 ------------------------------------------------------------------------
