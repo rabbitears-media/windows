@@ -38,7 +38,7 @@
                 Click="OnNowPlaying"
                 FontSize="30"
                 Padding="16,8"
-                Visibility="{x:Bind ui:Show.If(Music.HasSong), Mode=OneWay, FallbackValue=Collapsed}">
+                Visibility="{x:Bind ui:Show.If(Music.HasSong), Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <FontIcon FontFamily="{StaticResource IconFont}" FontSize="26" Glyph="&#xE8D6;" />
                     <TextBlock MaxWidth="400" Text="{x:Bind Music.Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
