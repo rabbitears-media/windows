@@ -153,9 +153,9 @@ public class WatchTogetherSyncTests
         await Wait.Ticking(s.Time, () => s.Sync.ShowsWaiting);
         Assert.Equal([new WaitingRow("0", "Alex", "(ready)", true, false, false), new WaitingRow("1", "Helga · iPad", "(not responding)", false, false, true)], s.Sync.Waiting);
         s.Room.Set(Room.State(4, playing: true, positionMs: 90_000, at: 300), 4);
-        await Wait.Until(() => s.Sync.State?.Version == 4);
+        // The state is kept before it is painted, so wait for the painting itself.
+        await Wait.Until(() => s.Sync.Waiting.ToArray().All(r => r.Details == "(ready)"));
         Assert.True(s.Sync.ShowsWaiting);
-        Assert.All(s.Sync.Waiting, r => Assert.Equal("(ready)", r.Details));
         await Wait.Ticking(s.Time, () => !s.Sync.ShowsWaiting);
     }
 
