@@ -1,4 +1,5 @@
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Stations;
 
 namespace RabbitEars.Core;
 
@@ -7,6 +8,9 @@ public static class Screens
 {
     public static ScreenViewModel Create(Route route, SignedIn signedIn) => route switch
     {
+        StationsRoute r => new StationsViewModel(signedIn, r),
+        StationRoute r => new StationViewModel(signedIn, r),
+        StationEditRoute r => new StationEditViewModel(signedIn, r),
         _ => throw new NotSupportedException($"No screen for {route}."),
     };
 }
