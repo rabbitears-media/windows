@@ -4,6 +4,7 @@ using RabbitEars.Api.Models;
 using RabbitEars.Core;
 using RabbitEars.Core.Browse;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Stations;
 using RabbitEars.Ui;
 
 namespace RabbitEars.Desktop;
@@ -54,6 +55,17 @@ public sealed partial class ItemPage : ScreenPage
         var kind = ViewModel.Kind == DetailKind.Movie ? PlaylistKind.Movies : PlaylistKind.Tv;
         var edition = ViewModel.HasEditions ? ViewModel.SelectedEdition?.Id : null;
         var dialog = new AddToPlaylistDialog(new AddToPlaylistViewModel(App.Session.SignedIn!, kind, ViewModel.ItemId, null, edition))
+        {
+            XamlRoot = XamlRoot,
+        };
+        await dialog.ShowAsync();
+    }
+
+    private async void AddToStation(object sender, RoutedEventArgs e)
+    {
+        var kind = ViewModel.Kind == DetailKind.Movie ? PlaylistKind.Movies : PlaylistKind.Tv;
+        var edition = ViewModel.HasEditions ? ViewModel.SelectedEdition?.Id : null;
+        var dialog = new AddToStationDialog(new AddToStationViewModel(App.Session.SignedIn!, kind, ViewModel.ItemId, null, edition))
         {
             XamlRoot = XamlRoot,
         };

@@ -94,6 +94,10 @@
                                     Click="AddToPlaylist"
                                     Content="Add to playlist"
                                     Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
+                                <Button
+                                    Click="AddToStation"
+                                    Content="Add to station"
+                                    Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
                             </StackPanel>
                             <StackPanel
                                 Orientation="Horizontal"

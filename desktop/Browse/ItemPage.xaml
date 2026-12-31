@@ -284,6 +284,10 @@
                                                 Text="Add to playlist"
                                                 Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
                                             <MenuFlyoutItem
+                                                Click="AddToStation"
+                                                Text="Add to station"
+                                                Visibility="{x:Bind local:BrowseLook.CanAddToPlaylist}" />
+                                            <MenuFlyoutItem
                                                 Command="{x:Bind ViewModel.GoToShowCommand}"
                                                 Text="Go to show"
                                                 Visibility="{x:Bind ViewModel.CanGoToShow, Mode=OneWay}" />
