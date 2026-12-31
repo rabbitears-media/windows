@@ -19,10 +19,10 @@ import {
   episodeSub,
   formatParts,
   join,
-  language,
   left,
   runtime,
   seasonSub,
+  spokenLanguage,
   subtitles,
 } from "@rabbit-ears/core/format";
 import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
@@ -294,7 +294,8 @@ const CHANNELS: Record<number, string> = { 1: "Mono", 2: "Stereo", 6: "5.1", 8: 
 /** `English · 5.1`; a track with no language shows only its sound. */
 export function audioLabel(t: Track): string {
   const sound = t.channels ? (CHANNELS[t.channels] ?? `${t.channels} ch`) : t.codec.toUpperCase();
-  return /^(und)?([-_]|$)/i.test(t.language ?? "") ? sound : `${language(t.language)} · ${sound}`;
+  const lang = spokenLanguage(t.language);
+  return lang ? `${lang} · ${sound}` : sound;
 }
 
 /** `English SDH`: the track's title alone when it names the language, as the Details page says it. */

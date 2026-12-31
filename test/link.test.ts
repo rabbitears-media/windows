@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runLink, type LinkState } from "../src/shared/app/link";
+import { linkStatus, runLink, type LinkState } from "../src/shared/app/link";
 import { fakeServer, json, notFound } from "./support";
 
 const EXPIRES = "2026-12-25T00:10:00Z";
@@ -103,5 +103,14 @@ describe("linking with a code", () => {
       kind: "failed",
       message: "Too many attempts. Try again in 2 minutes.",
     });
+  });
+});
+
+describe("linkStatus", () => {
+  const waiting = { kind: "waiting" } as LinkState;
+  it("counts down a waiting code in minutes and seconds, then hours", () => {
+    expect(linkStatus(waiting, 65.7)).toBe("Waiting for approval. This code expires in 1:05.");
+    expect(linkStatus(waiting, 3_725)).toBe("Waiting for approval. This code expires in 1:02:05.");
+    expect(linkStatus(waiting, 0)).toBe("This code expired.");
   });
 });

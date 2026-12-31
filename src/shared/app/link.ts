@@ -1,6 +1,7 @@
 // Linking this TV: the server gives a code, the TV shows it with its QR
 // image, and polls until an adult approves it elsewhere, which signs it in.
 import { API_BASE, ApiError, ok, tooMany, type Api, type Schemas } from "@rabbit-ears/core";
+import { clock } from "@rabbit-ears/core/format";
 import { MismatchError, checked, usableLink, usablePoll, type Mismatch } from "./mismatch";
 
 export type LinkState =
@@ -110,14 +111,6 @@ export function linkAddress(base: string, publicUrl?: string): string {
 export function codeParts(code: string): [string, string?] {
   const [head, ...rest] = code.split("-");
   return [head, rest.length ? rest.join("-") : undefined];
-}
-
-/** Seconds as `M:SS`, or `H:MM:SS` from an hour. */
-function clock(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  const [h, m, ss] = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60];
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${pad(m)}:${pad(ss)}` : `${m}:${pad(ss)}`;
 }
 
 /** What the link screen says of the code; `remaining` seconds are left while it waits. */
