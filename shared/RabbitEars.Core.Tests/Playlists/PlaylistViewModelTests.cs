@@ -482,4 +482,16 @@ public class PlaylistViewModelTests
             [new(PlaylistKind.Movies, P(1)), new(PlaylistKind.Tv, P(2)), new AddTarget(PlaylistKind.Movies, CollectionId: P(4))],
             vm.Entries.Select(e => e.Add));
     }
+
+    [Fact]
+    public async Task APlaylistAddsWhatItsEntriesStandForOnceOneIsATitle()
+    {
+        var collection = "{\"id\":\"" + Id(1004) + "\",\"kind\":\"collection\",\"collectionId\":\"" + Id(4) + "\",\"itemCount\":2}";
+        var (vm, _, _, _) = Open(entries: [collection]);
+        await vm.AppearAsync();
+        Assert.Null(vm.Adds);
+        var (full, _, _, _) = Open(entries: [collection, Entry(2, "Brazil")]);
+        await full.AppearAsync();
+        Assert.Equal(new AddTarget(PlaylistKind.Movies, PlaylistId: P(7)), full.Adds);
+    }
 }

@@ -159,6 +159,9 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     /// <summary>The title of the confirmation to show before <see cref="DeleteCommand"/>.</summary>
     public string DeleteQuestion => $"Delete “{Name}”?";
 
+    /// <summary>What Add to playlist and Add to station put elsewhere: what its entries stand for; null until it has a title, song or video in it.</summary>
+    public AddTarget? Adds => Kind is { } kind && entries.Any(e => e.ItemId is not null) ? new(kind, PlaylistId: id) : null;
+
     /// <summary>The dialog for adding people to it; null for anyone but its owner.</summary>
     public PlaylistSharesViewModel? CreateShares() => CanManage ? new PlaylistSharesViewModel(signedIn, id, Name) : null;
 
@@ -296,11 +299,11 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         return new EntryRow(entryId, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), PlaylistText.EntryTitle(e), PlaylistText.EntryDetail(e),
             string.IsNullOrEmpty(art) ? null : art, shape, e.WatchStep ?? 0, Progress(e), place?.EntryId is { } current && current == entryId, route)
         {
-            Add = Adds(e),
+            Add = AddOf(e),
         };
     }
 
-    private static AddTarget? Adds(PlaylistEntry e) => (e.Kind, e.ItemId) switch
+    private static AddTarget? AddOf(PlaylistEntry e) => (e.Kind, e.ItemId) switch
     {
         (PlaylistEntryKind.Collection, _) => (e.CollectionId ?? e.Collection?.Id) is { } collection ? new(PlaylistKind.Movies, CollectionId: collection) : null,
         (PlaylistEntryKind.Movie, { } item) => new(PlaylistKind.Movies, item),
@@ -545,13 +548,16 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         });
     }
 
-    /// <summary>Deletes the playlist, then goes back. The page asks <see cref="DeleteQuestion"/> and <see cref="DeleteMessage"/> first.</summary>
+    /// <summary>
+    /// Deletes the playlist, then leaves its page while it is shown; a tile's menu, which only reads it,
+    /// stays where it is. The page asks <see cref="DeleteQuestion"/> and <see cref="DeleteMessage"/> first.
+    /// </summary>
     [RelayCommand]
     private Task DeleteAsync() => Guarded(async () =>
     {
         signedIn.Live.Hold(EventKind.Playlist, id);
         await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].DeleteAsync();
-        signedIn.Navigator.Back();
+        if (IsShown) signedIn.Navigator.Back();
     });
 
     private async Task<bool> Guarded(Func<Task> act)

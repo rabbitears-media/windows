@@ -13,9 +13,22 @@ internal static class EntryAdd
     /// </summary>
     public static async Task<IReadOnlyList<EditionChoice>?> AddAsync(SignedIn signedIn, Guid playlistId, AddTarget target)
     {
+        var playlists = signedIn.Api.Profiles[signedIn.ProfileId].Playlists;
+        if (target.PlaylistId is { } source)
+        {
+            var entries = await Access.AllAsync(async offset =>
+            {
+                var page = await playlists[source].Entries.GetAsync(q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; });
+                return (page?.Items, page?.NextOffset);
+            });
+            // A batch is added whole or not at all, up to 2000 entries.
+            foreach (var chunk in entries.Select(e => e.ItemId).OfType<Guid>().Chunk(2000))
+                await playlists[playlistId].Entries.Batch.PostAsync(new PlaylistEntriesInput { Entries = [.. chunk.Select(id => new PlaylistEntryInput { ItemId = id })] });
+            return null;
+        }
         try
         {
-            await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[playlistId].Entries.PostAsync(
+            await playlists[playlistId].Entries.PostAsync(
                 new PlaylistEntryInput { ItemId = target.ItemId, CollectionId = target.CollectionId, EditionId = target.EditionId });
             return null;
         }

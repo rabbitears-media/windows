@@ -7,10 +7,11 @@ namespace RabbitEars.Core;
 
 /// <summary>
 /// What Add to playlist and Add to station put in a playlist of <see cref="Kind"/>: an item (a title,
-/// an artist, album or song, a channel or video), as <see cref="EditionId"/> when one is chosen, or a
-/// movie collection.
+/// an artist, album or song, a channel or video), as <see cref="EditionId"/> when one is chosen; a
+/// movie collection; or what another playlist's entries stand for (<see cref="PlaylistId"/>), each
+/// title in its default edition and no collection.
 /// </summary>
-public sealed record AddTarget(PlaylistKind Kind, Guid? ItemId = null, Guid? CollectionId = null, Guid? EditionId = null)
+public sealed record AddTarget(PlaylistKind Kind, Guid? ItemId = null, Guid? CollectionId = null, Guid? EditionId = null, Guid? PlaylistId = null)
 {
     /// <summary>What a list's tile or row adds, for its right-click or Menu-button menu: a card's, a song's, an episode's or a playlist entry's; null for any other.</summary>
     public static AddTarget? Of(object? row) => row switch
