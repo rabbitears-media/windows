@@ -44,6 +44,26 @@ describe("signing in", () => {
   });
 });
 
+describe("signing in after the server field was edited", () => {
+  it("checks the new server instead of signing in to the old one", async () => {
+    const { model, calls } = app({ "GET /health": { status: "ok", version: "0.61.1" } });
+    const server = await screen.findByRole("textbox", { name: "Server" });
+    fireEvent.change(server, { target: { value: "media.lan" } });
+    fireEvent.blur(server);
+    await waitFor(() => expect(model.phase.kind).toBe("sign-in"));
+    const health = () => calls.filter((c) => c.path === "/health").length;
+    const checked = health();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "avery@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Server" }), {
+      target: { value: "other.lan" },
+    });
+    fireEvent.submit(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(health()).toBeGreaterThan(checked));
+    expect(calls.some((c) => c.path === "/auth/sign-in")).toBe(false);
+  });
+});
+
 describe("a PIN", () => {
   const KIT = { id: "0190a000-0000-7000-8000-00000000000b", name: "Kit", hasPin: true };
   const LEE = { id: "0190a000-0000-7000-8000-00000000000c", name: "Lee", hasPin: true };

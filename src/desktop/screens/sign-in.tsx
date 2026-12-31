@@ -26,9 +26,10 @@ export function SignInView({ found }: { found?: Found }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   useReady(found ? "sign-in" : "server");
+  const typed = address.trim();
+  const edited = !found || found.base.replace(/^https?:\/\//, "") !== typed;
   const check = async () => {
-    const typed = address.trim();
-    if (!typed || (found && found.base.replace(/^https?:\/\//, "") === typed)) return;
+    if (!typed || !edited) return;
     setChecking(true);
     setNote(undefined);
     try {
@@ -41,7 +42,7 @@ export function SignInView({ found }: { found?: Found }) {
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!found) return check();
+    if (!found || edited) return check();
     setBusy(true);
     setError(undefined);
     try {
@@ -99,7 +100,7 @@ export function SignInView({ found }: { found?: Found }) {
           />
         </label>
         {error && <p className="error">{error}</p>}
-        <button className="primary wide" type="submit" disabled={busy || !found}>
+        <button className="primary wide" type="submit" disabled={busy || checking || !found}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
