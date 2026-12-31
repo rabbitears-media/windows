@@ -104,13 +104,51 @@ describe("launch", () => {
       return model(client);
     };
     const asked = () => sent.map((s) => `${s.method} ${s.path}`);
+    const meSays = (activeProfileId: string, locked: boolean) =>
+      (routes["GET /me"] = () => json({ ...me, activeProfileId, locked }));
 
-    it("browses as a PIN-less last profile on the desktop, without locking the device", async () => {
+    it("browses as the last profile the server holds unlocked here, PIN or not, with no request", async () => {
+      meSays(kit.id, false);
+      const m = launch("windows", kit.id);
+      await m.start();
+      expect(m.phase.kind).toBe("browsing");
+      expect(m.profile?.id).toBe(kit.id);
+      expect(asked()).toEqual(["GET /me", "GET /health"]);
+    });
+
+    it("unlocks a PIN-less last profile on a locked device and browses as it", async () => {
+      meSays(avery.id, true);
       const m = launch("windows");
       await m.start();
       expect(m.phase.kind).toBe("browsing");
       expect(m.profile?.id).toBe(avery.id);
       expect(asked()).toEqual(["GET /me", "GET /health", `POST /profiles/${avery.id}/unlock`]);
+    });
+
+    it("opens Who's watching when the unlock goes unanswered, ignoring its late answer", async () => {
+      vi.useFakeTimers();
+      meSays(avery.id, true);
+      let answer = (_: Response) => {};
+      routes[`POST /profiles/${avery.id}/unlock`] = (() =>
+        new Promise<Response>((r) => (answer = r))) as never;
+      const m = launch("windows");
+      const started = m.start();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await started;
+      expect(m.phase.kind).toBe("who");
+      expect(asked()).toContain("POST /me/lock");
+      answer(new Response(null, { status: 204 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(m.phase.kind).toBe("who");
+      expect(m.profile).toBeUndefined();
+    });
+
+    it("opens Who's watching, asking no unlock, when the last profile has a PIN on a locked device", async () => {
+      meSays(kit.id, true);
+      const m = launch("windows", kit.id);
+      await m.start();
+      expect(m.phase.kind).toBe("who");
+      expect(asked()).not.toContain(`POST /profiles/${kit.id}/unlock`);
     });
 
     it("resumes on a retry as on a launch", async () => {
@@ -151,6 +189,7 @@ describe("launch", () => {
     });
 
     it("opens Who's watching when the unlock fails", async () => {
+      meSays(avery.id, true);
       routes[`POST /profiles/${avery.id}/unlock`] = () => json({ message: "boom" }, 500);
       const m = launch("windows");
       await m.start();
@@ -159,6 +198,7 @@ describe("launch", () => {
     });
 
     it("signs out, not on to Who's watching, when the unlock answers unauthorized", async () => {
+      meSays(avery.id, true);
       routes[`POST /profiles/${avery.id}/unlock`] = () =>
         json({ code: "unauthorized", message: "sign in required" }, 401);
       const m = launch("windows");

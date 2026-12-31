@@ -311,17 +311,25 @@ export class AppModel {
 
   /** Makes profile the server's active one; the server checks the PIN. */
   async choose(profile: Profile, pin?: string) {
-    await this.locking;
     try {
-      await ok(
-        this.api.POST("/profiles/{profileId}/unlock", {
-          params: { path: { profileId: profile.id } },
-          body: pin ? { pin } : {},
-        }),
-      );
+      await this.unlock(profile, pin);
     } catch (e) {
       return this.signOutOrThrow(e);
     }
+    this.browseAs(profile);
+  }
+
+  private async unlock(profile: Profile, pin?: string) {
+    await this.locking;
+    await ok(
+      this.api.POST("/profiles/{profileId}/unlock", {
+        params: { path: { profileId: profile.id } },
+        body: pin ? { pin } : {},
+      }),
+    );
+  }
+
+  private browseAs(profile: Profile) {
     this.o.storage.set(KEYS.lastProfile, profile.id);
     this.profile = profile;
     this.go({ kind: "browsing" });
@@ -385,17 +393,24 @@ export class AppModel {
   }
 
   /**
-   * Once a launch has its Me: the desktop browses as the profile last used here when it is still in
-   * the household and has no PIN, as the Mac and the web do; else, and on the Xbox, Who's watching.
+   * Once a launch has its Me, the desktop browses as the profile last used here while it is still in
+   * the household, as the Mac and the web do: at once when the server still holds it unlocked here,
+   * PIN or not, else after unlocking it when it has no PIN. Else, and on the Xbox, Who's watching.
+   * An unlock that answers after the launch's patience changes nothing.
    */
   private async finishLaunch() {
     if (!this.client || this.phase.kind !== "starting") return;
     const last = this.profiles.find((p) => p.id === this.lastProfile);
-    if (this.o.client === "windows" && last && !last.hasPin) {
-      try {
-        await this.choose(last);
-      } catch {
-        // Falls through to Who's watching, which asks again.
+    if (this.o.client === "windows" && last) {
+      if (!this.me?.locked && this.me?.activeProfileId === last.id) return this.browseAs(last);
+      if (!last.hasPin) {
+        try {
+          await patiently(this.unlock(last));
+          if (this.phase.kind === "starting") return this.browseAs(last);
+        } catch (e) {
+          if (unauthorized(e) && this.client) return this.signOut();
+          // Else on to Who's watching, which asks again.
+        }
       }
     }
     if (this.client && this.phase.kind === "starting") await this.showWho();
