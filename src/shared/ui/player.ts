@@ -1,0 +1,89 @@
+// What the Xbox and desktop players share beyond their markup and keys: the
+// controller's options from the route, the controls' idle time from when the
+// picture starts, and Up next's Autoplay switch and countdown.
+import { setAutoplay as saveAutoplay } from "@rabbit-ears/core/data";
+import { useEffect, useState } from "react";
+import type { AppModel } from "../app/model";
+import { deviceSnapshot, hlsLibrarySupported } from "../player/capabilities";
+import type { ControllerOptions, PlayerController } from "../player/controller";
+
+/** How long Up next counts down before it plays, with the profile's autoplay on. */
+export const COUNTDOWN_S = 10;
+
+const startAt = (p: string | undefined) => {
+  const n = p === undefined ? NaN : Number(p);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+};
+
+/** The player's options for the play a route's params name, for the active profile. */
+export function controllerOptions(
+  model: AppModel,
+  params: Record<string, string>,
+  xbox: boolean,
+): ControllerOptions {
+  return {
+    api: model.api,
+    base: model.base!,
+    profileId: model.profile!.id,
+    itemId: params.id,
+    positionMs: startAt(params.positionMs),
+    editionId: params.edition,
+    playlistId: params.playlist,
+    index: startAt(params.index),
+    collectionId: params.collection,
+    snapshot: () => deviceSnapshot(model.base!),
+    // Through the device's fetch, which reaches the server whatever its CORS answers.
+    fetchText: async (url) => {
+      const r = await model.fetch(new Request(url));
+      if (!r.ok) throw new Error(`Subtitles answered ${r.status}`);
+      return r.text();
+    },
+    report: (context, e) => model.fail(context, e),
+    loadHls: () => import("hls.js").then((m) => m.default),
+    hlsViaLibrary: hlsLibrarySupported,
+    xbox,
+    askNext: !params.alone,
+    skipModes: () => model.profile ?? {},
+    played: (title) => model.announce(title),
+  };
+}
+
+/** Whether the picture has started moving, calling started each time it does. */
+export function useRolling(c: PlayerController, started: () => void): boolean {
+  const rolling = c.rolling;
+  useEffect(() => {
+    if (rolling) started();
+  }, [rolling, started]);
+  return rolling;
+}
+
+/** The profile's autoplay, and its switch, which saves it for every device and the next player. */
+export function useAutoplay(model: AppModel): [boolean, (on: boolean) => void] {
+  const [autoplay, setAutoplay] = useState(model.profile?.autoplay !== false);
+  const turn = (on: boolean) => {
+    setAutoplay(on);
+    saveAutoplay(model.viewer, on)
+      .then((saved) => {
+        if (model.profile) model.profile.autoplay = saved;
+      })
+      .catch((e) => model.fail("player.autoplay", e, "Couldn’t save Autoplay."));
+  };
+  return [autoplay, turn];
+}
+
+/**
+ * The seconds left before Up next plays, counting down only while autoplay is on; play is called
+ * once they run out, and restart counts from the top again.
+ */
+export function useCountdown(autoplay: boolean, play: () => void): [number, () => void] {
+  const [left, setLeft] = useState(COUNTDOWN_S);
+  useEffect(() => {
+    if (!autoplay) return;
+    const t = setInterval(() => setLeft((n) => n - 1), 1000);
+    return () => clearInterval(t);
+  }, [autoplay]);
+  useEffect(() => {
+    if (autoplay && left <= 0) play();
+  }, [autoplay, left, play]);
+  return [Math.max(0, left), () => setLeft(COUNTDOWN_S)];
+}

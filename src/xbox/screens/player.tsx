@@ -10,14 +10,13 @@ import {
   useFocusable,
 } from "@noriginmedia/norigin-spatial-navigation";
 import { NEXT_UP } from "@rabbit-ears/core/copy";
-import { setAutoplay as saveAutoplay } from "@rabbit-ears/core/data";
 import { clock, language } from "@rabbit-ears/core/format";
 import { SKIP_LABEL, type Segment } from "@rabbit-ears/core/segments";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { deviceSnapshot, hlsLibrarySupported } from "../../shared/player/capabilities";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
 import { usePosition } from "../../shared/player/position";
 import { keepAwake } from "../../shared/platform/host";
+import { controllerOptions, useAutoplay, useCountdown, useRolling } from "../../shared/ui/player";
 import { Button, FocusGroup } from "../focus";
 import { Icon } from "../icon";
 import { useModel } from "../model-context";
@@ -30,45 +29,13 @@ const IDLE_MS = 5000;
 const BAR = "player-bar";
 const SUBTITLES = "player-subtitles";
 const SKIP = "player-skip";
-/** How long Up next counts down before it plays, with the profile's autoplay on. */
-const COUNTDOWN_S = 10;
-
-const startAt = (p: string | undefined) => {
-  const n = p === undefined ? NaN : Number(p);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
-};
 
 export function PlayerScreen({ params }: { params: Params }) {
   const model = useModel();
   const nav = useNav();
   const video = useRef<HTMLVideoElement>(null);
   const [c] = useState(
-    () =>
-      new PlayerController({
-        api: model.api,
-        base: model.base!,
-        profileId: model.profile!.id,
-        itemId: params.id,
-        positionMs: startAt(params.positionMs),
-        editionId: params.edition,
-        playlistId: params.playlist,
-        index: startAt(params.index),
-        collectionId: params.collection,
-        snapshot: () => deviceSnapshot(model.base!),
-        // Through the device's fetch, which reaches the server whatever its CORS answers.
-        fetchText: async (url) => {
-          const r = await model.fetch(new Request(url));
-          if (!r.ok) throw new Error(`Subtitles answered ${r.status}`);
-          return r.text();
-        },
-        report: (context, e) => model.fail(context, e),
-        loadHls: () => import("hls.js").then((m) => m.default),
-        hlsViaLibrary: hlsLibrarySupported,
-        xbox: /Xbox/i.test(navigator.userAgent),
-        askNext: !params.alone,
-        skipModes: () => model.profile ?? {},
-        played: (title) => model.announce(title),
-      }),
+    () => new PlayerController(controllerOptions(model, params, /Xbox/i.test(navigator.userAgent))),
   );
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [shown, setShown] = useState(true);
@@ -76,7 +43,7 @@ export function PlayerScreen({ params }: { params: Params }) {
   // Whether it was playing when the pending position began: Back plays on only then.
   const resumes = useRef(false);
   const [menu, setMenu] = useState(false);
-  const [autoplay, setAutoplay] = useState(model.profile?.autoplay !== false);
+  const [autoplay, autoplayOn] = useAutoplay(model);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -105,10 +72,7 @@ export function PlayerScreen({ params }: { params: Params }) {
     };
   }, [hideSoon]);
   // Counted from when the picture starts, not from while it loads.
-  const rolling = c.rolling;
-  useEffect(() => {
-    if (rolling) hideSoon();
-  }, [rolling, hideSoon]);
+  const rolling = useRolling(c, hideSoon);
 
   const leave = () => {
     void c.close();
@@ -153,15 +117,6 @@ export function PlayerScreen({ params }: { params: Params }) {
 
   const upNext = c.phase === "up-next" ? c.upNext : undefined;
   const playNext = useCallback(() => void c.playNext(), [c]);
-  const autoplayOn = (on: boolean) => {
-    setAutoplay(on);
-    saveAutoplay(model.viewer, on)
-      .then((saved) => {
-        // The next player reads the profile's.
-        if (model.profile) model.profile.autoplay = saved;
-      })
-      .catch((e) => model.fail("player.autoplay", e, "Couldn’t save Autoplay."));
-  };
 
   useCommand("back", () => {
     if (upNext) leave();
@@ -399,27 +354,19 @@ function UpNextCard(p: {
   cancel(): void;
 }) {
   const { autoplay, play } = p;
-  const [left, setLeft] = useState(COUNTDOWN_S);
-  useEffect(() => {
-    if (!autoplay) return;
-    const t = setInterval(() => setLeft((n) => n - 1), 1000);
-    return () => clearInterval(t);
-  }, [autoplay]);
-  useEffect(() => {
-    if (autoplay && left <= 0) play();
-  }, [autoplay, left, play]);
+  const [left, restart] = useCountdown(autoplay, play);
   return (
     <div className="player-next" role="dialog">
       <div className="player-next-title">{`${NEXT_UP}: ${p.title}`}</div>
       {p.line ? <div className="player-next-line">{p.line}</div> : null}
-      {autoplay ? <div className="player-next-line">{`Plays in ${Math.max(0, left)}s`}</div> : null}
+      {autoplay ? <div className="player-next-line">{`Plays in ${left}s`}</div> : null}
       <FocusGroup className="player-next-row" autoFocus boundary>
         <Button title="Play now" onPress={play} />
         <Button title="Cancel" onPress={p.cancel} />
         <Button
           title={autoplay ? "Autoplay: On" : "Autoplay: Off"}
           onPress={() => {
-            setLeft(COUNTDOWN_S);
+            restart();
             p.onAutoplay(!autoplay);
           }}
         />

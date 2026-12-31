@@ -6,7 +6,6 @@
 // and Windows' media controls drive it through the Media Session API. At the
 // end, unless it plays alone, a card offers what plays next.
 import { NEXT_UP } from "@rabbit-ears/core/copy";
-import { setAutoplay as saveAutoplay } from "@rabbit-ears/core/data";
 import { clock, join, language } from "@rabbit-ears/core/format";
 import { pillText } from "@rabbit-ears/core/quality";
 import { SKIP_LABEL } from "@rabbit-ears/core/segments";
@@ -25,11 +24,11 @@ import {
   VolumeX,
 } from "lucide-static";
 import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
-import { deviceSnapshot, hlsLibrarySupported } from "../../shared/player/capabilities";
 import { PlayerController, type SubtitleChoice } from "../../shared/player/controller";
 import { usePosition } from "../../shared/player/position";
 import { closeWithWindow } from "../../shared/platform/host";
 import { useModel } from "../../shared/ui/model-context";
+import { controllerOptions, useAutoplay, useCountdown, useRolling } from "../../shared/ui/player";
 import { useReady } from "../../shared/ui/ready";
 import { useNav } from "../nav";
 import type { Params } from "../routes";
@@ -38,53 +37,20 @@ import { nextSubtitle, playerAction, wireMediaSession } from "./player-keys";
 
 /** The controls hide this long after the mouse last moved, while playing. */
 const IDLE_MS = 3000;
-/** How long Up next counts down before it plays, with the profile's autoplay on. */
-const COUNTDOWN_S = 10;
-
-const startAt = (p: string | undefined) => {
-  const n = p === undefined ? NaN : Number(p);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
-};
 
 export function PlayerPage({ params }: { params: Params }) {
   const model = useModel();
   const nav = useNav();
   const video = useRef<HTMLVideoElement>(null);
   const page = useRef<HTMLDivElement>(null);
-  const [c] = useState(
-    () =>
-      new PlayerController({
-        api: model.api,
-        base: model.base!,
-        profileId: model.profile!.id,
-        itemId: params.id,
-        positionMs: startAt(params.positionMs),
-        editionId: params.edition,
-        playlistId: params.playlist,
-        index: startAt(params.index),
-        collectionId: params.collection,
-        snapshot: () => deviceSnapshot(model.base!),
-        fetchText: async (url) => {
-          const r = await model.fetch(new Request(url));
-          if (!r.ok) throw new Error(`Subtitles answered ${r.status}`);
-          return r.text();
-        },
-        report: (context, e) => model.fail(context, e),
-        loadHls: () => import("hls.js").then((m) => m.default),
-        hlsViaLibrary: hlsLibrarySupported,
-        xbox: false,
-        askNext: !params.alone,
-        skipModes: () => model.profile ?? {},
-        played: (title) => model.announce(title),
-      }),
-  );
+  const [c] = useState(() => new PlayerController(controllerOptions(model, params, false)));
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [active, setActive] = useState(true);
   const [menu, setMenu] = useState(false);
   const [full, setFull] = useState(false);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
-  const [autoplay, setAutoplay] = useState(model.profile?.autoplay !== false);
+  const [autoplay, autoplayOn] = useAutoplay(model);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
   // A tap on the picture while the controls are hidden only brings them back.
   const revealOnly = useRef(false);
@@ -232,10 +198,7 @@ export function PlayerPage({ params }: { params: Params }) {
   }, [paused, playing]);
 
   // Counted from when the picture starts, not from while it loads.
-  const rolling = c.rolling;
-  useEffect(() => {
-    if (rolling) hideSoon();
-  }, [rolling, hideSoon]);
+  const rolling = useRolling(c, hideSoon);
 
   const pick = (choice: SubtitleChoice) => {
     setMenu(false);
@@ -244,15 +207,6 @@ export function PlayerPage({ params }: { params: Params }) {
 
   const upNext = c.phase === "up-next" ? c.upNext : undefined;
   const playNext = useCallback(() => void c.playNext(), [c]);
-  const autoplayOn = (on: boolean) => {
-    setAutoplay(on);
-    saveAutoplay(model.viewer, on)
-      .then((saved) => {
-        // The next player reads the profile's.
-        if (model.profile) model.profile.autoplay = saved;
-      })
-      .catch((e) => model.fail("player.autoplay", e, "Couldn’t save Autoplay."));
-  };
 
   const shown = active || menu || paused;
   const overlay = useRef<HTMLDivElement>(null);
@@ -448,20 +402,12 @@ function UpNextCard(p: {
   cancel(): void;
 }) {
   const { autoplay, play } = p;
-  const [left, setLeft] = useState(COUNTDOWN_S);
-  useEffect(() => {
-    if (!autoplay) return;
-    const t = setInterval(() => setLeft((n) => n - 1), 1000);
-    return () => clearInterval(t);
-  }, [autoplay]);
-  useEffect(() => {
-    if (autoplay && left <= 0) play();
-  }, [autoplay, left, play]);
+  const [left, restart] = useCountdown(autoplay, play);
   return (
     <div className="player-next" role="dialog" aria-label={NEXT_UP}>
       <div className="player-next-title">{`${NEXT_UP}: ${p.title}`}</div>
       {p.line ? <div className="player-next-line">{p.line}</div> : null}
-      {autoplay ? <div className="player-next-line">{`Plays in ${Math.max(0, left)}s`}</div> : null}
+      {autoplay ? <div className="player-next-line">{`Plays in ${left}s`}</div> : null}
       <div className="player-next-row">
         <button className="primary" autoFocus onClick={play}>
           Play now
@@ -474,7 +420,7 @@ function UpNextCard(p: {
             type="checkbox"
             checked={autoplay}
             onChange={(e) => {
-              setLeft(COUNTDOWN_S);
+              restart();
               p.onAutoplay(e.target.checked);
             }}
           />
