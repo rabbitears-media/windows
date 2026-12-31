@@ -417,6 +417,10 @@
                         Content="Move here"
                         Style="{StaticResource PrimaryButton}" />
                     <Button
+                        Command="{x:Bind ViewModel.WatchTogetherCommand}"
+                        Content="Watch Together"
+                        Style="{StaticResource TvButton}" />
+                    <Button
                         Command="{x:Bind ViewModel.CloseCommand}"
                         Content="Cancel"
                         Style="{StaticResource TvButton}" />
