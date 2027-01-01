@@ -1,6 +1,8 @@
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Music;
+using RabbitEars.Core.Playback;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Tests.Playback;
 
 namespace RabbitEars.Core.Tests.Music;
 
@@ -14,6 +16,8 @@ internal sealed class FakeAudio : IAudioPlayer
     public bool Stopped { get; private set; }
 
     public long PositionMs { get; set; }
+
+    public double Volume { get; set; } = 1;
 
     public event Action? PositionChanged;
 
@@ -381,5 +385,28 @@ public class MusicPlayerTests
         Assert.Same(player, MusicPlayer.For(signedIn));
         player.Dispose();
         Assert.Throws<InvalidOperationException>(() => MusicPlayer.For(signedIn));
+    }
+
+    [Fact]
+    public void TheMusicAndTheVideoPlayerKeepOneVolume()
+    {
+        var rig = new MusicRig();
+        Assert.Equal(1, rig.Player.Volume);
+        rig.Player.Volume = 0.4;
+        Assert.Equal(0.4, rig.Audio.Volume);
+        var video = new PlayerViewModel(rig.SignedIn, new PlayerRoute(new PlayRequest(MusicRig.Id(1))));
+        Assert.Equal(0.4, video.Volume);
+        video.Attach(new FakePlayer(), new DeviceFacts(ClientName.Windows, 1920, 1080));
+        video.Volume = 0.7;
+        Assert.Equal(0.7, rig.Player.Volume);
+        Assert.Equal(0.7, rig.Audio.Volume);
+        var audio = new FakeAudio();
+        var next = new MusicPlayer(rig.SignedIn, audio, _ => Task.FromResult(new CapabilitySnapshot()));
+        Assert.Equal(0.7, next.Volume);
+        Assert.Equal(0.7, audio.Volume);
+        next.Volume = 0;
+        var silent = new FakeAudio();
+        _ = new MusicPlayer(rig.SignedIn, silent, _ => Task.FromResult(new CapabilitySnapshot()));
+        Assert.Equal(0, silent.Volume);
     }
 }

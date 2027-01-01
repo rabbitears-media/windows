@@ -20,6 +20,9 @@ public interface IAudioPlayer
 
     long PositionMs { get; }
 
+    /// <summary>0 to 1.</summary>
+    double Volume { get; set; }
+
     /// <summary>The position moved, as the player reports it while it plays and when it seeks.</summary>
     event Action? PositionChanged;
 

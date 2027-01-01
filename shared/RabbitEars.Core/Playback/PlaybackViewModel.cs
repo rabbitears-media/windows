@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Artwork;
 using RabbitEars.Core.Format;
+using RabbitEars.Core.Music;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
@@ -60,7 +61,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     {
         SignedIn = signedIn;
         values = new ProfileValues(signedIn);
-        Volume = double.TryParse(values.Get(VolumeKey), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v is >= 0 and <= 1 ? v : 1;
+        Volume = KeptVolume(values);
         Follow(signedIn.Live.On(EventKind.Playback, Heard));
     }
 
@@ -182,8 +183,15 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         if (player is null) return;
         var clamped = Math.Clamp(value, 0, 1);
         player.Volume = clamped;
-        values.Set(VolumeKey, clamped.ToString("R", CultureInfo.InvariantCulture));
+        Keep(values, clamped);
+        MusicPlayer.Of(SignedIn)?.Volume = clamped;
     }
+
+    /// <summary>The one volume the profile keeps on this device, for video and music alike.</summary>
+    internal static double KeptVolume(ProfileValues values) =>
+        double.TryParse(values.Get(VolumeKey), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v is >= 0 and <= 1 ? v : 1;
+
+    internal static void Keep(ProfileValues values, double volume) => values.Set(VolumeKey, volume.ToString("R", CultureInfo.InvariantCulture));
 
     /// <summary>Up or Down: a tenth louder or softer.</summary>
     public void StepVolume(bool louder) => Volume = Math.Round(Math.Clamp(Volume + (louder ? 0.1 : -0.1), 0, 1), 2);

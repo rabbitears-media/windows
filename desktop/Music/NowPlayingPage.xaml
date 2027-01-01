@@ -32,13 +32,92 @@
                 VerticalAlignment="Center"
                 Spacing="10"
                 Visibility="{x:Bind ViewModel.Player.HasSong, Mode=OneWay}">
+                <!-- The art, turning over to the stream's file details on a click or the info button. -->
                 <Grid
                     Width="320"
                     Height="320"
-                    HorizontalAlignment="Center"
-                    Background="{StaticResource RaisedBrush}"
-                    CornerRadius="10">
-                    <Image ui:Art.Url="{x:Bind ViewModel.Player.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
+                    HorizontalAlignment="Center">
+                    <Grid
+                        Background="{StaticResource RaisedBrush}"
+                        CornerRadius="10"
+                        Tapped="FlipArt">
+                        <Image
+                            ui:Art.Url="{x:Bind ViewModel.Player.Artwork, Mode=OneWay}"
+                            Stretch="UniformToFill"
+                            Visibility="{x:Bind ui:Show.Unless(ViewModel.ShowsDetails), Mode=OneWay}" />
+                        <ScrollViewer
+                            Padding="18,16"
+                            AutomationProperties.Name="File details"
+                            Visibility="{x:Bind ViewModel.ShowsDetails, Mode=OneWay}">
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.Player.Details, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="music:AudioDetailGroup">
+                                        <StackPanel Margin="0,0,0,12" Spacing="2">
+                                            <TextBlock
+                                                FontSize="12"
+                                                FontWeight="Bold"
+                                                Text="{x:Bind Title}" />
+                                            <ItemsControl ItemsSource="{x:Bind Rows}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="music:AudioDetailRow">
+                                                        <Grid Height="22" ColumnSpacing="6">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock
+                                                                VerticalAlignment="Center"
+                                                                FontSize="13"
+                                                                Foreground="{StaticResource SubtleTextBrush}"
+                                                                Text="{x:Bind Label}"
+                                                                TextTrimming="CharacterEllipsis" />
+                                                            <Border
+                                                                Grid.Column="1"
+                                                                Padding="4,0"
+                                                                VerticalAlignment="Center"
+                                                                BorderBrush="{StaticResource SubtleTextBrush}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="3"
+                                                                Visibility="{x:Bind ui:Show.Text(Tag)}">
+                                                                <TextBlock FontSize="10" Text="{x:Bind Tag}" />
+                                                            </Border>
+                                                            <TextBlock
+                                                                Grid.Column="2"
+                                                                VerticalAlignment="Center"
+                                                                FontSize="13"
+                                                                Foreground="{x:Bind local:ListLook.ToneBrush(Tone)}"
+                                                                Text="{x:Bind Value}" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                    <Button
+                        Width="28"
+                        Height="28"
+                        Margin="10"
+                        Padding="0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        AutomationProperties.Name="{x:Bind local:ListLook.DetailsName(ViewModel.ShowsDetails), Mode=OneWay}"
+                        Background="#99000000"
+                        BorderThickness="0"
+                        Command="{x:Bind ViewModel.ToggleDetailsCommand}"
+                        CornerRadius="14"
+                        ToolTipService.ToolTip="{x:Bind local:ListLook.DetailsName(ViewModel.ShowsDetails), Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.OffersDetails, Mode=OneWay}">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="14"
+                            Foreground="{x:Bind local:ListLook.Accent(ViewModel.ShowsDetails), Mode=OneWay}"
+                            Glyph="&#xE946;" />
+                    </Button>
                 </Grid>
                 <TextBlock
                     Margin="0,8,0,0"
@@ -157,7 +236,15 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Up next" />
+                <Grid>
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Up next" />
+                    <HyperlinkButton
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Command="{x:Bind ViewModel.Player.ClearUpNextCommand}"
+                        Content="Clear"
+                        Visibility="{x:Bind ui:Show.Any(ViewModel.Player.UpNext.Count), Mode=OneWay}" />
+                </Grid>
                 <TextBlock
                     Grid.Row="1"
                     Foreground="{StaticResource SubtleTextBrush}"
