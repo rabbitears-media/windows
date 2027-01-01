@@ -3,8 +3,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Kiota.Serialization.Json;
 using RabbitEars.Api.Models;
-using RabbitEars.Core.Playback;
 using RabbitEars.Core.Format;
+using RabbitEars.Core.Playback;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
 
