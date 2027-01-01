@@ -174,6 +174,31 @@ public class MusicDetailTests
     }
 
     [Fact]
+    public async Task ASongsStarIsQueuedAndMarksItsRowOnEveryListShowingIt()
+    {
+        var rig = await Seeded();
+        rig.Server.Json("GET", "/music/songs", Popular((12, "Bodysnatchers")));
+        var album = new AlbumViewModel(rig.SignedIn, new AlbumRoute(Id(1)), rig.Player);
+        var artist = new ArtistViewModel(rig.SignedIn, new ArtistRoute(Id(500)), rig.Player);
+        var songs = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player) { Tab = MusicTab.Songs };
+        await album.AppearAsync();
+        await artist.AppearAsync();
+        await songs.AppearAsync();
+        Assert.Equal([false, false, false], album.Tracks.Select(r => r.Favorite));
+
+        await album.StarSongCommand.ExecuteAsync(album.Tracks[1]);
+
+        await MusicPlayerTests.Until(() => album.Tracks[1].Favorite && artist.Popular[0].Favorite && songs.Songs.Items[1].Favorite);
+        Assert.Equal([false, true, false], album.Tracks.Select(r => r.Favorite));
+        Assert.False(album.IsFavorite || artist.IsFavorite);
+        Assert.Single(rig.Server.Sent("GET", "/music/songs"));
+
+        await songs.StarSongCommand.ExecuteAsync(songs.Songs.Items[1]);
+        await MusicPlayerTests.Until(() => !album.Tracks[1].Favorite && !artist.Popular[0].Favorite);
+        Assert.Equal(["putFavorite", "deleteFavorite"], Sync.SyncKit.Queued(rig.SignedIn.Sync.Replica.Folder).Select(q => q.Operation));
+    }
+
+    [Fact]
     public async Task OneDiscGoesUnheadedAndATrackWithoutANumberTakesItsPlace()
     {
         var rig = await Seeded();

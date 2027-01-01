@@ -33,10 +33,10 @@ public sealed partial class ArtistViewModel : ScreenViewModel
         Adds = AddTarget.ByRoute(route)!;
         var replica = signedIn.Sync.Replica;
         FollowReplica(replica, ReplicaGroup.Library);
-        FollowReplica(replica, ReplicaGroup.Favorites, c => c.Ids?.Contains(id) != false);
         Follow(replica.OnChange(c =>
         {
             if (c.Group == ReplicaGroup.Watched && (c.Ids is not { } ids || songIds.Overlaps(ids))) _ = PlaysMovedAsync();
+            if (c.Group == ReplicaGroup.Favorites) _ = StarsMovedAsync();
         }));
         Follow(player.OnSongChanged(() => MusicCards.MarkPlaying(Popular, player.PlayingSongId)));
     }
@@ -81,13 +81,18 @@ public sealed partial class ArtistViewModel : ScreenViewModel
     private Task PlaySongAsync(SongRow row) =>
         player.PlayAsync(popular, Math.Max(0, popular.FindIndex(s => s.Id == row.Id)), Name);
 
-    /// <summary>Queues the star: the replica takes it at once, which reloads the page.</summary>
-    [RelayCommand]
-    private async Task ToggleFavoriteAsync()
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ToggleFavoriteAsync() => StarAsync(id, IsFavorite);
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task StarSongAsync(SongRow row) => StarAsync(row.Id, row.Favorite);
+
+    /// <summary>Queues a song's star, or the album's or artist's; the replica's change marks it.</summary>
+    private async Task StarAsync(Guid starred, bool on)
     {
         try
         {
-            await (IsFavorite ? signedIn.Sync.Queue.DeleteFavoriteAsync(id, signedIn.ProfileId) : signedIn.Sync.Queue.PutFavoriteAsync(id, signedIn.ProfileId));
+            await (on ? signedIn.Sync.Queue.DeleteFavoriteAsync(starred, signedIn.ProfileId) : signedIn.Sync.Queue.PutFavoriteAsync(starred, signedIn.ProfileId));
         }
         catch (Exception e)
         {
@@ -111,10 +116,10 @@ public sealed partial class ArtistViewModel : ScreenViewModel
                 songs.ToHashSet(),
                 MusicRows.Songs(db, profile, new() { ArtistId = id, SongSort = MusicSongSort.Popular, Limit = PopularCount }).Rows,
                 MusicRows.Plays(db, profile, songs),
-                CatalogRows.IsFavorite(db, profile, id));
+                CatalogRows.Favorites(db, profile));
         });
         if (shown is null) throw new ApiFailure(404, "not_found", "This artist isn’t in the library.");
-        IsFavorite = starred;
+        IsFavorite = starred.Contains(id);
         (songIds, plays) = (ids, count);
         Name = shown.Name ?? "";
         Line = Words.Join(Words.Count(shown.AlbumCount ?? 0, "album"), Words.Count(shown.SongCount ?? 0, "song"), shown.Genres?.FirstOrDefault()?.Name);
@@ -122,7 +127,7 @@ public sealed partial class ArtistViewModel : ScreenViewModel
         Artwork = shown.PosterUrl;
         popular = await served ?? held;
         var playing = player.PlayingSongId;
-        Popular.Patch(popular.Select((s, i) => MusicCards.Song(s, MusicCards.Number(i + 1), null, playing)).ToList(), r => r.Key);
+        Popular.Patch(popular.Select((s, i) => MusicCards.Song(s, MusicCards.Number(i + 1), null, playing, favorite: starred.Contains(s.Id!.Value))).ToList(), r => r.Key);
         Albums.Patch(albums.Select(a => MusicCards.Album(a, a.Year?.ToString(CultureInfo.InvariantCulture))).ToList(), c => c.Key);
     }
 
@@ -151,6 +156,14 @@ public sealed partial class ArtistViewModel : ScreenViewModel
     }
 
     /// <summary>A watch change to the artist's songs moves Popular only once their plays sum differently.</summary>
+    /// <summary>Re-reads only the stars, so a star moves without reading the page again.</summary>
+    private async Task StarsMovedAsync()
+    {
+        var starred = await signedIn.Sync.Replica.ReadAsync(db => CatalogRows.Favorites(db, signedIn.ProfileId));
+        IsFavorite = starred.Contains(id);
+        MusicCards.MarkFavorites(Popular, starred);
+    }
+
     private async Task PlaysMovedAsync()
     {
         var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
