@@ -12,5 +12,8 @@ public static class DeviceSnapshot
 
     /// <summary>Probes the decoders once per launch; Auto quality, as the player starts.</summary>
     public static Func<Task<CapabilitySnapshot>> For(SignedIn signedIn, DeviceFacts facts) =>
-        async () => Capabilities.Snapshot(await (decoders ??= MediaPlayerAdapter.ProbeAsync()), facts, signedIn.Server.Endpoint.IsLocalNetwork, QualityChoice.Auto);
+        async () => Capabilities.Snapshot(await Decoders(), facts, signedIn.Server.Endpoint.IsLocalNetwork, QualityChoice.Auto);
+
+    /// <summary>The platform's decoders, probed once per launch.</summary>
+    public static Task<DecoderSupport> Decoders() => decoders ??= MediaPlayerAdapter.ProbeAsync();
 }

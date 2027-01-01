@@ -7,7 +7,6 @@ using RabbitEars.Core.Playback;
 using RabbitEars.Core.Session;
 using RabbitEars.Ui;
 using RabbitEars.Windows;
-using RabbitEars.Windows.Media;
 using Windows.ApplicationModel;
 using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.Storage;
@@ -35,8 +34,6 @@ public partial class App : Application
     {
         Downloads = new DownloadStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "Downloads")) { Snapshot = DownloadSnapshotAsync },
     };
-
-    private static Task<DecoderSupport>? decoders;
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -75,7 +72,7 @@ public partial class App : Application
             }
         });
         if (queued != true) throw new InvalidOperationException("The window is closed.");
-        return Capabilities.Snapshot(await (decoders ??= MediaPlayerAdapter.ProbeAsync()), await facts.Task, false, QualityChoice.Original);
+        return Capabilities.Snapshot(await DeviceSnapshot.Decoders(), await facts.Task, false, QualityChoice.Original);
     }
 
     private static string PackageVersion()
