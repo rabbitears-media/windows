@@ -1,5 +1,11 @@
 [
   {
+    "date": "2027-01-01",
+    "changes": [
+      "Up next, Next and skip buttons work from what’s already on this device."
+    ]
+  },
+  {
     "date": "2026-12-31",
     "changes": [
       "Settings shows the server’s last known version when it doesn’t answer.",
