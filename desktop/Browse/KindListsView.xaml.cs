@@ -30,7 +30,7 @@ public sealed partial class KindListsView : UserControl
         {
             viewModel = value;
             // Music stations are square tiles, as in the Stations page; the rest are landscape.
-            StationGrid.ItemContainerStyle = (Style)Resources[value.Kind == PlaylistKind.Music ? "SquareStation" : "LandscapeStation"];
+            StationGrid.ItemContainerStyle = (Style)Application.Current.Resources[value.Kind == PlaylistKind.Music ? "SquareStation" : "LandscapeStation"];
         }
     }
 
@@ -47,16 +47,6 @@ public sealed partial class KindListsView : UserControl
     private void OpenStation(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is StationTile tile) ViewModel.Stations.OpenCommand.Execute(tile);
-    }
-
-    private void TuneIn(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is StationTile tile) ViewModel.Stations.TuneInCommand.Execute(tile);
-    }
-
-    private void OpenFromMenu(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is StationTile tile) ViewModel.Stations.OpenCommand.Execute(tile);
     }
 
     // A tile's right-click menu is the playlist's More, as the Playlists page draws it.
