@@ -61,6 +61,12 @@ internal static class DownloadRows
             UNION SELECT artist_id FROM item WHERE id = ?1 AND kind = 'song' AND artist_id IS NOT NULL
             """, r => Sql.Id((byte[])r[0]), item);
 
+    /// <summary>The poster and backdrop addresses of the items, as the profile is shown them.</summary>
+    internal static List<string> Art(SqliteConnection db, Guid profile, IReadOnlyList<Guid> items) =>
+        db.Rows($"SELECT poster_url, backdrop_url FROM profile_art WHERE account_id = ?1 AND item_id IN ({Sql.Marks(items.Count, 2)})",
+            r => new[] { ReplicaRows.Text(r, "poster_url"), ReplicaRows.Text(r, "backdrop_url") }, [profile, .. items.Cast<object?>()])
+            .SelectMany(urls => urls).OfType<string>().Distinct().ToList();
+
     private static DownloadTitle_kind? Kind(string kind) => kind switch
     {
         "movie" => DownloadTitle_kind.Movie,

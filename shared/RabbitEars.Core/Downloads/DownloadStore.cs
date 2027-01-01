@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playback;
@@ -61,6 +63,23 @@ public sealed partial class DownloadStore
     private string Media => Path.Combine(Folder, "media");
 
     public string FileOf(string name) => Path.Combine(Media, name);
+
+    private string ArtFolder => Path.Combine(Folder, "art");
+
+    private string ArtFileOf(string address) => Path.Combine(ArtFolder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(address))));
+
+    /// <summary>The artwork kept with the downloads at an address, whatever width it asks for; null when none is.</summary>
+    public byte[]? KeptArt(string url)
+    {
+        try
+        {
+            return File.ReadAllBytes(ArtFileOf(url.Split('?')[0]));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     // Signing in and out
 
@@ -409,6 +428,10 @@ public sealed partial class DownloadStore
                 var name = Path.GetFileName(file);
                 if (name.Length < 36 || !Guid.TryParse(name[..36], out var id) || !ledger.Titles.ContainsKey(id)) TryDelete(file);
             }
+        var art = ledger.Titles.Values.SelectMany(t => t.Art).Select(ArtFileOf).ToHashSet();
+        if (Directory.Exists(ArtFolder))
+            foreach (var file in Directory.EnumerateFiles(ArtFolder))
+                if (!art.Contains(file)) TryDelete(file);
         Save();
         Tell();
     }

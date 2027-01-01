@@ -44,7 +44,7 @@ public static class Art
     private static ArtworkCache? Cache()
     {
         var connection = session?.Connection;
-        if (connection != cachedFor) (cachedFor, cache) = (connection, connection is null ? null : new ArtworkCache(connection, session!.Shelf));
+        if (connection != cachedFor) (cachedFor, cache) = (connection, connection is null ? null : new ArtworkCache(connection, session!.Shelf, downloaded: session.Downloads is { } downloads ? downloads.KeptArt : null));
         return cache;
     }
 

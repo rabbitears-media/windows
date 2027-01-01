@@ -6,7 +6,8 @@ namespace RabbitEars.Core.Artwork;
 /// The artwork bytes of one server, kept in memory up to a bound on their total size, least
 /// recently used out first. Concurrent requests for one address share a single fetch, which is
 /// cancelled when no caller still waits for it. A failed fetch is not kept. With a shelf, what
-/// is fetched is kept on disk too, and answers any failure but the server's 404, as offline.
+/// is fetched is kept on disk too, and answers any failure but the server's 404, as offline; past
+/// the shelf, so does the copy kept with a download, at whatever width was asked.
 /// </summary>
 public sealed class ArtworkCache
 {
@@ -22,22 +23,25 @@ public sealed class ArtworkCache
     private readonly Func<string, CancellationToken, Task<byte[]>> fetch;
     private readonly long maxBytes;
     private readonly ArtworkShelf? shelf;
+    private readonly Func<string, byte[]?>? downloaded;
     private readonly object gate = new();
     private readonly LinkedList<(string Url, byte[] Bytes)> recency = new();
     private readonly Dictionary<string, LinkedListNode<(string Url, byte[] Bytes)>> kept = [];
     private readonly Dictionary<string, Flight> flights = [];
     private long total;
 
-    public ArtworkCache(ServerConnection connection, ArtworkShelf? shelf = null, long maxBytes = DefaultMaxBytes)
-        : this(connection.GetBytesAsync, maxBytes, shelf)
+    /// <param name="downloaded">The artwork kept with the downloads, by address; null where nothing downloads.</param>
+    public ArtworkCache(ServerConnection connection, ArtworkShelf? shelf = null, long maxBytes = DefaultMaxBytes, Func<string, byte[]?>? downloaded = null)
+        : this(connection.GetBytesAsync, maxBytes, shelf, downloaded)
     {
     }
 
-    internal ArtworkCache(Func<string, CancellationToken, Task<byte[]>> fetch, long maxBytes, ArtworkShelf? shelf = null)
+    internal ArtworkCache(Func<string, CancellationToken, Task<byte[]>> fetch, long maxBytes, ArtworkShelf? shelf = null, Func<string, byte[]?>? downloaded = null)
     {
         this.fetch = fetch;
         this.maxBytes = maxBytes;
         this.shelf = shelf;
+        this.downloaded = downloaded;
     }
 
     /// <summary>The bytes already in memory, so a tile can show at once; false when it has to wait.</summary>
@@ -114,7 +118,8 @@ public sealed class ArtworkCache
                 bytes = await fetch(url, flight.Cancel.Token);
             }
             // The kept copy stands in until the server sends one again, so it is not kept in memory.
-            catch (Exception e) when (!flight.Cancel.IsCancellationRequested && e is not ApiFailure { NotFound: true } && shelf?.Read(url) is { } kept)
+            catch (Exception e) when (!flight.Cancel.IsCancellationRequested && e is not ApiFailure { NotFound: true }
+                && (shelf?.Read(url) ?? downloaded?.Invoke(url)) is { } kept)
             {
                 return kept;
             }

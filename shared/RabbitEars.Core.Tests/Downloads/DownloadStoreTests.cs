@@ -1,6 +1,10 @@
 using System.Net;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Artwork;
 using RabbitEars.Core.Downloads;
+using RabbitEars.Core.Server;
+using RabbitEars.Core.Sync;
+using RabbitEars.Core.Tests.Session;
 using RabbitEars.Core.Tests.Sync;
 using static RabbitEars.Core.Tests.Downloads.DownloadKit;
 using static RabbitEars.Core.Tests.Sync.SyncKit;
@@ -78,6 +82,25 @@ public class DownloadStoreTests
         await Until(() => kit.Store.OnDevice(Second, Admin) is not null);
         // The season holds both but was not asked for itself.
         Assert.Equal(("Downloaded", null), (kit.Store.Mark(Show), kit.Store.Mark(Season)));
+    }
+
+    [Fact]
+    public async Task ADownloadedTitlesArtworkIsKeptForOfflineUntilItsRequestGoes()
+    {
+        await using var kit = new DownloadKit();
+        const string Poster = "/api/v2/artwork/local/lantern.jpg";
+        await kit.SignedIn.Sync.Replica.WriteAsync(db => (db.Execute("UPDATE shown_metadata SET poster_path = 'local/lantern.jpg' WHERE item_id = ?1", Movie), ReplicaChanges.None));
+        kit.Server.On("GET", "/artwork/local/lantern.jpg", _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) });
+        var movie = KeepTarget.Title(Movie, ItemKind.Movie, "Lantern");
+        await kit.KeptAsync(movie, Movie);
+
+        using var offline = new ServerConnection(FakeServer.Endpoint, FakeServer.Client, "device-token", new Network());
+        var cache = new ArtworkCache(offline, downloaded: kit.Store.KeptArt);
+        // A tile asks at its own width; the full-size copy kept answers any.
+        Assert.Equal([1, 2, 3], await cache.GetAsync($"{Poster}?width=342", TestContext.Current.CancellationToken));
+
+        kit.Store.Remove(movie, Admin);
+        Assert.Null(kit.Store.KeptArt(Poster));
     }
 
     [Fact]
