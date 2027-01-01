@@ -19,8 +19,18 @@ is invited to one.
   `shared/RabbitEars.Windows` holds the Windows pieces both apps use:
   settings and credential storage and the players on `Windows.Media`.
   `shared/Xaml/` holds the theme and page plumbing both apps compile in.
-- The apps talk only to a Rabbit Ears server, through its REST API. Every
-  read goes to the API. The device keeps only the server's address, name and
+- The apps talk only to a Rabbit Ears server, through its REST API. Signed
+  in, each keeps a replica of the server's data for its household in
+  `shared/RabbitEars.Core/Sync/`: a SQLite file that follows the server's sync
+  changes while a profile browses in the foreground, and a queue of this
+  device's changes, which the server replays in order. It lives in the app's
+  data, `LocalFolder\Replica` on the desktop and `LocalCacheFolder\Replica`
+  on the Xbox, with the last Me and the artwork fetched, so a launch the
+  server does not answer opens on the kept Me, at Who's watching or the
+  profile last browsing, and kept artwork shows while the server can't send
+  it. Sign-out deletes it after a last try at sending what is unsent; Reset
+  deletes it at once.
+- Besides the replica, the device keeps only the server's address, name and
   pinned certificate key, the device token in the system's credential store,
   the plain-http servers the person chose, which profile to open and whether
   to skip its PIN, each profile's view choices (sorts, the music and YouTube
