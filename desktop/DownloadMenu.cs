@@ -7,7 +7,8 @@ using RabbitEars.Core.Session;
 namespace RabbitEars.Desktop;
 
 /// <summary>
-/// A More or right-click menu's Download, or Remove download once the profile asked for it. Download
+/// Download, or Remove download once the profile asked for it: <see cref="MenuAction.Download"/> of the
+/// menus <see cref="ItemMenu"/> reads, and the entry of the menus built by hand, as a playlist's. Download
 /// needs the server and asks first when big; Remove download does not.
 /// </summary>
 public static class DownloadMenu
@@ -29,7 +30,7 @@ public static class DownloadMenu
         if (!shows) return false;
         var signedIn = App.Session.SignedIn!;
         var asked = signedIn.Downloads!.Request(target!, signedIn.ProfileId) is not null;
-        item.Text = asked ? DownloadText.RemoveDownload : DownloadText.Download;
+        item.Text = new MenuEntry(MenuAction.Download, asked).Title;
         item.IsEnabled = asked || !signedIn.Offline;
         ToolTipService.SetToolTip(item, item.IsEnabled ? null : SignedIn.NeedsServer);
         return true;

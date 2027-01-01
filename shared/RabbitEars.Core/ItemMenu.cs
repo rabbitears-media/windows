@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Session;
@@ -58,17 +59,25 @@ public sealed class ItemMenu
         var facts = await signedIn.Sync.Replica.ReadAsync(db => Read(db, profile, subject.Kind, subject.Id));
         if (facts is null) return null;
         var adult = signedIn.Me.Profiles?.FirstOrDefault(p => p.Id == profile)?.Kind == AccountKind.Adult;
-        var sections = MoreMenu.Sections(facts.Subject, adult, inProgress ?? facts.InProgress, facts.Place is not null, downloads: false, Here(screen),
-            facts.Mark, tile ? new MenuTile(facts.Resume, facts.Step is { } step ? WatchSteps.IsWatched(step) : null, facts.Favorite) : null, watchTogether);
+        var downloaded = signedIn.Downloads?.Request(Keep(facts), profile) is not null;
+        var sections = MoreMenu.Sections(facts.Subject, adult, inProgress ?? facts.InProgress, facts.Place is not null, signedIn.Downloads is not null, Here(screen),
+            facts.Mark, tile ? new MenuTile(facts.Resume, facts.Step is { } step ? WatchSteps.IsWatched(step) : null, facts.Favorite) : null, watchTogether, downloaded);
         return new ItemMenu(signedIn, facts, PlayHere(signedIn, screen, row) ?? Play(signedIn, facts), sections);
     }
 
     /// <summary>Whether <paramref name="row"/> is of something with a menu, before the replica says whether it still is.</summary>
     public static bool Has(object? row, ScreenViewModel? screen = null) => Of(row, screen) is not null;
 
-    /// <summary>Whether a row is off until the server answers: Play and Start over while nothing can play.</summary>
-    public bool NeedsServer(MenuEntry entry) =>
-        entry.Action is MenuAction.Play or MenuAction.StartOver && !signedIn.Plays(facts.Play?.ItemId ?? facts.Id);
+    /// <summary>What Download keeps, named and shaped by the replica once planned.</summary>
+    public KeepTarget Keeps => Keep(facts);
+
+    /// <summary>Whether a row is off until the server answers: Play and Start over while nothing can play, and Download offline.</summary>
+    public bool NeedsServer(MenuEntry entry) => entry.Action switch
+    {
+        MenuAction.Play or MenuAction.StartOver => !signedIn.Plays(facts.Play?.ItemId ?? facts.Id),
+        MenuAction.Download => !entry.On && signedIn.Offline,
+        _ => false,
+    };
 
     /// <summary>Runs a row; the notice a person reads when it fails or needs the server, else null.</summary>
     public async Task<string?> RunAsync(MenuEntry entry)
@@ -121,6 +130,10 @@ public sealed class ItemMenu
         }
         return null;
     }
+
+    private static KeepTarget Keep(Facts facts) => facts.Subject == MenuSubject.Collection
+        ? KeepTarget.Collection(facts.Id, "")
+        : new(KeepScope.Item, facts.Id, "", false, facts.Subject is MenuSubject.Song or MenuSubject.Album or MenuSubject.Artist);
 
     private Task SkipAsync()
     {
