@@ -219,6 +219,7 @@ public sealed partial class MusicViewModel : ScreenViewModel
             MusicTab.Artists => (Artists.Count, "artist"),
             _ => (Songs.Count, "song"),
         };
+        if (count == 0 && FiltersOf(tab).DownloadedEmpty is { } nothing) return nothing;
         var filtered = FiltersOf(tab).IsOn && totals.ContainsKey(tab);
         return MusicText.Count(count, filtered ? totals[tab] : count, noun, filtered);
     }
