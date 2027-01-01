@@ -258,4 +258,39 @@ public class MusicStationTests
         Assert.Equal("Not available.", vm.Error);
         Assert.Empty(rig.Server.Sent("POST", Tune));
     }
+
+    [Fact]
+    public async Task UpNextHeadHoldsTheFirstEightSongsAndFollowsTheQueue()
+    {
+        var rig = Rig();
+        var vm = new NowPlayingViewModel(rig.SignedIn, new NowPlayingRoute(), rig.Player);
+        var songs = Enumerable.Range(0, 12).Select(i => AudioQueueTests.Song($"S{i}")).ToArray();
+
+        await rig.Player.PlayAsync(songs, 0, "Mix");
+
+        Assert.Equal(Enumerable.Range(1, 8).Select(i => $"S{i}"), vm.UpNextHead.Select(r => r.Title));
+        rig.Player.RemoveFromUpNext(rig.Player.UpNext[0].Id);
+        Assert.Equal(Enumerable.Range(2, 8).Select(i => $"S{i}"), vm.UpNextHead.Select(r => r.Title));
+        rig.Player.ClearUpNext();
+        Assert.Empty(vm.UpNextHead);
+    }
+
+    [Fact]
+    public async Task TheSongsStarIsReadAndTogglingQueuesThePutAndTheDelete()
+    {
+        var rig = Rig();
+        await rig.SeedAsync();
+        var vm = new NowPlayingViewModel(rig.SignedIn, new NowPlayingRoute(), rig.Player);
+        await vm.AppearAsync();
+        Assert.False(vm.IsFavorite);
+
+        await rig.Player.PlayAsync([new MusicSong { Id = Id(11), Title = "15 Step", AlbumId = Id(1) }], 0, "In Rainbows");
+        await vm.ToggleFavoriteCommand.ExecuteAsync(null);
+        await MusicPlayerTests.Until(() => vm.IsFavorite);
+        Assert.Equal("Unfavorite", vm.FavoriteLabel);
+        await vm.ToggleFavoriteCommand.ExecuteAsync(null);
+
+        await MusicPlayerTests.Until(() => !vm.IsFavorite);
+        Assert.Equal("Favorite", vm.FavoriteLabel);
+    }
 }
