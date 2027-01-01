@@ -29,6 +29,26 @@ public class StationRowsTests
         replica.ReadAsync(db => StationRows.Stations(db, profile ?? Admin, Now, zone ?? TimeZoneInfo.Utc, kind));
 
     [Fact]
+    public async Task OwnStationsAreTheOnesTheProfileOwnsAndSeesByNameWithTheirSmartMark()
+    {
+        using var scratch = new Scratch();
+        using var replica = await Seeded(scratch, (db, changes) =>
+        {
+            Station(db, changes, "zeta", "music");
+            var smart = Station(db, changes, "Alpha");
+            Station(db, changes, "Holo", "holograms");
+            Station(db, changes, "Theirs", owner: Kid, visibility: "household");
+            db.Execute("INSERT INTO smart_list (id, playlist_id, created_at) SELECT ?1, playlist_id, 1 FROM station WHERE id = ?2", Guid.CreateVersion7(), smart);
+        });
+
+        var own = await replica.ReadAsync(db => StationRows.Own(db, Admin));
+        var all = await Read(replica);
+
+        Assert.Equal([("Alpha", PlaylistKind.Movies, true, true), ("zeta", PlaylistKind.Music, true, false)], own.Select(s => (s.Name!, s.Kind!.Value, s.Mine == true, s.Smart == true)));
+        Assert.Equal(all.Where(s => s.Mine == true).Select(s => (s.Id, s.Name, s.Smart)), own.Select(s => (s.Id, s.Name, s.Smart)));
+    }
+
+    [Fact]
     public async Task TheProfilesStationsComeByNameWithTheirFactsAndAKindWeDoNotKnowIsLeftOut()
     {
         using var scratch = new Scratch();

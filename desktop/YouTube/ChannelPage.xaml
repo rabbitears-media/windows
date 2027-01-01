@@ -126,10 +126,7 @@
                                 <Button Command="{x:Bind ViewModel.ShuffleCommand}" Content="Shuffle" />
                                 <Button Command="{x:Bind ViewModel.ToggleWatchedCommand}" Content="{x:Bind ViewModel.WatchLabel, Mode=OneWay}" />
                                 <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
-                                <Button
-                                    AutomationProperties.Name="More actions"
-                                    Click="OpenMore"
-                                    Visibility="{x:Bind local:ListLook.More(Together.CanOpen), Mode=OneWay}">
+                                <Button AutomationProperties.Name="More actions" Click="OpenMore">
                                     <FontIcon
                                         FontFamily="{StaticResource IconFont}"
                                         FontSize="14"

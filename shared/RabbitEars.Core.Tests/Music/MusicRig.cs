@@ -26,7 +26,7 @@ internal sealed class MusicRig
             FakeServer.Answer(201, MusicPlayerTests.Stream(MusicPlayerTests.Session(s.Json.GetProperty("itemId").GetGuid()), s.Json.GetProperty("positionMs").GetInt64())));
         Server.On("DELETE", "/playback/sessions/{id}", _ => FakeServer.Answer(204));
         Server.On("PUT", "/playback/sessions/{id}/position", _ => FakeServer.Answer(204));
-        SignedIn = Server.SignIn(new Me { ActiveProfileId = Profile }, features, time);
+        SignedIn = Server.SignIn(new Me { ActiveProfileId = Profile, Profiles = [new Account { Id = Profile, Kind = AccountKind.Adult }] }, features, time);
         Player = new MusicPlayer(SignedIn, Audio, _ => Task.FromResult(new CapabilitySnapshot()));
         SignedIn.Navigator.Requested += Routes.Add;
     }

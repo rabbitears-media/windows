@@ -21,24 +21,59 @@
         <KeyboardAccelerator Key="Number6" Modifiers="Control" Invoked="OnNumber" />
         <KeyboardAccelerator Key="F1" Invoked="OnShortcuts" />
     </ui:ScreenPage.KeyboardAccelerators>
+    <ui:ScreenPage.Resources>
+        <!-- The sidebar: the sections, then a heading over the playlists and one over the adult's own stations. -->
+        <DataTemplate x:Key="SectionItem" x:DataType="shell:ShellSection">
+            <NavigationViewItem Content="{x:Bind Title}" Tag="{x:Bind}">
+                <NavigationViewItem.Icon>
+                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="{x:Bind Glyph}" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+        </DataTemplate>
+        <DataTemplate x:Key="HeaderItem" x:DataType="shell:SidebarHeader">
+            <NavigationViewItemHeader Content="{x:Bind Title}" />
+        </DataTemplate>
+        <DataTemplate x:Key="ListItem" x:DataType="shell:SidebarList">
+            <NavigationViewItem Tag="{x:Bind}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Text="{x:Bind Name}"
+                        TextTrimming="CharacterEllipsis" />
+                    <FontIcon
+                        VerticalAlignment="Center"
+                        FontFamily="{StaticResource IconFont}"
+                        FontSize="12"
+                        Glyph="&#xE716;"
+                        ToolTipService.ToolTip="Shared"
+                        Visibility="{x:Bind IsShared}" />
+                    <FontIcon
+                        VerticalAlignment="Center"
+                        FontFamily="{StaticResource IconFont}"
+                        FontSize="12"
+                        Glyph="&#xE945;"
+                        ToolTipService.ToolTip="Smart"
+                        Visibility="{x:Bind IsSmart}" />
+                </StackPanel>
+            </NavigationViewItem>
+        </DataTemplate>
+        <local:SidebarTemplates
+            x:Key="SidebarItems"
+            Header="{StaticResource HeaderItem}"
+            List="{StaticResource ListItem}"
+            Section="{StaticResource SectionItem}" />
+    </ui:ScreenPage.Resources>
     <NavigationView
         x:Name="Navigation"
         PaneDisplayMode="Left"
         IsSettingsVisible="True"
         IsBackButtonVisible="Auto"
         IsBackEnabled="False"
-        MenuItemsSource="{x:Bind ViewModel.Sections}"
+        MenuItemsSource="{x:Bind ViewModel.Sidebar}"
+        MenuItemTemplateSelector="{StaticResource SidebarItems}"
+        ContextRequested="OnSidebarMenu"
         ItemInvoked="OnItemInvoked"
         BackRequested="OnBackRequested">
-        <NavigationView.MenuItemTemplate>
-            <DataTemplate x:DataType="shell:ShellSection">
-                <NavigationViewItem Content="{x:Bind Title}" Tag="{x:Bind}">
-                    <NavigationViewItem.Icon>
-                        <FontIcon FontFamily="{StaticResource IconFont}" Glyph="{x:Bind Glyph}" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-            </DataTemplate>
-        </NavigationView.MenuItemTemplate>
         <NavigationView.FooterMenuItems>
             <NavigationViewItem Content="Stations" Tag="stations">
                 <NavigationViewItem.Icon>

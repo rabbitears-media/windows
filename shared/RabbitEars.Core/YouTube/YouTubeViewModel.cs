@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Browse;
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
@@ -58,6 +59,7 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
         ChannelFilters.Changed += ShowChannels;
         Videos.PropertyChanged += (_, _) => ShowCaption();
         Tab = Enum.TryParse<YouTubeTab>(values.Get(TabKey), out var tab) ? tab : YouTubeTab.Videos;
+        Views = new KindViews(signedIn, PlaylistKind.Youtube, false);
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
         Follow(signedIn.Sync.Replica.OnChange(Watched));
     }
@@ -65,6 +67,23 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Sort), nameof(Filters))]
     public partial YouTubeTab Tab { get; set; }
+
+    /// <summary>The Playlists and Stations views beside the tabs.</summary>
+    public KindViews Views { get; }
+
+    public override Task AppearAsync() => Task.WhenAll(base.AppearAsync(), Views.AppearAsync());
+
+    public override void Disappear()
+    {
+        base.Disappear();
+        Views.Disappear();
+    }
+
+    public override void Dispose()
+    {
+        Views.Dispose();
+        base.Dispose();
+    }
 
     /// <summary>Each card plays its video.</summary>
     public PagedList<Card> Videos { get; } = new(c => c.Key);

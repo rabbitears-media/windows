@@ -19,10 +19,28 @@
 - XAML compiles only on Windows: `make check` covers `shared/`, and CI's
   Windows jobs build both apps. The Xbox project builds with Visual Studio's
   MSBuild, not `dotnet build`.
-- Each screen follows only the live-event kinds and ids it shows, holds the
-  echoes of its own writes, and reloads only itself, when shown. Polls and
+- Screens read the replica (`shared/RabbitEars.Core/Sync/`, the `*Rows`
+  readers), never the API for what it holds. Each follows only the replica
+  changes it shows, holds the echoes of its own writes, re-reads only what
+  changed, and does nothing while hidden or under the player. A lookup of one
+  item uses a correlated `EXISTS`, never a scan of the library. Polls and
   retries are bounded with growing delays and stop in the background. The
   player's own position events drive the player clock.
+- A write the server can replay goes through `ActionQueue`: applied to the
+  replica at once, with the rows it touches, and queued. What only the server
+  can do stays a request and turns off while `SignedIn.Offline`; Play asks
+  `SignedIn.Plays`, which a downloaded title passes offline.
+- Replica and queue behavior matches the apple, android and vega clients.
+  Where they differ, follow the majority (apple when there is none) and file
+  the difference for the owner.
+- `ActionQueue.ReplayVersion` is the `apiVersion` every queued batch carries:
+  the oldest server release that replays each request the app queues.
+  `ReplayVersionTests` hashes those requests from `openapi.yaml` and compares
+  `ActionQueue.ReplayFingerprint`. When a queued operation changes, it prints
+  the new fingerprint; keep `ReplayVersion` when the oldest recorded
+  release's spec (`v0.60.0`'s `server/api/openapi.yaml`, copied over the
+  test build's `Repository/openapi.yaml`) gives the same fingerprint, and
+  raise it otherwise. `make spec` leaves both alone.
 - Only the owner raises `M.m`, in `version.json`'s `version`; the build
   number is stamped by the build and never committed.
 - Store temporal values as UTC instants.

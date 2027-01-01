@@ -101,7 +101,7 @@ public sealed partial class StationEditViewModel : ScreenViewModel
         id = route.StationId;
         adds = id is null ? route.Adds : null;
         Days = [.. Enum.GetValues<Weekday>().Select(d => new DayChoice(d))];
-        Kind = adds?.Kind ?? PlaylistKind.Movies;
+        Kind = adds?.Kind ?? route.Kind ?? PlaylistKind.Movies;
         Timing = DefaultTiming(Kind);
     }
 

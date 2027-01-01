@@ -52,6 +52,8 @@ public sealed partial class ArtistViewModel : ScreenViewModel
     /// <summary>What Add to playlist and Add to station add: the artist.</summary>
     public AddTarget Adds { get; }
 
+    public Guid ArtistId => id;
+
     [ObservableProperty]
     public partial string Name { get; private set; } = "";
 
