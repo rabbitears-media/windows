@@ -96,6 +96,9 @@ public sealed class SyncSession
         return new SyncSession(replica, outdated, connection, reporter, signOut, time);
     }
 
+    /// <summary>Raised when <see cref="Start"/> begins following, as on the app's return to the foreground.</summary>
+    public event Action? Foregrounded;
+
     /// <summary>Follows the server's changes, as the app does in the foreground; the network coming back ends a failure's wait.</summary>
     public void Start()
     {
@@ -107,6 +110,7 @@ public sealed class SyncSession
         }
         NetworkChange.NetworkAvailabilityChanged += NetworkChanged;
         _ = FollowAsync(cancel);
+        Foregrounded?.Invoke();
     }
 
     /// <summary>Stops following, as in the background; nothing runs until the next <see cref="Start"/>.</summary>

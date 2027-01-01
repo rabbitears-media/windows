@@ -1,5 +1,12 @@
 [
   {
+    "date": "2027-01-01",
+    "changes": [
+      "Home shows at once, and offline, from what the server last sent.",
+      "Dismissing from Continue watching works offline and syncs later."
+    ]
+  },
+  {
     "date": "2026-12-31",
     "changes": [
       "Settings shows the server’s last known version when it doesn’t answer.",
