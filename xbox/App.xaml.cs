@@ -28,6 +28,9 @@ public sealed partial class App : Application
         SQLitePCL.Batteries_V2.Init();
         SQLitePCL.raw.sqlite3_win32_set_directory(2, ApplicationData.Current.TemporaryFolder.Path);
         InitializeComponent();
+        // What took the app down, kept in the app's own folder: nothing else survives the crash.
+        UnhandledException += (_, e) => File.AppendAllText(
+            Path.Combine(ApplicationData.Current.LocalFolder.Path, "crash.log"), $"{DateTimeOffset.UtcNow:o} {e.Message}\n{e.Exception}\n\n");
         // The controller drives focus; there is no cursor.
         RequiresPointerMode = ApplicationRequiresPointerMode.WhenRequested;
         // Live updates and polls run only while the app is in the foreground.
