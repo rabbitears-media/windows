@@ -2,6 +2,7 @@ using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 using RabbitEars.Core.Tests.Session;
 using static RabbitEars.Core.Tests.Sync.SyncKit;
 
@@ -119,34 +120,44 @@ public class OtherScreensTests
 
     // One collection.
 
-    private static (FakeServer, CollectionViewModel, List<Route>) Saga(string? progress, string? state = null)
+    /// <summary>Saga of One, Two and Three (whose file is missing), in release order, with the server answering its place as place says.</summary>
+    private static (SignedIn, CollectionViewModel, List<Route>) Saga(FakeServer server, Action<Microsoft.Data.Sqlite.SqliteConnection>? more = null, TimeProvider? time = null)
     {
-        var server = Base()
-            .Json("GET", $"/collections/{B.Id(600)}", $$"""{"id":"{{B.Id(600)}}","name":"Saga","movieCount":3,"unwatchedCount":2,"watchStep":30,"overview":"A saga."}""")
-            .Json("GET", $"/collections/{B.Id(600)}/movies", B.Page([B.Movie(10, "One"), B.Movie(11, "Two"), B.Movie(12, "Three", extra: """ "unavailable":true """)]))
-            .Json("GET", $"/items/{B.Id(11)}", B.Movie(11, "Two"))
-            .Json("PUT", $"/profiles/{{id}}/collections/{B.Id(600)}/progress", "{}")
-            .Json("DELETE", $"/profiles/{{id}}/collections/{B.Id(600)}/progress", "", 204)
-            .Json("PUT", "/profiles/{id}/watch-state/batch", "", 204);
-        if (progress is not null) server.Json("GET", $"/profiles/{{id}}/collections/{B.Id(600)}/progress", progress);
-        if (state is not null) server.Json("GET", $"/profiles/{{id}}/watch-state/{B.Id(11)}", state);
-        var signedIn = B.SignIn(server);
-        return (server, new CollectionViewModel(signedIn, new CollectionRoute(B.Id(600))), B.Navigated(signedIn));
+        var signedIn = R.SignIn(server, time: time);
+        R.Write(signedIn, db =>
+        {
+            R.Clear(db);
+            R.Movie(db, 12, "Three", 2003);
+            R.Movie(db, 10, "One", 2001);
+            R.Movie(db, 11, "Two", 2002);
+            db.Execute("INSERT INTO edition (id, item_id) VALUES (?1, ?2)", B.Id(13), B.Id(12));
+            db.Execute("INSERT INTO media_file (id, missing_at) VALUES (?1, 1)", B.Id(14));
+            db.Execute("INSERT INTO edition_file VALUES (?1, ?2)", B.Id(13), B.Id(14));
+            R.Collection(db, 600, "Saga", 10, 11, 12);
+            more?.Invoke(db);
+        }).Wait();
+        return (signedIn, new CollectionViewModel(signedIn, new CollectionRoute(B.Id(600))), B.Navigated(signedIn));
     }
 
-    private static string Progress(string status, int index = 1) =>
-        $$"""{"collectionId":"{{B.Id(600)}}","status":"{{status}}","index":{{index}},"count":3,"itemId":"{{B.Id(11)}}"}""";
+    private static FakeServer Placed(string? status, int index = 1) =>
+        status is null ? new FakeServer() : new FakeServer().Json("GET", $"/profiles/{{id}}/collections/{B.Id(600)}/progress",
+            $$"""{"collectionId":"{{B.Id(600)}}","status":"{{status}}","index":{{index}},"count":3,"itemId":"{{B.Id(11)}}"}""");
 
     [Fact]
-    public async Task ACollectionResumesWhereTheProfileIsAndSaysHow()
+    public async Task ACollectionResumesWhereTheServerPlacesTheProfileAndSaysHow()
     {
-        var (_, collection, routes) = Saga(Progress("resuming"), B.State(11, positionMs: 600_000, edition: 5));
+        var (_, collection, routes) = Saga(Placed("resuming"), db =>
+        {
+            R.State(db, 10, watched: true);
+            R.State(db, 11, positionMs: 600_000, edition: B.Id(5));
+        });
         await collection.AppearAsync();
 
         Assert.Equal(B.Id(600), collection.CollectionId);
-        Assert.Equal("Saga", collection.Name);
+        Assert.Equal(("Saga", "About Saga."), (collection.Name, collection.Overview));
         Assert.Equal("3 movies · 2 unwatched", collection.Line);
         Assert.Equal(["One", "Two", "Three"], collection.Items.Select(c => c.Title));
+        Assert.Equal(Core.Format.WatchSteps.Watched, collection.Items[0].WatchStep);
         Assert.Equal("Resume", collection.PlayLabel);
         Assert.Equal("2 of 3 · Two", collection.PlayLine);
         Assert.Equal(B.Id(11).ToString(), collection.CurrentKey);
@@ -162,7 +173,9 @@ public class OtherScreensTests
     [InlineData("complete")]
     public async Task WithNoPlaceOrAFinishedRunPlayStartsTheFirstMovie(string? status)
     {
-        var (_, collection, routes) = Saga(status is null ? null : Progress(status));
+        // The replica's anchor counts only while the server cannot say.
+        var (_, collection, routes) = Saga(Placed(status), db => db.Execute(
+            $"INSERT INTO {ReplicaPeople.Stored("collection_progress")} VALUES (?1, ?2, ?3, 1, 1, 1)", Admin, B.Id(600), B.Id(11)));
         await collection.AppearAsync();
         Assert.Equal("Play", collection.PlayLabel);
         Assert.Equal("", collection.PlayLine);
@@ -174,34 +187,70 @@ public class OtherScreensTests
     }
 
     [Fact]
-    public async Task ProgressActionsWriteTheMoveAndReload()
+    public async Task OfflineThePlaceIsTheReplicasAnchorFollowingItsMovie()
     {
-        var (server, collection, _) = Saga(Progress("next"));
+        var server = new FakeServer().OnAsync("GET", $"/profiles/{{id}}/collections/{B.Id(600)}/progress", _ => throw new HttpRequestException("offline"));
+        // The anchor's row no longer holds its movie, so the place follows the movie to its row.
+        var (_, collection, _) = Saga(server, db =>
+        {
+            db.Execute($"INSERT INTO {ReplicaPeople.Stored("collection_progress")} VALUES (?1, ?2, ?3, 0, 1, 1)", Admin, B.Id(600), B.Id(11));
+            R.State(db, 11, positionMs: 60_000);
+        });
         await collection.AppearAsync();
-
-        await collection.SkipToNextCommand.ExecuteAsync(null);
-        var skip = server.Sent("PUT", $"/profiles/{B.Profile}/collections/{B.Id(600)}/progress")[0].Json;
-        Assert.True(skip.GetProperty("skip").GetBoolean());
-        Assert.Equal((1, B.Id(11).ToString()), (skip.GetProperty("index").GetInt32(), skip.GetProperty("itemId").GetString()));
-
-        await collection.StartOverProgressCommand.ExecuteAsync(null);
-        var restart = server.Sent("PUT", $"/profiles/{B.Profile}/collections/{B.Id(600)}/progress")[1].Json;
-        Assert.True(restart.GetProperty("restart").GetBoolean());
-        Assert.Equal((0, B.Id(10).ToString()), (restart.GetProperty("index").GetInt32(), restart.GetProperty("itemId").GetString()));
-
-        await collection.ClearProgressCommand.ExecuteAsync(null);
-        Assert.Single(server.Sent("DELETE", $"/profiles/{B.Profile}/collections/{B.Id(600)}/progress"));
+        Assert.Null(collection.Error);
+        Assert.Equal(("Resume", "2 of 3 · Two"), (collection.PlayLabel, collection.PlayLine));
     }
 
     [Fact]
-    public async Task WatchedAndShuffleActOnTheCollection()
+    public async Task ACollectionTheProfileDoesNotBrowseIsNotAvailable()
     {
-        var (server, collection, routes) = Saga(null);
+        var (_, collection, _) = Saga(new FakeServer(), db => db.Execute("DELETE FROM collection_movie WHERE item_id != ?1", B.Id(10)));
         await collection.AppearAsync();
-        await collection.ToggleWatchedCommand.ExecuteAsync(null);
-        Assert.Equal(B.Id(600).ToString(), server.Sent("PUT", $"/profiles/{B.Profile}/watch-state/batch").Single().Json.GetProperty("itemIds")[0].GetString());
+        Assert.Equal("Not available.", collection.Error);
+    }
 
-        await collection.ShuffleCommand.ExecuteAsync(null);
+    [Fact]
+    public async Task ProgressMovesAreQueuedAndLandInTheReplica()
+    {
+        var (signedIn, collection, _) = Saga(Placed("next"), time: new ManualTime());
+        await collection.AppearAsync();
+        Task<(long Seq, Guid? Item)?> Anchor() => signedIn.Sync.Replica.ReadAsync(db => db.Rows(
+            "SELECT seq, item_id FROM collection_progress WHERE account_id = ?1 AND collection_id = ?2",
+            r => ((long, Guid?)?)(r.GetInt64(0), ReplicaRows.Id(r, "item_id")), Admin, B.Id(600)).SingleOrDefault());
+
+        await collection.SkipToNextCommand.ExecuteAsync(null);
+        Assert.Equal((2L, (Guid?)B.Id(12)), await Anchor());
+        await collection.StartOverProgressCommand.ExecuteAsync(null);
+        Assert.Equal((0L, (Guid?)B.Id(10)), await Anchor());
+        await collection.ClearProgressCommand.ExecuteAsync(null);
+        Assert.Null(await Anchor());
+
+        var queued = Queued(signedIn.Sync.Replica.Folder);
+        Assert.Equal(["putCollectionProgress", "putCollectionProgress", "deleteCollectionProgress"], queued.Select(q => q.Operation));
+        Assert.All(queued, q => Assert.Equal($"/profiles/{Admin}/collections/{B.Id(600)}/progress", q.Path.Split('?')[0]));
+        using var skip = System.Text.Json.JsonDocument.Parse(queued[0].Body!);
+        Assert.True(skip.RootElement.GetProperty("skip").GetBoolean());
+        Assert.Equal((1, B.Id(11)), (skip.RootElement.GetProperty("index").GetInt32(), skip.RootElement.GetProperty("itemId").GetGuid()));
+        using var restart = System.Text.Json.JsonDocument.Parse(queued[1].Body!);
+        Assert.True(restart.RootElement.GetProperty("restart").GetBoolean());
+        Assert.Equal((0, B.Id(10)), (restart.RootElement.GetProperty("index").GetInt32(), restart.RootElement.GetProperty("itemId").GetGuid()));
+    }
+
+    [Fact]
+    public async Task WatchedStarAndShuffleActOnTheMoviesTheProfileBrowses()
+    {
+        var (signedIn, collection, routes) = Saga(new FakeServer(), time: new ManualTime());
+        await collection.AppearAsync();
+
+        await collection.ToggleWatchedCommand.ExecuteAsync(null);
+        await B.Until(() => collection.WatchStep == Core.Format.WatchSteps.Watched && collection.Items.All(c => c.WatchStep == Core.Format.WatchSteps.Watched));
+        Assert.Equal("putWatchStates", Assert.Single(Queued(signedIn.Sync.Replica.Folder)).Operation);
+
+        await collection.ToggleFavoriteCommand.ExecuteAsync(null);
+        await B.Until(() => collection.IsFavorite);
+        Assert.Equal("Unfavorite", collection.FavoriteLabel);
+
+        collection.ShuffleCommand.Execute(null);
         var request = Assert.IsType<PlayerRoute>(routes[^1]).Request;
         Assert.Equal([B.Id(10), B.Id(11)], request.Queue!.Append(request.ItemId).Order());
         Assert.Equal(0, request.PositionMs);

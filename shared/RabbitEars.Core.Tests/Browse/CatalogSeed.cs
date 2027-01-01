@@ -74,11 +74,11 @@ internal static class R
         return B.Id(n);
     }
 
-    public static void State(SqliteConnection db, int item, bool watched = false, long positionMs = 0, long? lastPlayed = null, Guid? profile = null) =>
+    public static void State(SqliteConnection db, int item, bool watched = false, long positionMs = 0, long? lastPlayed = null, Guid? profile = null, Guid? edition = null) =>
         db.Execute($"""
-            INSERT OR REPLACE INTO {ReplicaPeople.Stored("watch_state")} (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at)
-            VALUES (?1, ?2, ?3, ?4, ?4, ?5, COALESCE(?5, 0))
-            """, profile ?? Admin, B.Id(item), positionMs, watched, lastPlayed);
+            INSERT OR REPLACE INTO {ReplicaPeople.Stored("watch_state")} (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
+            VALUES (?1, ?2, ?3, ?4, ?4, ?5, COALESCE(?5, 0), ?6)
+            """, profile ?? Admin, B.Id(item), positionMs, watched, lastPlayed, edition);
 
     public static void Genre(SqliteConnection db, int genre, string name, params int[] items)
     {
