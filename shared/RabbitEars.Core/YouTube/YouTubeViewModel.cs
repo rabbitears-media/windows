@@ -43,7 +43,13 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
             new("Recently played", YouTubeVideoSort.Played),
         ]);
         ChannelSort = new(signedIn, "channels", [new("Title", YouTubeChannelSort.Title), new("Latest video", YouTubeChannelSort.Latest)]);
-        VideoFilters = new(signedIn, "videos", true, true, "Channel");
+        VideoFilters = new(signedIn, "videos", true, true, "Channel", offersDownloaded: true);
+        if (signedIn.Downloads is { } downloads)
+            Follow(downloads.OnFilterChanged(() =>
+            {
+                VideoFilters.DownloadsMoved();
+                Changed();
+            }));
         ChannelFilters = new(signedIn, "channels", true, false, null);
         VideoSort.Changed += Changed;
         ChannelSort.Changed += Changed;
@@ -114,6 +120,7 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
             Unwatched = VideoFilters.Unwatched,
             Favorites = VideoFilters.Favorites,
             ChannelId = VideoFilters.Picked.Id,
+            Only = VideoFilters.Only,
             Limit = PageSize,
         }, inChannel: false);
 

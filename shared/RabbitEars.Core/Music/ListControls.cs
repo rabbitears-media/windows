@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
 
@@ -66,8 +67,9 @@ public sealed partial class ListSort : ObservableObject
 }
 
 /// <summary>
-/// A list's filters, which combine: Unwatched, Favorites and one pick (a genre or a channel). Each
-/// list offers only those its listing takes; they last for the profile until the app quits.
+/// A list's filters, which combine: Unwatched, Favorites, one pick (a genre or a channel) and
+/// Downloaded. Each list offers only those its listing takes; they last for the profile until the
+/// app quits, but Downloaded is one switch for every list, which going offline turns on.
 /// </summary>
 public sealed partial class ListFilters : ObservableObject
 {
@@ -76,6 +78,7 @@ public sealed partial class ListFilters : ObservableObject
     private readonly string pickTitle;
     private readonly Dictionary<string, Kept> held;
     private readonly string key;
+    private readonly DownloadStore? downloads;
     private Guid? wanted;
     private bool quiet = true;
 
@@ -83,8 +86,10 @@ public sealed partial class ListFilters : ObservableObject
 
     /// <param name="list">The list's name, which its filters are kept under.</param>
     /// <param name="pick">The pick's title, "Genre" or "Channel"; null offers none.</param>
-    public ListFilters(SignedIn signedIn, string list, bool offersUnwatched, bool offersFavorites, string? pick)
+    /// <param name="offersDownloaded">Whether Downloaded is offered, where the device downloads.</param>
+    public ListFilters(SignedIn signedIn, string list, bool offersUnwatched, bool offersFavorites, string? pick, bool offersDownloaded = false)
     {
+        downloads = offersDownloaded ? signedIn.Downloads : null;
         OffersUnwatched = offersUnwatched;
         OffersFavorites = offersFavorites;
         pickTitle = pick ?? "";
@@ -102,6 +107,24 @@ public sealed partial class ListFilters : ObservableObject
     public bool OffersFavorites { get; }
 
     public bool OffersPick { get; }
+
+    public bool OffersDownloaded => downloads is not null;
+
+    /// <summary>Only what plays from this device.</summary>
+    public bool Downloaded
+    {
+        get => downloads?.DownloadedOnly == true;
+        set
+        {
+            if (downloads is not null && value != Downloaded) downloads.DownloadedOnly = value;
+        }
+    }
+
+    /// <summary>What Downloaded keeps while it is on; null while it is off.</summary>
+    internal IReadOnlySet<Guid>? Only => downloads?.Kept();
+
+    /// <summary>"Nothing downloaded here yet." for an empty list while Downloaded is on.</summary>
+    public string? DownloadedEmpty => Downloaded ? "Nothing downloaded here yet." : null;
 
     private ListChoice Any => new(null, $"Any {pickTitle.ToLowerInvariant()}");
 
@@ -127,7 +150,7 @@ public sealed partial class ListFilters : ObservableObject
     public bool IsOn => Count > 0;
 
     /// <summary>How many filters are on, as the Filter button's badge counts them.</summary>
-    public int Count => (Unwatched ? 1 : 0) + (Favorites ? 1 : 0) + (Picked.Id is null ? 0 : 1);
+    public int Count => (Unwatched ? 1 : 0) + (Favorites ? 1 : 0) + (Picked.Id is null ? 0 : 1) + (Downloaded ? 1 : 0);
 
     /// <summary>"Filter", or "Filter (2)" while some are on.</summary>
     public string Label => Count == 0 ? "Filter" : $"Filter ({Count})";
@@ -141,8 +164,19 @@ public sealed partial class ListFilters : ObservableObject
     {
         quiet = true;
         (Unwatched, Favorites, Picked, wanted) = (false, false, Any, null);
+        Downloaded = false;
         quiet = false;
         Moved();
+    }
+
+    /// <summary>The list heard Downloaded switch, here or in another list, or what it keeps move.</summary>
+    internal void DownloadsMoved()
+    {
+        OnPropertyChanged(nameof(Downloaded));
+        OnPropertyChanged(nameof(DownloadedEmpty));
+        OnPropertyChanged(nameof(IsOn));
+        OnPropertyChanged(nameof(Count));
+        OnPropertyChanged(nameof(Label));
     }
 
     /// <summary>The choices a listing offers; a pick no longer among them reads as Any, and one kept from before is picked again.</summary>
@@ -156,7 +190,7 @@ public sealed partial class ListFilters : ObservableObject
         quiet = false;
     }
 
-    internal string Identity => $"{Unwatched}/{Favorites}/{Picked.Id}";
+    internal string Identity => $"{Unwatched}/{Favorites}/{Picked.Id}/{Downloaded}";
 
     partial void OnUnwatchedChanged(bool value) => Moved();
 

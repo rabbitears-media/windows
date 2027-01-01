@@ -49,6 +49,29 @@ public sealed partial class DownloadStore
     public IReadOnlySet<Guid>? Kept() => DownloadedOnly && link?.Me.ActiveProfileId is { } profile ? Playable(profile) : null;
 
     /// <summary>
+    /// Calls handle, on the store's context, each time what the Downloaded filter keeps moves: it is
+    /// switched, or kept titles arrive or go while it is on. Until disposed.
+    /// </summary>
+    public IDisposable OnFilterChanged(Action handle)
+    {
+        var last = Kept();
+        void Check()
+        {
+            var now = Kept();
+            if (now is null ? last is null : last is not null && now.SetEquals(last)) return;
+            last = now;
+            handle();
+        }
+        Changed += Check;
+        return new Unfollow(() => Changed -= Check);
+    }
+
+    private sealed class Unfollow(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    /// <summary>
     /// Whether a title's tile fades: nothing of it plays from this device, and the server has yet to
     /// answer this launch or no longer does.
     /// </summary>

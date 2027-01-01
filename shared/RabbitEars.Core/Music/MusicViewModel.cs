@@ -54,9 +54,15 @@ public sealed partial class MusicViewModel : ScreenViewModel
             new("Title", MusicSongSort.Title), new("Artist", MusicSongSort.Artist),
             new("Album", MusicSongSort.Album), new("Recently added", MusicSongSort.Added),
         ]);
-        AlbumFilters = new(signedIn, "albums", false, true, "Genre");
-        ArtistFilters = new(signedIn, "artists", false, true, "Genre");
-        SongFilters = new(signedIn, "songs", false, true, "Genre");
+        AlbumFilters = new(signedIn, "albums", false, true, "Genre", offersDownloaded: true);
+        ArtistFilters = new(signedIn, "artists", false, true, "Genre", offersDownloaded: true);
+        SongFilters = new(signedIn, "songs", false, true, "Genre", offersDownloaded: true);
+        if (signedIn.Downloads is { } downloads)
+            Follow(downloads.OnFilterChanged(() =>
+            {
+                foreach (var filters in new[] { AlbumFilters, ArtistFilters, SongFilters }) filters.DownloadsMoved();
+                Changed();
+            }));
         foreach (var sort in new[] { AlbumSort, SongSort }) sort.Changed += Changed;
         foreach (var filters in new[] { AlbumFilters, ArtistFilters, SongFilters }) filters.Changed += Changed;
         Tab = Enum.TryParse<MusicTab>(values.Get(TabKey), out var tab) ? tab : MusicTab.Albums;
@@ -167,15 +173,15 @@ public sealed partial class MusicViewModel : ScreenViewModel
     }
 
     private Func<int, CancellationToken, Task<ListPage<Card>>> AlbumListing() =>
-        Listing(new MusicFilter { AlbumSort = (MusicAlbumSort)AlbumSort.Chosen.Value, Reversed = AlbumSort.Reversed, Favorites = AlbumFilters.Favorites, GenreId = AlbumFilters.Picked.Id, Limit = PageSize },
+        Listing(new MusicFilter { AlbumSort = (MusicAlbumSort)AlbumSort.Chosen.Value, Reversed = AlbumSort.Reversed, Favorites = AlbumFilters.Favorites, GenreId = AlbumFilters.Picked.Id, Only = AlbumFilters.Only, Limit = PageSize },
             MusicRows.Albums, MusicRows.CountAlbums, rows => rows.Select(a => MusicCards.Album(a)));
 
     private Func<int, CancellationToken, Task<ListPage<Card>>> ArtistListing() =>
-        Listing(new MusicFilter { Favorites = ArtistFilters.Favorites, GenreId = ArtistFilters.Picked.Id, Limit = PageSize },
+        Listing(new MusicFilter { Favorites = ArtistFilters.Favorites, GenreId = ArtistFilters.Picked.Id, Only = ArtistFilters.Only, Limit = PageSize },
             MusicRows.Artists, MusicRows.CountArtists, rows => rows.Select(MusicCards.Artist));
 
     private Func<int, CancellationToken, Task<ListPage<SongRow>>> SongListing() =>
-        Listing(new MusicFilter { SongSort = (MusicSongSort)SongSort.Chosen.Value, Reversed = SongSort.Reversed, Favorites = SongFilters.Favorites, GenreId = SongFilters.Picked.Id, Limit = PageSize },
+        Listing(new MusicFilter { SongSort = (MusicSongSort)SongSort.Chosen.Value, Reversed = SongSort.Reversed, Favorites = SongFilters.Favorites, GenreId = SongFilters.Picked.Id, Only = SongFilters.Only, Limit = PageSize },
             MusicRows.Songs, MusicRows.CountSongs, rows =>
             {
                 var items = rows.ToList();

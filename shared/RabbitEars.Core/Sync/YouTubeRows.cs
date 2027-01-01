@@ -28,8 +28,11 @@ internal sealed record VideoFilter
     /// <summary>A listing goes by what the profile browses; a video asked for by id, by what it may open.</summary>
     public bool Open { get; init; }
 
-    /// <summary>The arguments every statement here binds: ?1 the profile, then ?2 to ?7 as these.</summary>
-    internal object?[] Args(Guid profile) => [profile, ChannelId, Id, Unwatched, Favorites, Limit + 1, Offset];
+    /// <summary>Only these; null is no constraint.</summary>
+    public IReadOnlyCollection<Guid>? Only { get; init; }
+
+    /// <summary>The arguments every statement here binds: ?1 the profile, then ?2 to ?8 as these, each named in every statement.</summary>
+    internal object?[] Args(Guid profile) => [profile, ChannelId, Id, Unwatched, Favorites, Limit + 1, Offset, Only is null ? null : ReplicaRows.Json(Only)];
 }
 
 /// <summary>
@@ -159,6 +162,8 @@ internal static class YouTubeRows
             AND (?2 IS NULL OR v.parent_id = ?2) AND (?3 IS NULL OR v.id = ?3)
             AND (NOT ?4 OR COALESCE(w.watched, 0) = 0)
             AND (NOT ?5 OR v.id IN (SELECT item_id FROM favorite WHERE account_id = ?1))
+            AND (?8 IS NULL OR {ReplicaRows.InIds("v.id", "?8")})
+            AND ?6 IS ?6 AND ?7 IS ?7
         """;
 
     private static YouTubeVideo Video(SqliteDataReader r)
