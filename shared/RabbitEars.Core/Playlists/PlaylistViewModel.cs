@@ -358,7 +358,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
             await PlayMusicAsync(null, true);
             return;
         }
-        var heads = order.Where(r => r.ItemId is not null && (r.Item is not null || r.Video is not null)).ToArray();
+        var heads = order.Where(r => r.ItemId is { } item && (r.Item is not null || r.Video is not null) && signedIn.Plays(item)).ToArray();
         if (heads.Length == 0) return;
         Random.Shuffle(heads);
         signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(heads[0].ItemId!.Value)

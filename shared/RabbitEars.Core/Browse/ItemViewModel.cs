@@ -281,7 +281,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
         StartOverCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>Plays every episode with a file in a fresh random order, from the start of each.</summary>
+    /// <summary>Plays every episode with a file in a fresh random order, from the start of each; offline, only those on the device.</summary>
     [RelayCommand]
     private async Task ShuffleAsync()
     {
@@ -291,7 +291,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
             var playable = Kind == DetailKind.Show
                 ? await signedIn.Sync.Replica.ReadAsync(db => DetailRows.PlayableEpisodes(db, profile, id))
                 : children.Where(e => e.Unavailable != true && e.Id is not null).Select(e => e.Id!.Value).ToList();
-            var order = Shuffling.Order(playable, Random.Shared);
+            var order = Shuffling.Order(playable.Where(signedIn.Plays).ToList(), Random.Shared);
             if (order.Count == 0) return;
             signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(order[0]) { PositionMs = 0, Queue = order.Skip(1).ToList() }));
         }
