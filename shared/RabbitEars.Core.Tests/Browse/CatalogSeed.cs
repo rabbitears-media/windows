@@ -86,8 +86,9 @@ internal static class R
         foreach (var item in items) db.Execute("INSERT INTO shown_genre VALUES (?1, ?2)", B.Id(item), B.Id(genre));
     }
 
-    public static void Favorite(SqliteConnection db, int item, Guid? profile = null) =>
-        db.Execute($"INSERT INTO {ReplicaPeople.Stored("favorite")} VALUES (?1, ?2, 1)", profile ?? Admin, B.Id(item));
+    /// <summary>A star on item n, or on collection or playlist n in table, made at.</summary>
+    public static void Favorite(SqliteConnection db, int item, Guid? profile = null, long at = 1, string table = "favorite") =>
+        db.Execute($"INSERT INTO {ReplicaPeople.Stored(table)} VALUES (?1, ?2, ?3)", profile ?? Admin, B.Id(item), at);
 
     /// <summary>Person n, in the cast of each of items.</summary>
     public static void Person(SqliteConnection db, int n, string name, string? headshot, params int[] items)

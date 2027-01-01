@@ -291,28 +291,46 @@ public class OtherScreensTests
     // Favorites.
 
     [Fact]
-    public async Task FavoritesGroupByKindAndLeaveOutWhatIsGoneAndWhatNothingOpens()
+    public async Task FavoritesGroupByKindNewestFirstAndLeaveOutWhatIsGoneAndWhatNothingOpens()
     {
-        var server = Base()
-            .Json("GET", "/profiles/{id}/favorites", B.Page([
-                $$"""{"itemId":"{{B.Id(10)}}","kind":"movie"}""", $$"""{"itemId":"{{B.Id(11)}}","kind":"movie"}""",
-                $$"""{"itemId":"{{B.Id(600)}}","kind":"collection"}""", $$"""{"itemId":"{{B.Id(70)}}","kind":"song"}""", $$"""{"itemId":"{{B.Id(71)}}","kind":"hologram"}"""]))
-            .Json("GET", $"/items/{B.Id(10)}", B.Movie(10, "Lantern"))
-            .Json("GET", $"/collections/{B.Id(600)}", $$"""{"id":"{{B.Id(600)}}","name":"Saga","movieCount":3}""");
-        var favorites = new FavoritesViewModel(B.SignIn(server), new FavoritesRoute());
+        var server = new FakeServer().OnAsync("GET", "/profiles/{id}/playlists/{id}", _ => throw new HttpRequestException("offline"));
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            R.Movie(db, 12, "Bravo");
+            R.Movie(db, 13, "Alpha");
+            R.Collection(db, 600, "Saga", 12, 13);
+            db.Execute("INSERT INTO item (id, library_id, kind, parsed_title) VALUES (?1, ?3, 'song', 'Song'), (?2, ?3, 'hologram', 'Holo')", B.Id(70), B.Id(71), R.Movies);
+            R.Favorite(db, 10, at: 1);
+            R.Favorite(db, 12, at: 2);
+            // Gone from the catalog.
+            R.Favorite(db, 11, at: 3);
+            R.Favorite(db, 70, at: 4);
+            R.Favorite(db, 71, at: 5);
+            R.Favorite(db, 600, table: "favorite_collection");
+            // The server cannot say what it is.
+            R.Favorite(db, 700, table: "favorite_playlist");
+        }, server: server);
+        var favorites = new FavoritesViewModel(signedIn, new FavoritesRoute());
         await favorites.AppearAsync();
 
         Assert.Null(favorites.Error);
-        Assert.Equal([("Movies", "Lantern"), ("Collections", "Saga")], favorites.Sections.Select(s => (s.Title, s.Cards.Single().Title)));
+        Assert.Equal([("Movies", new[] { "Bravo", "Lantern" }), ("Collections", ["Saga"])], favorites.Sections.Select(s => (s.Title, s.Cards.Select(c => c.Title).ToArray())));
+
+        // A watch change on a movie of a starred collection marks it.
+        await R.Write(signedIn, db => R.State(db, 13, watched: true), ("watch_state", [Admin, B.Id(13)]));
+        await B.Until(() => favorites.Sections[1].Cards.Single().WatchStep == Core.Format.WatchSteps.Container(2, 1, false));
+
+        await R.Write(signedIn, db => R.Favorite(db, 13, at: 6), ("favorite", [Admin, B.Id(13)]));
+        await B.Until(() => favorites.Sections[0].Cards.Select(c => c.Title).SequenceEqual(["Alpha", "Bravo", "Lantern"]));
     }
 
     [Fact]
     public async Task AFavoritePlaylistShowsItsOwnersImageBeforeItsPoster()
     {
-        var server = Base()
-            .Json("GET", "/profiles/{id}/favorites", B.Page([$$"""{"itemId":"{{B.Id(700)}}","kind":"playlist"}"""]))
+        var server = new FakeServer()
             .Json("GET", "/profiles/{id}/playlists/{id}", $$"""{"id":"{{B.Id(700)}}","name":"Mix","kind":"movies","itemCount":2,"posterUrl":"/p","imageUrl":"/i?v=1"}""");
-        var favorites = new FavoritesViewModel(B.SignIn(server), new FavoritesRoute());
+        var favorites = new FavoritesViewModel(Seeded(db => R.Favorite(db, 700, table: "favorite_playlist"), server: server), new FavoritesRoute());
         await favorites.AppearAsync();
         Assert.Equal("/i?v=1", favorites.Sections.Single().Cards.Single().Artwork);
     }
@@ -320,12 +338,15 @@ public class OtherScreensTests
     [Fact]
     public async Task AFavoritePlaylistIsDrawnAsItsPlaylistTileIs()
     {
-        var server = Base()
-            .Json("GET", "/profiles/{id}/favorites", B.Page([$$"""{"itemId":"{{B.Id(700)}}","kind":"playlist"}""", $$"""{"itemId":"{{B.Id(701)}}","kind":"playlist"}"""]))
+        var server = new FakeServer()
             .On("GET", "/profiles/{id}/playlists/{id}", sent => FakeServer.Answer(200, sent.Path.Contains(B.Id(700).ToString())
                 ? $$"""{"id":"{{B.Id(700)}}","name":"Mix","kind":"music","itemCount":2,"durationMs":360000,"shared":true,"ownerName":"Ann"}"""
                 : $$"""{"id":"{{B.Id(701)}}","name":"Clips","kind":"youtube","itemCount":1,"durationMs":60000}"""));
-        var favorites = new FavoritesViewModel(B.SignIn(server), new FavoritesRoute());
+        var favorites = new FavoritesViewModel(Seeded(db =>
+        {
+            R.Favorite(db, 700, at: 2, table: "favorite_playlist");
+            R.Favorite(db, 701, at: 1, table: "favorite_playlist");
+        }, server: server), new FavoritesRoute());
         await favorites.AppearAsync();
         var mix = new Playlist { Id = B.Id(700), Name = "Mix", Kind = PlaylistKind.Music, ItemCount = 2, DurationMs = 360000, Shared = true, OwnerName = "Ann" };
         var clips = new Playlist { Id = B.Id(701), Name = "Clips", Kind = PlaylistKind.Youtube, ItemCount = 1, DurationMs = 60000 };

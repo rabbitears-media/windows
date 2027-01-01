@@ -152,6 +152,19 @@ internal static class CatalogRows
             """, r => ReplicaRows.Id(r, "id")!.Value, profile).ToHashSet();
 
     /// <summary>
+    /// What the profile starred, most recently first, with its kind: a title only while it may open
+    /// it, and none of a kind this build does not know.
+    /// </summary>
+    internal static List<(Guid Id, FavoriteKind Kind)> Starred(SqliteConnection db, Guid profile) =>
+        db.Rows($"""
+            SELECT f.item_id AS id, i.kind, f.created_at FROM favorite f JOIN item i ON i.id = f.item_id WHERE f.account_id = ?1 AND {ReplicaRows.Seen("f.item_id")}
+            UNION ALL SELECT playlist_id, 'playlist', created_at FROM favorite_playlist WHERE account_id = ?1
+            UNION ALL SELECT collection_id, 'collection', created_at FROM favorite_collection WHERE account_id = ?1
+            ORDER BY created_at DESC, id
+            """, r => (Id: ReplicaRows.Id(r, "id"), Kind: ReplicaRows.Known<FavoriteKind>(ReplicaRows.Text(r, "kind"))), profile)
+            .Where(s => s.Id is not null && s.Kind is not null).Select(s => (s.Id!.Value, s.Kind!.Value)).ToList();
+
+    /// <summary>
     /// Every movie or show of kind the profile browses, and apart the kids' titles it may open but
     /// browses only under the Kids pick, as Hide kids' content holds them apart.
     /// </summary>
