@@ -11,6 +11,15 @@
         <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFind" />
         <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="OnBackKey" />
         <KeyboardAccelerator Key="Right" Modifiers="Menu" Invoked="OnForwardKey" />
+        <KeyboardAccelerator Key="F5" Invoked="OnRefresh" />
+        <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="OnRefresh" />
+        <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="OnNumber" />
+        <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="OnNumber" />
+        <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="OnNumber" />
+        <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="OnNumber" />
+        <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="OnNumber" />
+        <KeyboardAccelerator Key="Number6" Modifiers="Control" Invoked="OnNumber" />
+        <KeyboardAccelerator Key="F1" Invoked="OnShortcuts" />
     </ui:ScreenPage.KeyboardAccelerators>
     <NavigationView
         x:Name="Navigation"

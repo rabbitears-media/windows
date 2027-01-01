@@ -1,15 +1,19 @@
 using System.ComponentModel;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Shell;
 using RabbitEars.Core.Together;
 using RabbitEars.Ui;
+using VirtualKey = Windows.System.VirtualKey;
+using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
 
 namespace RabbitEars.Desktop;
 
@@ -21,6 +25,7 @@ public sealed partial class ShellPage : ScreenPage
     private readonly DispatcherQueueTimer toastTimer;
     private readonly Scrub miniSeek;
     private ShellNavigation? navigation;
+    private bool shortcutsOpen;
 
     public ShellPage()
     {
@@ -32,6 +37,16 @@ public sealed partial class ShellPage : ScreenPage
         miniSeek = new Scrub(MiniSeek, seconds => Music?.Seek(seconds));
         // Mouse buttons 4 and 5 go back and forward over whatever is under the pointer, which may take the press itself.
         AddHandler(PointerPressedEvent, new PointerEventHandler(OnPointerPressed), true);
+        // Keys with no VirtualKey name: Ctrl+, (OEM comma) and ? (Shift+OEM 2).
+        AddAccelerator((VirtualKey)188, VirtualKeyModifiers.Control, OnSettingsKey);
+        AddAccelerator((VirtualKey)191, VirtualKeyModifiers.Shift, OnShortcuts);
+    }
+
+    private void AddAccelerator(VirtualKey key, VirtualKeyModifiers modifiers, Action<KeyboardAccelerator, KeyboardAcceleratorInvokedEventArgs> invoked)
+    {
+        var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
+        accelerator.Invoked += (sender, args) => invoked(sender, args);
+        KeyboardAccelerators.Add(accelerator);
     }
 
     public ShellViewModel ViewModel => (ShellViewModel)Screen!;
@@ -139,8 +154,88 @@ public sealed partial class ShellPage : ScreenPage
 
     private void OnFind(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (!Browsing) return;
         SearchBox.Focus(FocusState.Keyboard);
         args.Handled = true;
+    }
+
+    private void OnRefresh(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing || navigation?.History.Current is not { } visit) return;
+        _ = visit.Screen.ReloadAsync();
+        args.Handled = true;
+    }
+
+    // Ctrl+1 to Ctrl+6; a section the profile lacks takes no key.
+    private void OnNumber(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing || ViewModel.Numbered(sender.Key - VirtualKey.Number0) is not { } section) return;
+        navigation?.Show(section);
+        args.Handled = true;
+    }
+
+    private void OnSettingsKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing) return;
+        navigation?.Show(new SettingsRoute());
+        args.Handled = true;
+    }
+
+    // "?" typed into a text field stays text.
+    private void OnShortcuts(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing || shortcutsOpen) return;
+        if (sender.Key != VirtualKey.F1 && FocusManager.GetFocusedElement(XamlRoot) is TextBox or PasswordBox or RichEditBox) return;
+        args.Handled = true;
+        _ = ShowShortcutsAsync();
+    }
+
+    private async Task ShowShortcutsAsync()
+    {
+        shortcutsOpen = true;
+        try
+        {
+            await new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Keyboard shortcuts",
+                Content = ShortcutList(Shortcuts.Groups),
+                CloseButtonText = "Done",
+                DefaultButton = ContentDialogButton.Close,
+            }.ShowAsync();
+        }
+        finally
+        {
+            shortcutsOpen = false;
+        }
+    }
+
+    private static StackPanel ShortcutList(IReadOnlyList<ShortcutGroup> groups)
+    {
+        var list = new StackPanel { Spacing = 16, MinWidth = 320 };
+        foreach (var group in groups)
+        {
+            var rows = new Grid { ColumnSpacing = 16, RowSpacing = 6 };
+            rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (var i = 0; i < group.Rows.Count; i++)
+            {
+                rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var keys = new TextBlock { Text = group.Rows[i].Keys, FontFamily = new FontFamily("Consolas") };
+                var does = new TextBlock { Text = group.Rows[i].Does };
+                Grid.SetRow(keys, i);
+                Grid.SetRow(does, i);
+                Grid.SetColumn(does, 1);
+                rows.Children.Add(keys);
+                rows.Children.Add(does);
+            }
+            list.Children.Add(new StackPanel
+            {
+                Spacing = 8,
+                Children = { new TextBlock { Text = group.Title, FontWeight = FontWeights.SemiBold }, rows },
+            });
+        }
+        return list;
     }
 
     private void OnBackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => navigation?.Back();

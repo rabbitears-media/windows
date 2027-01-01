@@ -15,14 +15,22 @@ public sealed record ShellSection(string Title, string Glyph, Route Route);
 public sealed class ShellViewModel : ScreenViewModel
 {
     private static readonly ShellSection Home = new("Home", "\uE80F", new HomeRoute());
+    private static readonly ShellSection Tv = new("TV", "\uE7F4", new LibraryRoute(LibraryKind.Tv));
+    private static readonly ShellSection Movies = new("Movies", "\uE8B2", new LibraryRoute(LibraryKind.Movies));
+    private static readonly ShellSection Music = new("Music", "\uEC4F", new MusicRoute());
+    private static readonly ShellSection YouTube = new("YouTube", "\uE714", new YouTubeRoute());
+    private static readonly ShellSection Stations = new("Stations", "\uE774", new StationsRoute());
 
     private static readonly (LibraryKind Kind, ShellSection Section)[] Libraries =
     [
-        (LibraryKind.Tv, new("TV", "\uE7F4", new LibraryRoute(LibraryKind.Tv))),
-        (LibraryKind.Movies, new("Movies", "\uE8B2", new LibraryRoute(LibraryKind.Movies))),
-        (LibraryKind.Music, new("Music", "\uEC4F", new MusicRoute())),
-        (LibraryKind.Youtube, new("YouTube", "\uE714", new YouTubeRoute())),
+        (LibraryKind.Tv, Tv),
+        (LibraryKind.Movies, Movies),
+        (LibraryKind.Music, Music),
+        (LibraryKind.Youtube, YouTube),
     ];
+
+    /// <summary>The sections Ctrl+1 to Ctrl+6 show, in the macOS order.</summary>
+    public static IReadOnlyList<ShellSection> NumberedSections { get; } = [Home, Movies, Tv, Music, YouTube, Stations];
 
     private readonly SignedIn signedIn;
 
@@ -36,6 +44,14 @@ public sealed class ShellViewModel : ScreenViewModel
     public ObservableCollection<ShellSection> Sections { get; }
 
     public SignedIn SignedIn => signedIn;
+
+    /// <summary>The section Ctrl+number shows; null for a library the server has none of, or no such number.</summary>
+    public Route? Numbered(int number)
+    {
+        if (number < 1 || number > NumberedSections.Count) return null;
+        var section = NumberedSections[number - 1];
+        return section == Stations || Sections.Contains(section) ? section.Route : null;
+    }
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
