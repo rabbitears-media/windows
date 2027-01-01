@@ -9,13 +9,15 @@
     xmlns:together="using:RabbitEars.Core.Together">
     <ui:ScreenPage.KeyboardAccelerators>
         <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFind" />
+        <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="OnBackKey" />
+        <KeyboardAccelerator Key="Right" Modifiers="Menu" Invoked="OnForwardKey" />
     </ui:ScreenPage.KeyboardAccelerators>
     <NavigationView
         x:Name="Navigation"
         PaneDisplayMode="Left"
         IsSettingsVisible="True"
         IsBackButtonVisible="Auto"
-        IsBackEnabled="{x:Bind ContentFrame.CanGoBack, Mode=OneWay}"
+        IsBackEnabled="False"
         MenuItemsSource="{x:Bind ViewModel.Sections}"
         ItemInvoked="OnItemInvoked"
         BackRequested="OnBackRequested">

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -29,6 +30,8 @@ public sealed partial class ShellPage : ScreenPage
         toastTimer.IsRepeating = false;
         toastTimer.Tick += (_, _) => Toast.IsOpen = false;
         miniSeek = new Scrub(MiniSeek, seconds => Music?.Seek(seconds));
+        // Mouse buttons 4 and 5 go back and forward over whatever is under the pointer, which may take the press itself.
+        AddHandler(PointerPressedEvent, new PointerEventHandler(OnPointerPressed), true);
     }
 
     public ShellViewModel ViewModel => (ShellViewModel)Screen!;
@@ -44,13 +47,14 @@ public sealed partial class ShellPage : ScreenPage
         base.OnNavigatedTo(e);
         ContentFrame.Navigated += OnContentNavigated;
         navigation = new ShellNavigation(ContentFrame, App.Session, Pages.For);
+        navigation.Changed += OnHistoryChanged;
         Music = navigation.Music.Player;
         Music.PropertyChanged += OnMusicChanged;
         Toasts.Shown += ShowToast;
         Banner = new WatchTogetherBanner(ViewModel.SignedIn);
         Banner.PropertyChanged += OnBannerChanged;
         _ = Banner.RefreshAsync();
-        navigation.Start(new HomeRoute());
+        navigation.Show(new HomeRoute());
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -104,10 +108,25 @@ public sealed partial class ShellPage : ScreenPage
 
     private void OnItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        if (args.IsSettingsInvoked) navigation?.Start(new SettingsRoute());
-        else if (args.InvokedItemContainer?.Tag is ShellSection section) navigation?.Start(section.Route);
-        else if (Destination(args.InvokedItemContainer?.Tag) is { } route) navigation?.Start(route);
+        if (args.IsSettingsInvoked) navigation?.Show(new SettingsRoute());
+        else if (args.InvokedItemContainer?.Tag is ShellSection section) navigation?.Show(section.Route);
+        else if (Destination(args.InvokedItemContainer?.Tag) is { } route) navigation?.Show(route);
     }
+
+    // The back button and the sidebar follow the history, whichever way it moved.
+    private void OnHistoryChanged()
+    {
+        if (navigation?.History is not { } history) return;
+        Navigation.IsBackEnabled = history.CanGoBack;
+        var section = history.Section;
+        Navigation.SelectedItem = section is SettingsRoute
+            ? Navigation.SettingsItem
+            : (object?)ViewModel.Sections.FirstOrDefault(s => s.Route == section)
+                ?? Navigation.FooterMenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Destination(i.Tag) == section);
+    }
+
+    /// <summary>Whether the window takes navigation, which a player covering it does not.</summary>
+    private bool Browsing => navigation is { History.PlayerShown: false };
 
     private static Route? Destination(object? tag) => tag switch
     {
@@ -125,6 +144,30 @@ public sealed partial class ShellPage : ScreenPage
     }
 
     private void OnBackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => navigation?.Back();
+
+    private void OnBackKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing) return;
+        navigation?.Back();
+        args.Handled = true;
+    }
+
+    private void OnForwardKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing) return;
+        navigation?.Forward();
+        args.Handled = true;
+    }
+
+    private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (!Browsing) return;
+        var kind = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
+        if (kind == PointerUpdateKind.XButton1Pressed) navigation?.Back();
+        else if (kind == PointerUpdateKind.XButton2Pressed) navigation?.Forward();
+        else return;
+        e.Handled = true;
+    }
 
     private void OnSearch(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) =>
         navigation?.Go(new SearchRoute(args.QueryText));

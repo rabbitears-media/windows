@@ -57,7 +57,7 @@ public sealed partial class ShellPage : ScreenPage
     private void OnBackRequested(object? sender, BackRequestedEventArgs e)
     {
         // A player handles its own Back, ending its session first.
-        if (!ContentFrame.CanGoBack || ContentFrame.Content is PlaybackPage) return;
+        if (navigation?.CanGoBack != true || ContentFrame.Content is PlaybackPage) return;
         e.Handled = true;
         navigation?.Back();
     }
