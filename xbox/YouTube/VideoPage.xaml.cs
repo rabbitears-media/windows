@@ -57,7 +57,15 @@ public sealed partial class VideoPage : ScreenPage
 
     private void OnRetry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 
-    private void OnAddToPlaylist(object sender, RoutedEventArgs e) => AddMenu.AddToPlaylist(this, ViewModel.Adds);
+    // Start over and Dismiss hide while watching together, as Play plays for every member.
+    private void OnMore(object sender, RoutedEventArgs e) =>
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new VideoRoute(ViewModel.VideoId), Together.CanOpen,
+            Together.InSync ? false : null, Take);
 
-    private void OnAddToStation(object sender, RoutedEventArgs e) => AddMenu.AddToStation(this, ViewModel.Adds);
+    private bool Take(MenuEntry entry)
+    {
+        if (entry.Action != MenuAction.WatchTogether) return false;
+        Together.OpenCommand.Execute(null);
+        return true;
+    }
 }

@@ -9,7 +9,6 @@ using RabbitEars.Ui;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Navigation;
 
 namespace RabbitEars.Xbox;
@@ -17,7 +16,7 @@ namespace RabbitEars.Xbox;
 /// <summary>A movie, show, season or episode: header and actions, then what the view model has for its kind.</summary>
 public sealed partial class ItemPage : ScreenPage
 {
-    private EpisodeRow? menuEpisode;
+    private bool seasonFocused;
 
     public ItemPage()
     {
@@ -60,23 +59,38 @@ public sealed partial class ItemPage : ScreenPage
         else ViewModel.PlayCommand.Execute(null);
     }
 
-    /// <summary>A kid has no playlists to add to.</summary>
-    public bool CanAddToPlaylist => App.Session.SignedIn?.Profile.Kind == AccountKind.Adult;
+    // Start over and Dismiss hide while watching together, as Play plays for every member.
+    private void OnMore(object sender, RoutedEventArgs e) =>
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new ItemRoute(ViewModel.ItemId), Together.CanOpen,
+            ViewModel.CanStartOver && !Together.InSync, Take);
 
-    private async void OnAddToPlaylist(object sender, RoutedEventArgs e)
+    /// <summary>More's rows this page runs itself: in the edition chosen here, and Watch Together on what Play plays.</summary>
+    private bool Take(MenuEntry entry)
     {
-        if (App.Session.SignedIn is not { } signedIn) return;
-        var kind = ViewModel.Kind == DetailKind.Movie ? PlaylistKind.Movies : PlaylistKind.Tv;
-        var add = new AddToPlaylistViewModel(signedIn, kind, ViewModel.ItemId, editionId: ViewModel.SelectedEdition?.Id);
-        await new AddToPlaylistDialog(add).ShowAsync();
-    }
-
-    private async void OnAddToStation(object sender, RoutedEventArgs e)
-    {
-        if (App.Session.SignedIn is not { } signedIn) return;
-        var kind = ViewModel.Kind == DetailKind.Movie ? PlaylistKind.Movies : PlaylistKind.Tv;
-        var add = new AddToStationViewModel(signedIn, kind, ViewModel.ItemId, editionId: ViewModel.SelectedEdition?.Id);
-        await new AddToStationDialog(add).ShowAsync();
+        switch (entry.Action)
+        {
+            case MenuAction.StartOver:
+                ViewModel.StartOverCommand.Execute(null);
+                return true;
+            case MenuAction.Dismiss:
+                ViewModel.DismissCommand.Execute(null);
+                return true;
+            case MenuAction.WatchTogether:
+                Together.OpenCommand.Execute(null);
+                return true;
+            case MenuAction.For when entry.Checked is { } choice:
+                ViewModel.SetForCommand.Execute(choice);
+                return true;
+            case MenuAction.AddToPlaylist or MenuAction.AddToStation when App.Session.SignedIn is { } signedIn:
+                var kind = ViewModel.Kind == DetailKind.Movie ? PlaylistKind.Movies : PlaylistKind.Tv;
+                var edition = ViewModel.SelectedEdition?.Id;
+                _ = entry.Action == MenuAction.AddToPlaylist
+                    ? new AddToPlaylistDialog(new AddToPlaylistViewModel(signedIn, kind, ViewModel.ItemId, editionId: edition)).ShowAsync()
+                    : new AddToStationDialog(new AddToStationViewModel(signedIn, kind, ViewModel.ItemId, editionId: edition)).ShowAsync();
+                return true;
+            default:
+                return false;
+        }
     }
 
     private void OnSeeAll(object sender, RoutedEventArgs e)
@@ -89,24 +103,17 @@ public sealed partial class ItemPage : ScreenPage
         if (((FrameworkElement)sender).Tag is Card card) Navigator?.Go(card.Route);
     }
 
-    private void OnFor(object sender, RoutedEventArgs e)
-    {
-        if (((FrameworkElement)sender).Tag is ForChoice choice) ViewModel.SetForCommand.Execute(choice);
-    }
-
     private void OnEpisode(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is EpisodeRow row) Navigator?.Go(row.Route);
     }
 
-    private void OnEpisodeMenu(UIElement sender, ContextRequestedEventArgs e)
+    // A season opens on the episode Play would start, once, not again as the page reads itself anew.
+    private void OnEpisodeShown(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        var list = (ListViewBase)sender;
-        if (ItemUnder.Of(list, e.OriginalSource) is not EpisodeRow row || list.ContainerFromItem(row) is not FrameworkElement container) return;
-        menuEpisode = row;
-        ((MenuFlyout)Resources["EpisodeMenu"]).ShowAt(container);
-        e.Handled = true;
+        if (seasonFocused || args.InRecycleQueue || args.Item is not EpisodeRow row || row.Id != ViewModel.NextUp?.Id) return;
+        seasonFocused = true;
+        var container = args.ItemContainer;
+        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => container.Focus(FocusState.Programmatic));
     }
-
-    private void OnMenuPlayEpisode(object sender, RoutedEventArgs e) => ViewModel.PlayEpisodeCommand.Execute(menuEpisode);
 }

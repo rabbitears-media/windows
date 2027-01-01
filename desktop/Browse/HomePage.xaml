@@ -51,6 +51,7 @@
                         Visibility="{x:Bind ui:Show.Some(SeeAll)}" />
                 </Grid>
                 <GridView
+                    ContextRequested="ShelfCardMenu"
                     ItemClick="OpenShelfCard"
                     ItemsSource="{x:Bind Cards}"
                     Style="{StaticResource CardRow}"
@@ -77,6 +78,7 @@
                     <Grid
                         Height="280"
                         Background="{StaticResource RaisedBrush}"
+                        ContextRequested="HeroMenu"
                         CornerRadius="10">
                         <Image ui:Art.Url="{x:Bind ViewModel.Hero.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
                         <Rectangle>
@@ -151,6 +153,7 @@
                             Foreground="{StaticResource SubtleTextBrush}"
                             Text="{x:Bind ViewModel.AlsoInProgressTitle}" />
                         <ListView
+                            ContextRequested="PlayedCardMenu"
                             IsItemClickEnabled="True"
                             ItemClick="PlayCard"
                             ItemContainerStyle="{StaticResource StretchedItem}"
@@ -163,29 +166,6 @@
                                             <ColumnDefinition Width="112" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <Grid.ContextFlyout>
-                                            <MenuFlyout>
-                                                <MenuFlyoutItem
-                                                    Click="OpenDetails"
-                                                    Tag="{x:Bind}"
-                                                    Text="Details" />
-                                                <MenuFlyoutItem
-                                                    Click="Dismiss"
-                                                    Tag="{x:Bind}"
-                                                    Text="Dismiss" />
-                                                <MenuFlyoutSeparator Visibility="{x:Bind ui:AddMenu.IsAdult}" />
-                                                <MenuFlyoutItem
-                                                    Click="AddToPlaylist"
-                                                    Tag="{x:Bind}"
-                                                    Text="Add to playlist"
-                                                    Visibility="{x:Bind ui:AddMenu.IsAdult}" />
-                                                <MenuFlyoutItem
-                                                    Click="AddToStation"
-                                                    Tag="{x:Bind}"
-                                                    Text="Add to station"
-                                                    Visibility="{x:Bind ui:AddMenu.IsAdult}" />
-                                            </MenuFlyout>
-                                        </Grid.ContextFlyout>
                                         <Grid
                                             Width="112"
                                             Height="63"
