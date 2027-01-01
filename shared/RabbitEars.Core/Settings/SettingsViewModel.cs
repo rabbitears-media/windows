@@ -246,6 +246,12 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     [RelayCommand]
     public void OpenCredits() => signedIn.Navigator.Go(new CreditsRoute());
 
+    /// <summary>Downloads, where this device downloads.</summary>
+    public bool OffersDownloads => signedIn.Downloads is not null;
+
+    [RelayCommand]
+    public void OpenDownloads() => signedIn.Navigator.Go(new DownloadsRoute());
+
     [RelayCommand]
     public void OpenTroubleshooting() => signedIn.Navigator.Go(new TroubleshootingRoute());
 
