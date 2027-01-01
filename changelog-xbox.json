@@ -11,7 +11,9 @@
       "What you change offline is saved here and syncs when the server is back.",
       "Play turns off while the server can’t be reached.",
       "A on a station tunes it in.",
-      "Music stations play in the music player; Now Playing adds Favorite and Stop."
+      "Music stations play in the music player; Now Playing adds Favorite and Stop.",
+      "Menu on a tile opens Play, Favorite, Go to and more; the Play key plays it.",
+      "Details pages show Play, Watched, Favorite and More."
     ]
   },
   {
