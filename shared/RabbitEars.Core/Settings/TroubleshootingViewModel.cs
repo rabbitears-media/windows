@@ -75,6 +75,10 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
     [ObservableProperty]
     public partial string ClearAllDetail { get; private set; } = "";
 
+    /// <summary>What Reset removes, as the desktop's row says it: the sizes kept here, offline too, then Preferences.</summary>
+    [ObservableProperty]
+    public partial string ResetRemoves { get; private set; } = "";
+
     /// <summary>Changes made here the server has yet to take, which either clear loses.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ResetMessage), nameof(ClearMessage), nameof(ClearAllMessage))]
@@ -175,9 +179,11 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
         OffersReset = signedIn.Profile.Kind == AccountKind.Adult;
         CanClear = signedIn.Server.Reached != false;
         OffersClearAll = OffersReset && session.Downloads is not null;
-        var sizes = CanClear ? await Task.Run(Sizes) : null;
-        ClearDetail = sizes ?? NeedsConnection;
-        ClearAllDetail = sizes is null ? NeedsConnection : $"{sizes} · Downloads {MediaText.FileSize(session.Downloads?.UsedBytes ?? 0)}";
+        var sizes = await Task.Run(Sizes);
+        var downloads = session.Downloads is { } store ? $" · Downloads {MediaText.FileSize(store.UsedBytes)}" : "";
+        ClearDetail = CanClear ? sizes : NeedsConnection;
+        ClearAllDetail = CanClear ? sizes + downloads : NeedsConnection;
+        ResetRemoves = $"{sizes}{downloads} · Preferences";
         Errors = [.. session.Reporter.Recent().Select(e => $"{Local(e.At)} {e.Context}: {e.Message}")];
     }
 

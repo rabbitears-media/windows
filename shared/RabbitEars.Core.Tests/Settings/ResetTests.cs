@@ -75,6 +75,7 @@ public class ResetTests
         Assert.True(page.CanClear);
         Assert.False(page.OffersClearAll);
         Assert.Matches(@"^Library \d+(\.\d+)? (KB|MB) · Artwork \d+ bytes$", page.ClearDetail);
+        Assert.Matches(@"^Library \d+(\.\d+)? (KB|MB) · Artwork \d+ bytes · Preferences$", page.ResetRemoves);
         Assert.Equal(("Clear cached data", "Clear cached data?"), (TroubleshootingViewModel.ClearTitle, TroubleshootingViewModel.ClearQuestion));
         const string lost = " 1 change made here hasn’t reached your server and will be lost.";
         Assert.Equal(
@@ -122,6 +123,7 @@ public class ResetTests
 
         Assert.True(page.OffersClearAll);
         Assert.Matches(@"^Library \d+(\.\d+)? (KB|MB) · Artwork \d+ bytes · Downloads 0 bytes$", page.ClearAllDetail);
+        Assert.Matches(@"^Library \d+(\.\d+)? (KB|MB) · Artwork \d+ bytes · Downloads 0 bytes · Preferences$", page.ResetRemoves);
         Assert.Equal("This also removes every download on this PC. You stay signed in, and your preferences stay.", page.ClearAllMessage);
         Assert.EndsWith("You stay signed in, and your downloads and preferences stay.", page.ClearMessage);
         Assert.Equal("This removes everything Rabbit Ears keeps on this PC, downloads and preferences included, and signs out.", page.ResetMessage);
@@ -149,6 +151,7 @@ public class ResetTests
 
         Assert.False(page.CanClear);
         Assert.Equal("Needs a connection to your server", page.ClearDetail);
+        Assert.Matches(@"^Library \d+(\.\d+)? (bytes|KB|MB) · Artwork \d+ bytes · Preferences$", page.ResetRemoves);
         Assert.True(page.OffersReset);
         Assert.Equal("This removes everything Rabbit Ears keeps on this PC, preferences included, and signs out.", page.ResetMessage);
     }

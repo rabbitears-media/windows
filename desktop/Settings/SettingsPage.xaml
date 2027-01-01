@@ -6,365 +6,383 @@
     xmlns:local="using:RabbitEars.Desktop"
     xmlns:settings="using:RabbitEars.Core.Settings"
     xmlns:ui="using:RabbitEars.Ui">
-    <ScrollViewer>
-        <StackPanel
-            MaxWidth="720"
-            Margin="40,32,40,40"
-            HorizontalAlignment="Left"
-            Spacing="12">
-            <TextBlock
-                FontSize="34"
-                FontWeight="SemiBold"
-                Foreground="{StaticResource TextBrush}"
-                Text="Settings" />
-            <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ui:Show.If(ViewModel.IsLoading), Mode=OneWay}" />
-            <TextBlock
-                Style="{StaticResource SessionError}"
-                Text="{x:Bind ViewModel.SaveError, Mode=OneWay}"
-                Visibility="{x:Bind ui:Show.Text(ViewModel.SaveError), Mode=OneWay}" />
+    <ui:ScreenPage.Resources>
+        <Style x:Key="HomeRowItem" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </ui:ScreenPage.Resources>
+    <!-- The sections on the left; the one chosen beside them, drawn here or, with a page of its own, in PaneFrame. -->
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <ListView
+            x:Name="SectionList"
+            Padding="0,12"
+            AutomationProperties.Name="Settings sections"
+            SelectionChanged="OnSectionChosen"
+            SelectionMode="Single" />
+        <Border
+            Grid.Column="1"
+            Width="1"
+            Background="{StaticResource RaisedBrush}" />
 
-            <TextBlock Style="{StaticResource SettingsHeading}" Text="Profile" />
-            <StackPanel Orientation="Horizontal" Spacing="14">
-                <Grid
-                    Width="64"
-                    Height="64"
-                    AutomationProperties.AccessibilityView="Raw"
-                    Background="{x:Bind local:SessionLook.Fill(ViewModel.Color), Mode=OneWay}"
-                    CornerRadius="32">
+        <ScrollViewer x:Name="InlinePanes" Grid.Column="2">
+            <StackPanel
+                MaxWidth="720"
+                Margin="28,24,28,24"
+                HorizontalAlignment="Left"
+                Spacing="14">
+                <TextBlock x:Name="PaneTitle" Style="{StaticResource SettingsTitle}" />
+
+                <StackPanel x:Name="BrowsingPane" Spacing="14">
+                    <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.IsAdult), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource SettingsLabel}" Text="Hide kids’ content" />
+                            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind HideKidsContentDetail}" />
+                        </StackPanel>
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            AutomationProperties.Name="Hide kids’ content"
+                            IsOn="{x:Bind ViewModel.HideKidsContent, Mode=TwoWay}" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHeading}" Text="Home" />
+                    <!-- Dragged into order; the row menu moves the focused row for the keyboard. -->
+                    <ListView
+                        AllowDrop="True"
+                        AutomationProperties.Name="Home rows"
+                        CanDragItems="True"
+                        CanReorderItems="True"
+                        ContextRequested="OnHomeRowMenu"
+                        DragItemsCompleted="OnHomeRowsDragged"
+                        ItemContainerStyle="{StaticResource HomeRowItem}"
+                        ItemsSource="{x:Bind ViewModel.HomeRows}"
+                        ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectionMode="None">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="settings:HomeRowChoice">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Foreground="{StaticResource TextBrush}"
+                                        Text="{x:Bind Label}" />
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        AutomationProperties.Name="{x:Bind Label}"
+                                        IsOn="{x:Bind Enabled}"
+                                        Toggled="OnToggleRow" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
                     <TextBlock
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        FontSize="26"
-                        FontWeight="SemiBold"
-                        Foreground="White"
-                        Text="{x:Bind ViewModel.Initial, Mode=OneWay}" />
-                    <Image ui:Art.Url="{x:Bind ViewModel.AvatarUrl, Mode=OneWay}" Stretch="UniformToFill" />
-                </Grid>
-                <TextBlock
-                    VerticalAlignment="Center"
-                    FontSize="17"
-                    FontWeight="SemiBold"
-                    Foreground="{StaticResource TextBrush}"
-                    Text="{x:Bind ViewModel.ProfileName, Mode=OneWay}" />
-            </StackPanel>
-            <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.IsAdult), Mode=OneWay}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Foreground="{StaticResource TextBrush}" Text="Hide kids’ content" />
-                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind HideKidsContentDetail}" />
+                        FontSize="12"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind HomeRowsNote}"
+                        TextWrapping="Wrap" />
                 </StackPanel>
-                <ToggleSwitch
-                    Grid.Column="1"
-                    AutomationProperties.Name="Hide kids’ content"
-                    IsOn="{x:Bind ViewModel.HideKidsContent, Mode=TwoWay}" />
-            </Grid>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button
-                    Click="OnChangePassword"
-                    Content="Change password…"
-                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersChangePassword), Mode=OneWay}" />
-                <Button
-                    Click="OnLinkTv"
-                    Content="Link a TV…"
-                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersLinkTv), Mode=OneWay}" />
-            </StackPanel>
-            <TextBlock
-                Style="{StaticResource SessionNote}"
-                Text="{x:Bind LinkTvDetail}"
-                Visibility="{x:Bind ui:Show.If(ViewModel.OffersLinkTv), Mode=OneWay}" />
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button
-                    Click="OnPin"
-                    Content="PIN…"
-                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersPin), Mode=OneWay}" />
-                <HyperlinkButton
-                    Content="Admin"
-                    NavigateUri="{x:Bind ViewModel.AdminUrl, Mode=OneWay}"
-                    Visibility="{x:Bind ui:Show.Some(ViewModel.AdminUrl), Mode=OneWay}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button
-                    Click="OnLeave"
-                    Content="Leave this household…"
-                    Foreground="{StaticResource DangerBrush}"
-                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersLeave), Mode=OneWay}" />
-                <Button
-                    Click="OnDeleteAccount"
-                    Content="Delete account…"
-                    Foreground="{StaticResource DangerBrush}"
-                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersDeleteAccount), Mode=OneWay}" />
-            </StackPanel>
 
-            <TextBlock Style="{StaticResource SettingsHeading}" Text="Playback" />
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Foreground="{StaticResource TextBrush}" Text="Autoplay" />
-                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind AutoplayDetail}" />
+                <StackPanel x:Name="PlaybackPane" Spacing="14">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource SettingsLabel}" Text="Autoplay" />
+                            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind AutoplayDetail}" />
+                        </StackPanel>
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            AutomationProperties.Name="Autoplay"
+                            IsOn="{x:Bind ViewModel.Autoplay, Mode=TwoWay}" />
+                    </Grid>
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource SettingsLabel}"
+                            Text="Skip forward" />
+                        <ComboBox
+                            x:Name="SkipForwardBox"
+                            Grid.Column="1"
+                            Width="180"
+                            AutomationProperties.Name="Skip forward" />
+                    </Grid>
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource SettingsLabel}"
+                            Text="Skip back" />
+                        <ComboBox
+                            x:Name="SkipBackBox"
+                            Grid.Column="1"
+                            Width="180"
+                            AutomationProperties.Name="Skip back" />
+                    </Grid>
+                    <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.ShowsSegments), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource SettingsLabel}" Text="Intros" />
+                            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind IntroDetail}" />
+                        </StackPanel>
+                        <ComboBox
+                            x:Name="IntroBox"
+                            Grid.Column="1"
+                            Width="180"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Intros" />
+                    </Grid>
+                    <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.ShowsSegments), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource SettingsLabel}" Text="Credits" />
+                            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind CreditsDetail}" />
+                        </StackPanel>
+                        <ComboBox
+                            x:Name="CreditsBox"
+                            Grid.Column="1"
+                            Width="180"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Credits" />
+                    </Grid>
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource SettingsLabel}"
+                            Text="Audio language" />
+                        <ComboBox
+                            x:Name="AudioBox"
+                            Grid.Column="1"
+                            Width="180"
+                            AutomationProperties.Name="Audio language" />
+                    </Grid>
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource SettingsLabel}"
+                            Text="Subtitle language" />
+                        <ComboBox
+                            x:Name="SubtitleBox"
+                            Grid.Column="1"
+                            Width="180"
+                            AutomationProperties.Name="Subtitle language" />
+                    </Grid>
                 </StackPanel>
-                <ToggleSwitch
-                    Grid.Column="1"
-                    AutomationProperties.Name="Autoplay"
-                    IsOn="{x:Bind ViewModel.Autoplay, Mode=TwoWay}" />
-            </Grid>
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" Text="Skip forward" />
-                <ComboBox x:Name="SkipForwardBox" Grid.Column="1" Width="180" AutomationProperties.Name="Skip forward" />
-            </Grid>
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" Text="Skip back" />
-                <ComboBox x:Name="SkipBackBox" Grid.Column="1" Width="180" AutomationProperties.Name="Skip back" />
-            </Grid>
-            <StackPanel Spacing="12" Visibility="{x:Bind ui:Show.If(ViewModel.ShowsSegments), Mode=OneWay}">
-                <Grid ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Foreground="{StaticResource TextBrush}" Text="Intro" />
-                        <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind IntroDetail}" />
-                    </StackPanel>
-                    <ComboBox x:Name="IntroBox" Grid.Column="1" Width="180" AutomationProperties.Name="Intro" />
-                </Grid>
-                <Grid ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Foreground="{StaticResource TextBrush}" Text="Credits" />
-                        <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind CreditsDetail}" />
-                    </StackPanel>
-                    <ComboBox x:Name="CreditsBox" Grid.Column="1" Width="180" AutomationProperties.Name="Credits" />
-                </Grid>
-            </StackPanel>
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" Text="Audio language" />
-                <ComboBox x:Name="AudioBox" Grid.Column="1" Width="180" AutomationProperties.Name="Audio language" />
-            </Grid>
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" Text="Subtitle language" />
-                <ComboBox x:Name="SubtitleBox" Grid.Column="1" Width="180" AutomationProperties.Name="Subtitle language" />
-            </Grid>
 
-            <TextBlock Style="{StaticResource SettingsHeading}" Text="Appearance" />
-            <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.ShowsColors), Mode=OneWay}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" Text="Color" />
-                <StackPanel x:Name="Swatches" Grid.Column="1" Orientation="Horizontal" />
-            </Grid>
-            <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.OffersGravatar), Mode=OneWay}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" Text="Use Gravatar" />
-                <ToggleSwitch
-                    Grid.Column="1"
-                    AutomationProperties.Name="Use Gravatar"
-                    IsOn="{x:Bind ViewModel.UseGravatar, Mode=TwoWay}" />
-            </Grid>
-
-            <TextBlock Style="{StaticResource SettingsHeading}" Text="Home rows" />
-            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind HomeRowsNote}" />
-            <ListView ItemsSource="{x:Bind ViewModel.HomeRows}" SelectionMode="None">
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="settings:HomeRowChoice">
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <CheckBox
-                                MinWidth="0"
-                                AutomationProperties.Name="{x:Bind Label}"
-                                Click="OnToggleRow"
-                                IsChecked="{x:Bind Enabled, Mode=OneWay}"
-                                Tag="{x:Bind}" />
+                <StackPanel x:Name="AccountPane" Spacing="14">
+                    <StackPanel Orientation="Horizontal" Spacing="14">
+                        <Grid
+                            Width="64"
+                            Height="64"
+                            AutomationProperties.AccessibilityView="Raw"
+                            Background="{x:Bind local:SessionLook.Fill(ViewModel.Color), Mode=OneWay}"
+                            CornerRadius="32">
                             <TextBlock
-                                Grid.Column="1"
+                                HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
-                                Foreground="{StaticResource TextBrush}"
-                                Text="{x:Bind Label}" />
-                            <Button
-                                Grid.Column="2"
-                                AutomationProperties.Name="Move up"
-                                Click="OnMoveUp"
-                                Tag="{x:Bind}">
-                                <FontIcon FontFamily="{StaticResource IconFont}" FontSize="12" Glyph="&#xE70E;" />
-                            </Button>
-                            <Button
-                                Grid.Column="3"
-                                AutomationProperties.Name="Move down"
-                                Click="OnMoveDown"
-                                Tag="{x:Bind}">
-                                <FontIcon FontFamily="{StaticResource IconFont}" FontSize="12" Glyph="&#xE70D;" />
-                            </Button>
+                                FontSize="26"
+                                FontWeight="SemiBold"
+                                Foreground="White"
+                                Text="{x:Bind ViewModel.Initial, Mode=OneWay}" />
+                            <Image ui:Art.Url="{x:Bind ViewModel.AvatarUrl, Mode=OneWay}" Stretch="UniformToFill" />
                         </Grid>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
-
-            <StackPanel Spacing="12" Visibility="{x:Bind ui:Show.If(ViewModel.IsAdult), Mode=OneWay}">
-                <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind ViewModel.DeviceTitle}" />
-                <Grid ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Foreground="{StaticResource TextBrush}" Text="Remember profile" />
-                        <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.RememberDetail}" />
-                    </StackPanel>
-                    <ToggleSwitch
-                        Grid.Column="1"
-                        AutomationProperties.Name="Remember profile"
-                        IsOn="{x:Bind ViewModel.RememberProfile, Mode=TwoWay}" />
-                </Grid>
-                <Grid
-                    Margin="20,0,0,0"
-                    ColumnSpacing="16"
-                    Visibility="{x:Bind ui:Show.If(ViewModel.RememberProfile), Mode=OneWay}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Foreground="{StaticResource TextBrush}" Text="Skip PIN" />
-                        <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind SkipPinDetail}" />
-                    </StackPanel>
-                    <ToggleSwitch
-                        Grid.Column="1"
-                        AutomationProperties.Name="Skip PIN"
-                        IsOn="{x:Bind ViewModel.SkipPin, Mode=TwoWay}" />
-                </Grid>
-            </StackPanel>
-
-            <StackPanel Margin="0,24,0,0" Spacing="4">
-                <StackPanel
-                    Orientation="Horizontal"
-                    Spacing="8"
-                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersHousehold), Mode=OneWay}">
-                    <HyperlinkButton
-                        AutomationProperties.Name="{x:Bind ViewModel.HouseholdLabel, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.OpenHouseholdCommand}"
-                        Content="Household"
-                        Style="{StaticResource SessionLink}" />
-                    <Border
-                        Padding="7,1"
-                        VerticalAlignment="Center"
-                        AutomationProperties.AccessibilityView="Raw"
-                        Background="{StaticResource DangerBrush}"
-                        CornerRadius="9"
-                        Visibility="{x:Bind ui:Show.Text(ViewModel.HouseholdBadge), Mode=OneWay}">
                         <TextBlock
-                            FontSize="12"
+                            VerticalAlignment="Center"
+                            FontSize="17"
                             FontWeight="SemiBold"
-                            Foreground="White"
-                            Text="{x:Bind ViewModel.HouseholdBadge, Mode=OneWay}" />
-                    </Border>
-                </StackPanel>
-                <StackPanel
-                    Orientation="Horizontal"
-                    Spacing="8"
-                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersFriends), Mode=OneWay}">
-                    <HyperlinkButton
-                        AutomationProperties.Name="{x:Bind ViewModel.FriendsLabel, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.OpenFriendsCommand}"
-                        Content="Friends"
-                        Style="{StaticResource SessionLink}" />
-                    <Border
-                        Padding="7,1"
-                        VerticalAlignment="Center"
-                        AutomationProperties.AccessibilityView="Raw"
-                        Background="{StaticResource DangerBrush}"
-                        CornerRadius="9"
-                        Visibility="{x:Bind ui:Show.Text(ViewModel.FriendsBadge), Mode=OneWay}">
+                            Foreground="{StaticResource TextBrush}"
+                            Text="{x:Bind ViewModel.ProfileName, Mode=OneWay}" />
+                    </StackPanel>
+                    <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.OffersGravatar), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
                         <TextBlock
-                            FontSize="12"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource SettingsLabel}"
+                            Text="Use Gravatar" />
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            AutomationProperties.Name="Use Gravatar"
+                            IsOn="{x:Bind ViewModel.UseGravatar, Mode=TwoWay}" />
+                    </Grid>
+                    <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.If(ViewModel.ShowsColors), Mode=OneWay}">
+                        <TextBlock
+                            FontSize="13"
                             FontWeight="SemiBold"
-                            Foreground="White"
-                            Text="{x:Bind ViewModel.FriendsBadge, Mode=OneWay}" />
-                    </Border>
-                </StackPanel>
-                <HyperlinkButton
-                    Command="{x:Bind ViewModel.OpenCreditsCommand}"
-                    Content="Credits"
-                    Style="{StaticResource SessionLink}" />
-                <HyperlinkButton
-                    Command="{x:Bind ViewModel.OpenDownloadsCommand}"
-                    Content="Downloads"
-                    Style="{StaticResource SessionLink}"
-                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersDownloads)}" />
-                <HyperlinkButton
-                    Command="{x:Bind ViewModel.OpenTroubleshootingCommand}"
-                    Content="Troubleshooting"
-                    Style="{StaticResource SessionLink}" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <HyperlinkButton
-                        Command="{x:Bind ViewModel.OpenWhatsNewCommand}"
-                        Content="What’s new"
-                        Style="{StaticResource SessionLink}" />
-                    <TextBlock
-                        VerticalAlignment="Center"
-                        Style="{StaticResource SessionNote}"
-                        Text="{x:Bind ViewModel.AppVersion}" />
-                </StackPanel>
-            </StackPanel>
+                            Foreground="{StaticResource TextBrush}"
+                            Text="Monogram color" />
+                        <StackPanel x:Name="Swatches" Orientation="Horizontal" />
+                    </StackPanel>
 
-            <TextBlock Style="{StaticResource SettingsHeading}" Text="About" />
-            <ItemsControl ItemsSource="{x:Bind ViewModel.About}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="settings:AboutRow">
-                        <Grid Padding="0,4" ColumnSpacing="16">
+                    <!-- An adult's account: each row opens a dialog, the admin pages or a confirmation; those that leave or delete below a rule. -->
+                    <StackPanel Spacing="14" Visibility="{x:Bind ui:Show.If(ViewModel.IsAdult), Mode=OneWay}">
+                        <Border Style="{StaticResource SettingsRule}" />
+                        <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.OffersChangePassword), Mode=OneWay}">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="160" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind Label}" />
                             <TextBlock
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SettingsLabel}"
+                                Text="Password" />
+                            <Button
                                 Grid.Column="1"
-                                Foreground="{StaticResource TextBrush}"
-                                IsTextSelectionEnabled="True"
-                                Text="{x:Bind Value}"
-                                TextWrapping="Wrap" />
+                                Click="OnChangePassword"
+                                Content="Password…" />
                         </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                        <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.OffersPin), Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SettingsLabel}"
+                                Text="PIN" />
+                            <Button
+                                Grid.Column="1"
+                                Click="OnPin"
+                                Content="PIN…" />
+                        </Grid>
+                        <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.Some(ViewModel.AdminUrl), Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SettingsLabel}"
+                                Text="Admin" />
+                            <HyperlinkButton
+                                Grid.Column="1"
+                                Content="Admin"
+                                NavigateUri="{x:Bind ViewModel.AdminUrl, Mode=OneWay}" />
+                        </Grid>
+                        <Border Style="{StaticResource SettingsRule}" />
+                        <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.OffersLeave), Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SettingsLabel}"
+                                Text="Leave this household" />
+                            <Button
+                                Grid.Column="1"
+                                Click="OnLeave"
+                                Content="Leave this household…"
+                                Foreground="{StaticResource DangerBrush}" />
+                        </Grid>
+                        <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.OffersDeleteAccount), Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SettingsLabel}"
+                                Text="Delete account" />
+                            <Button
+                                Grid.Column="1"
+                                Click="OnDeleteAccount"
+                                Content="Delete account…"
+                                Foreground="{StaticResource DangerBrush}" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
 
-            <StackPanel Margin="0,24,0,0" Orientation="Horizontal" Spacing="12">
-                <Button Command="{x:Bind ViewModel.SwitchProfileCommand}" Content="Switch profile" />
-                <Button Command="{x:Bind ViewModel.SignOutCommand}" Content="Sign out" />
+                <StackPanel x:Name="DevicePane" Spacing="14">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource SettingsLabel}" Text="Remember profile" />
+                            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.RememberDetail}" />
+                        </StackPanel>
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            AutomationProperties.Name="Remember profile"
+                            IsOn="{x:Bind ViewModel.RememberProfile, Mode=TwoWay}" />
+                    </Grid>
+                    <Grid
+                        Margin="20,0,0,0"
+                        ColumnSpacing="16"
+                        Visibility="{x:Bind ui:Show.If(ViewModel.RememberProfile), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource SettingsLabel}" Text="Skip PIN" />
+                            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind SkipPinDetail}" />
+                        </StackPanel>
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            AutomationProperties.Name="Skip PIN"
+                            IsOn="{x:Bind ViewModel.SkipPin, Mode=TwoWay}" />
+                    </Grid>
+                    <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.OffersLinkTv), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource SettingsLabel}" Text="Link a TV" />
+                            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind LinkTvDetail}" />
+                        </StackPanel>
+                        <Button
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Click="OnLinkTv"
+                            Content="Link a TV…" />
+                    </Grid>
+                </StackPanel>
+
+                <TextBlock
+                    Style="{StaticResource SessionError}"
+                    Text="{x:Bind ViewModel.SaveError, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Text(ViewModel.SaveError), Mode=OneWay}" />
             </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+        <Frame x:Name="PaneFrame" Grid.Column="2" />
+    </Grid>
 </ui:ScreenPage>

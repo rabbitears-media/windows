@@ -5,67 +5,138 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:settings="using:RabbitEars.Core.Settings"
     xmlns:ui="using:RabbitEars.Ui">
+    <ui:ScreenPage.Resources>
+        <Style x:Key="CreditsCaption" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource SubtleTextBrush}" />
+        </Style>
+        <Style x:Key="CreditsCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+            <Setter Property="CornerRadius" Value="12" />
+        </Style>
+        <Style x:Key="PackageItem" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="16,10" />
+        </Style>
+    </ui:ScreenPage.Resources>
     <Grid>
         <ScrollViewer Visibility="{x:Bind ui:Show.Unless(ViewModel.IsLoading), Mode=OneWay}">
-            <StackPanel
-                MaxWidth="720"
-                Margin="40,32,40,40"
-                HorizontalAlignment="Left"
-                Spacing="12">
-                <TextBlock
-                    FontSize="34"
-                    FontWeight="SemiBold"
-                    Foreground="{StaticResource TextBrush}"
-                    Text="{x:Bind PageTitle}" />
-                <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+            <Grid MaxWidth="720" Margin="28,24,28,24" HorizontalAlignment="Left">
+                <!-- The list; a package opens to its license in its place. -->
+                <StackPanel Spacing="14" Visibility="{x:Bind Unopened(ViewModel.Opened), Mode=OneWay}">
+                    <TextBlock Style="{StaticResource SettingsTitle}" Text="{x:Bind PageTitle}" />
                     <TextBlock
-                        Style="{StaticResource SessionError}"
-                        Text="{x:Bind ViewModel.Error, Mode=OneWay}" />
-                    <Button Click="Retry" Content="Retry" />
+                        Style="{StaticResource CreditsCaption}"
+                        Text="{x:Bind SourcesCaption}"
+                        Visibility="{x:Bind ui:Show.Any(ViewModel.Sources.Count), Mode=OneWay}" />
+                    <Border Style="{StaticResource CreditsCard}" Visibility="{x:Bind ui:Show.Any(ViewModel.Sources.Count), Mode=OneWay}">
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.Sources}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="settings:CreditRow">
+                                    <HyperlinkButton
+                                        Padding="16,10"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch"
+                                        AutomationProperties.Name="{x:Bind Name}"
+                                        NavigateUri="{x:Bind Url}">
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind Name}" />
+                                                <TextBlock
+                                                    Style="{StaticResource SessionNote}"
+                                                    Text="{x:Bind Notice}"
+                                                    Visibility="{x:Bind ui:Show.Text(Notice)}" />
+                                            </StackPanel>
+                                            <FontIcon
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                FontFamily="{StaticResource IconFont}"
+                                                FontSize="14"
+                                                Foreground="{StaticResource SubtleTextBrush}"
+                                                Glyph="&#xE8A7;" />
+                                        </Grid>
+                                    </HyperlinkButton>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    <TextBlock
+                        Style="{StaticResource CreditsCaption}"
+                        Text="{x:Bind PackagesCaption}"
+                        Visibility="{x:Bind ui:Show.Any(ViewModel.Packages.Count)}" />
+                    <Border Style="{StaticResource CreditsCard}" Visibility="{x:Bind ui:Show.Any(ViewModel.Packages.Count)}">
+                        <ListView
+                            IsItemClickEnabled="True"
+                            ItemClick="OnPackage"
+                            ItemContainerStyle="{StaticResource PackageItem}"
+                            ItemsSource="{x:Bind ViewModel.Packages}"
+                            ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                            ScrollViewer.VerticalScrollMode="Disabled"
+                            SelectionMode="None">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="settings:OpenSourcePackage">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Style="{StaticResource SettingsLabel}"
+                                            Text="{x:Bind Name}" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="{StaticResource SubtleTextBrush}"
+                                            Text="{x:Bind License}" />
+                                        <FontIcon
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Foreground="{StaticResource SubtleTextBrush}"
+                                            Glyph="&#xE76C;" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Border>
+                    <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+                        <TextBlock Style="{StaticResource SessionError}" Text="{x:Bind ViewModel.Error, Mode=OneWay}" />
+                        <Button Click="Retry" Content="Retry" />
+                    </StackPanel>
                 </StackPanel>
-                <TextBlock
-                    Style="{StaticResource SettingsHeading}"
-                    Text="{x:Bind SourcesCaption}"
-                    Visibility="{x:Bind ui:Show.Any(ViewModel.Sources.Count), Mode=OneWay}" />
-                <ItemsControl ItemsSource="{x:Bind ViewModel.Sources}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="settings:CreditRow">
-                            <StackPanel Padding="0,6" Spacing="2">
-                                <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Name}" />
-                                <TextBlock
-                                    Style="{StaticResource SessionNote}"
-                                    Text="{x:Bind Notice}"
-                                    Visibility="{x:Bind ui:Show.Text(Notice)}" />
-                                <HyperlinkButton
-                                    Padding="0"
-                                    Content="{x:Bind Host}"
-                                    NavigateUri="{x:Bind Url}"
-                                    Visibility="{x:Bind ui:Show.Some(Url)}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock
-                    Style="{StaticResource SettingsHeading}"
-                    Text="{x:Bind PackagesCaption}"
-                    Visibility="{x:Bind ui:Show.Any(ViewModel.Packages.Count)}" />
-                <ListView
-                    IsItemClickEnabled="True"
-                    ItemClick="OnPackage"
-                    ItemsSource="{x:Bind ViewModel.Packages}"
-                    ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                    ScrollViewer.VerticalScrollMode="Disabled"
-                    SelectionMode="None">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="settings:OpenSourcePackage">
-                            <StackPanel Padding="0,6" Spacing="2">
-                                <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Name}" />
-                                <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind Detail}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </StackPanel>
+
+                <StackPanel Spacing="14" Visibility="{x:Bind ui:Show.Some(ViewModel.Opened), Mode=OneWay}">
+                    <HyperlinkButton
+                        Padding="0"
+                        Command="{x:Bind ViewModel.CloseCommand}"
+                        Foreground="{StaticResource SubtleTextBrush}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontFamily="{StaticResource IconFont}" FontSize="14" Glyph="&#xE76B;" />
+                            <TextBlock Text="{x:Bind PageTitle}" />
+                        </StackPanel>
+                    </HyperlinkButton>
+                    <TextBlock Style="{StaticResource SettingsTitle}" Text="{x:Bind ViewModel.Opened.Name, Mode=OneWay}" />
+                    <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="{x:Bind ViewModel.Opened.Detail, Mode=OneWay}" />
+                    <Border Padding="16" Style="{StaticResource CreditsCard}">
+                        <TextBlock
+                            FontFamily="Consolas"
+                            FontSize="12"
+                            Foreground="{StaticResource TextBrush}"
+                            IsTextSelectionEnabled="True"
+                            Text="{x:Bind ViewModel.Opened.Text, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
 
         <ProgressRing

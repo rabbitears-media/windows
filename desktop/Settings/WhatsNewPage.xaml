@@ -9,14 +9,10 @@
     <ScrollViewer>
         <StackPanel
             MaxWidth="720"
-            Margin="40,32,40,40"
+            Margin="28,24,28,24"
             HorizontalAlignment="Left"
-            Spacing="12">
-            <TextBlock
-                FontSize="34"
-                FontWeight="SemiBold"
-                Foreground="{StaticResource TextBrush}"
-                Text="{x:Bind PageTitle}" />
+            Spacing="14">
+            <TextBlock Style="{StaticResource SettingsTitle}" Text="{x:Bind PageTitle}" />
             <TextBlock
                 Style="{StaticResource SessionNote}"
                 Text="{x:Bind EmptyText}"

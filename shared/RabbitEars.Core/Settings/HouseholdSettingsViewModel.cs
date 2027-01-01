@@ -13,7 +13,11 @@ namespace RabbitEars.Core.Settings;
 /// A household member. AvatarUrl is server-relative, for the page to load through the session's
 /// connection; without one the page shows Initial on Color. Invited: an adult who has not joined yet.
 /// </summary>
-public sealed record MemberRow(Guid Id, string Name, string Initial, string Color, string? AvatarUrl, bool Invited);
+public sealed record MemberRow(Guid Id, string Name, string Initial, string Color, string? AvatarUrl, bool Invited)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Name;
+}
 
 /// <summary>An offer to the adult of another household's profile: the profile's name and face, and what the offer says.</summary>
 public sealed record OfferRow(Guid Id, string Name, string Text, string Initial, string Color);

@@ -6,16 +6,16 @@
     xmlns:local="using:RabbitEars.Desktop"
     xmlns:ui="using:RabbitEars.Ui"
     Title="Link a TV"
-    CloseButtonText="Close">
+    CloseButtonText="{x:Bind CloseText(ViewModel.Step), Mode=OneWay}">
     <StackPanel MinWidth="320" Spacing="12">
         <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ui:Show.If(ViewModel.IsBusy), Mode=OneWay}" />
         <StackPanel Spacing="12" Visibility="{x:Bind OnEntry(ViewModel.Step), Mode=OneWay}">
-            <TextBlock Style="{StaticResource SessionNote}" Text="Enter the code the TV shows." />
+            <TextBlock Style="{StaticResource SessionNote}" Text="Enter the code shown on the TV." />
             <TextBox
                 x:Name="CodeBox"
                 Header="Code"
                 PlaceholderText="XXXX-XXXX"
-                AutomationProperties.Name="TV code"
+                AutomationProperties.Name="Code"
                 TextChanged="OnCodeChanged"
                 Text="{x:Bind ViewModel.Code, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <TextBlock
@@ -24,30 +24,39 @@
                 Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}" />
         </StackPanel>
         <StackPanel Spacing="12" Visibility="{x:Bind OnFound(ViewModel.Step), Mode=OneWay}">
+            <StackPanel>
+                <TextBlock
+                    FontWeight="SemiBold"
+                    Foreground="{StaticResource TextBrush}"
+                    Text="{x:Bind ViewModel.DeviceName, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.Asked, Mode=OneWay}" />
+                <TextBlock
+                    Style="{StaticResource SessionNote}"
+                    Text="{x:Bind ViewModel.Expires, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Text(ViewModel.Expires), Mode=OneWay}" />
+            </StackPanel>
             <TextBlock
-                FontSize="18"
                 FontWeight="SemiBold"
-                Foreground="{StaticResource TextBrush}"
-                Text="{x:Bind ViewModel.DeviceName, Mode=OneWay}" />
-            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.Asked, Mode=OneWay}" />
-            <TextBlock
-                Style="{StaticResource SessionNote}"
-                Text="{x:Bind ViewModel.Expires, Mode=OneWay}"
-                Visibility="{x:Bind ui:Show.Text(ViewModel.Expires), Mode=OneWay}" />
-            <TextBlock
                 Style="{StaticResource SessionError}"
                 Text="{x:Bind ViewModel.Warning, Mode=OneWay}"
                 Visibility="{x:Bind ui:Show.Text(ViewModel.Warning), Mode=OneWay}" />
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button
+                    HorizontalAlignment="Stretch"
+                    Command="{x:Bind ViewModel.DenyCommand}"
+                    Content="Cancel" />
+                <Button
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    Command="{x:Bind ViewModel.LinkCommand}"
+                    Content="Link this TV"
+                    Style="{StaticResource AccentButtonStyle}" />
+            </Grid>
             <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.Shows}" />
-            <Button
-                HorizontalAlignment="Stretch"
-                Command="{x:Bind ViewModel.LinkCommand}"
-                Content="Link this TV"
-                Style="{StaticResource AccentButtonStyle}" />
-            <Button
-                HorizontalAlignment="Stretch"
-                Command="{x:Bind ViewModel.DenyCommand}"
-                Content="Don’t link" />
         </StackPanel>
         <StackPanel Spacing="4" Visibility="{x:Bind OnDone(ViewModel.Step), Mode=OneWay}">
             <TextBlock

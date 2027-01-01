@@ -5,11 +5,9 @@ using RabbitEars.Ui;
 
 namespace RabbitEars.Desktop;
 
-/// <summary>Settings' Credits: the data and services the server uses, each opening its site, and the open-source packages the app ships, each opening its license.</summary>
+/// <summary>Settings' Credits: the data and services the server uses, each opening its site, and the open-source packages the app ships, each opening its license in place of the list.</summary>
 public sealed partial class CreditsPage : ScreenPage
 {
-    private bool dialogShown;
-
     public CreditsPage()
     {
         InitializeComponent();
@@ -19,24 +17,16 @@ public sealed partial class CreditsPage : ScreenPage
 
     public string PageTitle => CreditsViewModel.Title;
 
-    public string SourcesCaption => CreditsViewModel.SourcesCaption;
+    public string SourcesCaption => CreditsViewModel.SourcesCaption.ToUpperInvariant();
 
-    public string PackagesCaption => CreditsViewModel.PackagesCaption;
+    public string PackagesCaption => CreditsViewModel.PackagesCaption.ToUpperInvariant();
+
+    public Visibility Unopened(OpenSourcePackage? opened) => Show.If(opened is null);
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 
-    // One dialog at a time: a second ShowAsync on the same window throws.
-    private async void OnPackage(object sender, ItemClickEventArgs e)
+    private void OnPackage(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not OpenSourcePackage package || dialogShown) return;
-        dialogShown = true;
-        try
-        {
-            await new OpenSourceDialog(package) { XamlRoot = XamlRoot }.ShowAsync();
-        }
-        finally
-        {
-            dialogShown = false;
-        }
+        if (e.ClickedItem is OpenSourcePackage package) ViewModel.OpenCommand.Execute(package);
     }
 }

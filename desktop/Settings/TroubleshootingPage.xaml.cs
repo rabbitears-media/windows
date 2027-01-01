@@ -33,8 +33,6 @@ public sealed partial class TroubleshootingPage : ScreenPage
 
     public string ResetCallout => TroubleshootingViewModel.ResetCallout;
 
-    public string ResetDetail => TroubleshootingViewModel.ResetDetail;
-
     public string ResetButton => TroubleshootingViewModel.ResetButton;
 
     public string ClearTitle => TroubleshootingViewModel.ClearTitle;

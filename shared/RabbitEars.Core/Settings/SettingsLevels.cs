@@ -3,10 +3,12 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Format;
 
 namespace RabbitEars.Core.Settings;
 
-public enum SettingsSection { Browsing, Playback, Account, Household, Device, Credits, Troubleshooting, WhatsNew }
+/// <summary>A section of Settings, in the order the full list draws them.</summary>
+public enum SettingsSection { Browsing, Downloads, Playback, Account, Friends, Household, Device, Credits, Troubleshooting, WhatsNew }
 
 public enum SettingsLevel { Sections, Rows, Choices }
 
@@ -14,7 +16,11 @@ public enum SettingsLevel { Sections, Rows, Choices }
 /// A line of a Settings panel: a section, a setting or a choice. Checked is a choice's mark or, with
 /// Box, a box's, null for neither; Opens marks a line that leads on; Swatch is a color's `#RRGGBB`.
 /// </summary>
-public sealed record SettingsLine(string Key, string Label, string? Value = null, bool? Checked = null, bool Enabled = true, bool Opens = false, string? Swatch = null, bool Box = false);
+public sealed record SettingsLine(string Key, string Label, string? Value = null, bool? Checked = null, bool Enabled = true, bool Opens = false, string? Swatch = null, bool Box = false)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Label, Value]);
+}
 
 /// <summary>
 /// Settings on a TV, in three levels as every TV client has them: the sections, a section's
@@ -191,17 +197,7 @@ public sealed partial class SettingsLevels : ObservableObject, IDisposable
     private SettingsLine SectionLine(SettingsSection s) =>
         new(s.ToString(), Title(s), s == SettingsSection.WhatsNew ? settings.AppVersion : null, Opens: true);
 
-    private string Title(SettingsSection s) => s switch
-    {
-        SettingsSection.Browsing => "Browsing",
-        SettingsSection.Playback => "Playback",
-        SettingsSection.Account => "Account",
-        SettingsSection.Household => "Household",
-        SettingsSection.Device => settings.DeviceTitle,
-        SettingsSection.Credits => "Credits",
-        SettingsSection.Troubleshooting => "Troubleshooting",
-        _ => "What’s new",
-    };
+    private string Title(SettingsSection s) => settings.SectionTitle(s);
 
     // The sections shown by screens of their own.
     private Action? Opens() => section switch

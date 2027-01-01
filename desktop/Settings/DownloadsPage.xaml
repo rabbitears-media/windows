@@ -8,51 +8,91 @@
     <ScrollViewer>
         <StackPanel
             MaxWidth="720"
-            Margin="40,32,40,40"
+            Margin="28,24,28,24"
             HorizontalAlignment="Left"
-            Spacing="12">
-            <TextBlock
-                FontSize="34"
-                FontWeight="SemiBold"
-                Foreground="{StaticResource TextBrush}"
-                Text="{x:Bind PageTitle}" />
+            Spacing="14">
+            <TextBlock Style="{StaticResource SettingsTitle}" Text="{x:Bind PageTitle}" />
 
             <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind ViewModel.Heading}" />
-            <ToggleSwitch
-                Header="{x:Bind PlayDownloads}"
-                IsOn="{x:Bind ViewModel.PreferLocal, Mode=TwoWay}"
-                OffContent="{x:Bind PlayDownloadsDetail}"
-                OnContent="{x:Bind PlayDownloadsDetail}" />
-            <ToggleSwitch
-                Header="{x:Bind AskBig}"
-                IsOn="{x:Bind ViewModel.ConfirmBig, Mode=TwoWay}"
-                OffContent="{x:Bind AskBigDetail}"
-                OnContent="{x:Bind AskBigDetail}" />
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind PlayDownloads}" />
+                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind PlayDownloadsDetail}" />
+                </StackPanel>
+                <ToggleSwitch
+                    Grid.Column="1"
+                    AutomationProperties.Name="{x:Bind PlayDownloads}"
+                    IsOn="{x:Bind ViewModel.PreferLocal, Mode=TwoWay}" />
+            </Grid>
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind AskBig}" />
+                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind AskBigDetail}" />
+                </StackPanel>
+                <ToggleSwitch
+                    Grid.Column="1"
+                    AutomationProperties.Name="{x:Bind AskBig}"
+                    IsOn="{x:Bind ViewModel.ConfirmBig, Mode=TwoWay}" />
+            </Grid>
             <ItemsControl ItemsSource="{x:Bind ViewModel.Qualities, Mode=OneWay}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="settings:LibraryQuality">
-                        <ComboBox
-                            Margin="0,4"
-                            Header="{x:Bind Title}"
-                            ItemsSource="{x:Bind Labels}"
-                            SelectedIndex="{x:Bind Selected, Mode=TwoWay}" />
+                        <Grid Margin="0,0,0,14" ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SettingsLabel}"
+                                Text="{x:Bind Title}" />
+                            <ComboBox
+                                Grid.Column="1"
+                                Width="180"
+                                AutomationProperties.Name="{x:Bind Title}"
+                                ItemsSource="{x:Bind Labels}"
+                                SelectedIndex="{x:Bind Selected, Mode=TwoWay}" />
+                        </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
             <ItemsControl ItemsSource="{x:Bind ViewModel.Keeps, Mode=OneWay}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="settings:LibraryKeep">
-                        <ToggleSwitch Header="{x:Bind Title}" IsOn="{x:Bind Keeps, Mode=TwoWay}" />
+                        <Grid Margin="0,0,0,14" ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SettingsLabel}"
+                                Text="{x:Bind Title}" />
+                            <ToggleSwitch
+                                Grid.Column="1"
+                                AutomationProperties.Name="{x:Bind Title}"
+                                IsOn="{x:Bind Keeps, Mode=TwoWay}" />
+                        </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
+            <Border Style="{StaticResource SettingsRule}" />
             <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind Everyone}" />
-            <StackPanel Spacing="2">
-                <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind SpaceTitle}" />
+            <StackPanel>
+                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind SpaceTitle}" />
                 <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.SpaceText, Mode=OneWay}" />
             </StackPanel>
 
+            <Border Style="{StaticResource SettingsRule}" />
             <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind Downloaded}" />
             <TextBlock
                 Style="{StaticResource SessionNote}"

@@ -21,7 +21,7 @@ public class SettingsLevelsTests
     public async Task TheSectionsComeInTheTvClientsOrderAndPreviewTheFocusedSectionsSettings()
     {
         var (settings, levels) = await Open();
-        Assert.Equal(["Browsing", "Playback", "Account", "Household", "This PC", "Credits", "Troubleshooting", "What’s new"], Labels(levels.Left));
+        Assert.Equal(["Browsing", "Playback", "Account", "Household", "This device", "Credits", "Troubleshooting", "What’s new"], Labels(levels.Left));
         Assert.Equal(settings.AppVersion, levels.Left[^1].Value);
         Assert.Equal((Sections, 0, "Settings"), (levels.Level, levels.Focus, levels.Crumbs));
         Assert.Equal(["Hide kids’ content", "Next up", "On now", "Occasions", "Recently added", "New from your channels"], Labels(levels.Right));

@@ -4,7 +4,7 @@ using RabbitEars.Core.Settings;
 
 namespace RabbitEars.Desktop;
 
-/// <summary>Signs in the TV that shows a code: the code, who asked, then Link or Don’t link.</summary>
+/// <summary>Signs in the TV that shows a code: the code, who asked, then Cancel or Link this TV.</summary>
 public sealed partial class LinkTvDialog : ContentDialog
 {
     public LinkTvDialog(LinkTvViewModel viewModel)
@@ -17,6 +17,8 @@ public sealed partial class LinkTvDialog : ContentDialog
     public LinkTvViewModel ViewModel { get; }
 
     public string NeedsAdultText => LinkTvViewModel.NeedsAdultText;
+
+    private string CloseText(LinkTvStep step) => step == LinkTvStep.Done ? "Done" : "Close";
 
     private Visibility OnEntry(LinkTvStep step) => step is LinkTvStep.Entering or LinkTvStep.Found ? Visibility.Visible : Visibility.Collapsed;
 

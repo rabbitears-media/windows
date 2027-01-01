@@ -3,12 +3,17 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Format;
 using RabbitEars.Core.Session;
 
 namespace RabbitEars.Core.Settings;
 
 /// <summary>A service the server uses: its notice verbatim, and where it lives, as a link on the desktop and its host on a TV.</summary>
-public sealed record CreditRow(string Name, string Notice, Uri? Url, string Host);
+public sealed record CreditRow(string Name, string Notice, Uri? Url, string Host)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Name, Host]);
+}
 
 /// <summary>A NuGet package the app ships: its license by SPDX identifier (or name), the license text verbatim, and its project page.</summary>
 public sealed record OpenSourcePackage(string Name, string Version, string License, Uri? Url, string Text)

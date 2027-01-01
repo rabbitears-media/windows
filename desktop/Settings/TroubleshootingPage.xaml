@@ -8,14 +8,10 @@
     <ScrollViewer>
         <StackPanel
             MaxWidth="720"
-            Margin="40,32,40,40"
+            Margin="28,24,28,24"
             HorizontalAlignment="Left"
-            Spacing="12">
-            <TextBlock
-                FontSize="34"
-                FontWeight="SemiBold"
-                Foreground="{StaticResource TextBrush}"
-                Text="{x:Bind PageTitle}" />
+            Spacing="14">
+            <TextBlock Style="{StaticResource SettingsTitle}" Text="{x:Bind PageTitle}" />
             <ItemsControl ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="settings:AboutRow">
@@ -45,7 +41,7 @@
                     TextWrapping="Wrap" />
             </StackPanel>
 
-            <StackPanel Margin="0,12,0,0" Orientation="Horizontal" Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Click="OnCopy" Content="{x:Bind CopyText}" />
                 <Button Command="{x:Bind ViewModel.SendCommand}" Content="{x:Bind SendText}" />
                 <TextBlock
@@ -56,7 +52,6 @@
             </StackPanel>
 
             <Grid
-                Margin="0,12,0,0"
                 ColumnSpacing="16"
                 Visibility="{x:Bind ui:Show.If(ViewModel.OffersReset), Mode=OneWay}">
                 <Grid.ColumnDefinitions>
@@ -64,7 +59,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Foreground="{StaticResource TextBrush}" Text="{x:Bind ClearTitle}" />
+                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind ClearTitle}" />
                     <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.ClearDetail, Mode=OneWay}" />
                 </StackPanel>
                 <Button
@@ -72,11 +67,11 @@
                     VerticalAlignment="Center"
                     Click="OnClear"
                     Content="{x:Bind ClearButton}"
+                    Foreground="{StaticResource DangerBrush}"
                     IsEnabled="{x:Bind ViewModel.CanClear, Mode=OneWay}" />
             </Grid>
 
             <Grid
-                Margin="0,12,0,0"
                 ColumnSpacing="16"
                 Visibility="{x:Bind ui:Show.If(ViewModel.OffersClearAll), Mode=OneWay}">
                 <Grid.ColumnDefinitions>
@@ -84,7 +79,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Foreground="{StaticResource TextBrush}" Text="{x:Bind ClearAllTitle}" />
+                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind ClearAllTitle}" />
                     <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.ClearAllDetail, Mode=OneWay}" />
                 </StackPanel>
                 <Button
@@ -92,11 +87,11 @@
                     VerticalAlignment="Center"
                     Click="OnClearAll"
                     Content="{x:Bind ClearAllButton}"
+                    Foreground="{StaticResource DangerBrush}"
                     IsEnabled="{x:Bind ViewModel.CanClear, Mode=OneWay}" />
             </Grid>
 
             <Grid
-                Margin="0,12,0,0"
                 ColumnSpacing="16"
                 Visibility="{x:Bind ui:Show.If(ViewModel.OffersReset), Mode=OneWay}">
                 <Grid.ColumnDefinitions>
@@ -104,14 +99,14 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Foreground="{StaticResource TextBrush}" Text="{x:Bind ResetTitle}" />
+                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind ResetTitle}" />
                     <TextBlock
                         FontSize="12"
                         FontWeight="SemiBold"
                         Foreground="{StaticResource GoldBrush}"
                         Text="{x:Bind ResetCallout}"
                         TextWrapping="Wrap" />
-                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ResetDetail}" />
+                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.ResetRemoves, Mode=OneWay}" />
                 </StackPanel>
                 <Button
                     Grid.Column="1"

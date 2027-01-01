@@ -9,7 +9,12 @@
     <ui:ScreenPage.Resources>
         <!-- A member: their face, their name, and Invited until they join. -->
         <DataTemplate x:Key="MemberTemplate" x:DataType="settings:MemberRow">
-            <StackPanel Padding="0,4" Orientation="Horizontal" Spacing="12">
+            <Grid Padding="0,4" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <Grid
                     Width="36"
                     Height="36"
@@ -25,42 +30,40 @@
                     <Image ui:Art.Url="{x:Bind AvatarUrl}" Stretch="UniformToFill" />
                 </Grid>
                 <TextBlock
+                    Grid.Column="1"
                     VerticalAlignment="Center"
                     FontWeight="SemiBold"
                     Foreground="{StaticResource TextBrush}"
                     Text="{x:Bind Name}" />
                 <TextBlock
+                    Grid.Column="2"
                     VerticalAlignment="Center"
                     Style="{StaticResource SessionNote}"
                     Text="Invited"
                     Visibility="{x:Bind ui:Show.If(Invited)}" />
-            </StackPanel>
+            </Grid>
         </DataTemplate>
     </ui:ScreenPage.Resources>
     <ScrollViewer>
         <StackPanel
             MaxWidth="720"
-            Margin="40,32,40,40"
+            Margin="28,24,28,24"
             HorizontalAlignment="Left"
-            Spacing="12">
-            <TextBlock
-                FontSize="34"
-                FontWeight="SemiBold"
-                Foreground="{StaticResource TextBrush}"
-                Text="{x:Bind PageTitle}" />
+            Spacing="14">
+            <TextBlock Style="{StaticResource SettingsTitle}" Text="{x:Bind PageTitle}" />
 
             <Grid ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" Text="{x:Bind NameLabel}" />
-                <TextBlock
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    Foreground="{StaticResource SubtleTextBrush}"
-                    Text="{x:Bind ViewModel.Name, Mode=OneWay}"
-                    Visibility="{x:Bind ui:Show.Unless(ViewModel.Manages), Mode=OneWay}" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind NameLabel}" />
+                    <TextBlock
+                        Style="{StaticResource SessionNote}"
+                        Text="{x:Bind ViewModel.Name, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Unless(ViewModel.Manages), Mode=OneWay}" />
+                </StackPanel>
                 <StackPanel
                     Grid.Column="1"
                     Orientation="Horizontal"
@@ -106,10 +109,7 @@
                 <Button Click="Retry" Content="Retry" />
             </StackPanel>
             <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.If(ViewModel.ShowsOffers), Mode=OneWay}">
-                <TextBlock
-                    Style="{StaticResource SessionNote}"
-                    Text="{x:Bind OffersCaption}"
-                    Visibility="{x:Bind ui:Show.Any(ViewModel.ReceivedOffers.Count), Mode=OneWay}" />
+                <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind OffersCaption}" />
                 <ItemsControl ItemsSource="{x:Bind ViewModel.ReceivedOffers}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="settings:OfferRow">
@@ -154,37 +154,44 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock
-                    Style="{StaticResource SessionNote}"
-                    Text="{x:Bind ViewModel.SentOffersTitle, Mode=OneWay}"
-                    Visibility="{x:Bind ui:Show.Any(ViewModel.SentOffers.Count), Mode=OneWay}" />
-                <ItemsControl ItemsSource="{x:Bind ViewModel.SentOffers}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="settings:SentOfferRow">
-                            <Grid Padding="0,6" ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.ContextFlyout>
-                                    <MenuFlyout>
-                                        <MenuFlyoutItem Click="OnWithdraw" Tag="{x:Bind}" Text="Withdraw" />
-                                    </MenuFlyout>
-                                </Grid.ContextFlyout>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Email}" />
-                                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind Dates}" />
-                                </StackPanel>
-                                <Button
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    Click="OnWithdraw"
-                                    Content="Withdraw"
-                                    Tag="{x:Bind}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <Expander
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Header="{x:Bind ViewModel.SentOffersTitle, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Any(ViewModel.SentOffers.Count), Mode=OneWay}">
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.SentOffers}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="settings:SentOfferRow">
+                                <Grid Padding="0,6" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem Click="OnWithdraw" Tag="{x:Bind}" Text="Withdraw" />
+                                        </MenuFlyout>
+                                    </Grid.ContextFlyout>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Email}" />
+                                        <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind Dates}" />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{x:Bind local:SettingsLook.MoreFor(Email)}">
+                                        <FontIcon FontFamily="{StaticResource IconFont}" FontSize="13" Glyph="&#xE712;" />
+                                        <Button.Flyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutItem Click="OnWithdraw" Tag="{x:Bind}" Text="Withdraw" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Expander>
             </StackPanel>
             <TextBlock
                 Style="{StaticResource SessionNote}"

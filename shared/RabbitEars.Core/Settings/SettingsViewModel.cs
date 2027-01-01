@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Format;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
@@ -13,19 +14,28 @@ namespace RabbitEars.Core.Settings;
 public sealed record Choice<T>(T Value, string Label);
 
 /// <summary>A Home row after Continue watching, in the profile's order, with whether Home shows it.</summary>
-public sealed record HomeRowChoice(HomeRowSetting_kind Kind, string Label, bool Enabled);
+public sealed record HomeRowChoice(HomeRowSetting_kind Kind, string Label, bool Enabled)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Label;
+}
 
-public sealed record AboutRow(string Label, string Value);
+public sealed record AboutRow(string Label, string Value)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Label, Value]);
+}
 
 /// <summary>
 /// Settings for the profile browsing: its preferences, each made in the replica as it changes and
-/// queued for the server, offline too; what this device remembers; the adult's account; and About.
-/// Reads again whenever the session's Me changes, and Me again whenever the replica's household
-/// does, as after a change made on another device.
+/// queued for the server, offline too; what this device remembers; and the adult's account. On the
+/// desktop it also holds the section shown beside the list, <see cref="Pane"/>, and the screen of a
+/// section with a page of its own. Reads again whenever the session's Me changes, and Me again
+/// whenever the replica's household does, as after a change made on another device.
 /// </summary>
 public sealed partial class SettingsViewModel : ScreenViewModel
 {
-    public const string HomeRowsNote = "Continue watching is always first.";
+    public const string HomeRowsNote = "Drag a row to move it. Continue watching is always first.";
     public const string AutoplayDetail = "Play what’s up next 10 seconds after a title ends.";
     public const string HideKidsContentDetail = "Leave movies, shows and channels for kids out of your browsing.";
     public const string IntroDetail = "What the player does in a title’s intro, once the server has found it.";
@@ -59,9 +69,8 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         this.session = session;
         signedIn = session.SignedIn ?? throw new InvalidOperationException("No profile is browsing.");
         var device = SessionText.Device(session.Client);
-        DeviceTitle = $"This {device}";
+        DeviceTitle = session.Client.Name == ClientName.Windows ? "This device" : $"This {device}";
         RememberDetail = $"Open as the last profile used on this {device}, without Who’s watching.";
-        About = AboutRows(session, signedIn.Server.Endpoint);
         Apply();
         signedIn.MeChanged += Apply;
         // A request or an offer received or answered elsewhere changes what Friends and Household count.
@@ -87,9 +96,9 @@ public sealed partial class SettingsViewModel : ScreenViewModel
 
     public string Initial => SessionText.Initial(ProfileName);
 
-    /// <summary>Hide kids' content, This device, Change password and Link a TV are an adult's.</summary>
+    /// <summary>Hide kids' content, This device, Downloads, Password and Link a TV are an adult's.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OffersChangePassword), nameof(OffersLinkTv))]
+    [NotifyPropertyChangedFor(nameof(OffersChangePassword), nameof(OffersLinkTv), nameof(Sections))]
     public partial bool IsAdult { get; private set; }
 
     [ObservableProperty]
@@ -166,10 +175,12 @@ public sealed partial class SettingsViewModel : ScreenViewModel
 
     /// <summary>Friends, on the desktop, for an adult.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Sections))]
     public partial bool OffersFriends { get; private set; }
 
     /// <summary>Household, for an adult with a household to show.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Sections))]
     public partial bool OffersHousehold { get; private set; }
 
     /// <summary>On the desktop, the count of friend requests waiting on the adult, beside Friends; null at none.</summary>
@@ -191,7 +202,7 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     /// <summary>The installed app's version, shown beside What's new.</summary>
     public string AppVersion => session.Client.AppVersion;
 
-    /// <summary>`This PC` or `This Xbox`: Remember profile and Skip PIN.</summary>
+    /// <summary>`This device` on the desktop, as on a Mac, or `This Xbox`: Remember profile and Skip PIN.</summary>
     public string DeviceTitle { get; }
 
     public string RememberDetail { get; }
@@ -209,11 +220,57 @@ public sealed partial class SettingsViewModel : ScreenViewModel
 
     public bool OffersLinkTv => IsAdult && session.Client.Name == ClientName.Windows;
 
-    public IReadOnlyList<AboutRow> About { get; }
+    /// <summary>
+    /// The sections the desktop lists, in three groups: Downloads for an adult where this device
+    /// downloads, Friends and Household where offered, and This device for an adult; a kid's middle
+    /// group is Account alone.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<SettingsSection>> Sections
+    {
+        get
+        {
+            List<SettingsSection> browsing = [SettingsSection.Browsing];
+            if (IsAdult && signedIn.Downloads is not null) browsing.Add(SettingsSection.Downloads);
+            browsing.Add(SettingsSection.Playback);
+            List<SettingsSection> account = [SettingsSection.Account];
+            if (IsAdult)
+            {
+                if (OffersFriends) account.Add(SettingsSection.Friends);
+                if (OffersHousehold) account.Add(SettingsSection.Household);
+                account.Add(SettingsSection.Device);
+            }
+            return [browsing, account, [SettingsSection.Credits, SettingsSection.Troubleshooting, SettingsSection.WhatsNew]];
+        }
+    }
 
-    public IAsyncRelayCommand SignOutCommand => session.SignOutCommand;
+    /// <summary>The section shown beside the list on the desktop; one no longer listed gives way to Browsing.</summary>
+    [ObservableProperty]
+    public partial SettingsSection Pane { get; set; }
 
-    public IRelayCommand SwitchProfileCommand => session.SwitchProfileCommand;
+    /// <summary>
+    /// The route and screen of <see cref="Pane"/> where it is a page of its own (Downloads, Friends,
+    /// Household, Credits, Troubleshooting, What's new), set before Pane's change is told; null for the
+    /// sections this view model shows. This view model disposes the screen.
+    /// </summary>
+    public Route? PaneRoute { get; private set; }
+
+    public ScreenViewModel? PaneScreen { get; private set; }
+
+    /// <summary>A section's name, in the list and over its page.</summary>
+    public string SectionTitle(SettingsSection section) => section switch
+    {
+        SettingsSection.Browsing => "Browsing",
+        SettingsSection.Downloads => DownloadsViewModel.Title,
+        SettingsSection.Playback => "Playback",
+        SettingsSection.Account => "Account",
+        SettingsSection.Friends => FriendsViewModel.Title,
+        SettingsSection.Household => HouseholdSettingsViewModel.Title,
+        SettingsSection.Device => DeviceTitle,
+        SettingsSection.Credits => CreditsViewModel.Title,
+        SettingsSection.Troubleshooting => TroubleshootingViewModel.Title,
+        SettingsSection.WhatsNew => WhatsNewViewModel.Title,
+        _ => throw new ArgumentOutOfRangeException(nameof(section)),
+    };
 
     /// <summary>The Change password form, for a dialog the page opens.</summary>
     public ChangePasswordViewModel CreateChangePassword() => new(signedIn);
@@ -242,25 +299,12 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         }
     }
 
-    [RelayCommand]
     public void OpenHousehold() => signedIn.Navigator.Go(new HouseholdSettingsRoute());
 
-    [RelayCommand]
-    public void OpenFriends() => signedIn.Navigator.Go(new FriendsRoute());
-
-    [RelayCommand]
     public void OpenCredits() => signedIn.Navigator.Go(new CreditsRoute());
 
-    /// <summary>Downloads, where this device downloads.</summary>
-    public bool OffersDownloads => signedIn.Downloads is not null;
-
-    [RelayCommand]
-    public void OpenDownloads() => signedIn.Navigator.Go(new DownloadsRoute());
-
-    [RelayCommand]
     public void OpenTroubleshooting() => signedIn.Navigator.Go(new TroubleshootingRoute());
 
-    [RelayCommand]
     public void OpenWhatsNew() => signedIn.Navigator.Go(new WhatsNewRoute());
 
     [RelayCommand]
@@ -271,6 +315,17 @@ public sealed partial class SettingsViewModel : ScreenViewModel
 
     [RelayCommand]
     public void MoveHomeRowDown(HomeRowChoice row) => Move(row, 1);
+
+    /// <summary>Saves Home's rows in the order a drag on the page has left <see cref="HomeRows"/>.</summary>
+    [RelayCommand]
+    public void SaveHomeRowOrder() => SaveHomeRows(rows => rows);
+
+    /// <summary>A section's own screen is hidden with Settings, as its page is left with Settings' page.</summary>
+    public override void Disappear()
+    {
+        PaneScreen?.Disappear();
+        base.Disappear();
+    }
 
     /// <summary>
     /// What waits on Friends and Household, counted in the replica, and Default and the library's
@@ -312,7 +367,24 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     public override void Dispose()
     {
         signedIn.MeChanged -= Apply;
+        PaneScreen?.Dispose();
         base.Dispose();
+    }
+
+    partial void OnPaneChanged(SettingsSection value)
+    {
+        PaneScreen?.Dispose();
+        PaneRoute = value switch
+        {
+            SettingsSection.Downloads => new DownloadsRoute(),
+            SettingsSection.Friends => new FriendsRoute(),
+            SettingsSection.Household => new HouseholdSettingsRoute(),
+            SettingsSection.Credits => new CreditsRoute(),
+            SettingsSection.Troubleshooting => new TroubleshootingRoute(),
+            SettingsSection.WhatsNew => new WhatsNewRoute(),
+            _ => null,
+        };
+        PaneScreen = PaneRoute is { } route ? Screens.Create(route, session) : null;
     }
 
     partial void OnAutoplayChanged(bool value) => Save(new ProfilePreferences { Autoplay = value });
@@ -366,6 +438,7 @@ public sealed partial class SettingsViewModel : ScreenViewModel
             AdminUrl = desktop && IsAdult && profile.IsAdmin == true ? new Uri(signedIn.Server.Endpoint.MediaBase, "/admin/") : null;
             OffersFriends = desktop && IsAdult;
             OffersHousehold = IsAdult && signedIn.Me.Household is not null;
+            if (!Sections.Any(group => group.Contains(Pane))) Pane = SettingsSection.Browsing;
             var memory = session.Memory;
             RememberProfile = memory.Remember;
             SkipPin = memory.SkipPin;
@@ -392,8 +465,11 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         SubtitleLanguage = profile.SubtitleLanguage ?? "";
         Color = SessionText.Color(profile).ToUpperInvariant();
         UseGravatar = profile.UseGravatar ?? true;
-        HomeRows.Patch([.. rows.Where(r => r.Kind is not null).Select(r => new HomeRowChoice(r.Kind!.Value, RowLabel(r.Kind.Value), r.Enabled != false))], r => r.Kind);
+        ShowHomeRows(rows);
     }
+
+    private void ShowHomeRows(List<HomeRowSetting> rows) =>
+        HomeRows.Patch([.. rows.Where(r => r.Kind is not null).Select(r => new HomeRowChoice(r.Kind!.Value, RowLabel(r.Kind.Value), r.Enabled != false))], r => r.Kind);
 
     private TrackLanguages? languages;
 
@@ -421,6 +497,8 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         if (unknownRows)
         {
             SaveError = UnknownHomeRows;
+            // A row a drag has moved goes back.
+            ShowHomeRows(signedIn.Profile.HomeRows ?? []);
             return;
         }
         var rows = change([.. HomeRows]);

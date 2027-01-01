@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
@@ -151,7 +152,7 @@ public class SettingsTests
         Assert.True(adult.ShowsColors);
         Assert.True(adult.OffersChangePassword);
         Assert.True(adult.OffersLinkTv);
-        Assert.Equal("This PC", adult.DeviceTitle);
+        Assert.Equal("This device", adult.DeviceTitle);
 
         var (_, _, offered) = await Settings(me: me =>
         {
@@ -200,7 +201,84 @@ public class SettingsTests
         Assert.Equal(5, settings.HomeRows.Count);
         settings.ToggleHomeRowCommand.Execute(settings.HomeRows[0]);
         Assert.Equal(SettingsViewModel.UnknownHomeRows, settings.SaveError);
+        var shown = settings.HomeRows.ToList();
+        settings.HomeRows.Move(0, 1);
+        settings.SaveHomeRowOrderCommand.Execute(null);
+        Assert.Equal(shown, settings.HomeRows);
         Assert.Empty(server.Sent("POST", "/sync/actions"));
+    }
+
+    [Fact]
+    public async Task HomeRowsADragHasMovedAreSavedInTheirNewOrder()
+    {
+        var (_, server, settings) = await Settings();
+        settings.HomeRows.Move(0, 2);
+        settings.SaveHomeRowOrderCommand.Execute(null);
+
+        Assert.Equal(
+            """{"homeRows":[{"enabled":true,"kind":"on_now"},{"enabled":true,"kind":"occasion"},{"enabled":true,"kind":"next_up"},{"enabled":true,"kind":"recently_added"},{"enabled":true,"kind":"new_videos"}]}""",
+            Assert.Single(await SentActions(server, 1)).GetProperty("body").GetRawText());
+    }
+
+    private static string Listed(SettingsViewModel settings) => string.Join(" | ", settings.Sections.Select(g => string.Join(", ", g.Select(settings.SectionTitle))));
+
+    [Fact]
+    public async Task TheSectionsAreGroupedAsMacOsListsThemForTheProfileAndThisDevice()
+    {
+        var (_, _, adult) = await Settings();
+        Assert.Equal("Browsing, Playback | Account, Friends, Household, This device | Credits, Troubleshooting, What’s new", Listed(adult));
+        var (_, _, kid) = await Settings(kid: true);
+        Assert.Equal("Browsing, Playback | Account | Credits, Troubleshooting, What’s new", Listed(kid));
+
+        // Where this PC downloads, for an adult of a Me without a household.
+        async Task<string> Downloading(string profile)
+        {
+            var server = Kit.Server("current").Json("GET", "/me", Kit.Me("current", me => me.Remove("household")));
+            var store = Kit.SignedInStore();
+            using var scratch = new Scratch();
+            var session = new AppSession(Kit.Windows, store, Kit.Replicas(store), new Network().Serve(Kit.Https, server))
+            {
+                Probe = (_, _, _) => Task.FromException<string>(new IOException("No handshake.")),
+                Downloads = new DownloadStore(Path.Combine(scratch.Folder, "Downloads")),
+            };
+            await session.LaunchAsync(Kit.Cancel);
+            await session.Who!.ChooseCommand.ExecuteAsync(session.Who.Profiles.First(p => p.Name == profile));
+            return Listed(new SettingsViewModel(session));
+        }
+        Assert.Equal("Browsing, Downloads, Playback | Account, Friends, This device | Credits, Troubleshooting, What’s new", await Downloading("admin@example.test"));
+        Assert.Equal("Browsing, Playback | Account | Credits, Troubleshooting, What’s new", await Downloading("Kit"));
+    }
+
+    [Fact]
+    public async Task ASectionWithAPageOfItsOwnHasItsScreenUntilAnotherIsShownAndIsHiddenWithSettings()
+    {
+        var (_, _, settings) = await Settings();
+        Assert.Equal((SettingsSection.Browsing, null, null), (settings.Pane, settings.PaneRoute, settings.PaneScreen));
+
+        settings.Pane = SettingsSection.Troubleshooting;
+        Assert.Equal(new TroubleshootingRoute(), settings.PaneRoute);
+        var troubleshooting = Assert.IsType<TroubleshootingViewModel>(settings.PaneScreen);
+        await troubleshooting.AppearAsync();
+        settings.Disappear();
+        Assert.False(troubleshooting.IsShown);
+
+        settings.Pane = SettingsSection.Household;
+        Assert.IsType<HouseholdSettingsViewModel>(settings.PaneScreen);
+        settings.Pane = SettingsSection.Playback;
+        Assert.Equal((null, null), (settings.PaneRoute, settings.PaneScreen));
+    }
+
+    [Fact]
+    public async Task ASectionNoLongerListedGivesWayToBrowsing()
+    {
+        var (session, server, settings) = await Settings();
+        settings.Pane = SettingsSection.Household;
+
+        server.Json("GET", "/me", Kit.Me("current", me => me.Remove("household")));
+        await session.RereadAsync();
+
+        Assert.DoesNotContain(SettingsSection.Household, settings.Sections.SelectMany(g => g));
+        Assert.Equal((SettingsSection.Browsing, null), (settings.Pane, settings.PaneScreen));
     }
 
     [Fact]
@@ -232,10 +310,10 @@ public class SettingsTests
     [Fact]
     public async Task AboutNamesTheAppAndTheServer()
     {
-        var (_, _, settings) = await Settings();
+        var (session, _, _) = await Settings();
         Assert.Equal(
             [new("App", "0.1.0"), new("Server", "Test"), new("Server address", "media.example.com"), new("Server version", "0.64.0"), new AboutRow("Built for API", "0.64.0")],
-            settings.About);
+            SettingsViewModel.AboutRows(session, session.SignedIn!.Server.Endpoint));
     }
 
     [Fact]
@@ -250,9 +328,8 @@ public class SettingsTests
         var later = Kit.Session(new Network().Serve(Kit.Https, silent), store);
         await later.LaunchAsync(Kit.Cancel);
         await later.Who!.ChooseCommand.ExecuteAsync(later.Who.Profiles.First(p => p.Name == "admin@example.test"));
-        var settings = new SettingsViewModel(later);
 
-        Assert.Equal("0.62.0", settings.About.Single(r => r.Label == "Server version").Value);
+        Assert.Equal("0.62.0", SettingsViewModel.AboutRows(later, later.SignedIn!.Server.Endpoint).Single(r => r.Label == "Server version").Value);
         Assert.Null(later.Known(later.SignedIn!.Server.Endpoint));
         Assert.Equal("Unknown", SettingsViewModel.AboutRows(later, ServerEndpoint.FromInput("other.example.com")!).Single(r => r.Label == "Server version").Value);
     }

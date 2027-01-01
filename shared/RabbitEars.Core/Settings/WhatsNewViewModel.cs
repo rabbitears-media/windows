@@ -8,6 +8,9 @@ public sealed record ChangelogDay(string Date, IReadOnlyList<string> Changes, bo
 {
     /// <summary>The changes as one bulleted block, for a page that shows them in one text.</summary>
     public string Lines => string.Join("\n", Changes.Select(c => $"\u2022 {c}"));
+
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Date;
 }
 
 /// <summary>
