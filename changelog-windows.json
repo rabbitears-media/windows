@@ -1,5 +1,13 @@
 [
   {
+    "date": "2027-01-01",
+    "changes": [
+      "Music and YouTube open from this device, with or without the server.",
+      "Sort menus add Reverse Order, and Ctrl+Alt+1 to 9 pick a sort.",
+      "Filter shows a count and a Clear button."
+    ]
+  },
+  {
     "date": "2026-12-31",
     "changes": [
       "Settings shows the server’s last known version when it doesn’t answer.",
