@@ -4,15 +4,18 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Kiota.Serialization.Json;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playback;
+using RabbitEars.Core.Format;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Settings;
 
 /// <summary>
 /// Settings' Troubleshooting: this device's details and its last errors, as text to copy and as a
 /// report to send to the server's Logs. Only the active profile, its household and this device are
-/// named; no other person. Reset is the only clear: everything this device keeps, the replica and
-/// its unsent changes included, then signed out.
+/// named; no other person. Two clears, each confirmed first, drop unsent changes unsent: Clear cached
+/// data, the replica and its artwork loaded again from the server, which needs it answering; and
+/// Reset, everything this device keeps, then signed out.
 /// </summary>
 public sealed partial class TroubleshootingViewModel(AppSession session) : ScreenViewModel
 {
@@ -32,17 +35,50 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
     public const string ConfirmReset = "Reset";
     public const string CancelReset = "Cancel";
 
+    public const string ClearTitle = "Clear cached data";
+
+    /// <summary>The desktop row's button; the Xbox's row is a button named <see cref="ClearTitle"/>.</summary>
+    public const string ClearButton = "Clear…";
+
+    public const string ClearQuestion = "Clear cached data?";
+    public const string ConfirmClear = "Clear";
+    public const string NeedsConnection = "Needs a connection to your server";
+
     private DeviceFacts? facts;
     private Func<Task<DecoderSupport>>? decoders;
 
-    /// <summary>Reset, for an adult only: a kid clears nothing.</summary>
+    /// <summary>Clear cached data and Reset, for an adult only: a kid clears nothing.</summary>
     [ObservableProperty]
     public partial bool OffersReset { get; private set; }
+
+    /// <summary>Clear cached data loads everything again, so only while the server answers.</summary>
+    [ObservableProperty]
+    public partial bool CanClear { get; private set; }
+
+    /// <summary>What Clear cached data removes, or why it can't now.</summary>
+    [ObservableProperty]
+    public partial string ClearDetail { get; private set; } = "";
+
+    /// <summary>Changes made here the server has yet to take, which either clear loses.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResetMessage), nameof(ClearMessage))]
+    public partial long Pending { get; private set; }
 
     public string ResetQuestion => $"Reset this {SessionText.Device(session.Client)}?";
 
     public string ResetMessage =>
-        $"This removes everything Rabbit Ears keeps on this {SessionText.Device(session.Client)}, preferences included, and signs out.";
+        $"This removes everything Rabbit Ears keeps on this {SessionText.Device(session.Client)}, preferences included, and signs out." + Lost;
+
+    public string ClearMessage =>
+        $"This removes the library and artwork kept on this {SessionText.Device(session.Client)} and loads them again from your server, " +
+        "which can take a few minutes. You stay signed in, and your preferences stay." + Lost;
+
+    private string Lost => Pending switch
+    {
+        0 => "",
+        1 => " 1 change made here hasn’t reached your server and will be lost.",
+        var n => $" {n} changes made here haven’t reached your server and will be lost.",
+    };
 
     [ObservableProperty]
     public partial IReadOnlyList<AboutRow> Rows { get; private set; } = [];
@@ -100,10 +136,13 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
         var endpoint = signedIn.Server.Endpoint;
         var me = signedIn.Me;
         List<AboutRow> rows = SettingsViewModel.AboutRows(session, endpoint);
+        rows.Add(new("Sync schema", Schemas(signedIn.Sync.Engine.Ranges)));
         rows.Add(new("Last sync", await LastSyncAsync(signedIn)));
         if (me.Device is { Id: { } id } device) rows.Add(new("Device", $"{device.Name} · {id}"));
         if (me.Household?.Name is { } household) rows.Add(new("Household", household));
         if (signedIn.Profile.Name is { } profile) rows.Add(new("Profile", profile));
+        Pending = await PendingAsync(signedIn.Sync.Replica);
+        rows.Add(new("Offline changes", Pending.ToString(CultureInfo.InvariantCulture)));
         rows.Add(new("Network", endpoint.IsLocalNetwork ? "Home network" : "Away"));
         if (facts is { } screen && decoders is { } probe)
         {
@@ -113,6 +152,8 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
         }
         Rows = rows;
         OffersReset = signedIn.Profile.Kind == AccountKind.Adult;
+        CanClear = signedIn.Server.Reached != false;
+        ClearDetail = CanClear ? await Task.Run(Sizes) : NeedsConnection;
         Errors = [.. session.Reporter.Recent().Select(e => $"{Local(e.At)} {e.Context}: {e.Message}")];
     }
 
@@ -129,6 +170,37 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
             : "Synced";
         var at = await signedIn.Sync.Replica.LastSyncAsync() is { } held ? held.At is { } when ? Local(when) : "Unknown" : "Never";
         return $"{at} · {state}";
+    }
+
+    private static string Schemas(SyncRanges? ranges)
+    {
+        static string Span(long low, long high) => low == high ? $"{low}" : $"{low}–{high}";
+        var mine = $"This app {Span(Replica.SchemaMin, Replica.SchemaMax)}";
+        return ranges is { SchemaMin: { } low, SchemaMax: { } high } ? $"{mine} · server {Span(low, high)}" : mine;
+    }
+
+    private static async Task<long> PendingAsync(Replica replica)
+    {
+        try
+        {
+            return await replica.ReadAsync(db => db.Long(ActionQueue.ChangesQueued) ?? 0);
+        }
+        catch (ReplicaException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>The replica and the artwork kept with it, on disk.</summary>
+    private string Sizes()
+    {
+        var artwork = Path.GetFullPath(session.Shelf.Folder);
+        long library = 0, art = 0;
+        if (Directory.Exists(session.ReplicaFolder))
+            foreach (var file in new DirectoryInfo(session.ReplicaFolder).EnumerateFiles("*", SearchOption.AllDirectories))
+                if (file.FullName.StartsWith(artwork + Path.DirectorySeparatorChar, StringComparison.Ordinal)) art += file.Length;
+                else library += file.Length;
+        return $"Library {MediaText.FileSize(library)} · Artwork {MediaText.FileSize(art)}";
     }
 
     /// <summary>The Apple clients' Video, HDR, Display and Audio rows.</summary>
@@ -186,6 +258,10 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
             Status = Describe(e);
         }
     }
+
+    /// <summary>Clears once the page has asked <see cref="ClearQuestion"/>.</summary>
+    [RelayCommand]
+    private Task ClearAsync() => session.ClearCachedAsync();
 
     /// <summary>Resets once the page has asked <see cref="ResetQuestion"/>.</summary>
     [RelayCommand]

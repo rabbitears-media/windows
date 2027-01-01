@@ -55,6 +55,18 @@
                         Visibility="{x:Bind ui:Show.If(ViewModel.OffersReset), Mode=OneWay}">
                         <Button
                             HorizontalAlignment="Left"
+                            Click="OnClear"
+                            Content="{x:Bind ClearTitle}"
+                            IsEnabled="{x:Bind ViewModel.CanClear, Mode=OneWay}"
+                            Style="{StaticResource RootButton}" />
+                        <TextBlock Style="{StaticResource SettingsDetail}" Text="{x:Bind ViewModel.ClearDetail, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel
+                        Margin="0,36,0,0"
+                        Spacing="14"
+                        Visibility="{x:Bind ui:Show.If(ViewModel.OffersReset), Mode=OneWay}">
+                        <Button
+                            HorizontalAlignment="Left"
                             Click="OnReset"
                             Content="{x:Bind ResetTitle}"
                             Foreground="{StaticResource DangerBrush}"

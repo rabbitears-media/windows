@@ -411,6 +411,29 @@ public sealed partial class AppSession : ObservableObject
         await TellSignedOutAsync(signedIn);
     }
 
+    /// <summary>
+    /// Troubleshooting's Clear cached data: the replica, its unsent actions and the artwork kept go,
+    /// and browsing opens again, on Home, once the server's snapshot is in or could not be had, which
+    /// the follow loop then tries again for. The sign-in, the profile browsing and preferences stay.
+    /// </summary>
+    public async Task ClearCachedAsync()
+    {
+        if (Phase != Phase.Ready || connection is not { } signedIn) return;
+        Phase = Phase.Starting;
+        if (!await OpenSyncAsync(signedIn, fresh: true)) return;
+        // The kept Me went with the replica.
+        KeepMe();
+        try
+        {
+            await sync!.Engine.CatchUpAsync();
+        }
+        catch (Exception)
+        {
+            // Browsing opens on the empty replica.
+        }
+        if (signedIn == connection && me is not null) ShowReady();
+    }
+
     private async Task TellSignedOutAsync(ServerConnection? signedIn)
     {
         if (signedIn is null) return;
