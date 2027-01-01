@@ -53,52 +53,59 @@
                 PlaceholderText="{x:Bind SearchPlaceholder}"
                 Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
         </StackPanel>
-        <Grid Grid.Row="1" IsEnabled="{x:Bind ViewModel.Online, Mode=OneWay}" XYFocusKeyboardNavigation="Enabled">
-            <ScrollViewer VerticalScrollBarVisibility="Hidden">
-                <ItemsControl
-                    Padding="0,0,0,48"
-                    ItemTemplate="{StaticResource SectionTemplate}"
-                    ItemsSource="{x:Bind ViewModel.Sections}" />
-            </ScrollViewer>
-            <ProgressRing
-                Width="96"
-                Height="96"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}"
-                Visibility="{x:Bind ui:Show.If(ViewModel.IsSearching), Mode=OneWay}" />
-            <ProgressRing
-                Width="96"
-                Height="96"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
-                Visibility="{x:Bind ui:Show.If(ViewModel.IsLoading), Mode=OneWay}" />
-            <StackPanel
-                MaxWidth="1000"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Spacing="24"
-                Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
-                <TextBlock Style="{StaticResource ErrorText}" Text="{x:Bind ViewModel.Error, Mode=OneWay}" TextAlignment="Center" />
-                <Button
+        <ContentControl
+            Grid.Row="1"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            IsEnabled="{x:Bind ViewModel.Online, Mode=OneWay}"
+            IsTabStop="False">
+            <Grid XYFocusKeyboardNavigation="Enabled">
+                <ScrollViewer VerticalScrollBarVisibility="Hidden">
+                    <ItemsControl
+                        Padding="0,0,0,48"
+                        ItemTemplate="{StaticResource SectionTemplate}"
+                        ItemsSource="{x:Bind ViewModel.Sections}" />
+                </ScrollViewer>
+                <ProgressRing
+                    Width="96"
+                    Height="96"
                     HorizontalAlignment="Center"
-                    Command="{x:Bind ui:ScreenState.Retry(ViewModel)}"
-                    Content="Retry"
-                    Style="{StaticResource TvButton}" />
-            </StackPanel>
-            <TextBlock
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Style="{StaticResource ErrorText}"
-                Text="{x:Bind ViewModel.SearchError, Mode=OneWay}"
-                Visibility="{x:Bind ui:Show.Text(ViewModel.SearchError), Mode=OneWay}" />
-            <TextBlock
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Style="{StaticResource LineText}"
-                Text="{x:Bind ViewModel.NoResultsText, Mode=OneWay}"
-                Visibility="{x:Bind ui:Show.Text(ViewModel.NoResultsText), Mode=OneWay}" />
-        </Grid>
+                    VerticalAlignment="Center"
+                    IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.IsSearching), Mode=OneWay}" />
+                <ProgressRing
+                    Width="96"
+                    Height="96"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.IsLoading), Mode=OneWay}" />
+                <StackPanel
+                    MaxWidth="1000"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Spacing="24"
+                    Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+                    <TextBlock Style="{StaticResource ErrorText}" Text="{x:Bind ViewModel.Error, Mode=OneWay}" TextAlignment="Center" />
+                    <Button
+                        HorizontalAlignment="Center"
+                        Command="{x:Bind ui:ScreenState.Retry(ViewModel)}"
+                        Content="Retry"
+                        Style="{StaticResource TvButton}" />
+                </StackPanel>
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource ErrorText}"
+                    Text="{x:Bind ViewModel.SearchError, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Text(ViewModel.SearchError), Mode=OneWay}" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource LineText}"
+                    Text="{x:Bind ViewModel.NoResultsText, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.Text(ViewModel.NoResultsText), Mode=OneWay}" />
+            </Grid>
+        </ContentControl>
     </Grid>
 </ui:ScreenPage>

@@ -51,194 +51,200 @@
     </ui:ScreenPage.Resources>
 
     <!-- Offline it all needs the server. -->
-    <Grid IsEnabled="{x:Bind ViewModel.Online, Mode=OneWay}">
-        <ScrollViewer Visibility="{x:Bind ui:ScreenState.Ready(ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}">
-            <StackPanel
-                MaxWidth="1000"
-                Margin="32,24,32,40"
-                HorizontalAlignment="Left"
-                Spacing="24">
-                <TextBlock
-                    Foreground="{StaticResource SubtleTextBrush}"
-                    Text="{x:Bind ViewModel.ServerNote, Mode=OneWay}"
-                    Visibility="{x:Bind ui:Show.Text(ViewModel.ServerNote), Mode=OneWay}" />
-                <Grid ColumnSpacing="28">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid
-                        Width="220"
-                        Height="330"
-                        VerticalAlignment="Top"
-                        Background="{StaticResource RaisedBrush}"
-                        CornerRadius="6">
-                        <Image ui:Art.Url="{x:Bind ViewModel.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
+    <ContentControl
+        HorizontalContentAlignment="Stretch"
+        VerticalContentAlignment="Stretch"
+        IsEnabled="{x:Bind ViewModel.Online, Mode=OneWay}"
+        IsTabStop="False">
+        <Grid>
+            <ScrollViewer Visibility="{x:Bind ui:ScreenState.Ready(ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}">
+                <StackPanel
+                    MaxWidth="1000"
+                    Margin="32,24,32,40"
+                    HorizontalAlignment="Left"
+                    Spacing="24">
+                    <TextBlock
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind ViewModel.ServerNote, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.ServerNote), Mode=OneWay}" />
+                    <Grid ColumnSpacing="28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid
+                            Width="220"
+                            Height="330"
+                            VerticalAlignment="Top"
+                            Background="{StaticResource RaisedBrush}"
+                            CornerRadius="6">
+                            <Image ui:Art.Url="{x:Bind ViewModel.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
+                        </Grid>
+                        <StackPanel Grid.Column="1" Spacing="12">
+                            <TextBlock
+                                Style="{StaticResource TitleTextBlockStyle}"
+                                Text="{x:Bind ViewModel.Heading, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind ViewModel.Meta, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.Meta), Mode=OneWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Button
+                                    AutomationProperties.Name="{x:Bind LibraryLabel}"
+                                    Command="{x:Bind ViewModel.OpenLibraryCommand}"
+                                    Content="{x:Bind LibraryLabel}"
+                                    Visibility="{x:Bind ui:Show.If(ViewModel.OpensLibrary), Mode=OneWay}" />
+                                <Border
+                                    Padding="16,8"
+                                    Background="#1FFFFFFF"
+                                    CornerRadius="6"
+                                    Visibility="{x:Bind ui:Show.If(ViewModel.ShowsState), Mode=OneWay}">
+                                    <TextBlock
+                                        FontWeight="SemiBold"
+                                        Foreground="{x:Bind ui:CardLook.Tint(ViewModel.StateColor), Mode=OneWay}"
+                                        Text="{x:Bind ViewModel.StateLabel, Mode=OneWay}" />
+                                </Border>
+                                <Button
+                                    Command="{x:Bind ViewModel.RequestCommand}"
+                                    Content="{x:Bind RequestText}"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Visibility="{x:Bind ui:Show.If(ViewModel.ShowsAsk), Mode=OneWay}" />
+                            </StackPanel>
+                            <TextBlock
+                                Foreground="{StaticResource DangerBrush}"
+                                Text="{x:Bind ViewModel.RequestError, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.RequestError), Mode=OneWay}" />
+                            <Border
+                                Padding="12,10"
+                                Background="{StaticResource RaisedBrush}"
+                                CornerRadius="8"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.Reason), Mode=OneWay}">
+                                <StackPanel>
+                                    <TextBlock
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="{StaticResource SubtleTextBrush}"
+                                        Text="{x:Bind ReasonLabel}" />
+                                    <TextBlock Text="{x:Bind ViewModel.Reason, Mode=OneWay}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock
+                                Text="{x:Bind ViewModel.Overview, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.Overview), Mode=OneWay}" />
+                        </StackPanel>
                     </Grid>
-                    <StackPanel Grid.Column="1" Spacing="12">
-                        <TextBlock
-                            Style="{StaticResource TitleTextBlockStyle}"
-                            Text="{x:Bind ViewModel.Heading, Mode=OneWay}"
-                            TextWrapping="Wrap" />
-                        <TextBlock
-                            Foreground="{StaticResource SubtleTextBrush}"
-                            Text="{x:Bind ViewModel.Meta, Mode=OneWay}"
-                            TextWrapping="Wrap"
-                            Visibility="{x:Bind ui:Show.Text(ViewModel.Meta), Mode=OneWay}" />
+
+                    <!-- A movie's collection. -->
+                    <StackPanel MaxWidth="560" HorizontalAlignment="Left" Spacing="8" Visibility="{x:Bind ui:Show.If(ViewModel.ShowsParts), Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
+                                Text="{x:Bind ViewModel.CollectionName, Mode=OneWay}" />
+                            <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="4">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Foreground="{StaticResource SubtleTextBrush}"
+                                    Text="{x:Bind SelectLabel}" />
+                                <Button
+                                    AutomationProperties.Name="Select all movies"
+                                    Command="{x:Bind ViewModel.Parts.SelectAllCommand}"
+                                    Content="{x:Bind SelectAll}"
+                                    IsEnabled="{x:Bind ViewModel.Parts.CanSelectAll, Mode=OneWay}" />
+                                <Button
+                                    AutomationProperties.Name="Select no movies"
+                                    Command="{x:Bind ViewModel.Parts.SelectNoneCommand}"
+                                    Content="{x:Bind SelectNone}"
+                                    IsEnabled="{x:Bind ViewModel.Parts.CanSelectNone, Mode=OneWay}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <ItemsControl ItemTemplate="{StaticResource PickTemplate}" ItemsSource="{x:Bind ViewModel.Parts.Rows}" />
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <Button
-                                AutomationProperties.Name="{x:Bind LibraryLabel}"
-                                Command="{x:Bind ViewModel.OpenLibraryCommand}"
-                                Content="{x:Bind LibraryLabel}"
-                                Visibility="{x:Bind ui:Show.If(ViewModel.OpensLibrary), Mode=OneWay}" />
-                            <Border
-                                Padding="16,8"
-                                Background="#1FFFFFFF"
-                                CornerRadius="6"
-                                Visibility="{x:Bind ui:Show.If(ViewModel.ShowsState), Mode=OneWay}">
-                                <TextBlock
-                                    FontWeight="SemiBold"
-                                    Foreground="{x:Bind ui:CardLook.Tint(ViewModel.StateColor), Mode=OneWay}"
-                                    Text="{x:Bind ViewModel.StateLabel, Mode=OneWay}" />
-                            </Border>
-                            <Button
-                                Command="{x:Bind ViewModel.RequestCommand}"
+                                Command="{x:Bind ViewModel.RequestPartsCommand}"
                                 Content="{x:Bind RequestText}"
-                                Style="{StaticResource AccentButtonStyle}"
-                                Visibility="{x:Bind ui:Show.If(ViewModel.ShowsAsk), Mode=OneWay}" />
+                                Style="{StaticResource AccentButtonStyle}" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind ViewModel.Parts.Summary, Mode=OneWay}" />
                         </StackPanel>
                         <TextBlock
                             Foreground="{StaticResource DangerBrush}"
-                            Text="{x:Bind ViewModel.RequestError, Mode=OneWay}"
+                            Text="{x:Bind ViewModel.PartsError, Mode=OneWay}"
                             TextWrapping="Wrap"
-                            Visibility="{x:Bind ui:Show.Text(ViewModel.RequestError), Mode=OneWay}" />
-                        <Border
-                            Padding="12,10"
-                            Background="{StaticResource RaisedBrush}"
-                            CornerRadius="8"
-                            Visibility="{x:Bind ui:Show.Text(ViewModel.Reason), Mode=OneWay}">
-                            <StackPanel>
+                            Visibility="{x:Bind ui:Show.Text(ViewModel.PartsError), Mode=OneWay}" />
+                    </StackPanel>
+
+                    <!-- A show's seasons. -->
+                    <StackPanel MaxWidth="560" HorizontalAlignment="Left" Spacing="8" Visibility="{x:Bind ui:Show.If(ViewModel.IsShow)}">
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
+                                Text="{x:Bind SeasonsTitle}" />
+                            <StackPanel
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="4"
+                                Visibility="{x:Bind ui:Show.If(ViewModel.SeasonsOpen), Mode=OneWay}">
                                 <TextBlock
-                                    FontSize="12"
-                                    FontWeight="SemiBold"
+                                    VerticalAlignment="Center"
                                     Foreground="{StaticResource SubtleTextBrush}"
-                                    Text="{x:Bind ReasonLabel}" />
-                                <TextBlock Text="{x:Bind ViewModel.Reason, Mode=OneWay}" TextWrapping="Wrap" />
+                                    Text="{x:Bind SelectLabel}" />
+                                <Button
+                                    AutomationProperties.Name="Select all seasons"
+                                    Command="{x:Bind ViewModel.Seasons.SelectAllCommand}"
+                                    Content="{x:Bind SelectAll}"
+                                    IsEnabled="{x:Bind ViewModel.Seasons.CanSelectAll, Mode=OneWay}" />
+                                <Button
+                                    AutomationProperties.Name="Select no seasons"
+                                    Command="{x:Bind ViewModel.Seasons.SelectNoneCommand}"
+                                    Content="{x:Bind SelectNone}"
+                                    IsEnabled="{x:Bind ViewModel.Seasons.CanSelectNone, Mode=OneWay}" />
                             </StackPanel>
-                        </Border>
-                        <TextBlock
-                            Text="{x:Bind ViewModel.Overview, Mode=OneWay}"
-                            TextWrapping="Wrap"
-                            Visibility="{x:Bind ui:Show.Text(ViewModel.Overview), Mode=OneWay}" />
-                    </StackPanel>
-                </Grid>
-
-                <!-- A movie's collection. -->
-                <StackPanel MaxWidth="560" HorizontalAlignment="Left" Spacing="8" Visibility="{x:Bind ui:Show.If(ViewModel.ShowsParts), Mode=OneWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <TextBlock
-                            VerticalAlignment="Center"
-                            Style="{StaticResource SubtitleTextBlockStyle}"
-                            Text="{x:Bind ViewModel.CollectionName, Mode=OneWay}" />
-                        <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="4">
+                        </StackPanel>
+                        <ItemsControl ItemTemplate="{StaticResource PickTemplate}" ItemsSource="{x:Bind ViewModel.Seasons.Rows}" />
+                        <StackPanel Orientation="Horizontal" Spacing="12" Visibility="{x:Bind ui:Show.If(ViewModel.SeasonsOpen), Mode=OneWay}">
+                            <Button
+                                Command="{x:Bind ViewModel.RequestSeasonsCommand}"
+                                Content="{x:Bind RequestText}"
+                                Style="{StaticResource AccentButtonStyle}" />
                             <TextBlock
                                 VerticalAlignment="Center"
                                 Foreground="{StaticResource SubtleTextBrush}"
-                                Text="{x:Bind SelectLabel}" />
-                            <Button
-                                AutomationProperties.Name="Select all movies"
-                                Command="{x:Bind ViewModel.Parts.SelectAllCommand}"
-                                Content="{x:Bind SelectAll}"
-                                IsEnabled="{x:Bind ViewModel.Parts.CanSelectAll, Mode=OneWay}" />
-                            <Button
-                                AutomationProperties.Name="Select no movies"
-                                Command="{x:Bind ViewModel.Parts.SelectNoneCommand}"
-                                Content="{x:Bind SelectNone}"
-                                IsEnabled="{x:Bind ViewModel.Parts.CanSelectNone, Mode=OneWay}" />
+                                Text="{x:Bind ViewModel.Seasons.Summary, Mode=OneWay}" />
                         </StackPanel>
                     </StackPanel>
-                    <ItemsControl ItemTemplate="{StaticResource PickTemplate}" ItemsSource="{x:Bind ViewModel.Parts.Rows}" />
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <Button
-                            Command="{x:Bind ViewModel.RequestPartsCommand}"
-                            Content="{x:Bind RequestText}"
-                            Style="{StaticResource AccentButtonStyle}" />
-                        <TextBlock
-                            VerticalAlignment="Center"
-                            Foreground="{StaticResource SubtleTextBrush}"
-                            Text="{x:Bind ViewModel.Parts.Summary, Mode=OneWay}" />
-                    </StackPanel>
-                    <TextBlock
-                        Foreground="{StaticResource DangerBrush}"
-                        Text="{x:Bind ViewModel.PartsError, Mode=OneWay}"
-                        TextWrapping="Wrap"
-                        Visibility="{x:Bind ui:Show.Text(ViewModel.PartsError), Mode=OneWay}" />
                 </StackPanel>
+            </ScrollViewer>
 
-                <!-- A show's seasons. -->
-                <StackPanel MaxWidth="560" HorizontalAlignment="Left" Spacing="8" Visibility="{x:Bind ui:Show.If(ViewModel.IsShow)}">
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <TextBlock
-                            VerticalAlignment="Center"
-                            Style="{StaticResource SubtitleTextBlockStyle}"
-                            Text="{x:Bind SeasonsTitle}" />
-                        <StackPanel
-                            VerticalAlignment="Center"
-                            Orientation="Horizontal"
-                            Spacing="4"
-                            Visibility="{x:Bind ui:Show.If(ViewModel.SeasonsOpen), Mode=OneWay}">
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                Foreground="{StaticResource SubtleTextBrush}"
-                                Text="{x:Bind SelectLabel}" />
-                            <Button
-                                AutomationProperties.Name="Select all seasons"
-                                Command="{x:Bind ViewModel.Seasons.SelectAllCommand}"
-                                Content="{x:Bind SelectAll}"
-                                IsEnabled="{x:Bind ViewModel.Seasons.CanSelectAll, Mode=OneWay}" />
-                            <Button
-                                AutomationProperties.Name="Select no seasons"
-                                Command="{x:Bind ViewModel.Seasons.SelectNoneCommand}"
-                                Content="{x:Bind SelectNone}"
-                                IsEnabled="{x:Bind ViewModel.Seasons.CanSelectNone, Mode=OneWay}" />
-                        </StackPanel>
-                    </StackPanel>
-                    <ItemsControl ItemTemplate="{StaticResource PickTemplate}" ItemsSource="{x:Bind ViewModel.Seasons.Rows}" />
-                    <StackPanel Orientation="Horizontal" Spacing="12" Visibility="{x:Bind ui:Show.If(ViewModel.SeasonsOpen), Mode=OneWay}">
-                        <Button
-                            Command="{x:Bind ViewModel.RequestSeasonsCommand}"
-                            Content="{x:Bind RequestText}"
-                            Style="{StaticResource AccentButtonStyle}" />
-                        <TextBlock
-                            VerticalAlignment="Center"
-                            Foreground="{StaticResource SubtleTextBrush}"
-                            Text="{x:Bind ViewModel.Seasons.Summary, Mode=OneWay}" />
-                    </StackPanel>
-                </StackPanel>
-            </StackPanel>
-        </ScrollViewer>
-
-        <ProgressRing
-            Width="48"
-            Height="48"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
-            Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
-        <StackPanel
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Spacing="12"
-            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
-            <TextBlock
-                MaxWidth="480"
-                Text="{x:Bind ViewModel.Error, Mode=OneWay}"
-                TextAlignment="Center"
-                TextWrapping="Wrap" />
-            <Button
+            <ProgressRing
+                Width="48"
+                Height="48"
                 HorizontalAlignment="Center"
-                Click="Retry"
-                Content="Retry" />
-        </StackPanel>
-    </Grid>
+                VerticalAlignment="Center"
+                IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="12"
+                Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+                <TextBlock
+                    MaxWidth="480"
+                    Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+                <Button
+                    HorizontalAlignment="Center"
+                    Click="Retry"
+                    Content="Retry" />
+            </StackPanel>
+        </Grid>
+    </ContentControl>
 </ui:ScreenPage>

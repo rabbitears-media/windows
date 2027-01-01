@@ -40,93 +40,99 @@
     </ui:ScreenPage.Resources>
 
     <!-- Offline it all needs the server. -->
-    <Grid IsEnabled="{x:Bind ViewModel.Online, Mode=OneWay}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <ContentControl
+        HorizontalContentAlignment="Stretch"
+        VerticalContentAlignment="Stretch"
+        IsEnabled="{x:Bind ViewModel.Online, Mode=OneWay}"
+        IsTabStop="False">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-        <StackPanel Margin="32,24,32,8" Spacing="12">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock
-                    VerticalAlignment="Center"
-                    Style="{StaticResource TitleTextBlockStyle}"
-                    Text="{x:Bind PageTitle}" />
-                <SelectorBar x:Name="Tabs" VerticalAlignment="Center" SelectionChanged="ChooseView">
-                    <SelectorBarItem Text="{x:Bind BrowseTab}" />
-                    <SelectorBarItem Text="{x:Bind MineTab}" />
-                </SelectorBar>
-                <TextBlock
-                    VerticalAlignment="Center"
-                    Foreground="{StaticResource SubtleTextBrush}"
-                    Text="{x:Bind ViewModel.ServerNote, Mode=OneWay}"
-                    Visibility="{x:Bind ui:Show.Text(ViewModel.ServerNote), Mode=OneWay}" />
+            <StackPanel Margin="32,24,32,8" Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Style="{StaticResource TitleTextBlockStyle}"
+                        Text="{x:Bind PageTitle}" />
+                    <SelectorBar x:Name="Tabs" VerticalAlignment="Center" SelectionChanged="ChooseView">
+                        <SelectorBarItem Text="{x:Bind BrowseTab}" />
+                        <SelectorBarItem Text="{x:Bind MineTab}" />
+                    </SelectorBar>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind ViewModel.ServerNote, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.ServerNote), Mode=OneWay}" />
+                </StackPanel>
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox
+                        x:Name="QueryBox"
+                        MaxWidth="640"
+                        HorizontalAlignment="Left"
+                        AutomationProperties.Name="{x:Bind SearchLabel}"
+                        PlaceholderText="{x:Bind SearchPlaceholder}"
+                        Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <ProgressRing
+                        Grid.Column="1"
+                        Width="24"
+                        Height="24"
+                        IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.IsSearching, Mode=OneWay}" />
+                </Grid>
             </StackPanel>
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBox
-                    x:Name="QueryBox"
-                    MaxWidth="640"
-                    HorizontalAlignment="Left"
-                    AutomationProperties.Name="{x:Bind SearchLabel}"
-                    PlaceholderText="{x:Bind SearchPlaceholder}"
-                    Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <ProgressRing
-                    Grid.Column="1"
-                    Width="24"
-                    Height="24"
-                    IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.IsSearching, Mode=OneWay}" />
-            </Grid>
-        </StackPanel>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="32,16,32,32" Spacing="28">
-                <TextBlock
-                    Foreground="{StaticResource DangerBrush}"
-                    Text="{x:Bind ViewModel.SearchError, Mode=OneWay}"
-                    TextWrapping="Wrap"
-                    Visibility="{x:Bind ui:Show.Text(ViewModel.SearchError), Mode=OneWay}" />
-                <TextBlock
-                    Foreground="{StaticResource SubtleTextBrush}"
-                    Text="{x:Bind ViewModel.NoResultsText, Mode=OneWay}"
-                    Visibility="{x:Bind ui:Show.Text(ViewModel.NoResultsText), Mode=OneWay}" />
-                <ItemsControl ItemTemplate="{StaticResource SectionTemplate}" ItemsSource="{x:Bind ViewModel.Sections}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Spacing="28" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
-            </StackPanel>
-        </ScrollViewer>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="32,16,32,32" Spacing="28">
+                    <TextBlock
+                        Foreground="{StaticResource DangerBrush}"
+                        Text="{x:Bind ViewModel.SearchError, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.SearchError), Mode=OneWay}" />
+                    <TextBlock
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind ViewModel.NoResultsText, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.NoResultsText), Mode=OneWay}" />
+                    <ItemsControl ItemTemplate="{StaticResource SectionTemplate}" ItemsSource="{x:Bind ViewModel.Sections}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="28" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
 
-        <ProgressRing
-            Grid.Row="1"
-            Width="48"
-            Height="48"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
-            Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
-        <StackPanel
-            Grid.Row="1"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Spacing="12"
-            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
-            <TextBlock
-                MaxWidth="480"
-                Text="{x:Bind ViewModel.Error, Mode=OneWay}"
-                TextAlignment="Center"
-                TextWrapping="Wrap" />
-            <Button
+            <ProgressRing
+                Grid.Row="1"
+                Width="48"
+                Height="48"
                 HorizontalAlignment="Center"
-                Click="Retry"
-                Content="Retry" />
-        </StackPanel>
-    </Grid>
+                VerticalAlignment="Center"
+                IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+            <StackPanel
+                Grid.Row="1"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="12"
+                Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+                <TextBlock
+                    MaxWidth="480"
+                    Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+                <Button
+                    HorizontalAlignment="Center"
+                    Click="Retry"
+                    Content="Retry" />
+            </StackPanel>
+        </Grid>
+    </ContentControl>
 </ui:ScreenPage>
