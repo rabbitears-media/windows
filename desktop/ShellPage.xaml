@@ -96,7 +96,7 @@
                 </NavigationViewItem.Icon>
             </NavigationViewItem>
         </NavigationView.FooterMenuItems>
-        <!-- Who is browsing, and what anyone may do from anywhere: switch profile, settings, sign out. -->
+        <!-- Who is browsing, and what anyone may do from anywhere: switch profile, settings, requests, sign out. -->
         <NavigationView.PaneFooter>
             <Button
                 Margin="4,0,4,4"
@@ -129,9 +129,10 @@
                         TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <Button.Flyout>
-                    <MenuFlyout Placement="TopEdgeAlignedLeft">
+                    <MenuFlyout Opening="OnProfileMenuOpening" Placement="TopEdgeAlignedLeft">
                         <MenuFlyoutItem Click="OnSwitchProfile" Text="Switch profile" />
                         <MenuFlyoutItem Click="OnOpenSettings" Text="Settings" />
+                        <MenuFlyoutItem x:Name="RequestsEntry" Click="OnOpenRequests" Text="Requests" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Click="OnSignOut" Text="Sign out" />
                     </MenuFlyout>

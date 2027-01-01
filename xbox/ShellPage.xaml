@@ -60,7 +60,7 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
-            <!-- The profile: Switch profile, Settings and Sign out. -->
+            <!-- The profile: Switch profile, Settings, Requests and Sign out. -->
             <Button
                 Grid.Column="2"
                 Width="72"
@@ -85,9 +85,10 @@
                     <Image ui:Art.Url="{x:Bind ViewModel.Profile.AvatarUrl, Mode=OneWay}" Stretch="UniformToFill" />
                 </Grid>
                 <Button.Flyout>
-                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuFlyout Opening="OnProfileMenuOpening" Placement="BottomEdgeAlignedRight">
                         <MenuFlyoutItem Click="OnSwitchProfile" FontSize="28" Text="Switch profile" />
                         <MenuFlyoutItem Click="OnSettings" FontSize="28" Text="Settings" />
+                        <MenuFlyoutItem x:Name="RequestsEntry" Click="OnRequests" FontSize="28" Text="Requests" />
                         <MenuFlyoutItem Click="OnSignOut" FontSize="28" Text="Sign out" />
                     </MenuFlyout>
                 </Button.Flyout>

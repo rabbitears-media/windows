@@ -368,6 +368,10 @@ public sealed partial class ShellPage : ScreenPage
 
     private void OnOpenSettings(object sender, RoutedEventArgs e) => navigation?.Show(new SettingsRoute());
 
+    private void OnProfileMenuOpening(object sender, object e) => RequestsMenu.Set(RequestsEntry, App.Session.SignedIn);
+
+    private void OnOpenRequests(object sender, RoutedEventArgs e) => navigation?.Go(new RequestsRoute());
+
     private void OnSignOut(object sender, RoutedEventArgs e) => _ = App.Session.SignOutAsync();
 
     private void OnBackKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

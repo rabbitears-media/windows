@@ -36,6 +36,20 @@
                     Value="{x:Bind WatchStep}"
                     Visibility="{x:Bind ui:CardLook.Partial(WatchStep)}" />
                 <Border
+                    Margin="6,6,6,10"
+                    Padding="6,2"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Bottom"
+                    Background="#E01C1C1E"
+                    CornerRadius="4"
+                    Visibility="{x:Bind ui:CardLook.Badged(Badge)}">
+                    <TextBlock
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Foreground="{x:Bind ui:CardLook.BadgeBrush(Badge)}"
+                        Text="{x:Bind Badge.Label}" />
+                </Border>
+                <Border
                     Width="22"
                     Height="22"
                     Margin="6"

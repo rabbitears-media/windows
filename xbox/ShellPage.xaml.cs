@@ -126,6 +126,10 @@ public sealed partial class ShellPage : ScreenPage
 
     private void OnSettings(object sender, RoutedEventArgs e) => navigation?.Go(new SettingsRoute());
 
+    private void OnProfileMenuOpening(object sender, object e) => RequestsMenu.Set(RequestsEntry, App.Session.SignedIn);
+
+    private void OnRequests(object sender, RoutedEventArgs e) => navigation?.Go(new RequestsRoute());
+
     private void OnSignOut(object sender, RoutedEventArgs e) => App.Session.SignOutCommand.Execute(null);
 
     private void OnNowPlaying(object sender, RoutedEventArgs e) => navigation?.Go(new NowPlayingRoute());
