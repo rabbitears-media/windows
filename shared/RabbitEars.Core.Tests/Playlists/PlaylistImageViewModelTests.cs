@@ -1,22 +1,39 @@
 using System.Text.Json;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 using static RabbitEars.Core.Tests.Playlists.PlaylistFixtures;
-using static RabbitEars.Core.Tests.Stations.Fixtures;
+using static RabbitEars.Core.Tests.Stations.StationKit;
+using static RabbitEars.Core.Tests.Sync.SyncKit;
 
 namespace RabbitEars.Core.Tests.Playlists;
 
+/// <summary>The cover is set and removed on the server, which the replica then follows.</summary>
 public class PlaylistImageViewModelTests
 {
-    private static readonly string ImagePath = $"{Base}/{{id}}/image";
+    private static string ImagePath(Guid list) => $"/profiles/{Admin}/playlists/{list}/image";
 
-    private static (PlaylistViewModel Vm, FakeServer Server, RabbitEars.Core.Session.SignedIn SignedIn) Open(string? playlist = null, string[]? entries = null, Me? me = null)
+    private sealed record Rig(PlaylistViewModel Vm, FakeServer Server, SignedIn SignedIn, Guid List);
+
+    private static async Task<Rig> Open(string access = "owner", int titles = 1, Me? me = null, bool collectionOnly = false, bool cover = false)
     {
-        var server = new FakeServer().Json("GET", $"{Base}/{{id}}", playlist ?? Playlist(7, "Weekend"))
-            .Paged($"{Base}/{{id}}/entries", entries ?? [Entry(1, "Alien")])
-            .Paged($"{Base}/{{id}}/play-order", [Row(1, 1, "Alien")]);
-        var signedIn = server.SignIn(me ?? Adult());
-        return (new PlaylistViewModel(signedIn, new PlaylistRoute(P(7))), server, signedIn);
+        var server = new FakeServer();
+        var signedIn = server.SignIn(me ?? AdultMe());
+        var list = Guid.Empty;
+        await WriteAsync(signedIn, (db, _) =>
+        {
+            var items = Enumerable.Range(1, titles).Select(n => SeedTitle(db, $"Movie {n}")).ToArray();
+            list = SeedList(db, "Weekend", owner: access == "owner" ? Admin : Kid, items: collectionOnly ? [] : items);
+            if (access != "owner") SeedShare(db, list, Admin, access);
+            if (collectionOnly)
+            {
+                db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Trilogy')", P(5));
+                db.Execute("INSERT INTO playlist_entry (id, playlist_id, collection_id, rank, added_at) VALUES (?1, ?2, ?3, 'a0', 1)", Guid.CreateVersion7(), list, P(5));
+            }
+            if (cover) db.Execute("INSERT INTO cover (id, playlist_id, created_at) VALUES (?1, ?2, 1)", Guid.CreateVersion7(), list);
+        });
+        return new(new PlaylistViewModel(signedIn, new PlaylistRoute(list)), server, signedIn, list);
     }
 
     [Fact]
@@ -51,17 +68,16 @@ public class PlaylistImageViewModelTests
     [Fact]
     public async Task OnlyTheOwnerSetsAnImageAndTheDialogReadsEveryEntrysChoices()
     {
-        var (shared, _, _) = Open(Playlist(7, "Weekend", access: "write"));
-        await shared.AppearAsync();
-        Assert.Null(shared.CreateImageEditor());
-        var (kids, _, _) = Open(me: Kid());
-        await kids.AppearAsync();
-        Assert.Null(kids.CreateImageEditor());
+        var shared = await Open("write");
+        await shared.Vm.AppearAsync();
+        Assert.Null(shared.Vm.CreateImageEditor());
+        var kids = await Open(me: KidMe());
+        await kids.Vm.AppearAsync();
+        Assert.Null(kids.Vm.CreateImageEditor());
 
-        var many = Enumerable.Range(1, 250).Select(n => Entry(n, $"Movie {n}")).ToArray();
-        var (vm, _, _) = Open(entries: many);
-        await vm.AppearAsync();
-        var editor = Assert.IsType<PlaylistImageViewModel>(vm.CreateImageEditor());
+        var many = await Open(titles: 250);
+        await many.Vm.AppearAsync();
+        var editor = Assert.IsType<PlaylistImageViewModel>(many.Vm.CreateImageEditor());
         Assert.False(editor.HasImage);
         await editor.AppearAsync();
         Assert.Equal((500, ""), (editor.Choices.Count, editor.ChoicesNote));
@@ -70,99 +86,108 @@ public class PlaylistImageViewModelTests
     [Fact]
     public async Task APlaylistOfOnlyCollectionsHasNothingToPick()
     {
-        var collection = $$$"""{"id":"{{{Id(1005)}}}","kind":"collection","collectionId":"{{{Id(5)}}}","itemCount":2,"collection":{"id":"{{{Id(5)}}}","name":"Trilogy"}}""";
-        var (vm, _, _) = Open(entries: [collection]);
-        await vm.AppearAsync();
-        var editor = vm.CreateImageEditor()!;
+        var rig = await Open(collectionOnly: true);
+        await rig.Vm.AppearAsync();
+        var editor = rig.Vm.CreateImageEditor()!;
         await editor.AppearAsync();
         Assert.Equal((0, "Nothing in it has artwork to pick."), (editor.Choices.Count, editor.ChoicesNote));
     }
 
     [Fact]
-    public async Task PickingATitlesArtworkSetsItThenReloadsThePlaylistWithoutItsEcho()
+    public async Task PickingATitlesArtworkSetsItOnTheServerAndTheReplicaFollows()
     {
-        var (vm, server, signedIn) = Open();
-        server.Json("PUT", ImagePath, Playlist(7, "Weekend", extra: ",\"imageUrl\":\"/api/v2/x/image?v=1\""));
-        await vm.AppearAsync();
-        var editor = vm.CreateImageEditor()!;
+        var rig = await Open();
+        rig.Server.Json("PUT", ImagePath(rig.List), "{}");
+        await rig.Vm.AppearAsync();
+        var editor = rig.Vm.CreateImageEditor()!;
         await editor.AppearAsync();
-        server.Json("GET", $"{Base}/{{id}}", Playlist(7, "Weekend", extra: ",\"imageUrl\":\"/api/v2/x/image?v=1\",\"posterUrl\":\"/p\""));
+        var title = editor.Choices[1].ItemId;
 
         Assert.True(await editor.SetChoiceAsync(editor.Choices[1]));
-        var body = JsonDocument.Parse(Assert.Single(server.Sent("PUT", ImagePath)).Body!).RootElement;
-        Assert.Equal((Id(1), "backdrop"), (body.GetProperty("itemId").GetString(), body.GetProperty("kind").GetString()));
-        Assert.Equal(("/api/v2/x/image?v=1", true, null), (vm.Artwork, vm.HasImage, editor.ChangeError));
-        Assert.True(editor.IsIdle);
 
-        var reads = server.Sent("GET", $"{Base}/{{id}}").Count;
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Playlist, PlaylistId = P(7) });
-        Assert.Equal(reads, server.Sent("GET", $"{Base}/{{id}}").Count);
+        var body = JsonDocument.Parse(Assert.Single(rig.Server.Sent("PUT", ImagePath(rig.List))).Body!).RootElement;
+        Assert.Equal((title.ToString(), "backdrop"), (body.GetProperty("itemId").GetString(), body.GetProperty("kind").GetString()));
+        Assert.Equal((null, true), (editor.ChangeError, editor.IsIdle));
+        Assert.False(rig.Vm.HasImage);
+
+        // The cover reaches the replica with the next sync.
+        await WriteAsync(rig.SignedIn, (db, changes) =>
+        {
+            var id = Guid.CreateVersion7();
+            db.Execute("INSERT INTO cover (id, playlist_id, created_at) VALUES (?1, ?2, 1)", id, rig.List);
+            changes.Add("cover", new RowKey(id));
+        });
+        await Until(() => rig.Vm.HasImage);
+        Assert.StartsWith($"/api/v2/profiles/{Admin}/playlists/{rig.List}/image?v=", rig.Vm.Artwork);
     }
 
     [Fact]
     public async Task ALinkIsSentTrimmedAndABlankOneSendsNothing()
     {
-        var (vm, server, _) = Open();
-        server.Json("PUT", ImagePath, Playlist(7, "Weekend"));
-        await vm.AppearAsync();
-        var editor = vm.CreateImageEditor()!;
+        var rig = await Open();
+        rig.Server.Json("PUT", ImagePath(rig.List), "{}");
+        await rig.Vm.AppearAsync();
+        var editor = rig.Vm.CreateImageEditor()!;
         Assert.False(await editor.SetLinkAsync("   "));
-        Assert.Empty(server.Sent("PUT", ImagePath));
+        Assert.Empty(rig.Server.Sent("PUT", ImagePath(rig.List)));
         Assert.True(await editor.SetLinkAsync("  https://example.com/a.png "));
-        Assert.Equal("https://example.com/a.png", JsonDocument.Parse(Assert.Single(server.Sent("PUT", ImagePath)).Body!).RootElement.GetProperty("url").GetString());
+        Assert.Equal("https://example.com/a.png", JsonDocument.Parse(Assert.Single(rig.Server.Sent("PUT", ImagePath(rig.List))).Body!).RootElement.GetProperty("url").GetString());
     }
 
     [Fact]
     public async Task AFileIsSentAsItsBytes()
     {
-        var (vm, server, _) = Open();
-        server.Json("PUT", ImagePath, Playlist(7, "Weekend"));
-        await vm.AppearAsync();
-        Assert.True(await vm.CreateImageEditor()!.SetFileAsync("GIF89a"u8.ToArray()));
-        var sent = Assert.Single(server.Sent("PUT", ImagePath));
-        Assert.Contains(Id(7), sent.Path);
+        var rig = await Open();
+        rig.Server.Json("PUT", ImagePath(rig.List), "{}");
+        await rig.Vm.AppearAsync();
+        Assert.True(await rig.Vm.CreateImageEditor()!.SetFileAsync("GIF89a"u8.ToArray()));
+        var sent = Assert.Single(rig.Server.Sent("PUT", ImagePath(rig.List)));
         Assert.Equal(("GIF89a", "application/octet-stream"), (sent.Body, sent.Request.Content!.Headers.ContentType!.MediaType));
     }
 
     [Fact]
     public async Task AFileThatCouldNotBeReadSendsNothingAndSaysSo()
     {
-        var (vm, server, _) = Open();
-        await vm.AppearAsync();
-        var editor = vm.CreateImageEditor()!;
+        var rig = await Open();
+        await rig.Vm.AppearAsync();
+        var editor = rig.Vm.CreateImageEditor()!;
         Assert.False(await editor.SetFileAsync(null));
         Assert.Equal("That file is not an image.", editor.ChangeError);
-        Assert.Empty(server.Sent("PUT", ImagePath));
+        Assert.Empty(rig.Server.Sent("PUT", ImagePath(rig.List)));
     }
 
     [Fact]
     public async Task ARefusalStaysInTheDialogAndSaysWhy()
     {
-        var (vm, server, _) = Open();
-        server.On("PUT", ImagePath, _ => FakeServer.Refusal(400, "invalid", "That link is not an image."));
-        await vm.AppearAsync();
-        var editor = vm.CreateImageEditor()!;
-        var reads = server.Sent("GET", $"{Base}/{{id}}").Count;
+        var rig = await Open();
+        rig.Server.On("PUT", ImagePath(rig.List), _ => FakeServer.Refusal(400, "invalid", "That link is not an image."));
+        await rig.Vm.AppearAsync();
+        var editor = rig.Vm.CreateImageEditor()!;
         Assert.False(await editor.SetLinkAsync("https://example.com/a.txt"));
         Assert.Equal(("That link is not an image.", true), (editor.ChangeError, editor.IsIdle));
-        Assert.Equal(reads, server.Sent("GET", $"{Base}/{{id}}").Count);
     }
 
     [Fact]
-    public async Task RemoveImageFromTheMenuOrTheDialogDeletesItAndShowsThePosterAgain()
+    public async Task RemoveImageFromTheMenuOrTheDialogDeletesItAndTheReplicaFollows()
     {
-        var withImage = Playlist(7, "Weekend", extra: ",\"imageUrl\":\"/api/v2/x/image?v=1\",\"posterUrl\":\"/p\"");
-        var (vm, server, _) = Open(withImage);
-        server.Json("DELETE", ImagePath, "", 204);
-        await vm.AppearAsync();
-        Assert.Equal(("/api/v2/x/image?v=1", true), (vm.Artwork, vm.HasImage));
-        var editor = vm.CreateImageEditor()!;
+        var rig = await Open(cover: true);
+        rig.Server.Json("DELETE", ImagePath(rig.List), "", 204);
+        await rig.Vm.AppearAsync();
+        Assert.True(rig.Vm.HasImage);
+        var editor = rig.Vm.CreateImageEditor()!;
         Assert.True(editor.HasImage);
 
-        server.Json("GET", $"{Base}/{{id}}", Playlist(7, "Weekend", extra: ",\"posterUrl\":\"/p\""));
-        await vm.RemoveImageCommand.ExecuteAsync(null);
-        Assert.Equal(("/p", false, null), (vm.Artwork, vm.HasImage, vm.ActionError));
+        await rig.Vm.RemoveImageCommand.ExecuteAsync(null);
+        Assert.Single(rig.Server.Sent("DELETE", ImagePath(rig.List)));
+        Assert.Null(rig.Vm.ActionError);
+
+        await WriteAsync(rig.SignedIn, (db, changes) =>
+        {
+            db.Execute("DELETE FROM cover WHERE playlist_id = ?1", rig.List);
+            changes.Add("cover", new RowKey(Guid.CreateVersion7()));
+        });
+        await Until(() => !rig.Vm.HasImage);
         Assert.True(await editor.RemoveAsync());
-        Assert.Equal(2, server.Sent("DELETE", ImagePath).Count);
+        Assert.Equal(2, rig.Server.Sent("DELETE", ImagePath(rig.List)).Count);
     }
 }

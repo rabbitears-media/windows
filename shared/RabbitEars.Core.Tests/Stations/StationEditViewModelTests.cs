@@ -12,8 +12,6 @@ namespace RabbitEars.Core.Tests.Stations;
 
 public class StationEditViewModelTests
 {
-    private static readonly string Entries = $"/profiles/{SyncKit.Admin}/playlists/{{id}}/entries";
-
     private static (StationEditViewModel Vm, FakeServer Server, Trail Trail, SignedIn SignedIn) New(Guid? station = null, Me? me = null, AddTarget? adds = null)
     {
         var server = new FakeServer();
@@ -218,39 +216,30 @@ public class StationEditViewModelTests
     [Fact]
     public async Task ANewStationMadeForATitleTakesItsKindFlushesItFirstPutsTheTitleInAndCloses()
     {
-        var (vm, server, trail, _) = New(adds: new AddTarget(PlaylistKind.Tv, P(50)));
-        server.Json("POST", Entries, Entry(1, "Alien"), 201);
+        var (vm, _, trail, signedIn) = New(adds: new AddTarget(PlaylistKind.Tv, P(50)));
+        SeedTitle(signedIn, "episode");
         Assert.Equal((PlaylistKind.Tv, StationTiming.Half_hour), (vm.Kind, vm.Timing));
         vm.Name = "Sitcoms";
 
         await vm.SaveCommand.ExecuteAsync(null);
 
-        var added = Assert.Single(server.Sent("POST", Entries));
-        var created = Assert.Single(server.Sent("POST", "/sync/actions"));
-        Assert.True(server.Requests.IndexOf(created) < server.Requests.IndexOf(added));
-        var playlist = created.Json.GetProperty("actions")[0].GetProperty("body").GetProperty("ownPlaylistId").GetString();
-        Assert.Contains(playlist!, added.Path);
-        Assert.Equal(Id(50), added.Json.GetProperty("itemId").GetString());
+        Assert.Equal(P(50), Assert.Single(Added(signedIn)).Item);
         Assert.Equal((1, 0, false), (trail.Backs, trail.Routes.Count, vm.CanSave));
     }
 
     [Fact]
     public async Task ANewStationForATitleOfSeveralEditionsAsksWhichThenPutsThatOneIn()
     {
-        var (vm, server, trail, _) = New(adds: new AddTarget(PlaylistKind.Movies, P(50)));
-        var calls = 0;
-        server.On("POST", Entries, _ => ++calls == 1
-                ? FakeServer.Answer(400, """{"code":"bad_request","message":"Choose an edition.","fields":[{"field":"editionId","message":"Choose an edition."}]}""")
-                : FakeServer.Answer(201, Entry(1, "Alien")))
-            .Json("GET", "/items/{id}", $$"""{"id":"{{Id(50)}}","kind":"movie","editions":[{"id":"{{Id(901)}}","name":"Theatrical"},{"id":"{{Id(902)}}","name":"Extended"}]}""");
+        var (vm, server, trail, signedIn) = New(adds: new AddTarget(PlaylistKind.Movies, P(50)));
+        SeedTitle(signedIn, editions: 2);
         vm.Name = "Marvel";
 
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal((true, 0, false), (vm.AsksEdition, trail.Backs, vm.CanSave));
-        Assert.Equal(["Theatrical", "Extended"], vm.Editions.Select(e => e.Label));
+        Assert.Equal(["Theatrical", "Extended"], vm.Editions.Select(e => e.Label.Split(' ')[0]));
 
         await vm.ChooseEditionCommand.ExecuteAsync(vm.Editions[1]);
-        Assert.Equal(Id(902), server.Sent("POST", Entries)[^1].Json.GetProperty("editionId").GetString());
+        Assert.Equal(P(902), Assert.Single(Added(signedIn)).Edition);
         Assert.Equal((false, 1), (vm.AsksEdition, trail.Backs));
         Assert.Single(server.Sent("POST", "/sync/actions").SelectMany(s => s.Json.GetProperty("actions").EnumerateArray()), a => a.GetProperty("operationId").GetString() == "createStation");
     }
@@ -258,8 +247,8 @@ public class StationEditViewModelTests
     [Fact]
     public async Task ARefusedAddSaysWhyAndNeverMakesASecondStation()
     {
-        var (vm, server, trail, signedIn) = New(adds: new AddTarget(PlaylistKind.Movies, CollectionId: P(60)));
-        server.On("POST", Entries, _ => FakeServer.Refusal(400, "wrong_kind", "The item does not belong in this kind of playlist."));
+        var (vm, server, trail, signedIn) = New(adds: new AddTarget(PlaylistKind.Tv, CollectionId: P(60)));
+        await WriteAsync(signedIn, (db, _) => db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Marvel')", P(60)));
         vm.Name = "Marvel";
 
         await vm.SaveCommand.ExecuteAsync(null);

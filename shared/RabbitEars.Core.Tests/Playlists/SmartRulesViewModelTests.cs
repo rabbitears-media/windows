@@ -1,6 +1,8 @@
 using System.Text.Json;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 using static RabbitEars.Core.Tests.Playlists.PlaylistFixtures;
 using static RabbitEars.Core.Tests.Stations.Fixtures;
 
@@ -10,10 +12,12 @@ public class SmartRulesViewModelTests
 {
     private static readonly string Rules = """{"match":"any","groups":[{"match":"all","conditions":[{"field":"year","operator":"ge","number":1990},{"field":"genre","operator":"is","text":"Drama"}]}],"order":{"field":"year","descending":true,"limit":25,"playDays":30}}""";
 
-    private static (SmartRulesViewModel Vm, FakeServer Server, Trail Trail) Editor(SmartRulesTarget target, FakeServer? server = null)
+    private SignedIn? session;
+
+    private (SmartRulesViewModel Vm, FakeServer Server, Trail Trail) Editor(SmartRulesTarget target, FakeServer? server = null)
     {
         server ??= new FakeServer();
-        var signedIn = server.SignIn(Adult());
+        var signedIn = session = server.SignIn(Adult());
         return (new SmartRulesViewModel(signedIn, target), server, new Trail(signedIn));
     }
 
@@ -47,16 +51,16 @@ public class SmartRulesViewModelTests
         vm.OrderField = SmartField.Year;
         vm.Descending = true;
         await vm.SaveCommand.ExecuteAsync(null);
-        var made = JsonDocument.Parse(Assert.Single(server.Sent("POST", Base)).Body!).RootElement;
-        Assert.Equal(("Drama", "movies"), (made.GetProperty("name").GetString(), made.GetProperty("kind").GetString()));
+        Assert.Equal(("Drama", "movies"), await session!.Sync.Replica.ReadAsync(db => db.Rows("SELECT name, kind FROM playlist", r => (r.GetString(0), r.GetString(1))).Single()));
         var body = Put(server);
         Assert.Equal("all", body.GetProperty("match").GetString());
         var condition = body.GetProperty("groups")[0].GetProperty("conditions")[0];
         Assert.Equal(("year", "ge", 1990), (condition.GetProperty("field").GetString(), condition.GetProperty("operator").GetString(), condition.GetProperty("number").GetInt32()));
         var order = body.GetProperty("order");
         Assert.Equal(("year", true, 25), (order.GetProperty("field").GetString(), order.GetProperty("descending").GetBoolean(), order.GetProperty("limit").GetInt32()));
-        Assert.Equal((true, P(9)), (vm.IsDone, vm.CreatedPlaylistId));
-        Assert.Equal(new PlaylistRoute(P(9)), Assert.Single(trail.Routes));
+        Assert.True(vm.IsDone);
+        Assert.Equal(new PlaylistRoute(vm.CreatedPlaylistId!.Value), Assert.Single(trail.Routes));
+        Assert.Equal(vm.CreatedPlaylistId, Assert.Single(server.Sent("PUT", $"{Base}/{{id}}/rules")).Path.Split('/')[^2] is { } id ? Guid.Parse(id) : null);
     }
 
     [Fact]
@@ -68,7 +72,7 @@ public class SmartRulesViewModelTests
             """{"code":"bad_request","message":"Refused.","fields":[{"field":"groups.0.conditions.0.text","message":"Too long."},{"field":"order.limit","message":"Too many."},{"field":"groups","message":"Nope."}]}"""));
         vm.Groups[0].Conditions[0].Value = "x";
         await vm.SaveCommand.ExecuteAsync(null);
-        Assert.Single(server.Sent("DELETE", $"{Base}/{{id}}"));
+        Assert.Equal(0, await session!.Sync.Replica.ReadAsync(db => db.Long("SELECT count(*) FROM playlist")));
         Assert.Equal(("Too long.", "Too many.", "Nope.", false), (vm.Groups[0].Conditions[0].Error, vm.OrderError, vm.Error, vm.IsDone));
         Assert.Empty(trail.Routes);
         Assert.True(vm.CanSave);
@@ -80,6 +84,11 @@ public class SmartRulesViewModelTests
         var (vm, server, _) = Editor(SmartRulesTarget.ForPlaylist(Smart()));
         server.Json("GET", $"{Base}/{{id}}/rules", Rules).Json("PUT", $"{Base}/{{id}}/rules", Rules).Json("PUT", $"{Base}/{{id}}", Playlist(7, "Dramas", smart: true));
         Assert.False(vm.Ready);
+        await session!.Sync.Replica.WriteAsync(db =>
+        {
+            db.Execute("INSERT INTO playlist (id, account_id, owner_id, name, kind, station_owned) VALUES (?1, ?2, ?2, 'Drama', 'movies', 0)", P(7), Profile);
+            return (0, ReplicaChanges.None);
+        });
         await vm.LoadAsync();
         Assert.Equal((true, true, "Edit rules"), (vm.Ready, vm.NamesList, vm.Title));
         var rows = vm.Groups[0].Conditions;
@@ -89,7 +98,7 @@ public class SmartRulesViewModelTests
         vm.Name = "Dramas";
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal(30, Put(server).GetProperty("order").GetProperty("playDays").GetInt32());
-        Assert.Equal("Dramas", JsonDocument.Parse(Assert.Single(server.Sent("PUT", $"{Base}/{{id}}")).Body!).RootElement.GetProperty("name").GetString());
+        Assert.Equal("Dramas", await session!.Sync.Replica.ReadAsync(db => db.Rows("SELECT name FROM playlist WHERE id = ?1", r => r.GetString(0), P(7)).Single()));
         Assert.True(vm.IsDone);
     }
 
@@ -195,12 +204,14 @@ public class SmartRulesViewModelTests
     {
         var station = new Station { Id = P(5), PlaylistId = P(505), Kind = PlaylistKind.Movies, Smart = false };
         var (vm, server, _) = Editor(SmartRulesTarget.ForStation(station));
-        server.Json("PUT", $"{Base}/{{id}}/rules", Rules).Json("POST", "/stations/{id}/reschedule", "{}");
+        server.Json("PUT", $"{Base}/{{id}}/rules", Rules);
         vm.Groups[0].Conditions[0].Value = "x";
         Assert.Equal(("Station rules", false, true), (vm.Title, vm.NamesList, vm.AsksReschedule));
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Contains(Id(505), Assert.Single(server.Sent("PUT", $"{Base}/{{id}}/rules")).Path);
         await vm.RescheduleAsync();
-        Assert.Contains(Id(5), Assert.Single(server.Sent("POST", "/stations/{id}/reschedule")).Path);
+        await session!.Sync.Queue.FlushAsync();
+        var queued = Assert.Single(server.Sent("POST", "/sync/actions").SelectMany(s => s.Json.GetProperty("actions").EnumerateArray()), a => a.GetProperty("operationId").GetString() == "rescheduleStation");
+        Assert.Contains(Id(5), queued.GetProperty("path").GetString());
     }
 }

@@ -49,7 +49,7 @@ public sealed class ActionQueue(
     public const string ReplayVersion = "0.60.0";
 
     /// <summary>What ReplayVersionTests computes from openapi.yaml for the requests of <see cref="Operations"/>; the spec of <see cref="ReplayVersion"/> gives the same.</summary>
-    internal const string ReplayFingerprint = "8cef8242173f556e69713c538b599763380d4c537a6bc00b357807dd92d214ee";
+    internal const string ReplayFingerprint = "52143ca6ae4f11eee1d0f77047b7170dc0c45a383942ddca64f0bd3d9db66b28";
 
     /// <summary>SyncActionBatch's actions maxItems.</summary>
     internal const int BatchLimit = 100;
@@ -79,6 +79,21 @@ public sealed class ActionQueue(
         ["deleteFavorite"] = ("DELETE", "/profiles/{profileId}/favorites/{itemId}"),
         ["setAudience"] = ("PUT", "/items/{itemId}/audience"),
         ["clearAudience"] = ("DELETE", "/items/{itemId}/audience"),
+        ["createPlaylist"] = ("POST", "/profiles/{profileId}/playlists"),
+        ["replacePlaylist"] = ("PUT", "/profiles/{profileId}/playlists/{playlistId}"),
+        ["deletePlaylist"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}"),
+        ["addPlaylistEntry"] = ("POST", "/profiles/{profileId}/playlists/{playlistId}/entries"),
+        ["addPlaylistEntries"] = ("POST", "/profiles/{profileId}/playlists/{playlistId}/entries/batch"),
+        ["replacePlaylistEntry"] = ("PUT", "/profiles/{profileId}/playlists/{playlistId}/entries/{entryId}"),
+        ["removePlaylistEntry"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}/entries/{entryId}"),
+        ["createPlaylistShare"] = ("POST", "/profiles/{profileId}/playlists/{playlistId}/shares"),
+        ["replacePlaylistShare"] = ("PUT", "/profiles/{profileId}/playlists/{playlistId}/shares/{shareProfileId}"),
+        ["deletePlaylistShare"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}/shares/{shareProfileId}"),
+        ["createPlaylistHouseholdShare"] = ("POST", "/profiles/{profileId}/playlists/{playlistId}/household-shares"),
+        ["replacePlaylistHouseholdShare"] = ("PUT", "/profiles/{profileId}/playlists/{playlistId}/household-shares/{householdId}"),
+        ["deletePlaylistHouseholdShare"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}/household-shares/{householdId}"),
+        ["putPlaylistProgress"] = ("PUT", "/profiles/{profileId}/playlists/{playlistId}/progress"),
+        ["deletePlaylistProgress"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}/progress"),
         ["recordPlay"] = ("POST", "/profiles/{profileId}/watch-state/{itemId}/plays"),
         ["setProfilePreferences"] = ("PUT", "/profiles/{profileId}/preferences"),
         ["putCollectionProgress"] = ("PUT", "/profiles/{profileId}/collections/{collectionId}/progress"),

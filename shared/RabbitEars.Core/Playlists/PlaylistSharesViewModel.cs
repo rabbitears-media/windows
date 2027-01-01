@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Playlists;
 
@@ -58,33 +60,27 @@ public sealed partial class PlaylistSharesViewModel : ScreenViewModel
         if (old == access) return;
         try
         {
-            if (row.IsHousehold) await SetHouseholdAsync(row.Id, old, access, cancel);
-            else await SetProfileAsync(row.Id, old, access, cancel);
+            if (row.IsHousehold) await SetHouseholdAsync(row.Id, old, access);
+            else await SetProfileAsync(row.Id, old, access);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            ChangeError = Describe(e);
+            ChangeError = Access.Say(e);
         }
         Render();
     }
 
-    private async Task SetProfileAsync(Guid profile, PlaylistShareAccess? old, PlaylistShareAccess? access, CancellationToken cancel)
+    private async Task SetProfileAsync(Guid profile, PlaylistShareAccess? old, PlaylistShareAccess? access)
     {
-        var api = signedIn.Api.Profiles[signedIn.ProfileId].Playlists[playlistId].Shares;
-        if (old is null) await api.PostAsync(new PlaylistShareInput { ProfileId = profile, Access = access }, cancellationToken: cancel);
-        else if (access is null) await api[profile].DeleteAsync(cancellationToken: cancel);
-        else await api[profile].PutAsync(new PlaylistShareChange { Access = access }, cancellationToken: cancel);
+        await signedIn.Sync.Queue.SharePlaylistAsync(signedIn.ProfileId, playlistId, profile, old, access);
         shares.RemoveAll(s => s.ProfileId == profile);
         if (access is not null && Of(profile) is { } who)
             shares.Add(new PlaylistShare { ProfileId = profile, Name = who.Name, Kind = who.Kind, Color = who.Color, AvatarUrl = who.AvatarUrl, HouseholdId = who.HouseholdId, Access = access });
     }
 
-    private async Task SetHouseholdAsync(Guid household, PlaylistShareAccess? old, PlaylistShareAccess? access, CancellationToken cancel)
+    private async Task SetHouseholdAsync(Guid household, PlaylistShareAccess? old, PlaylistShareAccess? access)
     {
-        var api = signedIn.Api.Profiles[signedIn.ProfileId].Playlists[playlistId].HouseholdShares;
-        if (old is null) await api.PostAsync(new PlaylistHouseholdShareInput { HouseholdId = household, Access = access }, cancellationToken: cancel);
-        else if (access is null) await api[household].DeleteAsync(cancellationToken: cancel);
-        else await api[household].PutAsync(new PlaylistShareChange { Access = access }, cancellationToken: cancel);
+        await signedIn.Sync.Queue.ShareHouseholdAsync(signedIn.ProfileId, playlistId, household, old, access);
         householdShares.RemoveAll(s => s.HouseholdId == household);
         if (access is not null) householdShares.Add(new PlaylistHouseholdShare { HouseholdId = household, Name = households.FirstOrDefault(h => h.Id == household)?.Name, Access = access });
     }
@@ -94,26 +90,62 @@ public sealed partial class PlaylistSharesViewModel : ScreenViewModel
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var api = signedIn.Api.Profiles[signedIn.ProfileId];
+        // The shares show even when the server cannot say who else the playlist can go to.
+        var profile = signedIn.ProfileId;
+        (shares, householdShares) = await signedIn.Sync.Replica.ReadAsync(db => (ReadShares(db, profile), ReadHouseholdShares(db)));
+        Render();
+        var api = signedIn.Api.Profiles[profile];
         var list = await api.ShareHouseholds.GetAsync(cancellationToken: cancel);
         var people = await Access.AllAsync(async offset =>
         {
             var page = await api.ShareCandidates.GetAsync(q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
             return (page?.Items, page?.NextOffset);
         });
-        var current = await Access.AllAsync(async offset =>
-        {
-            var page = await api.Playlists[playlistId].Shares.GetAsync(q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
-            return (page?.Items, page?.NextOffset);
-        });
-        var currentHouseholds = await Access.AllAsync(async offset =>
-        {
-            var page = await api.Playlists[playlistId].HouseholdShares.GetAsync(q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
-            return (page?.Items, page?.NextOffset);
-        });
-        (households, candidates, shares, householdShares) = (list?.Items ?? [], people, current, currentHouseholds);
+        (households, candidates) = (list?.Items ?? [], people);
         Render();
     }
+
+    private List<PlaylistHouseholdShare> ReadHouseholdShares(SqliteConnection db) =>
+        db.Rows("""
+            SELECT s.household_id, h.name, s.access, s.created_at FROM playlist_household_share s
+                JOIN household h ON h.id = s.household_id
+            WHERE s.playlist_id = ?1 ORDER BY h.name COLLATE NOCASE, h.id
+            """, r => ReplicaRows.Known<PlaylistShareAccess>(ReplicaRows.Text(r, "access")) is { } access
+            ? new PlaylistHouseholdShare
+            {
+                PlaylistId = playlistId,
+                HouseholdId = ReplicaRows.Id(r, "household_id"),
+                Name = r.GetString(r.GetOrdinal("name")),
+                Access = access,
+                CreatedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "created_at")),
+            }
+            : null, playlistId).OfType<PlaylistHouseholdShare>().ToList();
+
+    /// <summary>Each profile's household is the server's label: one it shares with the owner, the owner's own first, else its own.</summary>
+    private List<PlaylistShare> ReadShares(SqliteConnection db, Guid profile) =>
+        db.Rows("""
+            SELECT s.account_id, c.name, c.kind, c.color, s.access, s.created_at,
+                COALESCE((SELECT m.household_id FROM membership m
+                    JOIN membership mine ON mine.household_id = m.household_id AND mine.account_id = ?1
+                    JOIN household mh ON mh.id = m.household_id
+                    WHERE m.account_id = c.id
+                    ORDER BY m.household_id IS NOT (SELECT household_id FROM account WHERE id = ?1),
+                        mh.created_at, m.household_id LIMIT 1), c.household_id) AS household_id
+            FROM playlist_share s JOIN account_card c ON c.id = s.account_id
+            WHERE s.playlist_id = ?2 ORDER BY c.name COLLATE NOCASE, c.id
+            """, r => ReplicaRows.Known<PlaylistShareAccess>(ReplicaRows.Text(r, "access")) is { } access && ReplicaRows.Known<AccountKind>(ReplicaRows.Text(r, "kind")) is { } kind
+            ? new PlaylistShare
+            {
+                PlaylistId = playlistId,
+                ProfileId = ReplicaRows.Id(r, "account_id"),
+                Name = r.GetString(r.GetOrdinal("name")),
+                Kind = kind,
+                Access = access,
+                CreatedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "created_at")),
+                Color = ReplicaRows.Text(r, "color"),
+                HouseholdId = ReplicaRows.Id(r, "household_id"),
+            }
+            : null, profile, playlistId).OfType<PlaylistShare>().ToList();
 
     private void Render()
     {

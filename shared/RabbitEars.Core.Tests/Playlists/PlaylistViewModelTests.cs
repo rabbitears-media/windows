@@ -1,503 +1,520 @@
 using System.Text.Json;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 using static RabbitEars.Core.Tests.Playlists.PlaylistFixtures;
 using static RabbitEars.Core.Tests.Stations.Fixtures;
+using static RabbitEars.Core.Tests.Stations.StationKit;
+using static RabbitEars.Core.Tests.Sync.SyncKit;
 
 namespace RabbitEars.Core.Tests.Playlists;
 
 public class PlaylistViewModelTests
 {
-    private static readonly string[] Three = [Entry(1, "Alien"), Entry(2, "Brazil"), Entry(3, "Casino")];
-    private static readonly string[] ThreeRows = [Row(1, 1, "Alien"), Row(2, 2, "Brazil"), Row(3, 3, "Casino")];
+    private static readonly string[] Names = ["Alien", "Brazil", "Casino"];
 
-    private static (PlaylistViewModel Vm, FakeServer Server, Trail Trail, RabbitEars.Core.Session.SignedIn SignedIn) Open(
-        string? playlist = null, string[]? entries = null, string[]? order = null, string? progress = null, Me? me = null, string[]? features = null)
+    private sealed record Rig(PlaylistViewModel Vm, FakeServer Server, Trail Trail, SignedIn SignedIn, Guid List, Guid[] Items, Guid[] Entries)
     {
-        var server = new FakeServer().Json("GET", $"{Base}/{{id}}", playlist ?? Playlist(7, "Weekend"))
-            .Paged($"{Base}/{{id}}/entries", entries ?? Three)
-            .Paged($"{Base}/{{id}}/play-order", order ?? ThreeRows);
-        if (progress is not null) server.Json("GET", $"{Base}/{{id}}/progress", progress);
-        var signedIn = server.SignIn(me ?? Adult(), features);
-        return (new PlaylistViewModel(signedIn, new PlaylistRoute(P(7))), server, new Trail(signedIn), signedIn);
+        public Guid Edition(int n) => SignedIn.Sync.Replica.ReadAsync(db => db.Rows("SELECT id FROM edition WHERE item_id = ?1", r => ReplicaRows.Id(r, "id")!.Value, Items[n])).GetAwaiter().GetResult().Single();
     }
 
+    /// <summary>The admin's (or the named owner's) list of three movies; the server answers only the place, as it still does.</summary>
+    private static async Task<Rig> Open(string kind = "movies", string access = "owner", bool smart = false, Me? me = null, string? progress = null, int titles = 3, Action<Microsoft.Data.Sqlite.SqliteConnection, Guid, Guid[]>? seed = null)
+    {
+        var server = new FakeServer();
+        var signedIn = server.SignIn(me ?? AdultMe());
+        var (list, items) = (Guid.Empty, new Guid[titles]);
+        await WriteAsync(signedIn, (db, _) =>
+        {
+            for (var n = 0; n < titles; n++) items[n] = SeedTitle(db, n < Names.Length ? Names[n] : $"Movie {n + 1}", kind == "tv" ? "episode" : "movie");
+            list = SeedList(db, "Weekend", kind, access == "owner" ? Admin : RabbitEars.Core.Tests.Sync.SyncKit.Kid, smart, items);
+            if (access != "owner") SeedShare(db, list, Admin, access);
+            seed?.Invoke(db, list, items);
+        });
+        var entries = await signedIn.Sync.Replica.ReadAsync(db => db.Rows("SELECT id FROM playlist_entry WHERE playlist_id = ?1 ORDER BY rank", r => ReplicaRows.Id(r, "id")!.Value, list));
+        if (progress is not null) server.Json("GET", $"/profiles/{Admin}/playlists/{list}/progress", progress.Replace("LIST", list.ToString()).Replace("ITEM1", items[1].ToString()).Replace("ENTRY1", entries[1].ToString()).Replace("ITEM2", items.Length > 2 ? items[2].ToString() : "").Replace("ENTRY2", entries.Count > 2 ? entries[2].ToString() : ""));
+        return new(new PlaylistViewModel(signedIn, new PlaylistRoute(list)), server, new Trail(signedIn), signedIn, list, items, [.. entries]);
+    }
+
+    private static string Place(string status, int index) => $$"""{"playlistId":"LIST","status":"{{status}}","index":{{index}},"count":3,"entryId":"ENTRY1","itemId":"ITEM1"}""";
+
     private static PlayRequest Played(Trail trail) => Assert.IsType<PlayerRoute>(Assert.Single(trail.Routes)).Request;
+
+    private static async Task<List<JsonElement>> Queued(Rig rig, string operation)
+    {
+        await rig.SignedIn.Sync.Queue.FlushAsync();
+        return [.. rig.Server.Sent("POST", "/sync/actions").SelectMany(s => s.Json.GetProperty("actions").EnumerateArray()).Where(a => a.GetProperty("operationId").GetString() == operation)];
+    }
+
+    private static Task<T> Read<T>(Rig rig, string sql, Func<Microsoft.Data.Sqlite.SqliteDataReader, T> read, params object?[] args) =>
+        rig.SignedIn.Sync.Replica.ReadAsync(db => db.Rows(sql, read, args).Single());
 
     [Fact]
     public async Task ShowsTheHeaderAndEntriesAsRowsAndPlaysFromTheTop()
     {
-        var (vm, _, trail, _) = Open();
-        await vm.AppearAsync();
-        Assert.Equal(("Weekend", "3 movies · 6h 10m", "Play", "1 of 3 · Alien"), (vm.Name, vm.Summary, vm.PlayLabel, vm.PlaySpan));
-        Assert.Equal(["1", "2", "3"], vm.Entries.Select(r => r.Number));
-        var first = vm.Entries[0];
-        Assert.Equal(("Alien", "1h 40m", "/api/v2/artwork/poster/1"), (first.Title, first.Detail, first.Artwork));
-        Assert.Equal(new ItemRoute(P(1)), first.Route);
-        Assert.False(vm.HasProgress);
-        Assert.Equal(P(1), vm.PlayItemId);
+        var rig = await Open();
+        await rig.Vm.AppearAsync();
+        Assert.Equal(("Weekend", "3 movies · 5h", "Play", "1 of 3 · Alien"), (rig.Vm.Name, rig.Vm.Summary, rig.Vm.PlayLabel, rig.Vm.PlaySpan));
+        Assert.Equal(["1", "2", "3"], rig.Vm.Entries.Select(r => r.Number));
+        var first = rig.Vm.Entries[0];
+        Assert.Equal(("Alien", "1h 40m"), (first.Title, first.Detail));
+        Assert.Equal(new ItemRoute(rig.Items[0]), first.Route);
+        Assert.False(rig.Vm.HasProgress);
+        Assert.Equal(rig.Items[0], rig.Vm.PlayItemId);
 
-        await vm.PlayCommand.ExecuteAsync(null);
-        var play = Played(trail);
-        Assert.Equal((P(1), P(901), P(7), 0, null), (play.ItemId, play.EditionId, play.PlaylistId, play.Index, play.PositionMs));
+        await rig.Vm.PlayCommand.ExecuteAsync(null);
+
+        var play = Played(rig.Trail);
+        Assert.Equal((rig.Items[0], rig.Edition(0), rig.List, 0, null), (play.ItemId, play.EditionId, play.PlaylistId, play.Index, play.PositionMs));
     }
 
     [Theory]
-    [InlineData("owner", false, true, true, true, false)]
-    [InlineData("write", false, true, false, false, false)]
-    [InlineData("read", false, false, false, false, false)]
-    [InlineData("owner", true, false, true, true, true)]
-    public async Task WhatThePersonMayDoFollowsTheirAccessAndWhetherRulesChooseTheEntries(string access, bool smart, bool editEntries, bool manage, bool _, bool rules)
+    [InlineData("owner", false, true, true, false)]
+    [InlineData("write", false, true, false, false)]
+    [InlineData("read", false, false, false, false)]
+    [InlineData("owner", true, false, true, true)]
+    public async Task WhatThePersonMayDoFollowsTheirAccessAndWhetherRulesChooseTheEntries(string access, bool smart, bool editEntries, bool manage, bool rules)
     {
-        var (vm, _, _, _) = Open(Playlist(7, "Weekend", access: access, smart: smart));
-        await vm.AppearAsync();
-        Assert.Equal((editEntries, manage, rules), (vm.CanEditEntries, vm.CanManage, vm.CanEditRules));
-        Assert.Equal(manage, vm.CreateShares() is not null);
-        Assert.Equal(rules, vm.CreateRulesEditor() is not null);
+        var rig = await Open(access: access, smart: smart);
+        await rig.Vm.AppearAsync();
+        Assert.Equal((editEntries, manage, rules), (rig.Vm.CanEditEntries, rig.Vm.CanManage, rig.Vm.CanEditRules));
+        Assert.Equal(manage, rig.Vm.CreateShares() is not null);
+        Assert.Equal(rules, rig.Vm.CreateRulesEditor() is not null);
     }
 
     [Fact]
     public async Task AKidOnlyReadsAndPlays()
     {
-        var (vm, _, _, _) = Open(Playlist(7, "Weekend", access: "write"), me: Kid());
-        await vm.AppearAsync();
-        Assert.Equal((false, false, false), (vm.CanEditEntries, vm.CanManage, vm.CanEditRules));
-        Assert.True(vm.CanPlay);
+        var rig = await Open(access: "write", me: KidMe(), seed: (db, _, items) =>
+        {
+            foreach (var item in items) db.Execute("UPDATE item SET audience = 'kids', shown_audience = 'kids', kids_content = 1 WHERE id = ?1", item);
+        });
+        await rig.Vm.AppearAsync();
+        Assert.Equal((false, false, false), (rig.Vm.CanEditEntries, rig.Vm.CanManage, rig.Vm.CanEditRules));
+        Assert.True(rig.Vm.CanPlay);
     }
 
     [Fact]
     public async Task APartlyPlayedPlaylistResumesAtItsPlaceAndMarksTheCurrentEntry()
     {
-        var (vm, server, trail, _) = Open(progress: Progress(7, "resuming", 1, 3, 2, 2));
-        await vm.AppearAsync();
-        Assert.Equal(("Resume", "2 of 3 · Brazil", true), (vm.PlayLabel, vm.PlaySpan, vm.HasProgress));
-        Assert.Equal([false, true, false], vm.Entries.Select(r => r.IsCurrent));
-        Assert.Contains(server.Sent("GET", $"{Base}/{{id}}/play-order"), s => s.Query.Contains("offset=1") && s.Query.Contains("limit=1"));
-        Assert.Equal(P(2), vm.PlayItemId);
+        var rig = await Open(progress: Place("resuming", 1));
+        await rig.Vm.AppearAsync();
+        Assert.Equal(("Resume", "2 of 3 · Brazil", true), (rig.Vm.PlayLabel, rig.Vm.PlaySpan, rig.Vm.HasProgress));
+        Assert.Equal([false, true, false], rig.Vm.Entries.Select(r => r.IsCurrent));
+        Assert.Equal(rig.Items[1], rig.Vm.PlayItemId);
 
-        await vm.PlayCommand.ExecuteAsync(null);
-        var play = Played(trail);
-        Assert.Equal((P(2), P(902), P(7), 1, null), (play.ItemId, play.EditionId, play.PlaylistId, play.Index, play.PositionMs));
+        await rig.Vm.PlayCommand.ExecuteAsync(null);
+
+        var play = Played(rig.Trail);
+        Assert.Equal((rig.Items[1], rig.Edition(1), rig.List, 1, null), (play.ItemId, play.EditionId, play.PlaylistId, play.Index, play.PositionMs));
     }
 
     [Fact]
     public async Task AFinishedPlaylistPlaysAgainFromTheTop()
     {
-        var (vm, _, _, _) = Open(progress: Progress(7, "complete", 3, 3, 3, 3));
-        await vm.AppearAsync();
-        Assert.Equal(("Play", "1 of 3 · Alien", false), (vm.PlayLabel, vm.PlaySpan, vm.HasProgress));
-        Assert.DoesNotContain(vm.Entries, r => r.IsCurrent);
+        var rig = await Open(progress: Place("complete", 3));
+        await rig.Vm.AppearAsync();
+        Assert.Equal(("Play", "1 of 3 · Alien", false), (rig.Vm.PlayLabel, rig.Vm.PlaySpan, rig.Vm.HasProgress));
+        Assert.DoesNotContain(rig.Vm.Entries, r => r.IsCurrent);
+    }
+
+    [Fact]
+    public async Task ThePlaceFallsBackToTheReplicasWhenTheServerCannotAnswer()
+    {
+        var rig = await Open();
+        await WriteAsync(rig.SignedIn, (db, _) => db.Execute("INSERT INTO playlist_progress (account_id, playlist_id, entry_id, item_id, seq, started_at, changed_at) VALUES (?1, ?2, ?3, ?4, 1, 1, 1)",
+            Admin, rig.List, rig.Entries[1], rig.Items[1]));
+        rig.Server.On("GET", $"/profiles/{Admin}/playlists/{rig.List}/progress", _ => FakeServer.Refusal(503, "unavailable", "Away."));
+        await rig.Vm.AppearAsync();
+        Assert.Equal(("Resume", "2 of 3 · Brazil"), (rig.Vm.PlayLabel, rig.Vm.PlaySpan));
     }
 
     [Fact]
     public async Task ShuffleQueuesEveryTitleOnceWithoutMovingThePlace()
     {
-        var (vm, _, trail, _) = Open();
-        vm.Random = new Random(3);
-        await vm.AppearAsync();
-        await vm.ShuffleCommand.ExecuteAsync(null);
-        var play = Played(trail);
+        var rig = await Open();
+        rig.Vm.Random = new Random(3);
+        await rig.Vm.AppearAsync();
+        await rig.Vm.ShuffleCommand.ExecuteAsync(null);
+        var play = Played(rig.Trail);
         Assert.Null(play.PlaylistId);
         Assert.Null(play.Index);
         Assert.Equal(0, play.PositionMs);
         Assert.Equal(2, play.Queue!.Count);
-        Assert.Equal([P(1), P(2), P(3)], play.Queue.Append(play.ItemId).Order());
+        Assert.Equal(rig.Items.Order(), play.Queue.Append(play.ItemId).Order());
+        Assert.Empty(await Queued(rig, "putPlaylistProgress"));
     }
 
     [Fact]
     public async Task PlayingFromAnEntryStartsAtTheRowItsEarlierEntriesLeaveOff()
     {
-        var entries = new[] { Entry(1, "Lost", "show", 2), Entry(2, "Brazil"), Entry(3, "Casino") };
-        var order = new[] { Row(1, 11, "Lost 1"), Row(1, 12, "Lost 2"), Row(2, 2, "Brazil"), Row(3, 3, "Casino") };
-        var (vm, server, trail, _) = Open(Playlist(7, "Mix", count: 4), entries, order);
-        await vm.AppearAsync();
-        await vm.PlayEntryCommand.ExecuteAsync(vm.Entries[2]);
-        var play = Played(trail);
-        Assert.Equal((P(3), 3, P(7)), (play.ItemId, play.Index, play.PlaylistId));
-        // The guess was right, so the whole play order was never read.
-        Assert.DoesNotContain(server.Sent("GET", $"{Base}/{{id}}/play-order"), s => s.Query.Contains("limit=200"));
-    }
+        Guid lost = default;
+        var rig = await Open(titles: 2, seed: (db, list, _) =>
+        {
+            lost = SeedTitle(db, "Lost", "show");
+            SeedTitle(db, "Lost 1", "episode", parent: lost, number: 1);
+            SeedTitle(db, "Lost 2", "episode", parent: lost, number: 2);
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, item_id, rank, added_at) VALUES (?1, ?2, ?3, 'Zz', 1)", Guid.CreateVersion7(), list, lost);
+        });
+        await rig.Vm.AppearAsync();
+        Assert.Equal(["Lost", "Alien", "Brazil"], rig.Vm.Entries.Select(e => e.Title));
 
-    [Fact]
-    public async Task AnEntryThatCountsWrongIsFoundByScanningThePlayOrder()
-    {
-        // Entry 1 says one row, but plays two: the guess for entry 2 lands on entry 1's second row.
-        var entries = new[] { Entry(1, "Lost", "show", 1), Entry(2, "Brazil") };
-        var order = new[] { Row(1, 11, "Lost 1"), Row(1, 12, "Lost 2"), Row(2, 2, "Brazil") };
-        var (vm, _, trail, _) = Open(Playlist(7, "Mix", count: 3), entries, order);
-        await vm.AppearAsync();
-        await vm.PlayEntryCommand.ExecuteAsync(vm.Entries[1]);
-        Assert.Equal((P(2), 2), (Played(trail).ItemId, Played(trail).Index));
+        await rig.Vm.PlayEntryCommand.ExecuteAsync(rig.Vm.Entries[2]);
+
+        var play = Played(rig.Trail);
+        Assert.Equal((rig.Items[1], 3, rig.List), (play.ItemId, play.Index, play.PlaylistId));
     }
 
     [Fact]
     public async Task AnEntryThatPlaysNothingStartsNothing()
     {
-        var (vm, _, trail, _) = Open(Playlist(7, "Mix", count: 1), [Entry(1, "Empty", "show", 0), Entry(2, "Brazil")], [Row(2, 2, "Brazil")]);
-        await vm.AppearAsync();
-        await vm.PlayEntryCommand.ExecuteAsync(vm.Entries[0]);
-        Assert.Empty(trail.Routes);
+        var rig = await Open(titles: 1, seed: (db, list, _) =>
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, item_id, rank, added_at) VALUES (?1, ?2, ?3, 'Zz', 1)", Guid.CreateVersion7(), list, SeedTitle(db, "Empty", "show")));
+        await rig.Vm.AppearAsync();
+        await rig.Vm.PlayEntryCommand.ExecuteAsync(rig.Vm.Entries[0]);
+        Assert.Empty(rig.Trail.Routes);
     }
 
     [Fact]
-    public async Task ChoosingARowOpensItsPageAndASongOrVideoPlays()
+    public async Task ChoosingARowOpensItsPageAndAVideoPlays()
     {
-        var video = "{\"id\":\"" + Id(1005) + "\",\"kind\":\"video\",\"itemId\":\"" + Id(5) + "\",\"itemCount\":1,\"video\":{\"id\":\"" + Id(5) + "\",\"title\":\"Clip\",\"channelTitle\":\"Chan\"}}";
-        var row = "{\"entryId\":\"" + Id(1005) + "\",\"itemId\":\"" + Id(5) + "\",\"kind\":\"video\",\"video\":{\"id\":\"" + Id(5) + "\",\"title\":\"Clip\"}}";
-        var (vm, _, trail, _) = Open(Playlist(7, "Mix", kind: "youtube", count: 1), [video], [row]);
-        await vm.AppearAsync();
-        Assert.Null(vm.Entries[0].Route);
-        Assert.Equal(("Clip", CardShape.Landscape), (vm.Entries[0].Title, vm.Entries[0].Shape));
-        Assert.Equal(new AddTarget(PlaylistKind.Youtube, P(5)), vm.Entries[0].Add);
-        await vm.OpenCommand.ExecuteAsync(vm.Entries[0]);
-        Assert.Equal(P(5), Played(trail).ItemId);
+        var youtube = await Open("youtube", titles: 0, seed: (db, list, _) =>
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, item_id, rank, added_at) VALUES (?1, ?2, ?3, 'a0', 1)", Guid.CreateVersion7(), list,
+                SeedTitle(db, "Clip", "video", parent: SeedTitle(db, "Chan", "channel"))));
+        await youtube.Vm.AppearAsync();
+        var clip = youtube.Vm.Entries[0];
+        Assert.Null(clip.Route);
+        Assert.Equal("Clip", clip.Title);
+        Assert.Equal(PlaylistKind.Youtube, clip.Add!.Kind);
+        await youtube.Vm.OpenCommand.ExecuteAsync(clip);
+        Assert.Equal(clip.Add.ItemId, Played(youtube.Trail).ItemId);
 
-        var (movies, _, moviesTrail, _) = Open();
-        await movies.AppearAsync();
-        await movies.OpenCommand.ExecuteAsync(movies.Entries[1]);
-        Assert.Equal(new ItemRoute(P(2)), Assert.Single(moviesTrail.Routes));
+        var movies = await Open();
+        await movies.Vm.AppearAsync();
+        await movies.Vm.OpenCommand.ExecuteAsync(movies.Vm.Entries[1]);
+        Assert.Equal(new ItemRoute(movies.Items[1]), Assert.Single(movies.Trail.Routes));
     }
 
     [Fact]
     public async Task StartOverRestartsThePlaceThenPlaysTheFirstTitleFromItsStart()
     {
-        var (vm, server, trail, _) = Open(progress: Progress(7, "resuming", 1, 3, 2, 2));
-        server.Json("PUT", $"{Base}/{{id}}/progress", Progress(7, "next", 0, 3, 1, 1));
-        await vm.AppearAsync();
-        await vm.StartOverCommand.ExecuteAsync(null);
-        var put = JsonDocument.Parse(Assert.Single(server.Sent("PUT", $"{Base}/{{id}}/progress")).Body!).RootElement;
-        Assert.Equal((0, Id(1), true), (put.GetProperty("index").GetInt32(), put.GetProperty("itemId").GetString(), put.GetProperty("restart").GetBoolean()));
-        var play = Played(trail);
-        Assert.Equal((P(1), 0, 0), (play.ItemId, play.Index, play.PositionMs));
+        var rig = await Open(progress: Place("resuming", 1));
+        await rig.Vm.AppearAsync();
+
+        await rig.Vm.StartOverCommand.ExecuteAsync(null);
+
+        var put = Assert.Single(await Queued(rig, "putPlaylistProgress")).GetProperty("body");
+        Assert.Equal((0, rig.Items[0].ToString(), true), (put.GetProperty("index").GetInt32(), put.GetProperty("itemId").GetString(), put.GetProperty("restart").GetBoolean()));
+        Assert.Equal(rig.Items[0], await Read(rig, "SELECT item_id FROM playlist_progress WHERE playlist_id = ?1", r => ReplicaRows.Id(r, "item_id")!.Value, rig.List));
+        var play = Played(rig.Trail);
+        Assert.Equal((rig.Items[0], 0, 0), (play.ItemId, play.Index, play.PositionMs));
     }
 
     [Fact]
     public async Task SkipToNextMovesThePlacePastTheCurrentRowAndClearForgetsIt()
     {
-        var (vm, server, _, signedIn) = Open(progress: Progress(7, "resuming", 1, 3, 2, 2));
-        server.Json("PUT", $"{Base}/{{id}}/progress", Progress(7, "next", 2, 3, 3, 3)).Json("DELETE", $"{Base}/{{id}}/progress", "", 204);
-        await vm.AppearAsync();
-        await vm.SkipToNextCommand.ExecuteAsync(null);
-        var put = JsonDocument.Parse(Assert.Single(server.Sent("PUT", $"{Base}/{{id}}/progress")).Body!).RootElement;
-        Assert.Equal((1, Id(2), true), (put.GetProperty("index").GetInt32(), put.GetProperty("itemId").GetString(), put.GetProperty("skip").GetBoolean()));
+        var rig = await Open(progress: Place("resuming", 1));
+        await rig.Vm.AppearAsync();
 
-        await vm.ClearProgressCommand.ExecuteAsync(null);
-        Assert.Single(server.Sent("DELETE", $"{Base}/{{id}}/progress"));
-        // The change's own echo is held: it would only reload what the answer already shows.
-        var reads = server.Sent("GET", $"{Base}/{{id}}").Count;
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Progress, PlaylistId = P(7) });
-        Assert.Equal(reads, server.Sent("GET", $"{Base}/{{id}}").Count);
+        await rig.Vm.SkipToNextCommand.ExecuteAsync(null);
+
+        var put = Assert.Single(await Queued(rig, "putPlaylistProgress")).GetProperty("body");
+        Assert.Equal((1, rig.Items[1].ToString(), true), (put.GetProperty("index").GetInt32(), put.GetProperty("itemId").GetString(), put.GetProperty("skip").GetBoolean()));
+        Assert.Equal(rig.Items[2], await Read(rig, "SELECT item_id FROM playlist_progress WHERE playlist_id = ?1", r => ReplicaRows.Id(r, "item_id")!.Value, rig.List));
+
+        await rig.Vm.ClearProgressCommand.ExecuteAsync(null);
+
+        Assert.Single(await Queued(rig, "deletePlaylistProgress"));
+        Assert.Equal(0, await Read(rig, "SELECT count(*) FROM playlist_progress WHERE playlist_id = ?1", r => r.GetInt64(0), rig.List));
     }
 
     [Fact]
-    public async Task RemovingAnEntryDeletesItAndReloads()
+    public async Task RemovingAnEntryQueuesItsRemovalAndShowsTheRest()
     {
-        var (vm, server, _, _) = Open();
-        server.Json("DELETE", $"{Base}/{{id}}/entries/{{id}}", "", 204);
-        await vm.AppearAsync();
-        server.Paged($"{Base}/{{id}}/entries", [Three[0], Three[2]]);
-        await vm.RemoveEntryCommand.ExecuteAsync(vm.Entries[1]);
-        Assert.Contains(Id(1002), Assert.Single(server.Sent("DELETE", $"{Base}/{{id}}/entries/{{id}}")).Path);
-        Assert.Equal(["Alien", "Casino"], vm.Entries.Select(r => r.Title));
-        Assert.Equal(["1", "2"], vm.Entries.Select(r => r.Number));
+        var rig = await Open();
+        await rig.Vm.AppearAsync();
+
+        await rig.Vm.RemoveEntryCommand.ExecuteAsync(rig.Vm.Entries[1]);
+
+        var removed = Assert.Single(await Queued(rig, "removePlaylistEntry"));
+        Assert.Contains(rig.Entries[1].ToString(), removed.GetProperty("path").GetString());
+        Assert.Equal(["Alien", "Casino"], rig.Vm.Entries.Select(r => r.Title));
+        Assert.Equal(["1", "2"], rig.Vm.Entries.Select(r => r.Number));
     }
 
     [Fact]
-    public async Task MovingAnEntryShowsAtOnceAndSendsItsNewPlace()
+    public async Task MovingAnEntryShowsAtOnceAndQueuesItsNewRank()
     {
-        var (vm, server, _, _) = Open();
-        server.Json("PUT", $"{Base}/{{id}}/entries/{{id}}", Three[2]);
-        await vm.AppearAsync();
-        var reads = server.Sent("GET", $"{Base}/{{id}}/entries").Count;
-        await vm.MoveEntryAsync(vm.Entries[2], 0);
-        Assert.Equal(["Casino", "Alien", "Brazil"], vm.Entries.Select(r => r.Title));
-        Assert.Equal(["1", "2", "3"], vm.Entries.Select(r => r.Number));
-        var sent = Assert.Single(server.Sent("PUT", $"{Base}/{{id}}/entries/{{id}}"));
-        Assert.Contains(Id(1003), sent.Path);
-        var body = JsonDocument.Parse(sent.Body!).RootElement;
-        Assert.Equal((0, Id(3)), (body.GetProperty("position").GetInt32(), body.GetProperty("itemId").GetString()));
-        Assert.Equal(reads, server.Sent("GET", $"{Base}/{{id}}/entries").Count);
+        var rig = await Open();
+        await rig.Vm.AppearAsync();
+
+        await rig.Vm.MoveEntryAsync(rig.Vm.Entries[2], 0);
+
+        Assert.Equal(["Casino", "Alien", "Brazil"], rig.Vm.Entries.Select(r => r.Title));
+        Assert.Equal(["1", "2", "3"], rig.Vm.Entries.Select(r => r.Number));
+        var sent = Assert.Single(await Queued(rig, "replacePlaylistEntry"));
+        Assert.Contains(rig.Entries[2].ToString(), sent.GetProperty("path").GetString());
+        var body = sent.GetProperty("body");
+        Assert.Equal(rig.Items[2].ToString(), body.GetProperty("itemId").GetString());
+        Assert.True(string.CompareOrdinal(body.GetProperty("rank").GetString(), "a0") < 0);
     }
 
     [Fact]
-    public async Task AMoveTheServerRefusesIsShownAsRefusedAndTheListIsReread()
+    public async Task RenamingQueuesTheTrimmedNameAndKindAndABlankNameQueuesNothing()
     {
-        var (vm, server, _, _) = Open();
-        server.On("PUT", $"{Base}/{{id}}/entries/{{id}}", _ => FakeServer.Refusal(409, "smart_playlist", "A smart playlist follows its rules."));
-        await vm.AppearAsync();
-        await vm.MoveEntryAsync(vm.Entries[2], 0);
-        Assert.Equal("A smart playlist follows its rules.", vm.ActionError);
-        Assert.Equal(["Alien", "Brazil", "Casino"], vm.Entries.Select(r => r.Title));
-    }
+        var rig = await Open();
+        await rig.Vm.AppearAsync();
+        Assert.False(await rig.Vm.RenameAsync("   "));
+        Assert.Empty(await Queued(rig, "replacePlaylist"));
 
-    [Fact]
-    public async Task RenamingSendsTheTrimmedNameAndKindAndABlankNameSendsNothing()
-    {
-        var (vm, server, _, _) = Open();
-        server.Json("PUT", $"{Base}/{{id}}", Playlist(7, "Friday"));
-        await vm.AppearAsync();
-        Assert.False(await vm.RenameAsync("   "));
-        Assert.Empty(server.Sent("PUT", $"{Base}/{{id}}"));
-        Assert.True(await vm.RenameAsync("  Friday  "));
-        var body = JsonDocument.Parse(Assert.Single(server.Sent("PUT", $"{Base}/{{id}}")).Body!).RootElement;
+        Assert.True(await rig.Vm.RenameAsync("  Friday  "));
+
+        var body = Assert.Single(await Queued(rig, "replacePlaylist")).GetProperty("body");
         Assert.Equal(("Friday", "movies"), (body.GetProperty("name").GetString(), body.GetProperty("kind").GetString()));
+        Assert.Equal("Friday", rig.Vm.Name);
     }
 
     [Fact]
-    public async Task DeletingGoesBackAndARefusalStaysAndSaysWhy()
+    public async Task DeletingGoesBackAndAStationPlayingItRefusesAndSaysWhy()
     {
-        var (vm, server, trail, _) = Open();
-        await vm.AppearAsync();
-        Assert.Equal("Delete “Weekend”?", vm.DeleteQuestion);
-        server.On("DELETE", $"{Base}/{{id}}", _ => FakeServer.Refusal(409, "in_use", "A station plays this playlist."));
-        await vm.DeleteCommand.ExecuteAsync(null);
-        Assert.Equal(("A station plays this playlist.", 0), (vm.ActionError, trail.Backs));
-        server.Json("DELETE", $"{Base}/{{id}}", "", 204);
-        await vm.DeleteCommand.ExecuteAsync(null);
-        Assert.Equal((null, 1), (vm.ActionError, trail.Backs));
+        var rig = await Open();
+        await WriteAsync(rig.SignedIn, (db, changes) =>
+        {
+            db.Execute("INSERT INTO station (id, account_id, owner_id, playlist_id, name) VALUES (?1, ?2, ?2, ?3, 'Late')", Guid.CreateVersion7(), Admin, rig.List);
+        });
+        await rig.Vm.AppearAsync();
+        Assert.Equal("Delete “Weekend”?", rig.Vm.DeleteQuestion);
+
+        await rig.Vm.DeleteCommand.ExecuteAsync(null);
+        Assert.Equal(("A station plays this playlist. Delete the station or give it another playlist first.", 0), (rig.Vm.ActionError, rig.Trail.Backs));
+
+        await WriteAsync(rig.SignedIn, (db, _) => db.Execute("DELETE FROM station"));
+        await rig.Vm.DeleteCommand.ExecuteAsync(null);
+        Assert.Equal((null, 1), (rig.Vm.ActionError, rig.Trail.Backs));
+        Assert.Empty(await rig.SignedIn.Sync.Replica.ReadAsync(db => PlaylistRows.Listing(db, Admin)));
+        Assert.Single(await Queued(rig, "deletePlaylist"));
     }
 
     [Fact]
-    public async Task EntriesArePagedAndAReloadKeepsWhatWasLoaded()
+    public async Task EveryEntryIsShown()
     {
-        var many = Enumerable.Range(1, 250).Select(n => Entry(n, $"Movie {n}")).ToArray();
-        var (vm, server, _, _) = Open(Playlist(7, "Big", count: 250), many, ThreeRows);
-        await vm.AppearAsync();
-        Assert.Equal((100, true), (vm.Entries.Count, vm.HasMore));
-        await vm.LoadMoreAsync();
-        Assert.Equal((200, true, "200"), (vm.Entries.Count, vm.HasMore, vm.Entries[^1].Number));
-        await vm.ReloadAsync();
-        Assert.Equal(200, vm.Entries.Count);
-        await vm.LoadMoreAsync();
-        await vm.LoadMoreAsync();
-        Assert.Equal((250, false), (vm.Entries.Count, vm.HasMore));
-        Assert.DoesNotContain(server.Sent("GET", $"{Base}/{{id}}/entries"), s => s.Query.Contains("offset=250"));
+        var rig = await Open(titles: 250);
+        await rig.Vm.AppearAsync();
+        Assert.Equal((250, "250"), (rig.Vm.Entries.Count, rig.Vm.Entries[^1].Number));
     }
 
     [Fact]
-    public async Task OnlyEventsOfThisPlaylistAndItsTitlesReloadItWhileShown()
+    public async Task OnlyChangesToThisPlaylistAndItsTitlesReloadItWhileShown()
     {
-        var (vm, server, _, signedIn) = Open();
-        await vm.AppearAsync();
-        int Reads() => server.Sent("GET", $"{Base}/{{id}}").Count;
-        Assert.Equal(1, Reads());
+        var rig = await Open();
+        rig.Server.On("GET", $"/profiles/{Admin}/playlists/{rig.List}/progress", _ => FakeServer.Refusal(503, "unavailable", "Away."));
+        await rig.Vm.AppearAsync();
 
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Playlist, PlaylistId = P(8) });
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Progress, PlaylistId = P(8) });
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = P(99) });
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Station, StationId = P(7) });
-        Assert.Equal(1, Reads());
+        // A change of another playlist, and of an unrelated title, leave it be.
+        await WriteAsync(rig.SignedIn, (db, changes) =>
+        {
+            db.Execute("UPDATE playlist SET name = 'Renamed' WHERE id = ?1", rig.List);
+            changes.Add("playlist", new RowKey(Guid.CreateVersion7()));
+        });
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.Equal("Weekend", rig.Vm.Name);
 
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Playlist, PlaylistId = P(7) });
-        await Until(() => Reads() == 2);
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Progress, PlaylistId = P(7) });
-        await Until(() => Reads() == 3);
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = P(2) });
-        await Until(() => Reads() == 4);
+        await WriteAsync(rig.SignedIn, (_, changes) => changes.Add("playlist", new RowKey(rig.List)));
+        await Until(() => rig.Vm.Name == "Renamed");
 
-        vm.Disappear();
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Playlist, PlaylistId = P(7) });
-        Assert.Equal(4, Reads());
-        await vm.AppearAsync();
-        Assert.Equal(5, Reads());
+        await WriteAsync(rig.SignedIn, (db, changes) =>
+        {
+            db.Execute("INSERT INTO playlist_progress (account_id, playlist_id, entry_id, item_id, seq, started_at, changed_at) VALUES (?1, ?2, ?3, ?4, 1, 1, 1)", Admin, rig.List, rig.Entries[1], rig.Items[1]);
+            changes.Add("playlist_progress", new RowKey(Admin, rig.List));
+        });
+        await Until(() => rig.Vm.HasProgress);
+
+        await WriteAsync(rig.SignedIn, (db, changes) =>
+        {
+            db.Execute("INSERT INTO watch_state (account_id, item_id, position_ms, watched, play_count, changed_at) VALUES (?1, ?2, 0, 1, 1, 1)", Admin, rig.Items[2]);
+            changes.Add("watch_state", new RowKey(Admin, rig.Items[2]));
+        });
+        await Until(() => rig.Vm.WatchStep != 0);
+
+        rig.Vm.Disappear();
+        await WriteAsync(rig.SignedIn, (db, changes) =>
+        {
+            db.Execute("UPDATE playlist SET name = 'Hidden' WHERE id = ?1", rig.List);
+            changes.Add("playlist", new RowKey(rig.List));
+        });
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.Equal("Renamed", rig.Vm.Name);
+        await rig.Vm.AppearAsync();
+        Assert.Equal("Hidden", rig.Vm.Name);
     }
 
     [Fact]
-    public async Task APlaylistThatIsGoneFailsTheFirstLoadWithWhyAndAReloadKeepsWhatShowed()
+    public async Task APlaylistThatIsGoneFailsTheFirstLoadAndAReloadKeepsWhatShowed()
     {
-        var (vm, server, _, _) = Open();
-        await vm.AppearAsync();
-        server.Json("GET", $"{Base}/{{id}}", """{"code":"not_found","message":"No such playlist."}""", 404);
-        await vm.ReloadAsync();
-        Assert.Equal(("Weekend", null), (vm.Name, vm.Error));
+        var gone = new PlaylistViewModel(new FakeServer().SignIn(AdultMe()), new PlaylistRoute(Guid.CreateVersion7()));
+        await gone.AppearAsync();
+        Assert.NotNull(gone.Error);
+
+        var rig = await Open();
+        await rig.Vm.AppearAsync();
+        await WriteAsync(rig.SignedIn, (db, _) => db.Execute("DELETE FROM playlist WHERE id = ?1", rig.List));
+        await rig.Vm.ReloadAsync();
+        Assert.Equal(("Weekend", null), (rig.Vm.Name, rig.Vm.Error));
     }
 
     [Fact]
     public async Task FavoriteReadsWhetherItIsOneAndTogglesIt()
     {
-        var (vm, server, _, _) = Open();
-        server.Json("GET", $"/profiles/{Profile}/favorites/{{id}}", $$"""{"itemId":"{{Id(7)}}","kind":"playlist","createdAt":"2026-01-02T03:04:05Z"}""")
-            .Json("PUT", $"/profiles/{Profile}/favorites/{{id}}", "", 204)
-            .Json("DELETE", $"/profiles/{Profile}/favorites/{{id}}", "", 204);
-        await vm.AppearAsync();
-        Assert.Equal((true, "Unfavorite"), (vm.IsFavorite, vm.FavoriteLabel));
-        Assert.Contains(Id(7), Assert.Single(server.Sent("GET", $"/profiles/{Profile}/favorites/{{id}}")).Path);
+        var rig = await Open(seed: (db, list, _) => db.Execute("INSERT INTO favorite_playlist (account_id, playlist_id, created_at) VALUES (?1, ?2, 1)", Admin, list));
+        await rig.Vm.AppearAsync();
+        Assert.Equal((true, "Unfavorite"), (rig.Vm.IsFavorite, rig.Vm.FavoriteLabel));
 
-        await vm.ToggleFavoriteCommand.ExecuteAsync(null);
-        Assert.Single(server.Sent("DELETE", $"/profiles/{Profile}/favorites/{{id}}"));
-        Assert.Equal((false, "Favorite"), (vm.IsFavorite, vm.FavoriteLabel));
-        await vm.ToggleFavoriteCommand.ExecuteAsync(null);
-        Assert.Contains(Id(7), Assert.Single(server.Sent("PUT", $"/profiles/{Profile}/favorites/{{id}}")).Path);
-        Assert.True(vm.IsFavorite);
-    }
+        await rig.Vm.ToggleFavoriteCommand.ExecuteAsync(null);
+        Assert.Equal((false, "Favorite"), (rig.Vm.IsFavorite, rig.Vm.FavoriteLabel));
+        Assert.Equal(0, await Read(rig, "SELECT count(*) FROM favorite_playlist", r => r.GetInt64(0)));
+        await rig.Vm.ToggleFavoriteCommand.ExecuteAsync(null);
+        Assert.True(rig.Vm.IsFavorite);
 
-    [Fact]
-    public async Task APlaylistThatIsNoFavoriteOffersFavoriteAndARefusalKeepsItAndSaysWhy()
-    {
-        var (vm, server, _, _) = Open();
-        server.On("PUT", $"/profiles/{Profile}/favorites/{{id}}", _ => FakeServer.Refusal(404, "not_found", "No such playlist."));
-        await vm.AppearAsync();
-        Assert.Equal((false, "Favorite"), (vm.IsFavorite, vm.FavoriteLabel));
-        await vm.ToggleFavoriteCommand.ExecuteAsync(null);
-        Assert.Equal((false, "No such playlist."), (vm.IsFavorite, vm.ActionError));
+        var queued = await rig.SignedIn.Sync.Queue.FlushAsync();
+        var sent = rig.Server.Sent("POST", "/sync/actions").SelectMany(s => s.Json.GetProperty("actions").EnumerateArray()).Select(a => a.GetProperty("operationId").GetString()).ToList();
+        Assert.Equal(["deleteFavorite", "putFavorite"], sent);
+        _ = queued;
     }
 
     [Theory]
-    [InlineData(40, "Mark as Watched", true)]
-    [InlineData(100, "Mark as Unwatched", false)]
-    [InlineData(0, "Mark as Watched", true)]
-    public async Task WatchedMarksEveryRowOfThePlayOrderThroughThePlaylist(int step, string label, bool marks)
+    [InlineData("none", "Mark as Watched", true)]
+    [InlineData("started", "Mark as Watched", true)]
+    [InlineData("all", "Mark as Unwatched", false)]
+    public async Task WatchedMarksEveryTitleOfThePlayOrder(string state, string label, bool marks)
     {
-        var (vm, server, _, _) = Open(Playlist(7, "Weekend", extra: $",\"watchStep\":{step}"));
-        server.Json("PUT", $"/profiles/{Profile}/watch-state/batch", "", 204);
-        await vm.AppearAsync();
-        Assert.Equal((true, label), (vm.CanMarkWatched, vm.WatchedLabel));
-        var reads = server.Sent("GET", $"{Base}/{{id}}").Count;
+        var rig = await Open(seed: (db, _, items) =>
+        {
+            foreach (var (item, n) in items.Select((item, n) => (item, n)))
+                if (state == "all" || state == "started" && n == 0)
+                    db.Execute("INSERT INTO watch_state (account_id, item_id, position_ms, watched, play_count, changed_at) VALUES (?1, ?2, ?3, ?4, ?4, 1)", Admin, item, state == "all" ? 0 : 1_000_000, state == "all" ? 1 : 0);
+        });
+        await rig.Vm.AppearAsync();
+        Assert.Equal((true, label), (rig.Vm.CanMarkWatched, rig.Vm.WatchedLabel));
 
-        await vm.ToggleWatchedCommand.ExecuteAsync(null);
-        var body = JsonDocument.Parse(Assert.Single(server.Sent("PUT", $"/profiles/{Profile}/watch-state/batch")).Body!).RootElement;
-        Assert.Equal([Id(7)], body.GetProperty("itemIds").EnumerateArray().Select(e => e.GetString()));
+        await rig.Vm.ToggleWatchedCommand.ExecuteAsync(null);
+
+        var body = Assert.Single(await Queued(rig, "putWatchStates")).GetProperty("body");
+        Assert.Equal(rig.Items.Select(i => i.ToString()), body.GetProperty("itemIds").EnumerateArray().Select(e => e.GetString()));
         Assert.Equal(marks, body.GetProperty("watched").GetBoolean());
-        Assert.Equal(reads + 1, server.Sent("GET", $"{Base}/{{id}}").Count);
-    }
-
-    [Theory]
-    [InlineData("music", ",\"watchStep\":40")]
-    [InlineData("movies", "")]
-    public async Task AMusicPlaylistOrOneWithoutAWatchStepOffersNoWatched(string kind, string extra)
-    {
-        var (vm, _, _, _) = Open(Playlist(7, "Weekend", kind, extra: extra));
-        await vm.AppearAsync();
-        Assert.False(vm.CanMarkWatched);
     }
 
     [Fact]
-    public async Task AWatchedMarkTheServerRefusesSaysWhy()
+    public async Task AMusicPlaylistOffersNoWatched()
     {
-        var (vm, server, _, _) = Open(Playlist(7, "Weekend", extra: ",\"watchStep\":40"));
-        server.On("PUT", $"/profiles/{Profile}/watch-state/batch", _ => FakeServer.Refusal(400, "invalid", "Nothing to mark."));
-        await vm.AppearAsync();
-        await vm.ToggleWatchedCommand.ExecuteAsync(null);
-        Assert.Equal(("Nothing to mark.", "Mark as Watched"), (vm.ActionError, vm.WatchedLabel));
-    }
-
-    private static string Title(int n, string kind, int step, string extra = "") =>
-        $$"""{"id":"{{Id(1000 + n)}}","kind":"{{kind}}","itemId":"{{Id(n)}}","editionId":"{{Id(900 + n)}}","itemCount":1,"durationMs":6000000,"watchStep":{{step}},"item":{{Item(n, "T" + n, kind)}}{{extra}}}""";
-
-    private static string State(int item, long position, int edition, bool watched = false) =>
-        $$"""{"itemId":"{{Id(item)}}","positionMs":{{position}},"editionId":"{{Id(edition)}}","watched":{{(watched ? "true" : "false")}},"playCount":0,"changedAt":"2026-01-02T03:04:05Z"}""";
-
-    [Fact]
-    public async Task ARowsBarIsItsSavedPlaceInItsOwnEditionAVideosPositionOrAContainersWatchStep()
-    {
-        var video = $$$"""{"id":"{{{Id(1005)}}}","kind":"video","itemId":"{{{Id(5)}}}","itemCount":1,"durationMs":120000,"watchStep":25,"video":{"id":"{{{Id(5)}}}","title":"Clip","channelTitle":"Chan","watched":false,"positionMs":30000,"durationMs":120000}}""";
-        var show = $$"""{"id":"{{Id(1004)}}","kind":"show","itemId":"{{Id(4)}}","itemCount":6,"durationMs":6000000,"watchStep":40,"item":{{Item(4, "Lost", "show")}}}""";
-        var entries = new[] { Title(1, "movie", 25), Title(2, "movie", 35), Title(3, "episode", 100), show, video, Title(6, "movie", 0) };
-        var (vm, server, _, _) = Open(Playlist(7, "Mix", count: 11), entries, features: [RabbitEars.Core.Server.ServerFeatures.WatchStateFilters]);
-        // Movie 2's place is in another edition than its entry plays; episode 3 is watched and played again.
-        server.Json("GET", $"/profiles/{Profile}/watch-state", Page(State(1, 1_500_000, 901), State(2, 3_000_000, 999), State(3, 3_000_000, 903, watched: true)));
-        await vm.AppearAsync();
-
-        Assert.Equal([25.0, 0, 50, 40, 25, 0], vm.Entries.Select(r => r.Progress));
-        Assert.Equal([true, false, true, true, true, false], vm.Entries.Select(r => r.HasProgress));
-        var query = Assert.Single(server.Sent("GET", $"/profiles/{Profile}/watch-state")).Query;
-        Assert.Equal([Id(1), Id(2), Id(3), Id(6)], System.Text.RegularExpressions.Regex.Matches(query, "itemIds=([0-9a-f-]{36})").Select(m => m.Groups[1].Value));
+        var music = await Open("music", titles: 0);
+        await music.Vm.AppearAsync();
+        Assert.False(music.Vm.CanMarkWatched);
     }
 
     [Fact]
-    public async Task ANextPageOfEntriesReadsItsOwnTitlesStates()
+    public async Task ARowsBarIsItsSavedPlaceInItsOwnEditionOrAContainersWatchStep()
     {
-        var many = Enumerable.Range(1, 150).Select(n => Title(n, "movie", 0)).ToArray();
-        var (vm, server, _, _) = Open(Playlist(7, "Big", count: 150), many, features: [RabbitEars.Core.Server.ServerFeatures.WatchStateFilters]);
-        server.On("GET", $"/profiles/{Profile}/watch-state", sent =>
-            FakeServer.Answer(200, sent.Query.Contains(Id(120)) ? Page(State(120, 3_000_000, 1020)) : Page()));
-        await vm.AppearAsync();
-        await vm.LoadMoreAsync();
-        Assert.Equal((150, 50.0), (vm.Entries.Count, vm.Entries[119].Progress));
-        Assert.Equal([100, 50], server.Sent("GET", $"/profiles/{Profile}/watch-state").Select(s => System.Text.RegularExpressions.Regex.Matches(s.Query, "itemIds=").Count));
-    }
+        var rig = await Open(titles: 3, seed: (db, list, items) =>
+        {
+            // Movie 1 is a quarter through its own edition; movie 2's place is in another edition; the episode is watched and played again.
+            db.Execute("INSERT INTO watch_state (account_id, item_id, position_ms, watched, play_count, changed_at, edition_id) SELECT ?1, ?2, 1500000, 0, 0, 1, id FROM edition WHERE item_id = ?2", Admin, items[0]);
+            db.Execute("INSERT INTO watch_state (account_id, item_id, position_ms, watched, play_count, changed_at, edition_id) VALUES (?1, ?2, 3000000, 0, 0, 1, ?3)", Admin, items[1], Guid.CreateVersion7());
+            db.Execute("UPDATE item SET kind = 'episode' WHERE id = ?1", items[2]);
+            db.Execute("UPDATE playlist_entry SET edition_id = (SELECT id FROM edition WHERE item_id = playlist_entry.item_id) WHERE playlist_id = ?1", list);
+            db.Execute("INSERT INTO watch_state (account_id, item_id, position_ms, watched, play_count, changed_at, edition_id) SELECT ?1, ?2, 3000000, 1, 1, 1, id FROM edition WHERE item_id = ?2", Admin, items[2]);
+            var show = SeedTitle(db, "Lost", "show");
+            for (var n = 1; n <= 5; n++)
+            {
+                var episode = SeedTitle(db, $"Lost {n}", "episode", parent: show, number: n);
+                if (n <= 2) db.Execute("INSERT INTO watch_state (account_id, item_id, position_ms, watched, play_count, changed_at) VALUES (?1, ?2, 0, 1, 1, 1)", Admin, episode);
+            }
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, item_id, rank, added_at) VALUES (?1, ?2, ?3, 'a9', 1)", Guid.CreateVersion7(), list, show);
+        });
+        await rig.Vm.AppearAsync();
 
-    [Fact]
-    public async Task AServerWithoutWatchStateFiltersOrWhoseStatesDoNotReadKeepsTheWatchStepBar()
-    {
-        var entries = new[] { Title(1, "movie", 35), Title(2, "movie", 100) };
-        var (old, oldServer, _, _) = Open(Playlist(7, "Mix", count: 2), entries);
-        await old.AppearAsync();
-        Assert.Equal([35.0, 0], old.Entries.Select(r => r.Progress));
-        Assert.Empty(oldServer.Sent("GET", $"/profiles/{Profile}/watch-state"));
-
-        var (vm, server, _, _) = Open(Playlist(7, "Mix", count: 2), entries, features: [RabbitEars.Core.Server.ServerFeatures.WatchStateFilters]);
-        server.On("GET", $"/profiles/{Profile}/watch-state", _ => FakeServer.Refusal(500, "internal"));
-        await vm.AppearAsync();
-        Assert.Null(vm.Error);
-        Assert.Equal([35.0, 0], vm.Entries.Select(r => r.Progress));
-    }
-
-    [Fact]
-    public async Task AMusicPlaylistHandsItsSongsToThePlayerFromTheTopFromASongOrShuffled()
-    {
-        var entries = new[] { Entry(1, "x", "song"), Entry(2, "y", "song"), Entry(3, "z", "song") }.Select((e, i) =>
-            $$"""{"id":"{{Id(1001 + i)}}","kind":"song","itemId":"{{Id(1 + i)}}","itemCount":1,"song":{{Song(1 + i, "Song " + (1 + i))}}}""").ToArray();
-        var order = new[] { MusicRow(1, 1, "Song 1"), MusicRow(2, 2, "Song 2"), MusicRow(3, 3, "Song 3") };
-        var (vm, server, trail, _) = Open(Playlist(7, "Road", "music"), entries, order);
-        var played = new List<MusicPlaylistPlay>();
-        vm.MusicPlayRequested += played.Add;
-        await vm.AppearAsync();
-        Assert.Equal(("Play", null, true), (vm.PlayLabel, vm.PlaySpan, vm.CanPlay));
-        Assert.Null(vm.PlayItemId);
-        Assert.Empty(server.Sent("GET", $"{Base}/{{id}}/progress"));
-        Assert.Equal(("Song 1", "Ann · Hits"), (vm.Entries[0].Title, vm.Entries[0].Detail));
-
-        await vm.PlayCommand.ExecuteAsync(null);
-        await vm.PlayEntryCommand.ExecuteAsync(vm.Entries[2]);
-        await vm.ShuffleCommand.ExecuteAsync(null);
-        Assert.Equal([(0, false), (2, false), (0, true)], played.Select(p => (p.Start, p.Shuffled)));
-        Assert.All(played, p => Assert.Equal((P(7), "Road", 3), (p.PlaylistId, p.Name, p.Songs.Count)));
-        Assert.Empty(trail.Routes);
-    }
-
-    [Fact]
-    public async Task AMusicPlaylistFromItsScreenPlaysInTheSessionsMusicPlayer()
-    {
-        var entries = new[] { 1, 2 }.Select(n =>
-            $$"""{"id":"{{Id(1000 + n)}}","kind":"song","itemId":"{{Id(n)}}","itemCount":1,"song":{{Song(n, "Song " + n)}}}""").ToArray();
-        var (_, server, _, signedIn) = Open(Playlist(7, "Road", "music"), entries, [MusicRow(1, 1, "Song 1"), MusicRow(2, 2, "Song 2")]);
-        server.On("POST", "/playback/sessions", s =>
-            FakeServer.Answer(201, Music.MusicPlayerTests.Stream(Music.MusicPlayerTests.Session(s.Json.GetProperty("itemId").GetGuid()), 0)));
-        using var music = new RabbitEars.Core.Music.MusicPlayer(signedIn, new Music.FakeAudio(), _ => Task.FromResult(new CapabilitySnapshot()));
-        var vm = Assert.IsType<PlaylistViewModel>(Screens.Create(new PlaylistRoute(P(7)), signedIn));
-        await vm.AppearAsync();
-
-        await vm.PlayEntryCommand.ExecuteAsync(vm.Entries[1]);
-        await music.PauseAsync();
-
-        Assert.Equal(P(2), Assert.Single(server.Sent("POST", "/playback/sessions")).Json.GetProperty("itemId").GetGuid());
-        Assert.Equal("Playing from Road", music.PlayingFrom);
+        Assert.Equal([25.0, 0, 50, 40], rig.Vm.Entries.Select(r => r.Progress));
+        Assert.Equal([true, false, true, true], rig.Vm.Entries.Select(r => r.HasProgress));
     }
 
     [Fact]
     public async Task EachEntryAddsWhatItStandsForToItsKindOfPlaylist()
     {
-        var collection = "{\"id\":\"" + Id(1004) + "\",\"kind\":\"collection\",\"collectionId\":\"" + Id(4) + "\",\"itemCount\":2}";
-        var (vm, _, _, _) = Open(entries: [Entry(1, "Alien", extra: ",\"editionId\":\"" + Id(901) + "\""), Entry(2, "Lost", "episode"), collection]);
-        await vm.AppearAsync();
+        var rig = await Open(titles: 2, seed: (db, list, items) =>
+        {
+            db.Execute("UPDATE item SET kind = 'episode' WHERE id = ?1", items[1]);
+            db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Set')", P(4));
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, collection_id, rank, added_at) VALUES (?1, ?2, ?3, 'a9', 1)", Guid.CreateVersion7(), list, P(4));
+        });
+        await rig.Vm.AppearAsync();
         Assert.Equal(
-            [new(PlaylistKind.Movies, P(1)), new(PlaylistKind.Tv, P(2)), new AddTarget(PlaylistKind.Movies, CollectionId: P(4))],
-            vm.Entries.Select(e => e.Add));
+            [new(PlaylistKind.Movies, rig.Items[0]), new(PlaylistKind.Tv, rig.Items[1]), new AddTarget(PlaylistKind.Movies, CollectionId: P(4))],
+            rig.Vm.Entries.Select(e => e.Add));
     }
 
     [Fact]
     public async Task APlaylistAddsWhatItsEntriesStandForOnceOneIsATitle()
     {
-        var collection = "{\"id\":\"" + Id(1004) + "\",\"kind\":\"collection\",\"collectionId\":\"" + Id(4) + "\",\"itemCount\":2}";
-        var (vm, _, _, _) = Open(entries: [collection]);
-        await vm.AppearAsync();
-        Assert.Null(vm.Adds);
-        var (full, _, _, _) = Open(entries: [collection, Entry(2, "Brazil")]);
+        var onlyCollection = await Open(titles: 0, seed: (db, list, _) =>
+        {
+            db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Set')", P(4));
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, collection_id, rank, added_at) VALUES (?1, ?2, ?3, 'a0', 1)", Guid.CreateVersion7(), list, P(4));
+        });
+        await onlyCollection.Vm.AppearAsync();
+        Assert.Null(onlyCollection.Vm.Adds);
+
+        var full = await Open(titles: 1);
         var changed = new List<string?>();
-        full.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
-        await full.AppearAsync();
-        Assert.Equal(new AddTarget(PlaylistKind.Movies, PlaylistId: P(7)), full.Adds);
+        full.Vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        await full.Vm.AppearAsync();
+        Assert.Equal(new AddTarget(PlaylistKind.Movies, PlaylistId: full.List), full.Vm.Adds);
         Assert.Contains(nameof(PlaylistViewModel.Adds), changed);
     }
+
+    private static Action<Microsoft.Data.Sqlite.SqliteConnection, Guid, Guid[]> Songs(int count) => (db, list, _) =>
+    {
+        var album = SeedTitle(db, "Hits", "album", parent: SeedTitle(db, "Ann", "artist"));
+        for (var n = 1; n <= count; n++)
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, item_id, rank, added_at) VALUES (?1, ?2, ?3, ?4, 1)", Guid.CreateVersion7(), list, SeedTitle(db, $"Song {n}", "song", parent: album, number: n), $"a{n}");
+    };
+
+    [Fact]
+    public async Task AMusicPlaylistHandsItsSongsToThePlayerFromTheTopFromASongOrShuffled()
+    {
+        var rig = await Open("music", titles: 0, seed: Songs(3));
+        var played = new List<MusicPlaylistPlay>();
+        rig.Vm.MusicPlayRequested += played.Add;
+        await rig.Vm.AppearAsync();
+        Assert.Equal(("Play", null, true), (rig.Vm.PlayLabel, rig.Vm.PlaySpan, rig.Vm.CanPlay));
+        Assert.Null(rig.Vm.PlayItemId);
+        Assert.Equal(("Song 1", "Ann · Hits"), (rig.Vm.Entries[0].Title, rig.Vm.Entries[0].Detail));
+
+        await rig.Vm.PlayCommand.ExecuteAsync(null);
+        await rig.Vm.PlayEntryCommand.ExecuteAsync(rig.Vm.Entries[2]);
+        await rig.Vm.ShuffleCommand.ExecuteAsync(null);
+
+        Assert.Equal([(0, false), (2, false), (0, true)], played.Select(p => (p.Start, p.Shuffled)));
+        Assert.All(played, p => Assert.Equal((rig.List, "Weekend", 3), (p.PlaylistId, p.Name, p.Songs.Count)));
+        Assert.Empty(rig.Trail.Routes);
+        Assert.Empty(rig.Server.Sent("GET", $"/profiles/{Admin}/playlists/{rig.List}/progress"));
+    }
+
+    [Fact]
+    public async Task AMusicPlaylistFromItsScreenPlaysInTheSessionsMusicPlayer()
+    {
+        var rig = await Open("music", titles: 0, seed: Songs(2));
+        rig.Server.On("POST", "/playback/sessions", s =>
+            FakeServer.Answer(201, Music.MusicPlayerTests.Stream(Music.MusicPlayerTests.Session(s.Json.GetProperty("itemId").GetGuid()), 0)));
+        using var music = new RabbitEars.Core.Music.MusicPlayer(rig.SignedIn, new Music.FakeAudio(), _ => Task.FromResult(new CapabilitySnapshot()));
+        var vm = Assert.IsType<PlaylistViewModel>(Screens.Create(new PlaylistRoute(rig.List), rig.SignedIn));
+        await vm.AppearAsync();
+
+        await vm.PlayEntryCommand.ExecuteAsync(vm.Entries[1]);
+        await music.PauseAsync();
+
+        Assert.Equal(vm.Entries[1].Add!.ItemId, Assert.Single(rig.Server.Sent("POST", "/playback/sessions")).Json.GetProperty("itemId").GetGuid());
+        Assert.Equal("Playing from Weekend", music.PlayingFrom);
+    }
+
+    private static Task Until(Func<bool> condition) => RabbitEars.Core.Tests.Sync.SyncKit.Until(condition);
 }
