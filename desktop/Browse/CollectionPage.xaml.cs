@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Api.Models;
 using RabbitEars.Core;
@@ -37,6 +39,17 @@ public sealed partial class CollectionPage : ScreenPage
     }
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
+
+    private void PlayRow(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is CollectionRow row) ViewModel.PlayRowCommand.Execute(row);
+    }
+
+    // A click plays, so the menu leads with Go to details.
+    private void RowMenu(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is CollectionRow row) AddMenu.Open(this, (FrameworkElement)sender, row.Card, e, row.Card.Route);
+    }
 
     private async void AddToPlaylist(object sender, RoutedEventArgs e)
     {
