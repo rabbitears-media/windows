@@ -291,6 +291,7 @@
                                     x:Name="PlayButton"
                                     Click="OnPlay"
                                     Content="{x:Bind ui:TogetherLook.PlayLabel(Together.InSync, ViewModel.PlayLabel), Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.PlaysNow, Mode=OneWay}"
                                     Style="{StaticResource PrimaryButton}"
                                     Visibility="{x:Bind ui:Show.If(ViewModel.CanPlay), Mode=OneWay}" />
                                 <Button

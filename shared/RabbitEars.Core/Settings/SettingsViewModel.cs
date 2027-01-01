@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Settings;
 
@@ -16,9 +17,10 @@ public sealed record HomeRowChoice(HomeRowSetting_kind Kind, string Label, bool 
 public sealed record AboutRow(string Label, string Value);
 
 /// <summary>
-/// Settings for the profile browsing: its preferences, each saved as it changes and put back when
-/// the server refuses it; what this device remembers; the adult's account; and About. Reads again
-/// whenever the session's Me changes, as after a change made on another device.
+/// Settings for the profile browsing: its preferences, each made in the replica as it changes and
+/// queued for the server, offline too; what this device remembers; the adult's account; and About.
+/// Reads again whenever the session's Me changes, and Me again whenever the replica's household
+/// does, as after a change made on another device.
 /// </summary>
 public sealed partial class SettingsViewModel : ScreenViewModel
 {
@@ -47,6 +49,8 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     private readonly SignedIn signedIn;
     private bool applying;
     private bool unknownRows;
+    private bool read;
+    private int saves;
     private Task saving = Task.CompletedTask;
 
     public SettingsViewModel(AppSession session)
@@ -60,7 +64,7 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         Apply();
         signedIn.MeChanged += Apply;
         // A request or an offer received or answered elsewhere changes what Friends and Household count.
-        if (session.Client.Name == ClientName.Windows) FollowLive(signedIn.Live, EventKind.Household, _ => true);
+        if (session.Client.Name == ClientName.Windows) FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Household);
     }
 
     internal static List<AboutRow> AboutRows(AppSession session, ServerEndpoint endpoint) =>
@@ -262,18 +266,30 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     public void MoveHomeRowDown(HomeRowChoice row) => Move(row, 1);
 
     /// <summary>
-    /// Default and the library's track languages, and what waits on Friends and Household; a server
-    /// that does not answer leaves Default and the profile's own, and the counts as they were.
+    /// What waits on Friends and Household, counted in the replica, and Default and the library's
+    /// track languages; a server that does not answer leaves Default and the profile's own. Me is
+    /// read again once the replica's household has changed since it was first read.
     /// </summary>
     protected override async Task LoadAsync(CancellationToken cancel)
     {
+        if (read) _ = session.RereadAsync();
+        read = true;
         var desktop = session.Client.Name == ClientName.Windows;
-        var requests = desktop && OffersFriends
-            ? CountAsync(async () => (await signedIn.Api.FriendRequests.GetAsync(cancellationToken: cancel))?.Incoming?.Count(r => r.Id is not null && !string.IsNullOrEmpty(r.FromName)))
-            : Task.FromResult<int?>(0);
-        var offers = desktop && OffersHousehold && signedIn.Profile.Present != true
-            ? CountAsync(async () => (await signedIn.Api.Household.Offers.GetAsync(cancellationToken: cancel))?.Incoming?.Count(o => o.Id is not null && !string.IsNullOrEmpty(o.ProfileName)))
-            : Task.FromResult<int?>(0);
+        var (me, now) = (signedIn.ProfileId, signedIn.Time.GetUtcNow());
+        var countFriends = desktop && OffersFriends;
+        var countOffers = desktop && OffersHousehold && signedIn.Profile.Present != true;
+        var (requests, offers) = await signedIn.Sync.Replica.ReadAsync(db =>
+            (countFriends ? FriendRows.Received(db, me, now).Count : 0, countOffers ? FriendRows.OffersReceived(db, me, now).Count : 0));
+        if (countFriends)
+        {
+            FriendsBadge = requests > 0 ? $"{requests}" : null;
+            FriendsLabel = requests > 0 ? $"Friends, {requests} waiting" : "Friends";
+        }
+        if (countOffers)
+        {
+            HouseholdBadge = offers > 0 ? $"{offers}" : null;
+            HouseholdLabel = offers > 0 ? $"Household, {offers} waiting" : "Household";
+        }
         TrackLanguages? languages = null;
         try
         {
@@ -284,29 +300,6 @@ public sealed partial class SettingsViewModel : ScreenViewModel
             // The pickers still offer Default and what the profile has.
         }
         FillLanguages(languages);
-        if (await requests is { } waiting)
-        {
-            FriendsBadge = waiting > 0 ? $"{waiting}" : null;
-            FriendsLabel = waiting > 0 ? $"Friends, {waiting} waiting" : "Friends";
-        }
-        if (await offers is { } offered)
-        {
-            HouseholdBadge = offered > 0 ? $"{offered}" : null;
-            HouseholdLabel = offered > 0 ? $"Household, {offered} waiting" : "Household";
-        }
-    }
-
-    /// <summary>The count read, or null when the server did not answer with one.</summary>
-    private static async Task<int?> CountAsync(Func<Task<int?>> read)
-    {
-        try
-        {
-            return await read() ?? 0;
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            return null;
-        }
     }
 
     public override void Dispose()
@@ -345,26 +338,18 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         if (!applying) session.Memory = session.Memory with { SkipPin = value };
     }
 
-    /// <summary>Shows the profile as Me now has it.</summary>
+    /// <summary>Shows the profile as Me now has it; the preferences wait while one of them is being saved.</summary>
     private void Apply()
     {
         var profile = signedIn.Profile;
+        var settled = Volatile.Read(ref saves) == 0;
         applying = true;
         try
         {
             ProfileName = profile.Name ?? "";
             AvatarUrl = profile.AvatarUrl;
             IsAdult = profile.Kind == AccountKind.Adult;
-            Autoplay = profile.Autoplay ?? true;
-            HideKidsContent = profile.HideKidsContent == true;
-            SkipForwardSeconds = profile.SkipForwardSeconds ?? 10;
-            SkipBackSeconds = profile.SkipBackSeconds ?? 10;
             ShowsSegments = signedIn.Me.SkipSegments == true;
-            IntroSkip = profile.IntroSkip ?? SkipMode.Button;
-            CreditsSkip = profile.CreditsSkip ?? SkipMode.Button;
-            AudioLanguage = profile.AudioLanguage ?? "";
-            SubtitleLanguage = profile.SubtitleLanguage ?? "";
-            Color = SessionText.Color(profile).ToUpperInvariant();
             OffersGravatar = IsAdult && signedIn.Me.Gravatar == true;
             var desktop = session.Client.Name == ClientName.Windows;
             OffersPin = desktop && IsAdult && profile.Present != true;
@@ -374,19 +359,33 @@ public sealed partial class SettingsViewModel : ScreenViewModel
             AdminUrl = desktop && IsAdult && profile.IsAdmin == true ? new Uri(signedIn.Server.Endpoint.MediaBase, "/admin/") : null;
             OffersFriends = desktop && IsAdult;
             OffersHousehold = IsAdult && signedIn.Me.Household is not null;
-            UseGravatar = profile.UseGravatar ?? true;
             var memory = session.Memory;
             RememberProfile = memory.Remember;
             SkipPin = memory.SkipPin;
             var rows = profile.HomeRows ?? [.. DefaultRows.Select(k => new HomeRowSetting { Kind = k, Enabled = true })];
             unknownRows = rows.Any(r => r.Kind is null);
-            HomeRows.Patch([.. rows.Where(r => r.Kind is not null).Select(r => new HomeRowChoice(r.Kind!.Value, RowLabel(r.Kind.Value), r.Enabled != false))], r => r.Kind);
+            if (settled) ApplyPreferences(profile, rows);
             FillLanguages(null);
         }
         finally
         {
             applying = false;
         }
+    }
+
+    private void ApplyPreferences(Account profile, List<HomeRowSetting> rows)
+    {
+        Autoplay = profile.Autoplay ?? true;
+        HideKidsContent = profile.HideKidsContent == true;
+        SkipForwardSeconds = profile.SkipForwardSeconds ?? 10;
+        SkipBackSeconds = profile.SkipBackSeconds ?? 10;
+        IntroSkip = profile.IntroSkip ?? SkipMode.Button;
+        CreditsSkip = profile.CreditsSkip ?? SkipMode.Button;
+        AudioLanguage = profile.AudioLanguage ?? "";
+        SubtitleLanguage = profile.SubtitleLanguage ?? "";
+        Color = SessionText.Color(profile).ToUpperInvariant();
+        UseGravatar = profile.UseGravatar ?? true;
+        HomeRows.Patch([.. rows.Where(r => r.Kind is not null).Select(r => new HomeRowChoice(r.Kind!.Value, RowLabel(r.Kind.Value), r.Enabled != false))], r => r.Kind);
     }
 
     private TrackLanguages? languages;
@@ -422,10 +421,11 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         Save(new ProfilePreferences { HomeRows = [.. rows.Select(r => new HomeRowSetting { Kind = r.Kind, Enabled = r.Enabled })] });
     }
 
-    /// <summary>Saves in the order changed; the profile the server answers with replaces Me's, which every screen takes.</summary>
+    /// <summary>Queues in the order changed, each made in the replica at once; Me is then read again with it laid over.</summary>
     private void Save(ProfilePreferences preferences)
     {
         if (applying) return;
+        Interlocked.Increment(ref saves);
         saving = SaveAfterAsync(saving, preferences);
     }
 
@@ -435,14 +435,14 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         SaveError = null;
         try
         {
-            var saved = await signedIn.Api.Profiles[signedIn.ProfileId].Preferences.PutAsync(preferences);
-            if (saved?.Id == signedIn.ProfileId) session.UpdateProfile(saved);
+            await signedIn.Sync.Queue.SetPreferencesAsync(signedIn.ProfileId, preferences, signedIn.ProfileId);
         }
         catch (Exception e)
         {
             SaveError = Describe(e);
-            Apply();
         }
+        // Once the last one is in, Me shows them all, or puts back one that could not be made.
+        if (Interlocked.Decrement(ref saves) == 0) await session.RereadAsync();
     }
 
     private static string RowLabel(HomeRowSetting_kind kind) => kind switch

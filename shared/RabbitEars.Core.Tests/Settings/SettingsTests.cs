@@ -1,9 +1,12 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
+using RabbitEars.Core.Sync;
 using RabbitEars.Core.Tests.Session;
+using RabbitEars.Core.Tests.Sync;
 
 namespace RabbitEars.Core.Tests.Settings;
 
@@ -13,31 +16,94 @@ public class SettingsTests
 
     /// <summary>Settings for the adult browsing, over the set's server answering Me as changed.</summary>
     internal static async Task<(AppSession Session, FakeServer Server, SettingsViewModel Settings)> Settings(
-        string set = "current", Action<JsonObject>? me = null, bool kid = false, ClientInfo? client = null, string? profile = null, TimeProvider? time = null)
+        string set = "current", Action<JsonObject>? me = null, bool kid = false, ClientInfo? client = null, string? profile = null, TimeProvider? time = null,
+        Network? network = null)
     {
         var server = Kit.Server(set).Json("GET", "/me", Kit.Me(set, me));
-        var session = Kit.Session(new Network().Serve(Kit.Https, server), Kit.SignedInStore(), client, time);
+        var session = Kit.Session((network ?? new Network()).Serve(Kit.Https, server), Kit.SignedInStore(), client, time);
         await session.LaunchAsync(Kit.Cancel);
         await session.Who!.ChooseCommand.ExecuteAsync(session.Who.Profiles.First(p => p.Name == (profile ?? (kid ? "Kit" : "admin@example.test"))));
+        await session.SignedIn!.Sync.Started;
         var settings = new SettingsViewModel(session);
         await settings.AppearAsync();
         return (session, server, settings);
     }
 
+    /// <summary>The actions the queue has sent, waiting out the pause before a flush (by moving a manual clock on).</summary>
+    internal static async Task<List<JsonElement>> SentActions(FakeServer server, int count, ManualTime? time = null)
+    {
+        List<JsonElement> Sent() => [.. server.Sent("POST", "/sync/actions").SelectMany(s => s.Json.GetProperty("actions").EnumerateArray())];
+        await Kit.Until(() =>
+        {
+            time?.Advance(TimeSpan.FromSeconds(2));
+            return Sent().Count >= count;
+        });
+        return Sent();
+    }
+
     [Theory]
     [MemberData(nameof(Sets))]
-    public async Task AChangeIsSavedAloneAndTheServersAnswerTakesItsPlaceInMe(string set)
+    public async Task AChangeIsMadeInTheReplicaAtOnceQueuedAloneAndShownInMe(string set)
     {
         var (session, server, settings) = await Settings(set);
         Assert.True(settings.Autoplay);
-        var changed = 0;
-        session.SignedIn!.MeChanged += () => changed++;
         settings.Autoplay = false;
 
-        await Kit.Until(() => changed == 1);
-        var body = Assert.Single(server.Sent("PUT", "/profiles/{id}/preferences")).Json;
-        Assert.Equal("""{"autoplay":false}""", body.GetRawText());
-        Assert.Equal(Kit.ActiveId(set), session.SignedIn.Profile.Id);
+        await Kit.Until(() => session.SignedIn!.Profile.Autoplay == false);
+        Assert.Equal(1L, await session.SignedIn!.Sync.Replica.ReadAsync(db => db.Long("SELECT no_autoplay FROM account WHERE id = ?1", Kit.ActiveId(set))));
+        var action = Assert.Single(await SentActions(server, 1));
+        Assert.Equal(("setProfilePreferences", "PUT", $"/profiles/{Kit.ActiveId(set)}/preferences"),
+            (action.GetProperty("operationId").GetString(), action.GetProperty("method").GetString(), action.GetProperty("path").GetString()));
+        Assert.Equal("""{"autoplay":false}""", action.GetProperty("body").GetRawText());
+        Assert.Equal([("account", Kit.ActiveId(set).ToString())], action.GetProperty("touched").EnumerateArray().Select(t => (t.GetProperty("table").GetString()!, t.GetProperty("key")[0].GetString()!)));
+        Assert.Empty(server.Sent("PUT", "/profiles/{id}/preferences"));
+        Assert.False(settings.Autoplay);
+    }
+
+    [Fact]
+    public async Task AChangeIsMadeWithTheServerUnreachableAndStaysQueued()
+    {
+        var network = new Network();
+        var (session, _, settings) = await Settings(network: network);
+        network.Drop(Kit.Https);
+
+        settings.SkipForwardSeconds = 30;
+        settings.AudioLanguage = "fre";
+
+        await Kit.Until(() => session.SignedIn!.Profile is { SkipForwardSeconds: 30, AudioLanguage: "fre" });
+        Assert.Equal((30, "fre"), (settings.SkipForwardSeconds, settings.AudioLanguage));
+        Assert.Null(settings.SaveError);
+        var queued = SyncKit.Queued(session.SignedIn!.Sync.Replica.Folder);
+        Assert.Equal(["""{"skipForwardSeconds":30}""", """{"audioLanguage":"fre"}"""], queued.Select(q => q.Body));
+    }
+
+    [Fact]
+    public async Task AChangeTheServerRefusesIsSaidAsProfileSettings()
+    {
+        var (session, server, settings) = await Settings();
+        server.On("POST", "/sync/actions", sent => FakeServer.Answer(200, $$"""{"results":[{"id":"{{sent.Json.GetProperty("actions")[0].GetProperty("id").GetString()}}","result":"rejected","code":"forbidden"}]}"""));
+        var said = new List<string>();
+        session.SignedIn!.Sync.Said += said.Add;
+
+        settings.SkipForwardSeconds = 30;
+
+        await Kit.Until(() => said.Count == 1);
+        Assert.Equal("Couldn’t save profile settings.", said[0]);
+    }
+
+    [Fact]
+    public async Task ASettingChangedOnAnotherDeviceShowsOnceTheReplicaHearsOfIt()
+    {
+        var (session, server, settings) = await Settings();
+        var replica = session.SignedIn!.Sync.Replica;
+        var reads = server.Sent("GET", "/me").Count;
+
+        // A commit that names no row of the household's tables is not heard by Settings; the next that names one is.
+        await FriendRowsTests.Commit(replica, db => db.Execute("UPDATE account SET no_autoplay = 1, skip_back_seconds = 60 WHERE id = ?1", SyncKit.Admin), ("watch_state", [SyncKit.Admin, SyncKit.Watched]));
+        await FriendRowsTests.Commit(replica, _ => { }, ("account", [SyncKit.Admin]));
+
+        await Kit.Until(() => settings is { Autoplay: false, SkipBackSeconds: 60 });
+        Assert.Equal(reads + 1, server.Sent("GET", "/me").Count);
     }
 
     [Fact]
@@ -53,18 +119,6 @@ public class SettingsTests
         var (_, _, kid) = await Settings(kid: true);
         Assert.Null(kid.AvatarUrl);
         Assert.Equal("K", kid.Initial);
-    }
-
-    [Fact]
-    public async Task AChangeTheServerRefusesIsSaidAndPutBack()
-    {
-        var (_, server, settings) = await Settings();
-        server.On("PUT", "/profiles/{id}/preferences", _ => FakeServer.Refusal(403, "forbidden", "Not yours to change."));
-        settings.SkipForwardSeconds = 30;
-
-        await Kit.Until(() => settings.SaveError is not null);
-        Assert.Equal("Not yours to change.", settings.SaveError);
-        Assert.Equal(10, settings.SkipForwardSeconds);
     }
 
     [Fact]
@@ -99,24 +153,34 @@ public class SettingsTests
     }
 
     [Fact]
-    public async Task HomeRowsMoveAndSwitchAndARowThisBuildDoesNotKnowRefusesTheSave()
+    public async Task HomeRowsMoveAndSwitchEachQueuedWholeAndARowThisBuildDoesNotKnowIsLeftOutOfThem()
     {
-        var (_, server, settings) = await Settings();
-        Echo(server);
+        var (session, server, settings) = await Settings();
         Assert.Equal(["Next up", "On now", "Occasions", "Recently added", "New from your channels"], settings.HomeRows.Select(r => r.Label));
         settings.MoveHomeRowDownCommand.Execute(settings.HomeRows[0]);
         settings.ToggleHomeRowCommand.Execute(settings.HomeRows[4]);
 
-        await Kit.Until(() => server.Sent("PUT", "/profiles/{id}/preferences").Count == 2);
+        var actions = await SentActions(server, 2);
         Assert.Equal(
             """{"homeRows":[{"enabled":true,"kind":"on_now"},{"enabled":true,"kind":"next_up"},{"enabled":true,"kind":"occasion"},{"enabled":true,"kind":"recently_added"},{"enabled":false,"kind":"new_videos"}]}""",
-            server.Sent("PUT", "/profiles/{id}/preferences")[1].Json.GetRawText());
+            actions[1].GetProperty("body").GetRawText());
+        Assert.Equal(["account", "home_row", "home_row", "home_row", "home_row", "home_row"], actions[1].GetProperty("touched").EnumerateArray().Select(t => t.GetProperty("table").GetString()));
+        Assert.Equal(["On now", "Next up", "Occasions", "Recently added", "New from your channels"], settings.HomeRows.Select(r => r.Label));
+        Assert.Equal(("on_now", 0L, 1L), await session.SignedIn!.Sync.Replica.ReadAsync(db => db.Rows("SELECT kind, position, enabled FROM home_row WHERE account_id = ?1 ORDER BY position",
+            r => (r.GetString(0), r.GetInt64(1), r.GetInt64(2)), SyncKit.Admin).First()));
+    }
 
-        var (_, later, refused) = await Settings(me: me => me["profiles"]![0]!["homeRows"]!.AsArray().Add(new JsonObject { ["kind"] = "someday", ["enabled"] = true }));
-        Assert.Equal(5, refused.HomeRows.Count);
-        refused.ToggleHomeRowCommand.Execute(refused.HomeRows[0]);
-        Assert.Equal(SettingsViewModel.UnknownHomeRows, refused.SaveError);
-        Assert.Empty(later.Sent("PUT", "/profiles/{id}/preferences"));
+    [Fact]
+    public async Task ARowThisBuildDoesNotKnowRefusesTheSaveWhileTheReplicaLacksTheProfile()
+    {
+        var (session, server, settings) = await Settings(me: me => me["profiles"]![0]!["homeRows"]!.AsArray().Add(new JsonObject { ["kind"] = "someday", ["enabled"] = true }));
+        await FriendRowsTests.Commit(session.SignedIn!.Sync.Replica, db => db.Execute("DELETE FROM account WHERE id = ?1", SyncKit.Admin));
+        await session.RereadAsync();
+
+        Assert.Equal(5, settings.HomeRows.Count);
+        settings.ToggleHomeRowCommand.Execute(settings.HomeRows[0]);
+        Assert.Equal(SettingsViewModel.UnknownHomeRows, settings.SaveError);
+        Assert.Empty(server.Sent("POST", "/sync/actions"));
     }
 
     [Fact]
@@ -130,8 +194,7 @@ public class SettingsTests
         Assert.Equal(["", "eng", "fre"], settings.AudioLanguages.Select(c => c.Value));
         Assert.Equal(["Default", "Portuguese (Brazil)"], settings.SubtitleLanguages.Select(c => c.Label));
         settings.AudioLanguage = "fre";
-        await Kit.Until(() => server.Sent("PUT", "/profiles/{id}/preferences").Count == 1);
-        Assert.Equal("""{"audioLanguage":"fre"}""", server.Sent("PUT", "/profiles/{id}/preferences")[0].Json.GetRawText());
+        Assert.Equal("""{"audioLanguage":"fre"}""", (await SentActions(server, 1))[0].GetProperty("body").GetRawText());
     }
 
     [Fact]
@@ -240,51 +303,63 @@ public class SettingsTests
     }
 
     [Fact]
-    public async Task FriendsAndHouseholdCountWhatWaitsOnTheAdultAgainOnAHouseholdEvent()
+    public async Task FriendsAndHouseholdCountWhatWaitsOnTheAdultFromTheReplicaAndAgainOnAHouseholdChange()
     {
         var (session, server, settings) = await Settings();
         Assert.Equal((null, "Friends", null, "Household"), (settings.FriendsBadge, settings.FriendsLabel, settings.HouseholdBadge, settings.HouseholdLabel));
+        var replica = session.SignedIn!.Sync.Replica;
+        var (first, second, third, offer) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
 
-        server.Json("GET", "/friend-requests", """
-            {"incoming":[{"id":"01a2cbfa-4444-7000-8000-000000000001","fromName":"Sam","createdAt":"2026-12-30T12:00:00Z","expiresAt":"2027-01-29T12:00:00Z"},
-                         {"id":"01a2cbfa-4444-7000-8000-000000000002","fromName":"Bo","createdAt":"2026-12-30T12:00:00Z","expiresAt":"2027-01-29T12:00:00Z"},
-                         {"id":"01a2cbfa-4444-7000-8000-000000000003","createdAt":"2026-12-30T12:00:00Z","expiresAt":"2027-01-29T12:00:00Z"}],
-             "outgoing":[{"id":"01a2cbfa-4444-7000-8000-000000000004","email":"robin@example.test","createdAt":"2026-12-01T12:00:00Z","expiresAt":"2026-12-31T12:00:00Z"}]}
-            """);
-        server.Json("GET", "/household/offers", """
-            {"incoming":[{"id":"01a2cbfa-1111-7000-8000-000000000001","profileId":"01a2cbfa-2222-7000-8000-000000000001","profileName":"Ada","profileKind":"kid",
-              "fromName":"Sam","createdAt":"2026-12-30T12:00:00Z","expiresAt":"2027-01-29T12:00:00Z"}],"outgoing":[]}
-            """);
-        session.SignedIn!.Live.Dispatch(new Event { Kind = EventKind.Household });
+        await FriendRowsTests.Commit(replica, db =>
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            FriendRowsTests.Person(db, FriendRowsTests.Ada, "Ada");
+            FriendRowsTests.Person(db, FriendRowsTests.Fay, "Fay", kind: "kid");
+            foreach (var id in new[] { first, second })
+                db.Execute("INSERT INTO friend_request_in (id, from_id, to_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)", id, FriendRowsTests.Ada, SyncKit.Admin, now, now + 86_400_000);
+            db.Execute("INSERT INTO friend_request_in (id, from_id, to_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)", third, FriendRowsTests.Ada, SyncKit.Admin, now, now - 1);
+            db.Execute("INSERT INTO profile_offer_in (id, profile_id, from_id, to_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)", offer, FriendRowsTests.Fay, FriendRowsTests.Ada, SyncKit.Admin, now, now + 86_400_000);
+        }, ("friend_request_in", [first]), ("profile_offer_in", [offer]));
 
         await Kit.Until(() => settings.FriendsBadge is not null && settings.HouseholdBadge is not null);
         Assert.Equal(("2", "Friends, 2 waiting", "1", "Household, 1 waiting"), (settings.FriendsBadge, settings.FriendsLabel, settings.HouseholdBadge, settings.HouseholdLabel));
+        Assert.Empty(server.Sent("GET", "/friend-requests"));
+        Assert.Empty(server.Sent("GET", "/household/offers"));
 
-        server.On("GET", "/friend-requests", _ => FakeServer.Refusal(500, "internal", "Down."));
-        server.Json("GET", "/household/offers", """{"incoming":[],"outgoing":[]}""");
-        await settings.ReloadAsync();
-        Assert.Equal(("2", null, "Household"), (settings.FriendsBadge, settings.HouseholdBadge, settings.HouseholdLabel));
-        Assert.Null(settings.Error);
+        await FriendRowsTests.Commit(replica, db => db.Execute("DELETE FROM friend_request_in WHERE id = ?1", first), ("friend_request_in", [first]));
+        await Kit.Until(() => settings.FriendsBadge == "1");
     }
 
     [Fact]
     public async Task OnlyWhatTheAdultAnswersIsCountedAndNothingOnTheXbox()
     {
-        var (_, visitorServer, visitor) = await Settings(profile: "Robin", me: me => me["profiles"]!.AsArray().Add(new JsonObject
+        var request = Guid.CreateVersion7();
+        var robin = Guid.Parse("01a2cbfa-3333-7000-8000-000000000001");
+        var (visitorSession, _, visitor) = await Settings(profile: "Robin", time: new ManualTime(), me: me =>
         {
-            ["id"] = "01a2cbfa-3333-7000-8000-000000000001",
-            ["name"] = "Robin",
-            ["kind"] = "adult",
-            ["present"] = true,
-        }));
-        Assert.Single(visitorServer.Sent("GET", "/friend-requests"));
-        Assert.Empty(visitorServer.Sent("GET", "/household/offers"));
+            me["profiles"]!.AsArray().Add(new JsonObject { ["id"] = robin.ToString(), ["name"] = "Robin", ["kind"] = "adult", ["present"] = true });
+            me["activeProfileId"] = robin.ToString();
+        });
+        await FriendRowsTests.Commit(visitorSession.SignedIn!.Sync.Replica, db =>
+        {
+            FriendRowsTests.Person(db, FriendRowsTests.Ada, "Ada", seen: false);
+            db.Execute("INSERT INTO account_visible (profile_id, account_id) VALUES (?1, ?2)", robin, FriendRowsTests.Ada);
+            db.Execute("INSERT INTO friend_request_in (id, from_id, to_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)", request, FriendRowsTests.Ada, robin, FriendRowsTests.Ms(0), FriendRowsTests.Ms(30));
+            db.Execute("INSERT INTO profile_offer_in (id, profile_id, from_id, to_id, created_at, expires_at) VALUES (?1, ?2, ?2, ?3, ?4, ?5)", request, FriendRowsTests.Ada, robin, FriendRowsTests.Ms(0), FriendRowsTests.Ms(30));
+        }, ("friend_request_in", [request]));
+        await visitor.ReloadAsync();
+        Assert.Equal("1", visitor.FriendsBadge);
+        Assert.Null(visitor.HouseholdBadge);
 
         foreach (var (kid, client) in new[] { (true, Kit.Windows), (false, Kit.Xbox) })
         {
-            var (_, server, settings) = await Settings(kid: kid, client: client);
-            Assert.Empty(server.Sent("GET", "/friend-requests"));
-            Assert.Empty(server.Sent("GET", "/household/offers"));
+            var (session, _, settings) = await Settings(kid: kid, client: client);
+            await FriendRowsTests.Commit(session.SignedIn!.Sync.Replica, db =>
+            {
+                FriendRowsTests.Person(db, FriendRowsTests.Ada, "Ada");
+                FriendRowsTests.Request(db, Guid.CreateVersion7(), FriendRowsTests.Ada, 0, 30);
+            }, ("friend_request_in", [request]));
+            await settings.ReloadAsync();
             Assert.Null(settings.FriendsBadge);
         }
     }
@@ -299,20 +374,6 @@ public class SettingsTests
         Assert.Null(session.Store.Get("sort"));
         values.Set("sort", null);
         Assert.Null(values.Get("sort"));
-    }
-
-    /// <summary>Answers each save with the adult's profile as it now stands, as the server does.</summary>
-    internal static void Echo(FakeServer server)
-    {
-        var profile = JsonNode.Parse(Kit.Me())!["profiles"]![0]!.AsObject();
-        server.On("PUT", "/profiles/{id}/preferences", sent =>
-        {
-            lock (profile)
-            {
-                foreach (var (key, value) in JsonNode.Parse(sent.Body!)!.AsObject()) profile[key] = value?.DeepClone();
-                return FakeServer.Answer(200, profile.ToJsonString());
-            }
-        });
     }
 
     [Theory]

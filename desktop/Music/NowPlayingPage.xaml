@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Now playing: the song and its controls beside Up next, whose songs drag to reorder. -->
+<!-- Now playing: the song and its controls beside Up next, whose songs drag to reorder; a tuned station has only Stop and a read-only Up next. -->
 <ui:ScreenPage
     x:Class="RabbitEars.Desktop.NowPlayingPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -31,7 +31,7 @@
                 MaxWidth="440"
                 VerticalAlignment="Center"
                 Spacing="10"
-                Visibility="{x:Bind ViewModel.Player.HasSong, Mode=OneWay}">
+                Visibility="{x:Bind ViewModel.Player.Showing, Mode=OneWay}">
                 <!-- The art, turning over to the stream's file details on a click or the info button. -->
                 <Grid
                     Width="320"
@@ -138,8 +138,14 @@
                         Command="{x:Bind ViewModel.OpenAlbumCommand}"
                         Content="{x:Bind ViewModel.Player.Album, Mode=OneWay}" />
                 </StackPanel>
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    Text="{x:Bind ViewModel.Player.PlayingFrom, Mode=OneWay}"
+                    TextAlignment="Center"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.Player.Tuned), Mode=OneWay}" />
 
-                <Grid ColumnSpacing="12">
+                <Grid ColumnSpacing="12" Visibility="{x:Bind ui:Show.Unless(ViewModel.Player.Tuned), Mode=OneWay}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -169,7 +175,26 @@
                 <StackPanel
                     HorizontalAlignment="Center"
                     Orientation="Horizontal"
-                    Spacing="16">
+                    Spacing="16"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.Player.Tuned), Mode=OneWay}">
+                    <Button
+                        AutomationProperties.Name="Stop"
+                        Command="{x:Bind ViewModel.Player.LeaveStationCommand}"
+                        Style="{StaticResource TransportButton}"
+                        ToolTipService.ToolTip="Stop">
+                        <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE71A;" />
+                    </Button>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="Play joins the station where it is." />
+                </StackPanel>
+
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="16"
+                    Visibility="{x:Bind ui:Show.Unless(ViewModel.Player.Tuned), Mode=OneWay}">
                     <Button
                         AutomationProperties.Name="Shuffle"
                         Command="{x:Bind ViewModel.Player.ToggleShuffleCommand}"
@@ -224,12 +249,12 @@
                 VerticalAlignment="Center"
                 Foreground="{StaticResource SubtleTextBrush}"
                 Text="Nothing is playing"
-                Visibility="{x:Bind ui:Show.Unless(ViewModel.Player.HasSong), Mode=OneWay}" />
+                Visibility="{x:Bind ui:Show.Unless(ViewModel.Player.Showing), Mode=OneWay}" />
 
             <Grid
                 Grid.Column="1"
                 RowSpacing="4"
-                Visibility="{x:Bind ViewModel.Player.HasSong, Mode=OneWay}">
+                Visibility="{x:Bind ViewModel.Player.Showing, Mode=OneWay}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -243,7 +268,7 @@
                         VerticalAlignment="Center"
                         Command="{x:Bind ViewModel.Player.ClearUpNextCommand}"
                         Content="Clear"
-                        Visibility="{x:Bind ui:Show.Any(ViewModel.Player.UpNext.Count), Mode=OneWay}" />
+                        Visibility="{x:Bind local:ListLook.Clearable(ViewModel.Player.UpNext.Count, ViewModel.Player.Tuned), Mode=OneWay}" />
                 </Grid>
                 <TextBlock
                     Grid.Row="1"
@@ -258,6 +283,7 @@
                     TextWrapping="Wrap"
                     Visibility="{x:Bind ui:Show.Text(ViewModel.Player.UpNextHint), Mode=OneWay}" />
                 <ListView
+                    x:Name="QueueList"
                     Grid.Row="3"
                     Margin="0,8,0,0"
                     AllowDrop="True"
@@ -305,7 +331,8 @@
                                     Background="Transparent"
                                     BorderThickness="0"
                                     Click="Remove"
-                                    ToolTipService.ToolTip="Remove from Up next">
+                                    ToolTipService.ToolTip="Remove from Up next"
+                                    Visibility="{x:Bind ui:Show.If(Removable)}">
                                     <FontIcon
                                         FontFamily="{StaticResource IconFont}"
                                         FontSize="12"

@@ -197,23 +197,14 @@ internal static class StationRows
         return programs;
     }
 
-    // shortcut: a station's song and video hold what a program shows (title, artist, art), not a full
-    // listing's fields; the music and YouTube domains' row readers replace these when they land.
-    private static Dictionary<Guid, MusicSong> Songs(SqliteConnection db, Guid profile, IEnumerable<Guid> ids) =>
-        ids.Any() ? db.Rows($"""
-            SELECT s.id, s.parsed_title, al.parsed_title AS album_title, COALESCE(pa.parsed_title, ar.parsed_title) AS artist_name,
-                {ReplicaRows.Art("poster_url", "s.id")} AS poster_url
-            FROM item s JOIN item al ON al.id = s.parent_id JOIN item ar ON ar.id = al.parent_id LEFT JOIN item pa ON pa.id = s.artist_id
-            WHERE s.kind = 'song' AND {ReplicaRows.InIds("s.id", "?2")}
-            """, r => new MusicSong
-        {
-            Id = ReplicaRows.Id(r, "id"),
-            Title = r.GetString(1),
-            AlbumTitle = ReplicaRows.Text(r, "album_title"),
-            ArtistName = ReplicaRows.Text(r, "artist_name"),
-            PosterUrl = ReplicaRows.Text(r, "poster_url"),
-        }, profile, ReplicaRows.Json(ids)).ToDictionary(s => s.Id!.Value) : [];
+    private static Dictionary<Guid, MusicSong> Songs(SqliteConnection db, Guid profile, IEnumerable<Guid> ids)
+    {
+        var only = ids.Distinct().ToList();
+        return only.Count == 0 ? [] : MusicRows.Songs(db, profile, new MusicFilter { Only = only, Limit = only.Count }).Rows.ToDictionary(s => s.Id!.Value);
+    }
 
+    // shortcut: a station's video holds what a program shows (title, channel, art), not a full listing's
+    // fields; the YouTube domain's row reader replaces it when it takes this over.
     private static Dictionary<Guid, YouTubeVideo> Videos(SqliteConnection db, Guid profile, IEnumerable<Guid> ids) =>
         ids.Any() ? db.Rows($"""
             SELECT v.id, v.parsed_title, c.parsed_title AS channel_title, {ReplicaRows.Art("poster_url", "v.id")} AS poster_url

@@ -8,177 +8,184 @@
     xmlns:ui="using:RabbitEars.Ui">
     <Grid>
         <ScrollViewer Visibility="{x:Bind ui:ScreenState.Ready(ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}">
-            <StackPanel
-                MaxWidth="720"
-                Margin="40,32,40,40"
-                HorizontalAlignment="Left"
-                Spacing="12">
-                <Grid ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+            <!-- Offline it all needs the server. -->
+            <ContentControl IsEnabled="{x:Bind ViewModel.Online, Mode=OneWay}" IsTabStop="False">
+                <StackPanel
+                    MaxWidth="720"
+                    Margin="40,32,40,40"
+                    HorizontalAlignment="Left"
+                    Spacing="12">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            FontSize="34"
+                            FontWeight="SemiBold"
+                            Foreground="{StaticResource TextBrush}"
+                            Text="{x:Bind PageTitle}" />
+                        <Button
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Click="OnAdd"
+                            Content="{x:Bind AddText}" />
+                    </Grid>
                     <TextBlock
-                        FontSize="34"
-                        FontWeight="SemiBold"
-                        Foreground="{StaticResource TextBrush}"
-                        Text="{x:Bind PageTitle}" />
-                    <Button
-                        Grid.Column="1"
-                        VerticalAlignment="Center"
-                        Click="OnAdd"
-                        Content="{x:Bind AddText}" />
-                </Grid>
-                <TextBlock
-                    Style="{StaticResource SessionNote}"
-                    Text="{x:Bind ViewModel.Notice, Mode=OneWay}"
-                    Visibility="{x:Bind ui:Show.Text(ViewModel.Notice), Mode=OneWay}" />
-                <TextBlock
-                    Style="{StaticResource SessionError}"
-                    Text="{x:Bind ViewModel.ActionError, Mode=OneWay}"
-                    Visibility="{x:Bind ui:Show.Text(ViewModel.ActionError), Mode=OneWay}" />
+                        Style="{StaticResource SessionNote}"
+                        Text="{x:Bind ViewModel.ServerNote, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.ServerNote), Mode=OneWay}" />
+                    <TextBlock
+                        Style="{StaticResource SessionNote}"
+                        Text="{x:Bind ViewModel.Notice, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.Notice), Mode=OneWay}" />
+                    <TextBlock
+                        Style="{StaticResource SessionError}"
+                        Text="{x:Bind ViewModel.ActionError, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.ActionError), Mode=OneWay}" />
 
-                <TextBlock
-                    Style="{StaticResource SettingsHeading}"
-                    Text="{x:Bind RequestsCaption}"
-                    Visibility="{x:Bind ui:Show.Any(ViewModel.Received.Count), Mode=OneWay}" />
-                <ItemsControl ItemsSource="{x:Bind ViewModel.Received}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="settings:FriendRequestRow">
-                            <Grid Padding="0,6" ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid
-                                    Width="36"
-                                    Height="36"
-                                    Background="{x:Bind local:SessionLook.Fill(Color)}"
-                                    CornerRadius="18">
-                                    <TextBlock
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        FontSize="16"
-                                        FontWeight="SemiBold"
-                                        Foreground="White"
-                                        Text="{x:Bind Initial}" />
-                                    <Image ui:Art.Url="{x:Bind AvatarUrl}" Stretch="UniformToFill" />
-                                </Grid>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Name}" />
-                                    <TextBlock Style="{StaticResource SessionNote}" Text="Wants to be friends" />
-                                </StackPanel>
-                                <Button
-                                    Grid.Column="2"
-                                    VerticalAlignment="Center"
-                                    Click="OnDecline"
-                                    Content="Decline"
-                                    Tag="{x:Bind}" />
-                                <Button
-                                    Grid.Column="3"
-                                    VerticalAlignment="Center"
-                                    Click="OnAccept"
-                                    Content="Accept"
-                                    Style="{StaticResource AccentButtonStyle}"
-                                    Tag="{x:Bind}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind FriendsCaption}" />
-                <TextBlock
-                    Style="{StaticResource SessionNote}"
-                    Text="{x:Bind NoneText}"
-                    Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Friends.Count), Mode=OneWay}" />
-                <ItemsControl ItemsSource="{x:Bind ViewModel.Friends}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="settings:FriendRow">
-                            <Grid Padding="0,6" ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.ContextFlyout>
-                                    <MenuFlyout>
-                                        <MenuFlyoutItem Click="OnRemove" Tag="{x:Bind}" Text="Remove Friend" />
-                                    </MenuFlyout>
-                                </Grid.ContextFlyout>
-                                <Grid
-                                    Width="36"
-                                    Height="36"
-                                    Background="{x:Bind local:SessionLook.Fill(Color)}"
-                                    CornerRadius="18">
-                                    <TextBlock
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        FontSize="16"
-                                        FontWeight="SemiBold"
-                                        Foreground="White"
-                                        Text="{x:Bind Initial}" />
-                                    <Image ui:Art.Url="{x:Bind AvatarUrl}" Stretch="UniformToFill" />
-                                </Grid>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Name}" />
+                    <TextBlock
+                        Style="{StaticResource SettingsHeading}"
+                        Text="{x:Bind RequestsCaption}"
+                        Visibility="{x:Bind ui:Show.Any(ViewModel.Received.Count), Mode=OneWay}" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Received}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="settings:FriendRequestRow">
+                                <Grid Padding="0,6" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid
+                                        Width="36"
+                                        Height="36"
+                                        Background="{x:Bind local:SessionLook.Fill(Color)}"
+                                        CornerRadius="18">
                                         <TextBlock
+                                            HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
-                                            Style="{StaticResource SessionNote}"
-                                            Text="{x:Bind Since}"
-                                            Visibility="{x:Bind ui:Show.Text(Since)}" />
+                                            FontSize="16"
+                                            FontWeight="SemiBold"
+                                            Foreground="White"
+                                            Text="{x:Bind Initial}" />
+                                        <Image ui:Art.Url="{x:Bind AvatarUrl}" Stretch="UniformToFill" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Name}" />
+                                        <TextBlock Style="{StaticResource SessionNote}" Text="Wants to be friends" />
                                     </StackPanel>
-                                    <TextBlock
-                                        Style="{StaticResource SessionNote}"
-                                        Text="{x:Bind Email}"
-                                        Visibility="{x:Bind ui:Show.Text(Email)}" />
-                                </StackPanel>
-                                <Button
-                                    Grid.Column="2"
-                                    VerticalAlignment="Center"
-                                    Click="OnRemove"
-                                    Content="Remove Friend"
-                                    Foreground="{StaticResource DangerBrush}"
-                                    Tag="{x:Bind}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                                    <Button
+                                        Grid.Column="2"
+                                        VerticalAlignment="Center"
+                                        Click="OnDecline"
+                                        Content="Decline"
+                                        Tag="{x:Bind}" />
+                                    <Button
+                                        Grid.Column="3"
+                                        VerticalAlignment="Center"
+                                        Click="OnAccept"
+                                        Content="Accept"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Tag="{x:Bind}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
 
-                <TextBlock
-                    Style="{StaticResource SettingsHeading}"
-                    Text="{x:Bind ViewModel.SentTitle, Mode=OneWay}"
-                    Visibility="{x:Bind ui:Show.Any(ViewModel.Sent.Count), Mode=OneWay}" />
-                <ItemsControl ItemsSource="{x:Bind ViewModel.Sent}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="settings:SentRequestRow">
-                            <Grid Padding="0,6" ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.ContextFlyout>
-                                    <MenuFlyout>
-                                        <MenuFlyoutItem Click="OnWithdraw" Tag="{x:Bind}" Text="Withdraw" />
-                                    </MenuFlyout>
-                                </Grid.ContextFlyout>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Email}" />
-                                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind Dates}" />
-                                </StackPanel>
-                                <Button
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    Click="OnWithdraw"
-                                    Content="Withdraw"
-                                    Tag="{x:Bind}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+                    <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind FriendsCaption}" />
+                    <TextBlock
+                        Style="{StaticResource SessionNote}"
+                        Text="{x:Bind NoneText}"
+                        Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Friends.Count), Mode=OneWay}" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Friends}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="settings:FriendRow">
+                                <Grid Padding="0,6" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem Click="OnRemove" Tag="{x:Bind}" Text="Remove Friend" />
+                                        </MenuFlyout>
+                                    </Grid.ContextFlyout>
+                                    <Grid
+                                        Width="36"
+                                        Height="36"
+                                        Background="{x:Bind local:SessionLook.Fill(Color)}"
+                                        CornerRadius="18">
+                                        <TextBlock
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            FontSize="16"
+                                            FontWeight="SemiBold"
+                                            Foreground="White"
+                                            Text="{x:Bind Initial}" />
+                                        <Image ui:Art.Url="{x:Bind AvatarUrl}" Stretch="UniformToFill" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Name}" />
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Style="{StaticResource SessionNote}"
+                                                Text="{x:Bind Since}"
+                                                Visibility="{x:Bind ui:Show.Text(Since)}" />
+                                        </StackPanel>
+                                        <TextBlock
+                                            Style="{StaticResource SessionNote}"
+                                            Text="{x:Bind Email}"
+                                            Visibility="{x:Bind ui:Show.Text(Email)}" />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="2"
+                                        VerticalAlignment="Center"
+                                        Click="OnRemove"
+                                        Content="Remove Friend"
+                                        Foreground="{StaticResource DangerBrush}"
+                                        Tag="{x:Bind}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock
+                        Style="{StaticResource SettingsHeading}"
+                        Text="{x:Bind ViewModel.SentTitle, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Any(ViewModel.Sent.Count), Mode=OneWay}" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Sent}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="settings:SentRequestRow">
+                                <Grid Padding="0,6" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem Click="OnWithdraw" Tag="{x:Bind}" Text="Withdraw" />
+                                        </MenuFlyout>
+                                    </Grid.ContextFlyout>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="{x:Bind Email}" />
+                                        <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind Dates}" />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Click="OnWithdraw"
+                                        Content="Withdraw"
+                                        Tag="{x:Bind}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ContentControl>
         </ScrollViewer>
 
         <ProgressRing

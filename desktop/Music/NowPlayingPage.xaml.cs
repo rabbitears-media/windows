@@ -27,6 +27,7 @@ public sealed partial class NowPlayingPage : ScreenPage
         base.OnNavigatedTo(e);
         ViewModel.Player.PropertyChanged += Follow;
         scrub.Follow(ViewModel.Player.Position, ViewModel.Player.Duration);
+        Tuned();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -39,6 +40,14 @@ public sealed partial class NowPlayingPage : ScreenPage
     {
         if (e.PropertyName is nameof(MusicPlayer.Position) or nameof(MusicPlayer.Duration))
             scrub.Follow(ViewModel.Player.Position, ViewModel.Player.Duration);
+        else if (e.PropertyName == nameof(MusicPlayer.Tuned)) Tuned();
+    }
+
+    // A station's songs are the station's to order: no jumping to one, dragging or removing.
+    private void Tuned()
+    {
+        var own = !ViewModel.Player.Tuned;
+        QueueList.IsItemClickEnabled = QueueList.CanDragItems = QueueList.CanReorderItems = own;
     }
 
     private void FlipArt(object sender, TappedRoutedEventArgs e) => ViewModel.ToggleDetailsCommand.Execute(null);

@@ -180,9 +180,10 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         await BeginAsync(cancel);
     }
 
-    /// <summary>The profile's session on this title on another device, as Play or Resume asks; null when none, or the server can't say.</summary>
+    /// <summary>The profile's session on this title on another device, as Play or Resume asks; null when none, offline, or the server can't say.</summary>
     private async Task<Api.Models.PlaybackSession?> ElsewhereAsync(CancellationToken cancel)
     {
+        if (SignedIn.Offline) return null;
         try
         {
             var page = await SignedIn.Api.Playback.Sessions.GetAsync(q => q.QueryParameters.ItemId = request.ItemId, cancel);
