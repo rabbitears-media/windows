@@ -1,5 +1,13 @@
 [
   {
+    "date": "2026-12-31",
+    "changes": [
+      "Settings shows the server’s last known version when it doesn’t answer.",
+      "The PIN pad drops its “Forgot it?” line.",
+      "Up next keeps Autoplay in view at large text sizes."
+    ]
+  },
+  {
     "date": "2026-12-28",
     "changes": [
       "When the app and server versions don’t work together, it says which to update.",

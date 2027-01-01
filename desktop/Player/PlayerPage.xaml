@@ -488,11 +488,11 @@
                         Content="Play now"
                         Style="{StaticResource AccentButtonStyle}" />
                     <Button Command="{x:Bind ViewModel.CloseCommand}" Content="Cancel" />
-                    <CheckBox
-                        Command="{x:Bind ViewModel.ToggleAutoplayCommand}"
-                        Content="Autoplay"
-                        IsChecked="{x:Bind ViewModel.Autoplay, Mode=OneWay}" />
                 </StackPanel>
+                <CheckBox
+                    Command="{x:Bind ViewModel.ToggleAutoplayCommand}"
+                    Content="Autoplay"
+                    IsChecked="{x:Bind ViewModel.Autoplay, Mode=OneWay}" />
             </StackPanel>
         </Border>
 

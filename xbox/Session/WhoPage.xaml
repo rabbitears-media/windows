@@ -147,13 +147,7 @@
                 <TextBlock
                     HorizontalAlignment="Center"
                     Style="{StaticResource RootError}"
-                    Text="{x:Bind ViewModel.PinError, Mode=OneWay}"
-                    Visibility="{x:Bind ui:Show.Text(ViewModel.PinError), Mode=OneWay}" />
-                <TextBlock
-                    HorizontalAlignment="Center"
-                    Style="{StaticResource RootLabel}"
-                    Text="{x:Bind PinHelp}"
-                    Visibility="{x:Bind NoPinError(ViewModel.PinError), Mode=OneWay}" />
+                    Text="{x:Bind ViewModel.PinError, Mode=OneWay, TargetNullValue='&#xA0;'}" />
                 <Button
                     HorizontalAlignment="Center"
                     Command="{x:Bind ViewModel.CancelPinCommand}"

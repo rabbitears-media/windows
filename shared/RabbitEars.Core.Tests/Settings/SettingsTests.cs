@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
 using RabbitEars.Core.Tests.Session;
@@ -137,6 +138,25 @@ public class SettingsTests
         Assert.Equal(
             [new("App", "0.1.0"), new("Server", "Test"), new("Server address", "media.example.com"), new("Server version", "0.63.0"), new AboutRow("Built for API", "0.63.0")],
             settings.About);
+    }
+
+    [Fact]
+    public async Task AServerVersionLastReadIsShownWhenHealthDoesNotAnswerAndNeverForAnotherServer()
+    {
+        var store = Kit.SignedInStore();
+        var first = Kit.Session(new Network().Serve(Kit.Https, Kit.Server().Json("GET", "/health", Kit.Health("0.62.0"))), store);
+        await first.LaunchAsync(Kit.Cancel);
+        Assert.Equal("0.62.0", store.Get("server-version"));
+
+        var silent = Kit.Server().On("GET", "/health", _ => FakeServer.Answer(503));
+        var later = Kit.Session(new Network().Serve(Kit.Https, silent), store);
+        await later.LaunchAsync(Kit.Cancel);
+        await later.Who!.ChooseCommand.ExecuteAsync(later.Who.Profiles.First(p => p.Name == "admin@example.test"));
+        var settings = new SettingsViewModel(later);
+
+        Assert.Equal("0.62.0", settings.About.Single(r => r.Label == "Server version").Value);
+        Assert.Null(later.Known(later.SignedIn!.Server.Endpoint));
+        Assert.Equal("Unknown", SettingsViewModel.AboutRows(later, ServerEndpoint.FromInput("other.example.com")!).Single(r => r.Label == "Server version").Value);
     }
 
     [Fact]

@@ -25,8 +25,6 @@ public sealed partial class WhoPage : SessionPage
 
     public string Heading => WhoViewModel.Title;
 
-    public string PinHelp => WhoViewModel.PinHelp;
-
     private Visibility ShowProfiles(ProfileRow? pin) => pin is null ? Visibility.Visible : Visibility.Collapsed;
 
     // One dot per PIN digit; the entered ones are solid.

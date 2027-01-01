@@ -52,6 +52,15 @@ public class WhoTests
     }
 
     [Fact]
+    public async Task TheOpenPadShowsNoStandingHelpAndOnlyPinErrorsShareItsSlot()
+    {
+        Assert.Null(typeof(WhoViewModel).GetField("PinHelp"));
+        var (_, _, who) = await Who(kid => kid["hasPin"] = true);
+        await who.ChooseCommand.ExecuteAsync(who.Profiles.Single(p => p.Name == "Kit"));
+        Assert.Null(who.PinError);
+    }
+
+    [Fact]
     public async Task TooManyWrongPinsTurnTheDigitsOff()
     {
         var (_, server, who) = await Who(kid => kid["hasPin"] = true);
