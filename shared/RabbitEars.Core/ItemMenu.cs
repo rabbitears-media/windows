@@ -66,9 +66,14 @@ public sealed class ItemMenu
     /// <summary>Whether <paramref name="row"/> is of something with a menu, before the replica says whether it still is.</summary>
     public static bool Has(object? row, ScreenViewModel? screen = null) => Of(row, screen) is not null;
 
-    /// <summary>Runs a row; the notice a person reads when it fails, else null.</summary>
+    /// <summary>Whether a row is off until the server answers: Play and Start over while nothing can play.</summary>
+    public bool NeedsServer(MenuEntry entry) =>
+        entry.Action is MenuAction.Play or MenuAction.StartOver && !signedIn.Plays(facts.Play?.ItemId ?? facts.Id);
+
+    /// <summary>Runs a row; the notice a person reads when it fails or needs the server, else null.</summary>
     public async Task<string?> RunAsync(MenuEntry entry)
     {
+        if (NeedsServer(entry)) return SignedIn.NeedsServer;
         var (queue, profile, id) = (signedIn.Sync.Queue, signedIn.ProfileId, facts.Id);
         try
         {

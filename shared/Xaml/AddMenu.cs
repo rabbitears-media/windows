@@ -74,7 +74,7 @@ public static partial class AddMenu
     {
         if (Browsing() is not { } signedIn) return;
         if (await ItemMenu.ReadAsync(signedIn, route, page.Screen, tile: false, watchTogether, inProgress) is { } menu)
-            Show(Build(menu.Sections, Runner(page, menu, take)), button, null);
+            Show(Build(menu.Sections, Runner(page, menu, take), menu.NeedsServer), button, null);
     }
 
     /// <summary>The More of a page <see cref="ItemMenu"/> has no menu for, as a playlist's: run runs each row, For's with its choice as Checked.</summary>
@@ -84,7 +84,7 @@ public static partial class AddMenu
     private static async Task OpenAsync(ScreenPage page, FrameworkElement element, object row, global::Windows.Foundation.Point? at, Route? details)
     {
         var menu = Browsing() is { } signedIn ? await ItemMenu.ReadAsync(signedIn, row, page.Screen) : null;
-        var flyout = menu is not null ? Build(menu.Sections, Runner(page, menu, null)) : Adds(page, row);
+        var flyout = menu is not null ? Build(menu.Sections, Runner(page, menu, null), menu.NeedsServer) : Adds(page, row);
         if (details is not null && page.Navigator is { } navigator)
         {
             if (flyout.Items.Count > 0) flyout.Items.Insert(0, new MenuFlyoutSeparator());
@@ -93,7 +93,8 @@ public static partial class AddMenu
         Show(flyout, element, at);
     }
 
-    private static MenuFlyout Build(IReadOnlyList<IReadOnlyList<MenuEntry>> sections, Action<MenuEntry> choose)
+    /// <summary>The sections between separators; a row needsServer says is off shows dimmed, saying so.</summary>
+    private static MenuFlyout Build(IReadOnlyList<IReadOnlyList<MenuEntry>> sections, Action<MenuEntry> choose, Func<MenuEntry, bool>? needsServer = null)
     {
         var flyout = new MenuFlyout();
         foreach (var section in sections)
@@ -101,8 +102,18 @@ public static partial class AddMenu
             if (flyout.Items.Count > 0) flyout.Items.Add(new MenuFlyoutSeparator());
             foreach (var entry in section)
             {
-                if (entry.Action == MenuAction.For) flyout.Items.Add(For(entry, choose));
-                else flyout.Items.Add(Item(entry.Title, () => choose(entry)));
+                if (entry.Action == MenuAction.For)
+                {
+                    flyout.Items.Add(For(entry, choose));
+                    continue;
+                }
+                var item = Item(entry.Title, () => choose(entry));
+                if (needsServer?.Invoke(entry) == true)
+                {
+                    item.IsEnabled = false;
+                    ToolTipService.SetToolTip(item, SignedIn.NeedsServer);
+                }
+                flyout.Items.Add(item);
             }
         }
         return flyout;

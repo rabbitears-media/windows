@@ -79,6 +79,30 @@ public class ItemMenuTests
     }
 
     [Fact]
+    public async Task OfflinePlayAndStartOverNeedTheServerWhileTheQueuedRowsRun()
+    {
+        var server = new FakeServer();
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            R.State(db, 10, positionMs: 600_000);
+        }, server: server);
+        var routes = B.Navigated(signedIn);
+        var menu = (await ItemMenu.ReadAsync(signedIn, Tile(new ItemRoute(B.Id(10)))))!;
+        Assert.False(menu.NeedsServer(Entry(menu, MenuAction.Play)));
+
+        await server.ReachAsync(signedIn, false);
+
+        Assert.Equal([true, true, false, false], new[] { MenuAction.Play, MenuAction.StartOver, MenuAction.Dismiss, MenuAction.Favorite }
+            .Select(a => menu.NeedsServer(Entry(menu, a))));
+        Assert.Equal(SignedIn.NeedsServer, await menu.RunAsync(Entry(menu, MenuAction.Play)));
+        Assert.Equal(SignedIn.NeedsServer, await menu.RunAsync(Entry(menu, MenuAction.StartOver)));
+        Assert.Null(await menu.RunAsync(Entry(menu, MenuAction.Favorite)));
+        Assert.Empty(routes);
+        Assert.Equal(["putFavorite"], Sent(signedIn).Select(a => a.Operation));
+    }
+
+    [Fact]
     public async Task AnEpisodeRowOnItsSeasonGoesToItsShowAndSetsTheShowsFor()
     {
         var signedIn = Seeded(db =>
