@@ -153,7 +153,7 @@ public class MusicDetailTests
     [Fact]
     public async Task AnAlbumAndAnArtistStarThroughTheQueueAndTheReplicaFlipsTheirLabels()
     {
-        var rig = await Seeded();
+        var rig = await Seeded(new ManualTime());
         rig.Server.Json("GET", "/music/songs", Popular());
         var album = new AlbumViewModel(rig.SignedIn, new AlbumRoute(Id(1)), rig.Player);
         var artist = new ArtistViewModel(rig.SignedIn, new ArtistRoute(Id(500)), rig.Player);
@@ -176,7 +176,7 @@ public class MusicDetailTests
     [Fact]
     public async Task ASongsStarIsQueuedAndMarksItsRowOnEveryListShowingIt()
     {
-        var rig = await Seeded();
+        var rig = await Seeded(new ManualTime());
         rig.Server.Json("GET", "/music/songs", Popular((12, "Bodysnatchers")));
         var album = new AlbumViewModel(rig.SignedIn, new AlbumRoute(Id(1)), rig.Player);
         var artist = new ArtistViewModel(rig.SignedIn, new ArtistRoute(Id(500)), rig.Player);
