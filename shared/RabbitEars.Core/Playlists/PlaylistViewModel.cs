@@ -50,7 +50,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         id = route.PlaylistId;
         var replica = signedIn.Sync.Replica;
         var mine = new RowKey(signedIn.ProfileId, id);
-        FollowReplica(replica, ReplicaGroup.Playlists);
+        // An entry or share change names no playlist, so it may be this one's; a playlist's own row names it.
+        FollowReplica(replica, ReplicaGroup.Playlists, c => c.Rows is null || c.Rows.Keys.Any(t => t != "playlist") || c.Names("playlist", new RowKey(id)));
         FollowReplica(replica, ReplicaGroup.Progress, c => c.Names("playlist_progress", mine));
         FollowReplica(replica, ReplicaGroup.Favorites, c => c.Names("favorite_playlist", mine));
         // What a smart playlist lists is decided by rules over any title, so any watch mark may move its totals.
