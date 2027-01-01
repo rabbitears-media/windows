@@ -8,7 +8,6 @@ public static class DownloadText
 {
     public const string Download = "Download";
     public const string RemoveDownload = "Remove download";
-    public const string NeedsServer = "Needs the server";
     public const string BigTitle = "This is a lot";
     public const string DontAskAgain = "Download, don’t ask again";
     public const string Cancel = "Cancel";

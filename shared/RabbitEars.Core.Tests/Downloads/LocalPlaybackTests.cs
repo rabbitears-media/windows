@@ -47,7 +47,7 @@ public class LocalPlaybackTests
         Assert.Equal(new Uri(kit.Store.FileOf(kit.Store.OnDevice(Movie, Admin)!.File!)), kit.SignedIn.Server.MediaUri(stream.StreamUrl!));
         Assert.Equal((Movie, resume), (stream.MediaFileId, stream.PositionMs));
         await Until(() => kit.SignedIn.Server.Reached == false);
-        Assert.True(kit.Store.Offline);
+        Assert.True(kit.SignedIn.Offline);
         var session = api.Playback.Sessions[stream.SessionId!.Value];
 
         await session.Position.PutAsync(new PositionReport { PositionMs = 700_000 });
@@ -101,14 +101,15 @@ public class LocalPlaybackTests
             Live = kit.SignedIn.Live,
             Navigator = new Navigator(),
             Store = new MemoryStore(),
+            Downloads = kit.Store,
         };
         kit.Store.Attach(launch);
 
         Assert.Null(server.Reached);
         Assert.True(kit.Store.Dims(Second));
         Assert.False(kit.Store.Dims(Movie));
-        Assert.False(kit.Store.Offline);
-        Assert.True(kit.Store.CanPlay(Second));
+        Assert.False(launch.Offline);
+        Assert.True(launch.Plays(Second));
         Assert.Null(kit.Store.Kept());
 
         kit.Server.Json("GET", "/me", "{}");
@@ -120,8 +121,8 @@ public class LocalPlaybackTests
         await Assert.ThrowsAsync<HttpRequestException>(() => launch.Api.Me.GetAsync());
         await Until(() => kit.Store.DownloadedOnly);
         Assert.True(kit.Store.Dims(Second));
-        Assert.False(kit.Store.CanPlay(Second));
-        Assert.True(kit.Store.CanPlay(Movie));
+        Assert.False(launch.Plays(Second));
+        Assert.True(launch.Plays(Movie));
         Assert.Equal(new HashSet<Guid> { Movie }, kit.Store.Kept());
 
         // Back, the filter goes as it came; one switched by hand stays.

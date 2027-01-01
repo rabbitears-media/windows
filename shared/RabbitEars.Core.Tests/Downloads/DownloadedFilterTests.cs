@@ -13,7 +13,7 @@ public class DownloadedFilterTests
     {
         kit.Server.OnAsync("GET", "/me", _ => throw new HttpRequestException("unreachable"));
         await Assert.ThrowsAsync<HttpRequestException>(() => kit.SignedIn.Api.Me.GetAsync());
-        await Until(() => kit.Store.Offline);
+        await Until(() => kit.SignedIn.Offline);
     }
 
     [Fact]

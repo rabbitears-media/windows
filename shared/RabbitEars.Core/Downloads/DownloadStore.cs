@@ -139,7 +139,7 @@ public sealed partial class DownloadStore
 
     private void SyncActive()
     {
-        if (link?.Me.ActiveProfileId is { } active && link.Server.Reached != false) _ = SyncAsync(active);
+        if (link?.Me.ActiveProfileId is { } active && !link.Offline) _ = SyncAsync(active);
     }
 
     private void WipeFiles()

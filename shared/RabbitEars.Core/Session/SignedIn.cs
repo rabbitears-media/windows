@@ -27,10 +27,10 @@ public sealed class SignedIn
     public bool Answered => Server.Reached == true;
 
     /// <summary>
-    /// Whether Play, Resume or Start over of item can start now: every Play asks this. Nothing plays
-    /// from this device yet, so none can while offline.
+    /// Whether Play, Resume or Start over of item can start now: every Play asks this. Offline, only
+    /// a title kept on this device plays.
     /// </summary>
-    public bool Plays(Guid item) => !Offline;
+    public bool Plays(Guid item) => !Offline || Downloads?.Holds(item) == true;
 
     /// <summary>Calls changed, on the UI context, each time <see cref="Offline"/> or <see cref="Answered"/> changes, until disposed.</summary>
     public IDisposable OnReach(Action changed)

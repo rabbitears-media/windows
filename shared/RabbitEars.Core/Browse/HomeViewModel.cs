@@ -99,7 +99,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
     {
         var request = plays.TryGetValue(card.Key, out var kept) ? kept : card.Route is ItemRoute item ? new PlayRequest(item.ItemId) : null;
         // Offline, a title nothing of which plays from this device opens its details instead.
-        if (request is null || signedIn.Downloads?.CanPlay(request.ItemId) == false) signedIn.Navigator.Go(card.Route);
+        if (request is null || !signedIn.Plays(request.ItemId)) signedIn.Navigator.Go(card.Route);
         else signedIn.Navigator.Go(new PlayerRoute(request));
     }
 

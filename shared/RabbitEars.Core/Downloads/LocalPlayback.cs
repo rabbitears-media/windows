@@ -25,8 +25,7 @@ public sealed partial class DownloadStore
     private bool filterOn;
     private bool filterAutomatic;
 
-    /// <summary>Since a request found no server, until one reaches it.</summary>
-    public bool Offline => link?.Server.Reached == false;
+    private bool Offline => link?.Offline == true;
 
     /// <summary>
     /// The library grids' Downloaded filter, one for every grid. Going offline switches it on and
@@ -75,11 +74,10 @@ public sealed partial class DownloadStore
     /// Whether a title's tile fades: nothing of it plays from this device, and the server has yet to
     /// answer this launch or no longer does.
     /// </summary>
-    public bool Dims(Guid id) =>
-        link is { } signedIn && signedIn.Server.Reached != true && signedIn.Me.ActiveProfileId is { } profile && !Playable(profile).Contains(id);
+    public bool Dims(Guid id) => link is { Answered: false } && !Holds(id);
 
-    /// <summary>Whether Play can work now for the active profile: online, or something of the title plays from this device.</summary>
-    public bool CanPlay(Guid id) => !Offline || link?.Me.ActiveProfileId is { } profile && Playable(profile).Contains(id);
+    /// <summary>Whether something of the title plays from this device for the active profile.</summary>
+    public bool Holds(Guid id) => link?.Me.ActiveProfileId is { } profile && Playable(profile).Contains(id);
 
     /// <summary>
     /// Plays a title kept on the device from its file when the profile prefers local copies or the
