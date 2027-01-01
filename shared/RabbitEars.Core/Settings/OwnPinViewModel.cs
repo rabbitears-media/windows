@@ -77,10 +77,7 @@ public sealed partial class OwnPinViewModel : ObservableObject
             var pins = signedIn.Api.Profiles[profile.Id!.Value].Pin;
             if (pin is null) await pins.DeleteAsync();
             else await pins.PutAsync(new PinRequest { Pin = pin });
-            // Setting a PIN clears its failures and lock.
-            profile.HasPin = pin is not null;
-            profile.PinLocked = false;
-            session.UpdateProfile(profile);
+            await session.RereadAsync();
             Done = true;
         }
         catch (Exception e)

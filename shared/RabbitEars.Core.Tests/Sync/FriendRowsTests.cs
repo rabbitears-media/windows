@@ -27,6 +27,16 @@ public class FriendRowsTests
         if (email is not null) db.Execute("INSERT INTO friend_card (id, email) VALUES (?1, ?2)", id, email);
     }
 
+    /// <summary>Writes body to the replica and lets its followers hear that the rows it names changed, as a sync would.</summary>
+    internal static Task Commit(Replica replica, Action<SqliteConnection> body, params (string Table, object[] Key)[] changed) =>
+        replica.WriteAsync(db =>
+        {
+            body(db);
+            var changes = new ReplicaChanges();
+            foreach (var (table, key) in changed) changes.Add(table, new RowKey(key));
+            return (0, changes);
+        });
+
     internal static void Request(SqliteConnection db, Guid id, Guid from, double created, double expires) =>
         db.Execute("INSERT INTO friend_request_in (id, from_id, to_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)", id, from, Admin, Ms(created), Ms(expires));
 
