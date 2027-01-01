@@ -137,6 +137,8 @@ public sealed partial class ShellPage : ScreenPage
         if (Music is not { } music) return;
         if (e.PropertyName is nameof(MusicPlayer.Position) or nameof(MusicPlayer.Duration))
             miniSeek.Follow(music.Position, music.Duration);
+        // A station's bar shows where it is and does not seek.
+        else if (e.PropertyName == nameof(MusicPlayer.Tuned)) MiniSeek.IsEnabled = !music.Tuned;
         // Why a screen's Play played nothing shows as the pages' messages do.
         else if (e.PropertyName == nameof(MusicPlayer.Alert) && music.Alert is { Length: > 0 } alert)
         {

@@ -7,7 +7,7 @@ namespace RabbitEars.Core.Stations;
 /// station's own image, else what is on, else what is next, and null where the page draws the
 /// station's identity from its name. Card.Route is the station's page.
 /// </summary>
-public sealed record StationTile(Guid Id, Card Card, bool IsSmart)
+public sealed record StationTile(Guid Id, Card Card, bool IsSmart, bool IsMusic)
 {
     /// <summary>Null for a station without an id, a name or a kind this client knows.</summary>
     public static StationTile? Of(Station station, TimeZoneInfo zone, DateTimeOffset now)
@@ -17,7 +17,7 @@ public sealed record StationTile(Guid Id, Card Card, bool IsSmart)
         var card = new Card(
             id.ToString(), name, string.Join('\n', StationText.Lines(onAir, kind, zone, now)), Artwork(station, onAir),
             kind == PlaylistKind.Music ? CardShape.Square : CardShape.Landscape, 0, new StationRoute(id));
-        return new StationTile(id, card, station.Smart == true);
+        return new StationTile(id, card, station.Smart == true, kind == PlaylistKind.Music);
     }
 
     private static string? Artwork(Station station, StationOnAir onAir)

@@ -52,21 +52,76 @@
         <Grid
             Padding="96,0,96,48"
             ColumnSpacing="64"
-            Visibility="{x:Bind ui:Show.If(ViewModel.Player.HasSong), Mode=OneWay}"
+            Visibility="{x:Bind ui:Show.If(ViewModel.Player.Showing), Mode=OneWay}"
             XYFocusKeyboardNavigation="Enabled">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="720" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center" Spacing="16">
-                <Grid
+                <!-- Select turns the art over to the stream's file details and back; it takes focus only while the stream has them. -->
+                <Button
                     Width="480"
                     Height="480"
+                    Padding="0"
                     HorizontalAlignment="Left"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch"
+                    AutomationProperties.Name="{x:Bind local:MediaLook.DetailsName(ViewModel.ShowsDetails), Mode=OneWay}"
                     Background="{StaticResource RaisedBrush}"
-                    CornerRadius="12">
-                    <Image ui:Art.Url="{x:Bind ViewModel.Player.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
-                </Grid>
+                    Command="{x:Bind ViewModel.ToggleDetailsCommand}"
+                    CornerRadius="12"
+                    IsTabStop="{x:Bind ViewModel.OffersDetails, Mode=OneWay}">
+                    <Grid>
+                        <Image ui:Art.Url="{x:Bind ViewModel.Player.Artwork, Mode=OneWay}" Stretch="UniformToFill" Visibility="{x:Bind ui:Show.Unless(ViewModel.ShowsDetails), Mode=OneWay}" />
+                        <ItemsControl
+                            Padding="24,20"
+                            ItemsSource="{x:Bind ViewModel.Player.Details, Mode=OneWay}"
+                            Visibility="{x:Bind ui:Show.If(ViewModel.ShowsDetails), Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="music:AudioDetailGroup">
+                                    <StackPanel Margin="0,0,0,12">
+                                        <TextBlock
+                                            FontSize="22"
+                                            FontWeight="Bold"
+                                            Foreground="{StaticResource TextBrush}"
+                                            Text="{x:Bind Title}" />
+                                        <ItemsControl ItemsSource="{x:Bind Rows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="music:AudioDetailRow">
+                                                    <Grid ColumnSpacing="12">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock
+                                                            FontSize="22"
+                                                            Foreground="{StaticResource SubtleTextBrush}"
+                                                            MaxLines="1"
+                                                            Text="{x:Bind Label}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock
+                                                            Grid.Column="1"
+                                                            FontSize="18"
+                                                            Foreground="{StaticResource SubtleTextBrush}"
+                                                            Text="{x:Bind Tag}"
+                                                            Visibility="{x:Bind ui:Show.Text(Tag)}" />
+                                                        <TextBlock
+                                                            Grid.Column="2"
+                                                            FontSize="22"
+                                                            Foreground="{x:Bind local:MediaLook.ToneBrush(Tone)}"
+                                                            Text="{x:Bind Value}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </Button>
                 <TextBlock
                     FontSize="40"
                     FontWeight="Bold"
@@ -87,7 +142,8 @@
                     <TextBlock
                         VerticalAlignment="Center"
                         Style="{StaticResource LineText}"
-                        Text="·" />
+                        Text="·"
+                        Visibility="{x:Bind ui:Show.Text(ViewModel.Player.Album), Mode=OneWay}" />
                     <Button
                         Padding="0,4"
                         Background="Transparent"
@@ -108,8 +164,9 @@
                     Background="#4DFFFFFF"
                     Foreground="{StaticResource GoldBrush}"
                     Maximum="1"
-                    Value="{x:Bind ViewModel.Player.Fraction, Mode=OneWay}" />
-                <Grid>
+                    Value="{x:Bind ViewModel.Player.Fraction, Mode=OneWay}"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.Player.HasSong), Mode=OneWay}" />
+                <Grid Visibility="{x:Bind ui:Show.If(ViewModel.Player.HasSong), Mode=OneWay}">
                     <TextBlock
                         FontSize="24"
                         Foreground="{StaticResource SubtleTextBrush}"
@@ -121,68 +178,78 @@
                         Text="{x:Bind ViewModel.Player.RemainingText, Mode=OneWay}" />
                 </Grid>
                 <StackPanel Orientation="Horizontal" Spacing="16">
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="16"
+                        Visibility="{x:Bind ui:Show.Unless(ViewModel.Player.Tuned), Mode=OneWay}">
+                        <Button
+                            AutomationProperties.Name="Previous"
+                            Command="{x:Bind ViewModel.Player.PreviousCommand}"
+                            Style="{StaticResource TvButton}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="28"
+                                Glyph="&#xE892;" />
+                        </Button>
+                        <Button
+                            x:Name="PlayPause"
+                            AutomationProperties.Name="{x:Bind ViewModel.Player.PlayPauseLabel, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.Player.ToggleCommand}"
+                            Style="{StaticResource PrimaryButton}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="28"
+                                Glyph="{x:Bind local:MediaLook.PlayGlyph(ViewModel.Player.IsPlaying), Mode=OneWay}" />
+                        </Button>
+                        <Button
+                            AutomationProperties.Name="Next"
+                            Command="{x:Bind ViewModel.Player.NextCommand}"
+                            Style="{StaticResource TvButton}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="28"
+                                Glyph="&#xE893;" />
+                        </Button>
+                        <Button
+                            AutomationProperties.Name="Shuffle"
+                            Command="{x:Bind ViewModel.Player.ToggleShuffleCommand}"
+                            Style="{StaticResource TvButton}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="28"
+                                Glyph="&#xE8B1;"
+                                Opacity="{x:Bind local:MediaLook.On(ViewModel.Player.Shuffled), Mode=OneWay}" />
+                        </Button>
+                        <Button
+                            AutomationProperties.Name="{x:Bind ViewModel.Player.RepeatLabel, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.Player.CycleRepeatCommand}"
+                            Style="{StaticResource TvButton}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="28"
+                                Glyph="{x:Bind local:MediaLook.RepeatGlyph(ViewModel.Player.Repeat), Mode=OneWay}"
+                                Opacity="{x:Bind local:MediaLook.Repeating(ViewModel.Player.Repeat), Mode=OneWay}" />
+                        </Button>
+                        <Button
+                            AutomationProperties.Name="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
+                            Style="{StaticResource TvButton}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="28"
+                                Glyph="{x:Bind local:MediaLook.StarGlyph(ViewModel.IsFavorite), Mode=OneWay}" />
+                        </Button>
+                    </StackPanel>
                     <Button
-                        AutomationProperties.Name="Previous"
-                        Command="{x:Bind ViewModel.Player.PreviousCommand}"
+                        x:Name="Stop"
+                        AutomationProperties.Name="Stop"
+                        Command="{x:Bind ViewModel.Player.StopCommand}"
                         Style="{StaticResource TvButton}">
                         <FontIcon
                             FontFamily="{StaticResource IconFont}"
                             FontSize="28"
-                            Glyph="&#xE892;" />
+                            Glyph="&#xE71A;" />
                     </Button>
-                    <Button
-                        x:Name="PlayPause"
-                        AutomationProperties.Name="{x:Bind ViewModel.Player.PlayPauseLabel, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.Player.ToggleCommand}"
-                        Style="{StaticResource PrimaryButton}">
-                        <FontIcon
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="28"
-                            Glyph="{x:Bind local:MediaLook.PlayGlyph(ViewModel.Player.IsPlaying), Mode=OneWay}" />
-                    </Button>
-                    <Button
-                        AutomationProperties.Name="Next"
-                        Command="{x:Bind ViewModel.Player.NextCommand}"
-                        Style="{StaticResource TvButton}">
-                        <FontIcon
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="28"
-                            Glyph="&#xE893;" />
-                    </Button>
-                    <Button
-                        AutomationProperties.Name="Shuffle"
-                        Command="{x:Bind ViewModel.Player.ToggleShuffleCommand}"
-                        Style="{StaticResource TvButton}">
-                        <FontIcon
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="28"
-                            Glyph="&#xE8B1;"
-                            Opacity="{x:Bind local:MediaLook.On(ViewModel.Player.Shuffled), Mode=OneWay}" />
-                    </Button>
-                    <Button
-                        AutomationProperties.Name="{x:Bind ViewModel.Player.RepeatLabel, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.Player.CycleRepeatCommand}"
-                        Style="{StaticResource TvButton}">
-                        <FontIcon
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="28"
-                            Glyph="{x:Bind local:MediaLook.RepeatGlyph(ViewModel.Player.Repeat), Mode=OneWay}"
-                            Opacity="{x:Bind local:MediaLook.Repeating(ViewModel.Player.Repeat), Mode=OneWay}" />
-                    </Button>
-                </StackPanel>
-                <StackPanel
-                    Orientation="Horizontal"
-                    Spacing="16"
-                    Visibility="{x:Bind ui:Show.Text(ViewModel.Player.Alert), Mode=OneWay}">
-                    <TextBlock
-                        MaxWidth="560"
-                        VerticalAlignment="Center"
-                        Style="{StaticResource ErrorText}"
-                        Text="{x:Bind ViewModel.Player.Alert, Mode=OneWay}" />
-                    <Button
-                        Command="{x:Bind ViewModel.Player.DismissAlertCommand}"
-                        Content="OK"
-                        Style="{StaticResource TvButton}" />
                 </StackPanel>
             </StackPanel>
             <Grid Grid.Column="1">
@@ -191,11 +258,24 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <StackPanel Spacing="4">
-                    <TextBlock Style="{StaticResource HeadingText}" Text="Up next" />
+                    <Grid>
+                        <TextBlock Style="{StaticResource HeadingText}" Text="Up next" />
+                        <Button
+                            HorizontalAlignment="Right"
+                            Command="{x:Bind ViewModel.Player.ClearUpNextCommand}"
+                            Content="Clear"
+                            Style="{StaticResource TvButton}"
+                            Visibility="{x:Bind local:MediaLook.Clearable(ViewModel.Player.UpNext.Count, ViewModel.Player.Tuned), Mode=OneWay}" />
+                    </Grid>
                     <TextBlock
                         FontSize="24"
                         Style="{StaticResource LineText}"
-                        Text="Press Menu on a song to move or remove it." />
+                        Text="{x:Bind local:MediaLook.UpNextNote(ViewModel.Player.Tuned, ViewModel.Player.UpNextHint), Mode=OneWay}" />
+                    <TextBlock
+                        FontSize="24"
+                        Style="{StaticResource LineText}"
+                        Text="Nothing after this"
+                        Visibility="{x:Bind local:MediaLook.NothingAfter(ViewModel.Player.UpNext.Count, ViewModel.Player.Tuned), Mode=OneWay}" />
                 </StackPanel>
                 <ListView
                     x:Name="QueueList"
@@ -205,23 +285,38 @@
                     ItemClick="OnJump"
                     ItemContainerStyle="{StaticResource RowItem}"
                     ItemTemplate="{StaticResource QueueTemplate}"
-                    ItemsSource="{x:Bind ViewModel.Player.UpNext}"
+                    ItemsSource="{x:Bind ViewModel.UpNextHead}"
                     SelectionMode="None">
                     <ListView.ContextFlyout>
                         <MenuFlyout Opening="OnMenuOpening">
-                            <MenuFlyoutItem Click="OnMoveUp" Text="Move up" />
-                            <MenuFlyoutItem Click="OnMoveDown" Text="Move down" />
-                            <MenuFlyoutItem Click="OnRemove" Text="Remove" />
+                            <MenuFlyoutItem Click="OnRemove" Text="Remove from Up next" />
                         </MenuFlyout>
                     </ListView.ContextFlyout>
                 </ListView>
             </Grid>
         </Grid>
+        <StackPanel
+            Margin="0,0,0,48"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Orientation="Horizontal"
+            Spacing="16"
+            Visibility="{x:Bind ui:Show.Text(ViewModel.Player.Alert), Mode=OneWay}">
+            <TextBlock
+                MaxWidth="900"
+                VerticalAlignment="Center"
+                Style="{StaticResource ErrorText}"
+                Text="{x:Bind ViewModel.Player.Alert, Mode=OneWay}" />
+            <Button
+                Command="{x:Bind ViewModel.Player.DismissAlertCommand}"
+                Content="OK"
+                Style="{StaticResource TvButton}" />
+        </StackPanel>
         <TextBlock
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Style="{StaticResource LineText}"
             Text="Nothing is playing."
-            Visibility="{x:Bind ui:Show.Unless(ViewModel.Player.HasSong), Mode=OneWay}" />
+            Visibility="{x:Bind ui:Show.Unless(ViewModel.Player.Showing), Mode=OneWay}" />
     </Grid>
 </ui:ScreenPage>

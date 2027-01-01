@@ -126,6 +126,21 @@ public class StationViewModelTests
     }
 
     [Fact]
+    public async Task TuningInAMusicStationGoesToNowPlaying()
+    {
+        var (signedIn, _, _) = await Marvel();
+        Guid radio = default;
+        await WriteAsync(signedIn, (db, changes) => radio = Station(db, changes, "Radio", "music"));
+        var trail = new Trail(signedIn);
+        var vm = new StationViewModel(signedIn, new StationRoute(radio));
+        await vm.AppearAsync();
+
+        vm.TuneInCommand.Execute(null);
+
+        Assert.Equal<Route>([new NowPlayingRoute(radio)], trail.Routes);
+    }
+
+    [Fact]
     public async Task AChangeToAStationReadsItAgainAndAHiddenScreenWaitsUntilShown()
     {
         var (signedIn, station, _) = await Marvel();

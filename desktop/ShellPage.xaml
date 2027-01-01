@@ -181,13 +181,13 @@
                 <Frame x:Name="ContentFrame" Grid.Row="1" />
             </Grid>
 
-            <!-- The mini player, under every screen but a player, while a song is current. -->
+            <!-- The mini player, under every screen but a player, while a song is current or a station is tuned in; a station has only Stop and a bar that does not seek. -->
             <Border x:Name="Dock" Grid.Row="1">
                 <Grid
                     Padding="16,8"
                     Background="{StaticResource RaisedBrush}"
                     ColumnSpacing="16"
-                    Visibility="{x:Bind Music.HasSong, Mode=OneWay}">
+                    Visibility="{x:Bind Music.Showing, Mode=OneWay}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" MaxWidth="360" />
                         <ColumnDefinition Width="*" />
@@ -254,21 +254,24 @@
                             AutomationProperties.Name="Previous"
                             Background="Transparent"
                             BorderThickness="0"
-                            Command="{x:Bind Music.PreviousCommand}">
+                            Command="{x:Bind Music.PreviousCommand}"
+                            Visibility="{x:Bind ui:Show.Unless(Music.Tuned), Mode=OneWay}">
                             <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE892;" />
                         </Button>
                         <Button
                             AutomationProperties.Name="{x:Bind Music.PlayPauseLabel, Mode=OneWay}"
                             Background="Transparent"
                             BorderThickness="0"
-                            Command="{x:Bind Music.ToggleCommand}">
+                            Command="{x:Bind Music.ToggleCommand}"
+                            Visibility="{x:Bind ui:Show.Unless(Music.Tuned), Mode=OneWay}">
                             <FontIcon FontFamily="{StaticResource IconFont}" Glyph="{x:Bind local:PlayerLook.PlayGlyph(Music.IsPlaying), Mode=OneWay}" />
                         </Button>
                         <Button
                             AutomationProperties.Name="Next"
                             Background="Transparent"
                             BorderThickness="0"
-                            Command="{x:Bind Music.NextCommand}">
+                            Command="{x:Bind Music.NextCommand}"
+                            Visibility="{x:Bind ui:Show.Unless(Music.Tuned), Mode=OneWay}">
                             <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE893;" />
                         </Button>
                         <Button
