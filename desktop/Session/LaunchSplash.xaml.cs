@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using RabbitEars.Core.Session;
@@ -13,6 +15,12 @@ public sealed partial class LaunchSplash : UserControl
     public LaunchSplash()
     {
         InitializeComponent();
+        Lift.Completed += (_, _) =>
+        {
+            if (!Launching.Covering) Cover.Visibility = Visibility.Collapsed;
+        };
+        Loaded += (_, _) => Follow();
+        Launching.PropertyChanged += OnLaunchingChanged;
     }
 
     public AppSession Session => App.Session;
@@ -24,4 +32,27 @@ public sealed partial class LaunchSplash : UserControl
     public Brush LockBrush(bool encrypted) => SessionLook.Fill(encrypted ? "#5BD47A" : "#FF6B6B");
 
     public string LockName(bool encrypted) => encrypted ? "Encrypted" : "Not encrypted";
+
+    private void OnLaunchingChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LaunchProgress.Covering)) Follow();
+        else if (e.PropertyName == nameof(LaunchProgress.Rows) && Launching.Slid) Slide.Begin();
+    }
+
+    private void Follow()
+    {
+        if (Launching.Covering)
+        {
+            Lift.Stop();
+            Cover.Visibility = Visibility.Visible;
+            Cover.IsHitTestVisible = true;
+            Arrive.Begin();
+        }
+        else
+        {
+            // What it bares takes the input while it fades.
+            Cover.IsHitTestVisible = false;
+            Lift.Begin();
+        }
+    }
 }

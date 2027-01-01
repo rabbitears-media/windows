@@ -62,6 +62,9 @@ public sealed partial class LaunchProgress(TimeProvider time) : ObservableObject
 
     public bool HasRows => Rows.Count > 0;
 
+    /// <summary>The rows now shown are those before moved up a slot, as a tick moves them, for the splash to slide.</summary>
+    public bool Slid { get; private set; }
+
     /// <summary>What a screen reader says of the splash: the current row, else the product.</summary>
     [ObservableProperty]
     public partial string Announcement { get; private set; } = SessionText.ProductName;
@@ -185,13 +188,16 @@ public sealed partial class LaunchProgress(TimeProvider time) : ObservableObject
     {
         if (steps.Count == 0)
         {
+            Slid = false;
             Rows = [];
             Announcement = SessionText.ProductName;
             return;
         }
         // The last row stays in the middle slot, ticked, until the splash lifts.
         var current = Math.Min(ticked, steps.Count - 1);
-        Rows = [Slot(current - 1, current, 0.5), Slot(current, current, 1), Slot(current + 1, current, 0.4)];
+        List<LaunchRow> rows = [Slot(current - 1, current, 0.5), Slot(current, current, 1), Slot(current + 1, current, 0.4)];
+        Slid = Rows is [_, { Label: not "" } was, _] && rows[0].Label == was.Label;
+        Rows = rows;
         Announcement = Label(steps[current].Stage);
     }
 
