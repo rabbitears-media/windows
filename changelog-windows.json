@@ -4,7 +4,9 @@
     "changes": [
       "Home shows at once, and offline, from what the server last sent.",
       "Dismissing from Continue watching works offline and syncs later.",
-      "Up next, Next and skip buttons work from what’s already on this device."
+      "Up next, Next and skip buttons work from what’s already on this device.",
+      "Friends and Household open offline; changes sync when the server is back.",
+      "Settings save at once, offline too, and sync later."
     ]
   },
   {
