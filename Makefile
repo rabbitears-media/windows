@@ -16,6 +16,7 @@ deps: ## Restore the shared projects' packages and the Kiota tool
 spec: ## Build against server release VERSION: its spec, shared test cases and recorded answers, and the API client (make spec VERSION=0.63.0)
 	@[ -n "$(VERSION)" ] || { echo "usage: make spec VERSION=<server version>" >&2; exit 64; }
 	scripts/spec.sh $(VERSION)
+	python3 -I scripts/replica-schema.py shared/RabbitEars.Core.Tests/Contract/current/snapshot.sqlite
 	$(MAKE) --no-print-directory generate
 
 generate: ## Rewrite shared/RabbitEars.Api/Generated/ from openapi.yaml with Kiota

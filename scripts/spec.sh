@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes openapi.yaml, the watch step and possessive cases every client's tests
-# check, and the server's recorded answers (current and future) from the
-# server release VERSION names.
+# check, and the server's recorded answers (current and future), replica
+# snapshots among them, from the server release VERSION names.
 #
 #   spec.sh <server version>
 set -euo pipefail
@@ -18,8 +18,7 @@ curl --fail --silent --show-error --location --max-time 120 \
     "https://github.com/rabbitears-media/server/releases/download/v$version/rabbit-ears-contract-fixtures-v$version.tar.gz" \
     -o "$work/fixtures.tar.gz"
 mkdir "$work/contract"
-# The replica snapshot is for clients that keep one; this one reads the API alone.
-tar xzf "$work/fixtures.tar.gz" -C "$work/contract" --exclude='*.sqlite' --exclude='*.sql'
+tar xzf "$work/fixtures.tar.gz" -C "$work/contract"
 mv "$work/openapi.yaml" openapi.yaml
 mv "$work/watch-step.json" "$work/possessive.json" "$tests/Resources/"
 rm -rf "$tests/Contract/current" "$tests/Contract/future"
