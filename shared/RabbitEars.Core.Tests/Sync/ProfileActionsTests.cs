@@ -54,7 +54,12 @@ public class ProfileActionsTests
 
         await queue.SetPreferencesAsync(Admin, new ProfilePreferences
         {
-            Autoplay = true, UseGravatar = false, SkipBackSeconds = 60, CreditsSkip = SkipMode.Off, AudioLanguage = "fre", SubtitleLanguage = "eng",
+            Autoplay = true,
+            UseGravatar = false,
+            SkipBackSeconds = 60,
+            CreditsSkip = SkipMode.Off,
+            AudioLanguage = "fre",
+            SubtitleLanguage = "eng",
         }, Admin);
         Assert.Equal((0L, 1L, 60L, "off", "fre", "eng"), await replica.ReadAsync(db => db.Rows(
             "SELECT no_autoplay, no_gravatar, skip_back_seconds, credits_skip, audio_language, subtitle_language FROM account WHERE id = ?1",
