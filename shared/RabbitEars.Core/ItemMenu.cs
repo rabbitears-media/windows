@@ -184,17 +184,19 @@ public sealed class ItemMenu
     {
         (HomeViewModel home, Card card) when home.PlayOf(card) is { } request => () => Played(signedIn, request),
         (_, HomeHero hero) => () => Played(signedIn, hero.Resume),
-        ({ } shown, Card card) when shown.Plays(card) => () =>
-        {
-            shown.PlayChosen(card);
-            return Task.CompletedTask;
-        },
+        ({ } shown, Card card) when shown.Plays(card) => () => PlayChosen(shown, card),
         (_, EpisodeRow episode) => () => Played(signedIn, episode.Play),
         (AlbumViewModel album, SongRow song) => () => album.PlaySongCommand.ExecuteAsync(song),
         (ArtistViewModel artist, SongRow song) => () => artist.PlaySongCommand.ExecuteAsync(song),
         (MusicViewModel music, SongRow song) => () => music.PlaySongCommand.ExecuteAsync(song),
         _ => null,
     };
+
+    private static Task PlayChosen(ScreenViewModel shown, Card card)
+    {
+        shown.PlayChosen(card);
+        return Task.CompletedTask;
+    }
 
     /// <summary>Play as the page of the subject plays it; a song plays only where its list does.</summary>
     private static Func<Task>? Play(SignedIn signedIn, Facts facts) => facts switch
