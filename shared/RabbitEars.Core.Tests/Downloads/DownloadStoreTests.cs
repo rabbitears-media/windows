@@ -104,6 +104,29 @@ public class DownloadStoreTests
     }
 
     [Fact]
+    public async Task AKeptCollectionsOwnArtworkIsKeptForOfflineUntilItsRequestGoes()
+    {
+        await using var kit = new DownloadKit();
+        var saga = Guid.CreateVersion7();
+        const string Poster = "/api/v2/artwork/w500/saga.jpg";
+        await kit.SignedIn.Sync.Replica.WriteAsync(db =>
+        {
+            db.Execute("INSERT INTO collection (id, name, poster_path) VALUES (?1, 'Saga', '/saga.jpg')", saga);
+            db.Execute("INSERT INTO collection_movie (collection_id, item_id) VALUES (?1, ?2)", saga, Movie);
+            return (0, ReplicaChanges.None);
+        });
+        kit.Server.On("GET", "/artwork/w500/saga.jpg", _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([4, 5, 6]) });
+        var collection = KeepTarget.Collection(saga, "Saga");
+
+        await kit.KeptAsync(collection, Movie);
+
+        await Until(() => kit.Store.KeptArt(Poster) is not null);
+        Assert.Equal([4, 5, 6], kit.Store.KeptArt($"{Poster}?width=342"));
+        kit.Store.Remove(collection, Admin);
+        Assert.Null(kit.Store.KeptArt(Poster));
+    }
+
+    [Fact]
     public async Task WhatATileAddsIsPlannedAsTheReplicaNamesIt()
     {
         await using var kit = new DownloadKit();

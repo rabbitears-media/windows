@@ -361,6 +361,24 @@ public sealed partial class DownloadStore
         return kept;
     }
 
+    /// <summary>Keeps the artwork a kept collection or playlist shows with, as the replica names it to the profile.</summary>
+    private async Task DescribeAsync(KeepTarget target, Guid profile)
+    {
+        SignedIn? signedIn;
+        CancellationToken cancel;
+        lock (gate) (signedIn, cancel) = (link, attached.Token);
+        if (signedIn is null) return;
+        var addresses = await signedIn.Sync.Replica.ReadAsync(db => DownloadRows.Art(db, profile, target)).ConfigureAwait(false);
+        var art = await KeepArtAsync(signedIn.Server, addresses, cancel).ConfigureAwait(false);
+        lock (gate)
+        {
+            var at = ledger.Requests.FindIndex(r => r.ProfileId == profile && r.Target.Equals(target));
+            if (at < 0) return;
+            ledger.Requests[at] = ledger.Requests[at] with { Art = art };
+            Save();
+        }
+    }
+
     /// <summary>The addresses of the artwork kept, each fetched once whichever titles share it; one the server does not send is left out.</summary>
     private async Task<List<string>> KeepArtAsync(ServerConnection server, List<string> addresses, CancellationToken cancel)
     {

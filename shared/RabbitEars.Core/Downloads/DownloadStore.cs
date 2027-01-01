@@ -66,14 +66,15 @@ public sealed partial class DownloadStore
 
     private string ArtFolder => Path.Combine(Folder, "art");
 
-    private string ArtFileOf(string address) => Path.Combine(ArtFolder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(address))));
+    /// <summary>One file per address whatever its query asks, as a width or a cover's version.</summary>
+    private string ArtFileOf(string address) => Path.Combine(ArtFolder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(address.Split('?')[0]))));
 
     /// <summary>The artwork kept with the downloads at an address, whatever width it asks for; null when none is.</summary>
     public byte[]? KeptArt(string url)
     {
         try
         {
-            return File.ReadAllBytes(ArtFileOf(url.Split('?')[0]));
+            return File.ReadAllBytes(ArtFileOf(url));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -331,6 +332,7 @@ public sealed partial class DownloadStore
             Apply(plan.Titles, plan.Target, plan.ProfileId, plan.Quality);
         }
         Start(PumpAsync);
+        if (plan.Target.Scope != KeepScope.Item) Start(() => DescribeAsync(plan.Target, plan.ProfileId));
     }
 
     /// <summary>Takes a request away; titles no other request holds leave the device.</summary>
@@ -428,7 +430,7 @@ public sealed partial class DownloadStore
                 var name = Path.GetFileName(file);
                 if (name.Length < 36 || !Guid.TryParse(name[..36], out var id) || !ledger.Titles.ContainsKey(id)) TryDelete(file);
             }
-        var art = ledger.Titles.Values.SelectMany(t => t.Art).Select(ArtFileOf).ToHashSet();
+        var art = ledger.Titles.Values.SelectMany(t => t.Art).Concat(ledger.Requests.SelectMany(r => r.Art)).Select(ArtFileOf).ToHashSet();
         if (Directory.Exists(ArtFolder))
             foreach (var file in Directory.EnumerateFiles(ArtFolder))
                 if (!art.Contains(file)) TryDelete(file);
