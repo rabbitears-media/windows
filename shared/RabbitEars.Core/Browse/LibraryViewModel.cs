@@ -57,6 +57,8 @@ public sealed partial class LibraryViewModel : PagedViewModel
         values = new ProfileValues(signedIn);
         pacer = new WatchPacer(signedIn.Time, Changed);
         tv = route.Kind == LibraryKind.Tv;
+        Selection = new(signedIn);
+        Selection.Use(tv ? SelectKind.Show : SelectKind.Movie, SelectionSource.Of(this));
         Title = tv ? "TV" : "Movies";
         EmptyText = tv ? "No shows match." : "No movies match.";
         OffersAudience = signedIn.Profile.Kind == AccountKind.Adult;
@@ -79,6 +81,8 @@ public sealed partial class LibraryViewModel : PagedViewModel
 
     /// <summary>"Movies" or "TV".</summary>
     public string Title { get; }
+
+    public LibrarySelection Selection { get; }
 
     /// <summary>What to say under the filters while <see cref="Items"/> is empty and the first page has come: "No movies match."</summary>
     public string EmptyText { get; }
@@ -138,6 +142,12 @@ public sealed partial class LibraryViewModel : PagedViewModel
             };
             return parts.Any(p => p is not null) ? Words.Join([.. parts]) : "None";
         }
+    }
+
+    public override void Disappear()
+    {
+        Selection.End();
+        base.Disappear();
     }
 
     /// <summary>The list is ordered or filtered by watching, so watching anywhere may move it.</summary>

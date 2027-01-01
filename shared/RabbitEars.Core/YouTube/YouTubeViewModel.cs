@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Browse;
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
@@ -35,6 +36,7 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
         _ = route;
         this.signedIn = signedIn;
         values = new ProfileValues(signedIn);
+        Selection = new(signedIn);
         pace = new(signedIn.Time, Changed);
         VideoSort = new(signedIn, "videos",
         [
@@ -52,6 +54,7 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
         ChannelFilters.Changed += ShowChannels;
         Videos.PropertyChanged += (_, _) => ShowCaption();
         Tab = Enum.TryParse<YouTubeTab>(values.Get(TabKey), out var tab) ? tab : YouTubeTab.Videos;
+        UseSelection();
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
         Follow(signedIn.Sync.Replica.OnChange(Watched));
     }
@@ -64,6 +67,9 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
     public PagedList<Card> Videos { get; } = new(c => c.Key);
 
     public ObservableCollection<Card> Channels { get; } = [];
+
+    /// <summary>The picks of the tab's list; each tab selects its own kind.</summary>
+    public LibrarySelection Selection { get; }
 
     public ListSort VideoSort { get; }
 
@@ -87,8 +93,21 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
     partial void OnTabChanged(YouTubeTab value)
     {
         values.Set(TabKey, value.ToString());
+        UseSelection();
         Changed();
     }
+
+    public override void Disappear()
+    {
+        Selection.End();
+        base.Disappear();
+    }
+
+    private void UseSelection() => Selection.Use(
+        Tab == YouTubeTab.Videos ? SelectKind.Video : SelectKind.Channel,
+        Tab == YouTubeTab.Videos
+            ? SelectionSource.Of(Videos, SelectionSource.Id)
+            : SelectionSource.Held(() => [.. Channels.Select(SelectionSource.Id)]));
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
