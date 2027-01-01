@@ -1,10 +1,13 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using RabbitEars.Api.Models;
 using RabbitEars.Core;
 using RabbitEars.Core.Downloads;
+using RabbitEars.Core.Playback;
 using RabbitEars.Core.Session;
 using RabbitEars.Ui;
 using RabbitEars.Windows;
+using RabbitEars.Windows.Media;
 using Windows.ApplicationModel;
 using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.Storage;
@@ -30,8 +33,10 @@ public partial class App : Application
         new WindowsStore(),
         Path.Combine(ApplicationData.Current.LocalFolder.Path, "Replica"))
     {
-        Downloads = new DownloadStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "Downloads")),
+        Downloads = new DownloadStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "Downloads")) { Snapshot = DownloadSnapshotAsync },
     };
+
+    private static Task<DecoderSupport>? decoders;
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -53,6 +58,25 @@ public partial class App : Application
         window?.BringToFront();
         _ = Session.OpenAsync(link);
     });
+
+    /// <summary>What downloads are prepared for: this PC's decoders and the display its window is on, read on the window's thread.</summary>
+    private static async Task<CapabilitySnapshot> DownloadSnapshotAsync()
+    {
+        var facts = new TaskCompletionSource<DeviceFacts>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var queued = dispatcher?.TryEnqueue(() =>
+        {
+            try
+            {
+                facts.SetResult(Display.Facts(window!.AppWindow));
+            }
+            catch (Exception e)
+            {
+                facts.SetException(e);
+            }
+        });
+        if (queued != true) throw new InvalidOperationException("The window is closed.");
+        return Capabilities.Snapshot(await (decoders ??= MediaPlayerAdapter.ProbeAsync()), await facts.Task, false, QualityChoice.Original);
+    }
 
     private static string PackageVersion()
     {
