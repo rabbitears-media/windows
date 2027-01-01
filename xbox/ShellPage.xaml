@@ -47,6 +47,7 @@
                 IsItemClickEnabled="True"
                 ItemClick="OnTabClick"
                 Loaded="OnTabsLoaded"
+                SelectionChanged="OnTabSelected"
                 ScrollViewer.HorizontalScrollMode="Disabled">
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -163,7 +164,8 @@
                         Style="{StaticResource TvButton}" />
                 </Grid>
             </Border>
-            <Frame x:Name="ContentFrame" Grid.Row="1" />
+            <!-- A frame per tab, the shown one visible. -->
+            <Grid x:Name="Frames" Grid.Row="1" />
         </Grid>
         <!-- A page's message, as a player's "Moved to Kitchen iPad": shown a few seconds, never focused. -->
         <Border
