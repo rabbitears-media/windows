@@ -136,6 +136,7 @@ public sealed partial class ShellPage : ScreenPage
     private Frame Add(ShellSection section)
     {
         var frame = new Frame();
+        frame.Navigating += OnContentNavigating;
         frame.Navigated += OnContentNavigated;
         Frames.Children.Add(frame);
         frames[section.Route] = frame;
@@ -156,10 +157,17 @@ public sealed partial class ShellPage : ScreenPage
 
     private void OnNowPlaying(object sender, RoutedEventArgs e) => navigation?.Go(new NowPlayingRoute());
 
+    // A screen left for another keeps where focus stood, for Back to put it there again.
+    private void OnContentNavigating(object sender, NavigatingCancelEventArgs e)
+    {
+        if (e.NavigationMode == NavigationMode.New && ((Frame)sender).Content is ScreenPage page) ReturnFocus.Remember(page);
+    }
+
     // A player covers the whole screen.
     private void OnContentNavigated(object sender, NavigationEventArgs e)
     {
         quiet = false;
+        if (e.NavigationMode == NavigationMode.Back && e.Content is Page page && e.Parameter is ScreenViewModel screen) ReturnFocus.Restore(page, screen);
         var bar = e.Content is PlaybackPage ? Visibility.Collapsed : Visibility.Visible;
         TopBar.Visibility = bar;
         BannerHost.Visibility = bar;
