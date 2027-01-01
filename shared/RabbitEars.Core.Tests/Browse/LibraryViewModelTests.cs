@@ -1,240 +1,318 @@
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
+using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
+using RabbitEars.Core.Tests.Session;
+using static RabbitEars.Core.Tests.Sync.SyncKit;
 
 namespace RabbitEars.Core.Tests.Browse;
 
 public class LibraryViewModelTests
 {
-    private static readonly string[] Filters = ["watch-state-filters"];
-
-    private static FakeServer Server(params string[] items)
+    /// <summary>A signed-in admin whose replica holds only what seed writes.</summary>
+    private static SignedIn Seeded(Action<Microsoft.Data.Sqlite.SqliteConnection> seed, bool kid = false, bool hideKids = false, TimeProvider? time = null)
     {
-        var all = items.ToList();
-        return new FakeServer()
-            .Json("GET", "/profiles/{id}/watch-state", B.Page([]))
-            .Json("GET", "/profiles/{id}/show-progress", B.Page([]))
-            .Json("GET", "/genres", B.Page([]))
-            .On("GET", "/items", sent =>
+        var signedIn = R.SignIn(kid: kid, hideKids: hideKids, time: time);
+        R.Write(signedIn, db =>
         {
-            var limit = int.Parse(B.Query(sent, "limit"));
-            var offset = int.TryParse(B.Query(sent, "offset"), out var o) ? o : 0;
-            var page = all.Skip(offset).Take(limit).ToList();
-            return FakeServer.Answer(200, B.Page(page, offset + limit < all.Count ? offset + limit : null));
-        });
+            R.Clear(db);
+            seed(db);
+        }).Wait();
+        return signedIn;
     }
 
-    private static LibraryViewModel Library(FakeServer server, LibraryKind kind = LibraryKind.Movies, string[]? features = null, SignedInHook? hook = null)
+    private static async Task<LibraryViewModel> Shown(SignedIn signedIn, LibraryKind kind = LibraryKind.Movies)
     {
-        var signedIn = B.SignIn(server, features);
-        hook?.Invoke(signedIn);
-        return new LibraryViewModel(signedIn, new LibraryRoute(kind));
+        var library = new LibraryViewModel(signedIn, new LibraryRoute(kind));
+        await library.AppearAsync();
+        return library;
     }
-
-    private delegate void SignedInHook(RabbitEars.Core.Session.SignedIn signedIn);
 
     private static string[] Titles(LibraryViewModel library) => library.Items.Select(c => c.Title).ToArray();
 
     [Fact]
-    public async Task ReadsPagesInTheServersRecentlyAddedOrderAndMoreOnDemand()
+    public async Task ReadsEveryTitleOfTheKindNewestFirstAndShowsItAPageAtATime()
     {
-        var server = Server(Enumerable.Range(1, 130).Select(i => B.Movie(100 + i, $"Movie {i}")).ToArray());
-        var library = Library(server);
-        await library.AppearAsync();
+        var library = await Shown(Seeded(db =>
+        {
+            for (var i = 1; i <= 130; i++) R.Movie(db, 100 + i, $"Movie {i}");
+            R.Show(db, 10, "Alpha");
+        }));
 
         Assert.Equal(60, library.Items.Count);
+        Assert.Equal("Movie 130", library.Items[0].Title);
+        Assert.Equal("130 movies", library.CountText);
         Assert.True(library.HasMore);
-        var first = server.Requests.First(r => r.Path == "/items");
-        Assert.Equal("movie", B.Query(first, "kind"));
-        Assert.Equal("added", B.Query(first, "sort"));
-        Assert.Equal("0", B.Query(first, "offset"));
-
         await library.LoadMoreAsync();
         await library.LoadMoreAsync();
         Assert.Equal(130, library.Items.Count);
         Assert.False(library.HasMore);
-        Assert.Equal("60", B.Query(server.Requests.Where(r => r.Path == "/items").ElementAt(1), "offset"));
     }
 
     [Fact]
-    public async Task TheTvLibraryAsksForShowsAndNamesItself()
+    public async Task TheTvLibraryReadsShowsAndNamesItself()
     {
-        var server = Server(B.Show(10, "Alpha"));
-        var library = Library(server, LibraryKind.Tv);
-        await library.AppearAsync();
+        var library = await Shown(Seeded(db =>
+        {
+            R.Show(db, 10, "Alpha");
+            R.Movie(db, 11, "Bravo");
+        }), LibraryKind.Tv);
         Assert.Equal("TV", library.Title);
-        Assert.Equal("show", B.Query(server.Requests.First(r => r.Path == "/items"), "kind"));
         Assert.Equal(["Alpha"], Titles(library));
+        Assert.Equal("1 show", library.CountText);
     }
 
     [Fact]
     public void OnlyTheMoviesLibraryOffersCollections()
     {
-        Assert.True(Library(Server()).OffersCollections);
-        Assert.False(Library(Server(), LibraryKind.Tv).OffersCollections);
+        var signedIn = R.SignIn();
+        Assert.True(new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies)).OffersCollections);
+        Assert.False(new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Tv)).OffersCollections);
     }
 
     [Fact]
-    public async Task TitleSortLeavesTheOrderToTheServerAndReversingReadsEverything()
+    public async Task TitleSortsNumbersByValueAndReversesByChoosingItAgainOrTheToggle()
     {
-        var server = Server(B.Movie(11, "Alpha"), B.Movie(12, "Bravo"), B.Movie(13, "Charlie"));
-        var library = Library(server);
-        await library.AppearAsync();
+        var library = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 11, "Part 10");
+            R.Movie(db, 12, "Part 2");
+            R.Movie(db, 13, "alpha");
+        }));
 
         library.ChooseSortCommand.Execute(LibrarySort.Title);
-        await B.Until(() => server.Requests.Any(r => B.Query(r, "sort") == "title"));
+        await B.Until(() => Titles(library).SequenceEqual(["alpha", "Part 2", "Part 10"]));
         Assert.False(library.Reversed);
-
         library.ChooseSortCommand.Execute(LibrarySort.Title);
-        await B.Until(() => library.Reversed && Titles(library).FirstOrDefault() == "Charlie");
-        Assert.Equal(["Charlie", "Bravo", "Alpha"], Titles(library));
-        Assert.Equal("200", B.Query(server.Requests.Last(r => r.Path == "/items"), "limit"));
+        await B.Until(() => Titles(library).SequenceEqual(["Part 10", "Part 2", "alpha"]));
+        Assert.True(library.Reversed);
+        library.SetReversedCommand.Execute(false);
+        await B.Until(() => Titles(library).SequenceEqual(["alpha", "Part 2", "Part 10"]));
+        // Another sort starts in its own default direction.
+        library.SetReversedCommand.Execute(true);
+        library.ChooseSortCommand.Execute(LibrarySort.RecentlyAdded);
+        Assert.False(library.Reversed);
     }
 
     [Fact]
-    public async Task ReleasedSortsNewestYearFirstWithUndatedLast()
+    public async Task ReleasedSortsNewestYearFirstWithUndatedLastEitherWay()
     {
-        var server = Server(B.Movie(11, "Old", 1999), B.Movie(12, "Undated"), B.Movie(13, "New", 2024));
-        var library = Library(server);
+        var library = new LibraryViewModel(Seeded(db =>
+        {
+            R.Movie(db, 11, "Old", 1999);
+            R.Movie(db, 12, "Undated");
+            R.Movie(db, 13, "New", 2024);
+        }), new LibraryRoute(LibraryKind.Movies));
         library.ChooseSortCommand.Execute(LibrarySort.Released);
         await library.AppearAsync();
-        await B.Until(() => library.Items.Count == 3);
         Assert.Equal(["New", "Old", "Undated"], Titles(library));
+        library.ChooseSortCommand.Execute(LibrarySort.Released);
+        await B.Until(() => Titles(library).SequenceEqual(["Old", "New", "Undated"]));
     }
 
     [Fact]
-    public async Task SortAndDirectionAreKeptPerProfileAndFiltersAreNot()
+    public async Task TiesFallToTheLatestAddedThenTheLatestId()
     {
-        var server = Server(B.Movie(11, "Alpha"));
-        var signedIn = B.SignIn(server);
-        var first = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies));
+        var library = new LibraryViewModel(Seeded(db =>
+        {
+            R.Title(db, 11, "movie", "Same", 2000, addedAt: 5);
+            R.Title(db, 12, "movie", "Same", 2000, addedAt: 5);
+            R.Title(db, 13, "movie", "Same", 2000, addedAt: 9);
+        }), new LibraryRoute(LibraryKind.Movies));
+        library.ChooseSortCommand.Execute(LibrarySort.Released);
+        await library.AppearAsync();
+        Assert.Equal([B.Id(13), B.Id(12), B.Id(11)], library.Items.Select(c => Guid.Parse(c.Key)));
+    }
+
+    [Fact]
+    public async Task SortIsKeptPerProfileAndKindAndFiltersForTheSignIn()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 11, "Alpha");
+            R.Genre(db, 5, "Drama", 11);
+        });
+        var first = await Shown(signedIn);
         first.ChooseSortCommand.Execute(LibrarySort.Title);
         first.ChooseSortCommand.Execute(LibrarySort.Title);
         first.GenreId = B.Id(5);
 
         Assert.Equal("title", new ProfileValues(signedIn).Get("sort.movies"));
         Assert.Equal("true", new ProfileValues(signedIn).Get("sort.movies.reversed"));
-        Assert.Null(new ProfileValues(signedIn).Get("sort.shows"));
-
         var again = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies));
-        Assert.Equal(LibrarySort.Title, again.Sort);
-        Assert.True(again.Reversed);
-        Assert.Null(again.GenreId);
-        Assert.Equal(LibrarySort.RecentlyAdded, new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Tv)).Sort);
+        Assert.Equal((LibrarySort.Title, true, B.Id(5)), (again.Sort, again.Reversed, again.GenreId));
+        var shows = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Tv));
+        Assert.Equal((LibrarySort.RecentlyAdded, (Guid?)null), (shows.Sort, shows.GenreId));
+        Assert.Null(new LibraryViewModel(R.SignIn(), new LibraryRoute(LibraryKind.Movies)).GenreId);
     }
 
     [Fact]
-    public void AStoredSortTheServerDoesNotOfferReadsAsTheDefaultInItsDefaultDirection()
+    public void AStoredSortThisBuildDoesNotKnowReadsAsTheDefaultInItsDefaultDirection()
     {
-        var signedIn = B.SignIn(Server());
-        new ProfileValues(signedIn).Set("sort.movies", "lastWatched");
+        var signedIn = R.SignIn();
+        new ProfileValues(signedIn).Set("sort.movies", "popularity");
         new ProfileValues(signedIn).Set("sort.movies.reversed", "true");
         var library = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies));
-        Assert.Equal(LibrarySort.RecentlyAdded, library.Sort);
-        Assert.False(library.Reversed);
-        Assert.DoesNotContain(library.Sorts, s => s.Sort == LibrarySort.LastWatched);
-        Assert.False(library.OffersUnwatched);
+        Assert.Equal((LibrarySort.RecentlyAdded, false), (library.Sort, library.Reversed));
+        Assert.Contains(library.Sorts, s => s.Sort == LibrarySort.LastWatched);
     }
 
     [Fact]
-    public async Task UnwatchedKeepsWhatIsNotWatchedAndAsksOnlyForTheShownTitles()
+    public async Task UnwatchedKeepsWhatIsNotWatchedAndTheCountSaysHowManyOfAll()
     {
-        var server = Server(B.Movie(11, "Seen"), B.Movie(12, "Fresh"), B.Movie(13, "Half"))
-            .Json("GET", "/profiles/{id}/watch-state", B.Page([B.State(11, watched: true), B.State(13, positionMs: 60_000)]));
-        var library = Library(server, features: Filters);
-        library.Unwatched = true;
+        var library = new LibraryViewModel(Seeded(db =>
+        {
+            R.Movie(db, 11, "Seen");
+            R.Movie(db, 12, "Fresh");
+            R.Movie(db, 13, "Half");
+            R.Show(db, 20, "Done");
+            R.Season(db, 21, 20, 1, 22);
+            R.State(db, 11, watched: true);
+            R.State(db, 13, positionMs: 60_000);
+            R.State(db, 22, watched: true);
+        }), new LibraryRoute(LibraryKind.Movies)) { Unwatched = true };
         await library.AppearAsync();
 
-        Assert.Equal(["Fresh", "Half"], Titles(library));
-        Assert.Contains(B.Id(11).ToString(), B.Query(server.Requests.Last(r => r.Path.EndsWith("/watch-state", StringComparison.Ordinal)), "itemIds"));
+        Assert.Equal(["Half", "Fresh"], Titles(library));
+        Assert.Equal("2 of 3 movies", library.CountText);
         Assert.Equal(1, library.FilterCount);
+    }
+
+    [Fact]
+    public async Task LastWatchedSortsAShowByItsLatestEpisodeWithTheNeverPlayedLast()
+    {
+        var library = new LibraryViewModel(Seeded(db =>
+        {
+            R.Show(db, 10, "Early");
+            R.Season(db, 11, 10, 1, 12, 13);
+            R.Show(db, 20, "Late");
+            R.Season(db, 21, 20, 1, 22);
+            R.Show(db, 30, "Never");
+            R.State(db, 12, watched: true, lastPlayed: 1_000);
+            R.State(db, 13, positionMs: 5, lastPlayed: 2_000);
+            R.State(db, 22, watched: true, lastPlayed: 3_000);
+        }), new LibraryRoute(LibraryKind.Tv));
+        library.ChooseSortCommand.Execute(LibrarySort.LastWatched);
+        await library.AppearAsync();
+        Assert.Equal(["Late", "Early", "Never"], Titles(library));
     }
 
     [Fact]
     public async Task ForAndGenreNarrowTheList()
     {
-        var server = Server(B.Movie(11, "Kidflick", audience: "kids"), B.Movie(12, "Grownup"), B.Movie(13, "Family", audience: "everyone"))
-            .Json("GET", "/genres", B.Page([$$"""{"id":"{{B.Id(5)}}","name":"Comedy"}""", $$"""{"id":"{{B.Id(6)}}","name":"comedy"}""", $$"""{"id":"{{B.Id(7)}}","name":"Drama"}"""]));
-        var library = Library(server);
-        await library.AppearAsync();
+        var library = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 11, "Kidflick", audience: "kids");
+            R.Movie(db, 12, "Grownup");
+            R.Movie(db, 13, "Family", audience: "everyone");
+            R.Genre(db, 7, "Drama", 11, 13);
+            R.Genre(db, 5, "Comedy", 11, 12);
+        }));
         Assert.Equal(["Comedy", "Drama"], library.Genres.Select(g => g.Name));
         Assert.True(library.OffersAudience);
 
         library.For = Audience.Kids;
         library.GenreId = B.Id(7);
-        await B.Until(() => B.Query(server.Requests.Last(r => r.Path == "/items"), "genreId") == B.Id(7).ToString());
         await B.Until(() => Titles(library).SequenceEqual(["Kidflick"]));
         Assert.Equal("Drama · Kids", library.FilterSummary);
-        Assert.Equal(2, library.FilterCount);
+        Assert.Equal((2, "1 of 3 movies"), (library.FilterCount, library.CountText));
 
         library.ClearFiltersCommand.Execute(null);
-        Assert.Equal(0, library.FilterCount);
-        Assert.Equal("None", library.FilterSummary);
+        Assert.Equal((0, "None"), (library.FilterCount, library.FilterSummary));
+    }
+
+    [Fact]
+    public async Task HidingKidsContentHoldsKidsTitlesForTheKidsPickAlone()
+    {
+        var library = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 11, "Kidflick", audience: "kids");
+            R.Movie(db, 12, "Grownup");
+        }, hideKids: true));
+        Assert.Equal(["Grownup"], Titles(library));
+        Assert.Equal("1 movie", library.CountText);
+
+        library.For = Audience.Kids;
+        await B.Until(() => Titles(library).SequenceEqual(["Kidflick"]));
+        Assert.Equal("1 of 2 movies", library.CountText);
+    }
+
+    [Fact]
+    public async Task FavoritesOnlyKeepsTheStarredTitlesAndFollowsTheStars()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 11, "Plain");
+            R.Movie(db, 12, "Kept");
+            R.Favorite(db, 12);
+        });
+        var library = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies)) { FavoritesOnly = true };
+        await library.AppearAsync();
+        Assert.Equal(["Kept"], Titles(library));
+
+        await R.Write(signedIn, db => R.Favorite(db, 11), ("favorite", [Admin, B.Id(11)]));
+        await B.Until(() => Titles(library).SequenceEqual(["Kept", "Plain"]));
     }
 
     [Fact]
     public async Task AKidProfileIsNotOfferedFor()
     {
-        var library = new LibraryViewModel(B.SignIn(Server(), kind: AccountKind.Kid), new LibraryRoute(LibraryKind.Movies));
-        await library.AppearAsync();
+        var library = await Shown(Seeded(db => R.Movie(db, 11, "Kidflick", audience: "kids", rating: "G"), kid: true));
         Assert.False(library.OffersAudience);
+        Assert.Equal(["Kidflick"], Titles(library));
     }
 
     [Fact]
-    public async Task FavoritesOnlyReadsTheFavoritedTitlesByIdAndLeavesOutGoneOnes()
+    public async Task ALibraryChangeReadsTheCatalogAgain()
     {
-        var server = Server()
-            .Json("GET", "/profiles/{id}/favorites", B.Page([$$"""{"itemId":"{{B.Id(12)}}","kind":"movie"}""", $$"""{"itemId":"{{B.Id(13)}}","kind":"movie"}"""]))
-            .Json("GET", $"/items/{B.Id(12)}", B.Movie(12, "Kept"));
-        var library = Library(server);
-        library.FavoritesOnly = true;
-        await library.AppearAsync();
-        Assert.Equal(["Kept"], Titles(library));
-        Assert.Equal("movie", B.Query(server.Requests.First(r => r.Path.EndsWith("/favorites", StringComparison.Ordinal)), "kind"));
+        var signedIn = Seeded(db => R.Movie(db, 11, "Alpha"));
+        var library = await Shown(signedIn);
+
+        await R.Write(signedIn, db => R.Movie(db, 12, "Bravo"), ("item", [B.Id(12)]));
+        await B.Until(() => Titles(library).SequenceEqual(["Bravo", "Alpha"]));
     }
 
     [Fact]
-    public async Task ARecentlyAddedFailureShowsTheError()
+    public async Task AWatchChangeMarksTheTitlesItNamesInPlace()
     {
-        var library = Library(new FakeServer().On("GET", "/items", _ => FakeServer.Refusal(500, "internal", "Down.")));
-        await library.AppearAsync();
-        Assert.Equal("Down.", library.Error);
-    }
-
-    [Theory]
-    [MemberData(nameof(ContractReadTests.Sets), MemberType = typeof(ContractReadTests))]
-    public async Task RecordedLibraryReads(string set)
-    {
-        var library = new LibraryViewModel(B.SignIn(Contract.Server(set)), new LibraryRoute(LibraryKind.Movies));
-        await library.AppearAsync();
-        Assert.Null(library.Error);
-        Assert.NotEmpty(library.Items);
-    }
-
-    [Fact]
-    public async Task ABurstOfEventsDuringAReloadReadsOnceMoreNotOncePerEvent()
-    {
-        var gate = new TaskCompletionSource();
-        var server = Server(B.Movie(11, "Alpha"));
-        server.OnAsync("GET", "/items", async _ =>
+        var signedIn = Seeded(db =>
         {
-            await gate.Task;
-            return FakeServer.Answer(200, B.Page([B.Movie(11, "Alpha")]));
+            R.Movie(db, 11, "Alpha");
+            R.Show(db, 20, "Show");
+            R.Season(db, 21, 20, 1, 22);
         });
-        var signedIn = B.SignIn(server);
-        var library = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies));
-        gate.SetResult();
+        var library = await Shown(signedIn);
+        Assert.All(library.Items, c => Assert.Equal(Core.Format.WatchSteps.Unwatched, c.WatchStep));
+
+        await R.Write(signedIn, db =>
+        {
+            R.State(db, 11, watched: true);
+            R.State(db, 22, watched: true);
+        }, ("watch_state", [Admin, B.Id(11)]), ("watch_state", [Admin, B.Id(22)]));
+        await B.Until(() => library.Items.All(c => c.WatchStep == Core.Format.WatchSteps.Watched));
+    }
+
+    [Fact]
+    public async Task WhileWatchingFiltersTheListAChangeNamingNoneOfItWaitsForThePace()
+    {
+        var time = new ManualTime();
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 11, "Alpha");
+            R.Movie(db, 12, "Bravo");
+        }, time: time);
+        var library = new LibraryViewModel(signedIn, new LibraryRoute(LibraryKind.Movies)) { Unwatched = true };
         await library.AppearAsync();
-        var before = server.Sent("GET", "/items").Count;
 
-        gate = new TaskCompletionSource();
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Library });
-        await B.Until(() => server.Sent("GET", "/items").Count == before + 1);
-        for (var i = 0; i < 20; i++) signedIn.Live.Dispatch(new Event { Kind = EventKind.Library });
-        gate.SetResult();
-        await B.Until(() => server.Sent("GET", "/items").Count >= before + 2);
-        await Task.Delay(100, TestContext.Current.CancellationToken);
+        // A title the list shows reads at once.
+        await R.Write(signedIn, db => R.State(db, 11, watched: true), ("watch_state", [Admin, B.Id(11)]));
+        await B.Until(() => Titles(library).SequenceEqual(["Bravo"]));
 
-        Assert.Equal(before + 2, server.Sent("GET", "/items").Count);
+        // One it no longer shows waits a minute from the last read.
+        await R.Write(signedIn, db => R.State(db, 11), ("watch_state", [Admin, B.Id(11)]));
+        await B.Until(() => time.HasTimerAt(LibraryViewModel.WatchPace));
+        Assert.Equal(["Bravo"], Titles(library));
+        time.Advance(LibraryViewModel.WatchPace);
+        await B.Until(() => Titles(library).SequenceEqual(["Bravo", "Alpha"]));
     }
 }

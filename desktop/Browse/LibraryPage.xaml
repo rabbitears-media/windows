@@ -19,10 +19,16 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock
-                VerticalAlignment="Center"
-                Style="{StaticResource TitleTextBlockStyle}"
-                Text="{x:Bind ViewModel.Title}" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Style="{StaticResource TitleTextBlockStyle}"
+                    Text="{x:Bind ViewModel.Title}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    Text="{x:Bind ViewModel.CountText, Mode=OneWay}" />
+            </StackPanel>
 
             <DropDownButton
                 Grid.Column="1"
@@ -30,29 +36,36 @@
                 Content="{x:Bind local:BrowseLook.SortLabel(ViewModel.Sort, ViewModel.Reversed), Mode=OneWay}">
                 <DropDownButton.Flyout>
                     <Flyout x:Name="SortFlyout" Placement="BottomEdgeAlignedRight">
-                        <ListView
-                            MinWidth="240"
-                            IsItemClickEnabled="True"
-                            ItemClick="ChooseSort"
-                            ItemsSource="{x:Bind ViewModel.Sorts, Mode=OneWay}"
-                            SelectionMode="None">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="browse:SortChoice">
-                                    <Grid ColumnSpacing="10">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="16" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <FontIcon
-                                            FontFamily="{StaticResource IconFont}"
-                                            FontSize="14"
-                                            Glyph="&#xE73E;"
-                                            Visibility="{x:Bind Selected}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind Title}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
+                        <StackPanel>
+                            <ListView
+                                MinWidth="240"
+                                IsItemClickEnabled="True"
+                                ItemClick="ChooseSort"
+                                ItemsSource="{x:Bind ViewModel.Sorts, Mode=OneWay}"
+                                SelectionMode="None">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="browse:SortChoice">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="16" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon
+                                                FontFamily="{StaticResource IconFont}"
+                                                FontSize="14"
+                                                Glyph="&#xE73E;"
+                                                Visibility="{x:Bind Selected}" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind Title}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <CheckBox
+                                Margin="12,4,12,0"
+                                Click="ToggleReversed"
+                                Content="Reverse order"
+                                IsChecked="{x:Bind ViewModel.Reversed, Mode=OneWay}" />
+                        </StackPanel>
                     </Flyout>
                 </DropDownButton.Flyout>
             </DropDownButton>
@@ -66,8 +79,7 @@
                         <StackPanel Width="260" Spacing="12">
                             <CheckBox
                                 Content="Unwatched"
-                                IsChecked="{x:Bind ViewModel.Unwatched, Mode=TwoWay}"
-                                Visibility="{x:Bind ViewModel.OffersUnwatched}" />
+                                IsChecked="{x:Bind ViewModel.Unwatched, Mode=TwoWay}" />
                             <CheckBox Content="Favorites only" IsChecked="{x:Bind ViewModel.FavoritesOnly, Mode=TwoWay}" />
                             <ComboBox
                                 HorizontalAlignment="Stretch"
