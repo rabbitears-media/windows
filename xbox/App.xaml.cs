@@ -12,6 +12,7 @@ using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 
 namespace RabbitEars.Xbox;
 
@@ -50,7 +51,10 @@ public sealed partial class App : Application
         {
             Art.Use(Session);
             Session.Said += Toasts.Show;
-            Window.Current.Content = root;
+            // The splash covers the root screen, which is made beneath it.
+            Window.Current.Content = new Grid { Children = { root, new LaunchSplash() } };
+            Session.Launching.PropertyChanged += OnLaunchingChanged;
+            Covered();
             Session.PropertyChanged += OnSessionChanged;
             SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
             Show();
@@ -68,6 +72,23 @@ public sealed partial class App : Application
         if (e.PropertyName is nameof(AppSession.Phase) or nameof(AppSession.SignIn) or nameof(AppSession.Link)
             or nameof(AppSession.Household) or nameof(AppSession.Who) or nameof(AppSession.SignedIn) or nameof(AppSession.Mismatch))
             Show();
+    }
+
+    private void OnLaunchingChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LaunchProgress.Covering)) Covered();
+    }
+
+    /// <summary>
+    /// The controller reaches nothing beneath the splash; once it lifts, focus goes to the screen it
+    /// bares unless that screen has already taken it.
+    /// </summary>
+    private void Covered()
+    {
+        var covering = Session.Launching.Covering;
+        root.IsEnabled = !covering;
+        if (!covering && FocusManager.GetFocusedElement() is null && FocusManager.FindFirstFocusableElement(root) is Control first)
+            first.Focus(FocusState.Programmatic);
     }
 
     // The root screen of the phase, with its view model when it has one.
