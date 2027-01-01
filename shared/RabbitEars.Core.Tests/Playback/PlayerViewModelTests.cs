@@ -93,6 +93,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task TheRecordedStartPlaysTheFileFromTheResumePoint()
     {
+        await UiThread.Enter();
         var server = Contract.Server("current");
         var player = new FakePlayer();
         var vm = await Open(server.SignIn(Me()), player);
@@ -112,6 +113,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task StartOverAsksForTheStart()
     {
+        await UiThread.Enter();
         var server = Server();
         await Open(server.SignIn(Me()), new FakePlayer(), new PlayRequest(Guid.Parse(Movie)) { PositionMs = 0 });
         Assert.Equal(0, Body(server, "POST", "/playback/sessions").GetProperty("positionMs").GetInt64());
@@ -120,6 +122,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task PauseAndPlayReportThePositionButNeverTheZeroBeforeTheResumePoint()
     {
+        await UiThread.Enter();
         var server = Server(Stream(position: 600000));
         var player = new FakePlayer();
         await Open(server.SignIn(Me()), player);
@@ -137,6 +140,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task ASeekIsReportedWhereItLands()
     {
+        await UiThread.Enter();
         var server = Server();
         var player = new FakePlayer();
         var vm = await Open(server.SignIn(Me()), player);
@@ -150,6 +154,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task ThroughputFollowsThePlayersOwnClockAndCarriesThePosition()
     {
+        await UiThread.Enter();
         var time = new ManualTime(Start);
         var server = Server().Json("PUT", "/playback/sessions/{id}/throughput", Update("continue", Stream()));
         var player = new FakePlayer();
@@ -173,6 +178,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task AfterALongPauseASessionTheServerEndedStartsAgainWhereItStood()
     {
+        await UiThread.Enter();
         var time = new ManualTime(Start);
         var server = Server(Stream(position: 300000));
         var player = new FakePlayer();
@@ -194,6 +200,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task AnEntryThePlayerRefusesIsMarkedBadAndTheNextPlays()
     {
+        await UiThread.Enter();
         var server = Server().Json("POST", "/playback/sessions/{id}/events", Update("restart", Stream(key: "k2")));
         var player = new FakePlayer();
         await Open(server.SignIn(Me()), player);
@@ -210,6 +217,7 @@ public class PlayerViewModelTests
     [InlineData(ClientName.Xbox, "This title can’t play on this Xbox.")]
     public async Task WithNoEntryLeftThePlayerSaysTheTitleCannotPlayHere(ClientName client, string failure)
     {
+        await UiThread.Enter();
         var server = Server().On("POST", "/playback/sessions/{id}/events", _ => FakeServer.Refusal(409, "conflict"));
         var player = new FakePlayer();
         var vm = await Open(server.SignIn(Me()), player, device: new DeviceFacts(client, 1920, 1080));
@@ -222,6 +230,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task ARefusedStartSaysTheTitleCannotPlayHere()
     {
+        await UiThread.Enter();
         var server = Server().On("POST", "/playback/sessions", _ => FakeServer.Refusal(409, "conflict"));
         var vm = await Open(server.SignIn(Me()), new FakePlayer());
         Assert.Equal("This title can’t play on this PC.", vm.Failure);
@@ -231,6 +240,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task TheQualityMenuCapsTheBitrateAndPlaysTheNewStream()
     {
+        await UiThread.Enter();
         var server = Server(Stream(more: ""","away":true,"auto":true"""))
             .Json("PUT", "/playback/sessions/{id}/network", Update("restart", Stream(position: 42000, key: "k2", more: ""","away":true""")));
         var player = new FakePlayer();
@@ -250,8 +260,43 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task TheFilesTracksFillTheSubtitleMenuAfterAPatchUnderWayNotInsideIt()
+    {
+        var ui = await UiThread.Enter();
+        var asked = new TaskCompletionSource();
+        var answer = new TaskCompletionSource();
+        var server = Server().OnAsync("GET", "/media-files/{id}", async _ =>
+        {
+            asked.TrySetResult();
+            await answer.Task;
+            return FakeServer.Answer(200, File);
+        });
+        var vm = new PlayerViewModel(server.SignIn(Me()), new PlayerRoute(new PlayRequest(Guid.Parse(Movie))));
+        vm.Attach(new FakePlayer(), new DeviceFacts(ClientName.Windows, 3840, 2160));
+        bool patching = false, overlapped = false, fileAsked = false;
+        vm.SubtitleOptions.CollectionChanged += (_, _) =>
+        {
+            overlapped |= patching;
+            if (answer.Task.IsCompleted) return;
+            fileAsked = asked.Task.IsCompleted;
+            patching = true;
+            var posts = ui.Posts;
+            // The file's answer lands while the player patches the menu for its stream: the file's patch either runs now, or waits its turn on the UI thread.
+            answer.SetResult();
+            SpinWait.SpinUntil(() => overlapped || ui.Posts > posts, TimeSpan.FromSeconds(2));
+            patching = false;
+        };
+        await vm.AppearAsync();
+        await Wait.Until(() => vm.SubtitleOptions.Count == 4);
+        Assert.True(fileAsked);
+        Assert.False(overlapped);
+        Assert.Equal(["Off", "Only for non-English", "English SDH", "French"], vm.SubtitleOptions.Select(o => o.Title));
+    }
+
+    [Fact]
     public async Task TheSubtitleMenuListsTheFilesTracksAndSendsAPick()
     {
+        await UiThread.Enter();
         var frenchSidecar = $$"""[{"trackId":"{{FrenchSubtitles}}","language":"fra","format":"webvtt","url":"/api/v2/streams/k1/0/subtitles/4.vtt"}]""";
         var server = Server().Json("PUT", "/playback/sessions/{id}/tracks", Update("continue", Stream(sidecars: frenchSidecar)));
         var player = new FakePlayer();
@@ -269,6 +314,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task ARefusedSubtitlePickPutsTheOneBeforeBack()
     {
+        await UiThread.Enter();
         var server = Server().On("PUT", "/playback/sessions/{id}/tracks", _ => FakeServer.Refusal(500, "internal"));
         var vm = await Open(server.SignIn(Me()), new FakePlayer());
         await Wait.Until(() => vm.SubtitleOptions.Count == 4);
@@ -280,6 +326,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task AFilePlayedWholePlaysTheAudioOfTheProfilesLanguageAndAPickIsSent()
     {
+        await UiThread.Enter();
         var server = Server(Stream(kind: "file")).Json("PUT", "/playback/sessions/{id}/tracks", Update("continue", Stream(kind: "file")));
         var player = new FakePlayer();
         var vm = await Open(Seeded(server.SignIn(Me()), db => db.Execute("UPDATE account SET audio_language = 'fr' WHERE id = ?1", Profile)), player);
@@ -295,6 +342,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task TheAudioPickedOnDetailsIsSentAtTheStartAndPlayedOverTheProfilesLanguage()
     {
+        await UiThread.Enter();
         var server = Server(Stream(kind: "file"));
         var player = new FakePlayer();
         var vm = await Open(Seeded(server.SignIn(Me()), db => db.Execute("UPDATE account SET audio_language = 'en' WHERE id = ?1", Profile)), player, new PlayRequest(Guid.Parse(Movie)) { AudioTrackId = Guid.Parse(French) });
@@ -307,6 +355,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task WithoutAPickNoAudioIsSent()
     {
+        await UiThread.Enter();
         var server = Server();
         await Open(server.SignIn(Me()), new FakePlayer());
         Assert.False(Body(server, "POST", "/playback/sessions").TryGetProperty("audioTrackId", out _));
@@ -315,6 +364,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task SkipIntroShowsInTheReplicasIntroAndSkipsToItsEnd()
     {
+        await UiThread.Enter();
         var server = Server();
         var player = new FakePlayer();
         var vm = await Open(Seeded(server.SignIn(Me()), Segments), player);
@@ -329,6 +379,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task AutoSkipsTheIntroOnceButNotOneTheViewerSeeksInto()
     {
+        await UiThread.Enter();
         var server = Server();
         var player = new FakePlayer();
         var vm = await Open(Seeded(server.SignIn(Me()), db =>
@@ -348,6 +399,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task ChaptersFollowThePlayheadAndNextChapterSeeks()
     {
+        await UiThread.Enter();
         var player = new FakePlayer();
         var vm = await Open(Server().SignIn(Me()), player);
         await Wait.Until(() => vm.ChapterRows.Count == 2);
@@ -364,6 +416,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task ChapterStepsMoveByChapterAndTheChevronsKnowWhereTheyCanGo()
     {
+        await UiThread.Enter();
         var player = new FakePlayer();
         var vm = await Open(Server().SignIn(Me()), player);
         await Wait.Until(() => vm.ChapterRows.Count == 2);
@@ -380,6 +433,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task WithoutChaptersAChapterStepIsThirtySeconds()
     {
+        await UiThread.Enter();
         var player = new FakePlayer();
         var server = Server().Json("GET", "/media-files/{id}", $$"""{"id":"{{FileId}}","itemId":"{{Movie}}","durationMs":5400000,"tracks":[],"chapters":[],"segments":[]}""");
         var vm = await Open(server.SignIn(Me()), player);
@@ -395,6 +449,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task TheSystemControlsShowThePosterAndSkipByTheProfilesSeconds()
     {
+        await UiThread.Enter();
         var player = new FakePlayer();
         var signedIn = Server().SignIn(Me(p => (p.SkipBackSeconds, p.SkipForwardSeconds) = (5, 30)), [ServerFeatures.ArtworkWidth]);
         await Open(Seeded(signedIn, db => db.Execute("UPDATE shown_metadata SET poster_path = '/abc_1.jpg', poster_from = 'tmdb' WHERE item_id = ?1", Guid.Parse(Movie))), player);
@@ -412,6 +467,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task TheClockFollowsTheSeekBarWhileItIsHeld()
     {
+        await UiThread.Enter();
         var player = new FakePlayer { DurationMs = 5400000 };
         var vm = await Open(Server().SignIn(Me()), player);
         await Wait.Until(() => vm.ChapterRows.Count == 2);
@@ -430,6 +486,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task MuteSilencesThePlayerAndKeepsTheVolume()
     {
+        await UiThread.Enter();
         var player = new FakePlayer();
         var vm = await Open(Server().SignIn(Me()), player);
         vm.Volume = 0.6;
@@ -444,6 +501,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task UpAndDownStepTheKeptVolumeByATenthWithinItsRange()
     {
+        await UiThread.Enter();
         var signedIn = Server().SignIn(Me());
         var player = new FakePlayer();
         var vm = await Open(signedIn, player);
@@ -462,6 +520,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task NextSubtitlesCyclesTheMenuInItsOrder()
     {
+        await UiThread.Enter();
         var server = Server().Json("PUT", "/playback/sessions/{id}/tracks", Update("continue", Stream()));
         var vm = await Open(server.SignIn(Me()), new FakePlayer());
         await Wait.Until(() => vm.SubtitleOptions.Count == 4);
@@ -478,6 +537,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task AnEpisodesNextIsTheNextEpisodeOfItsShow()
     {
+        await UiThread.Enter();
         var server = Server();
         var vm = await Open(server.SignIn(Me()), new FakePlayer(), new PlayRequest(Watched));
         Assert.Equal("Alpha", vm.Title);
@@ -492,6 +552,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task AMoviesNextIsTheNextOfItsFranchise()
     {
+        await UiThread.Enter();
         var vm = await Open(Seeded(Server().SignIn(Me()), db =>
         {
             Titled(db, Next, "Salt and Ember");
@@ -505,6 +566,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task PreviewFramesAreTheNearestFrameWithinTheFile()
     {
+        await UiThread.Enter();
         var vm = await Open(Server(Stream(more: ""","previews":{"intervalMs":5000,"count":100,"width":320,"height":180,"frameUrl":"/api/v2/streams/k1/0/previews/{n}.jpg","bifUrl":"/b"}""")).SignIn(Me()), new FakePlayer());
         Assert.True(vm.HasPreviews);
         Assert.Equal("https://media.example.com/api/v2/streams/k1/0/previews/2.jpg", vm.PreviewFrame(12.4)?.ToString());
@@ -515,6 +577,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task SkippedCreditsAtTheEndEndTheSessionAndUpNextCountsDownToTheNextRow()
     {
+        await UiThread.Enter();
         var time = new ManualTime(Start);
         var server = Server();
         var player = new FakePlayer { DurationMs = 5400000 };
@@ -551,6 +614,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task TurningAutoplayOffStopsTheCountdownAndIsSaved()
     {
+        await UiThread.Enter();
         var server = Server();
         var player = new FakePlayer { DurationMs = 5400000 };
         var signedIn = server.SignIn(Me(), time: new ManualTime(Start));
@@ -571,6 +635,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task NextPlaysAShufflesNextItemWithTheRestBehindIt()
     {
+        await UiThread.Enter();
         var other = Guid.Parse("01a2cbfa-0000-7000-8000-00000000000c");
         var server = Server();
         var player = new FakePlayer();
@@ -593,6 +658,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task AShufflesUpNextNamesTheTitleButNoPlaceAsApplesDoes()
     {
+        await UiThread.Enter();
         var server = Server();
         var player = new FakePlayer { DurationMs = 5400000 };
         var signedIn = Seeded(server.SignIn(Me(), time: new ManualTime(Start)), db => Titled(db, Next, "Salt and Ember"));
@@ -607,6 +673,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task AYouTubeVideoIsNamedWithItsChannel()
     {
+        await UiThread.Enter();
         var (channel, video) = (Guid.CreateVersion7(), Guid.CreateVersion7());
         var signedIn = Seeded(Server().SignIn(Me()), db =>
         {
@@ -621,6 +688,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task AnotherDevicesSessionIsOfferedAndMoveHerePlaysOnFromItsPosition()
     {
+        await UiThread.Enter();
         const string theirs = "01a2cbfa-0000-7000-8000-00000000000d";
         var server = Server()
             .Json("GET", "/playback/sessions", $$"""{"items":[{"id":"{{theirs}}","deviceName":"Kitchen iPad","positionMs":125000,"thisDevice":false}]}""")
@@ -639,6 +707,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task StartingOverOffersNoHandoff()
     {
+        await UiThread.Enter();
         var server = Server().Json("GET", "/playback/sessions", """{"items":[{"id":"01a2cbfa-0000-7000-8000-00000000000d","deviceName":"Kitchen iPad","positionMs":125000,"thisDevice":false}]}""");
         var vm = await Open(server.SignIn(Me()), new FakePlayer(), new PlayRequest(Guid.Parse(Movie)) { PositionMs = 0 });
         Assert.Null(vm.HandoffText);
@@ -651,6 +720,7 @@ public class PlayerViewModelTests
     [InlineData("moved", """{"movedToDeviceName":"Kitchen iPad"}""", "Moved to Kitchen iPad")]
     public async Task ASessionEndedElsewhereClosesThePlayerAndSaysWhy(string change, string session, string notice)
     {
+        await UiThread.Enter();
         var server = Server().Json("GET", "/playback/sessions/{id}", session);
         var player = new FakePlayer();
         var signedIn = server.SignIn(Me());
@@ -669,6 +739,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task ClosingEndsTheSessionWhereThePlayerStands()
     {
+        await UiThread.Enter();
         var server = Server();
         var player = new FakePlayer();
         var signedIn = server.SignIn(Me());
@@ -685,6 +756,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task SetAsideThePlayersOwnCloseEndsPictureInPictureNotThePageInView()
     {
+        await UiThread.Enter();
         var server = Server().Json("GET", "/playback/sessions/{id}", """{"movedToDeviceName":"Kitchen iPad"}""");
         var player = new FakePlayer();
         var signedIn = server.SignIn(Me());
@@ -705,6 +777,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task TheVolumeIsKeptForEveryPlayerOnTheDevice()
     {
+        await UiThread.Enter();
         var signedIn = Server().SignIn(Me());
         var vm = await Open(signedIn, new FakePlayer());
         vm.Volume = 0.4;
@@ -717,6 +790,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task TheVolumeIsNotSharedAcrossServers()
     {
+        await UiThread.Enter();
         var store = new MemoryStore();
         var vm = await Open(Server().SignIn(Me(), store: store), new FakePlayer());
         vm.Volume = 0.4;
@@ -727,6 +801,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task SkipModesFollowTheProfileAsItChangesWhilePlaying()
     {
+        await UiThread.Enter();
         var player = new FakePlayer();
         var signedIn = Seeded(Server().SignIn(Me()), Segments);
         var vm = await Open(signedIn, player);
@@ -747,6 +822,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task ThePlayersOwnReportsComeBackToScreensBehindItOnceItPauses()
     {
+        await UiThread.Enter();
         var player = new FakePlayer();
         var signedIn = Server().SignIn(Me());
         var replica = signedIn.Sync.Replica;
@@ -774,6 +850,7 @@ public class PlayerViewModelTests
     [Fact]
     public async Task ThePlayersOwnReportsComeBackToTheScreensInViewOnceItIsDisposed()
     {
+        await UiThread.Enter();
         var player = new FakePlayer();
         var signedIn = Server().SignIn(Me());
         var replica = signedIn.Sync.Replica;

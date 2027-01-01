@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using RabbitEars.Core.Playback;
 
 namespace RabbitEars.Core.Tests.Playback;
@@ -162,6 +163,73 @@ internal sealed class ManualTime(DateTimeOffset start) : TimeProvider
             Dispose();
             return default;
         }
+    }
+}
+
+/// <summary>
+/// The app's UI thread for a view model under test: what is posted to it runs one at a time, in
+/// order, with it as the context, as the apps run every view model; a test enters it first, so
+/// neither the test nor a view model's continuations run alongside each other.
+/// </summary>
+internal sealed class UiThread : SynchronizationContext
+{
+    private readonly Lock gate = new();
+    private readonly Queue<(SendOrPostCallback Work, object? State)> queue = new();
+    private bool draining;
+    private int posts;
+
+    /// <summary>How much has been posted so far.</summary>
+    public int Posts => Volatile.Read(ref posts);
+
+    /// <summary>Awaited, moves the test onto a new UI thread, which its view models then live on.</summary>
+    public static Switch Enter() => new(new UiThread());
+
+    public override void Post(SendOrPostCallback d, object? state)
+    {
+        Interlocked.Increment(ref posts);
+        lock (gate)
+        {
+            queue.Enqueue((d, state));
+            if (draining) return;
+            draining = true;
+        }
+        ThreadPool.UnsafeQueueUserWorkItem(_ => Drain(), null);
+    }
+
+    private void Drain()
+    {
+        SetSynchronizationContext(this);
+        try
+        {
+            while (true)
+            {
+                (SendOrPostCallback Work, object? State) next;
+                lock (gate)
+                {
+                    if (!queue.TryDequeue(out next))
+                    {
+                        draining = false;
+                        return;
+                    }
+                }
+                next.Work(next.State);
+            }
+        }
+        finally
+        {
+            SetSynchronizationContext(null);
+        }
+    }
+
+    public readonly struct Switch(UiThread ui) : INotifyCompletion
+    {
+        public Switch GetAwaiter() => this;
+
+        public bool IsCompleted => false;
+
+        public void OnCompleted(Action continuation) => ui.Post(_ => continuation(), null);
+
+        public UiThread GetResult() => ui;
     }
 }
 

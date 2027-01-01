@@ -28,6 +28,7 @@ public class PlayerScrubTests
     [Fact]
     public async Task APressPausesAndMovesOnlyTheTargetUntilConfirmPlaysFromIt()
     {
+        await UiThread.Enter();
         var (_, scrub) = await Open();
         scrub.Press(Forward);
         Assert.True(scrub.IsScrubbing);
@@ -49,6 +50,7 @@ public class PlayerScrubTests
     [Fact]
     public async Task CancelGoesBackToWhereItBeganPlayingOnOnlyIfItWas()
     {
+        await UiThread.Enter();
         var (_, scrub) = await Open();
         scrub.Press(Back);
         scrub.Press(Back);
@@ -67,6 +69,7 @@ public class PlayerScrubTests
     [Fact]
     public async Task QuickPressesShowTheTotalInAmberAndWhatTheNextPressMoves()
     {
+        await UiThread.Enter();
         var (_, scrub) = await Open();
         scrub.Press(Forward);
         scrub.Press(Forward);
@@ -77,6 +80,7 @@ public class PlayerScrubTests
     [Fact]
     public async Task AHeldKeyScansOnTheClockUntilReleased()
     {
+        await UiThread.Enter();
         var (_, scrub) = await Open();
         scrub.Press(Forward);
         await Wait.Ticking(time, () => scrub.Target > 630);
@@ -95,6 +99,7 @@ public class PlayerScrubTests
     [Fact]
     public async Task NothingScrubsBeforeTheTitlesLengthIsKnown()
     {
+        await UiThread.Enter();
         var (_, scrub) = await Open(moved: false);
         scrub.Press(Forward);
         Assert.False(scrub.IsScrubbing);
