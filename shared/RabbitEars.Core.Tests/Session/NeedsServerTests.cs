@@ -1,13 +1,18 @@
+using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Music;
+using RabbitEars.Core.Playback;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
 using RabbitEars.Core.Stations;
 using RabbitEars.Core.Tests.Browse;
 using RabbitEars.Core.Tests.Music;
+using RabbitEars.Core.Tests.Playback;
 using RabbitEars.Core.Tests.Settings;
+using RabbitEars.Core.Together;
 using RabbitEars.Core.YouTube;
 
 namespace RabbitEars.Core.Tests.Session;
@@ -221,5 +226,21 @@ public class NeedsServerTests
         await server.ReachAsync(session.SignedIn!, true);
         Assert.True(household.RenameCommand.CanExecute(null));
         Assert.Null(household.RenameNote);
+    }
+
+    [Fact]
+    public async Task OfflineThePlayerAndTheWatchTogetherBannerAskNothing()
+    {
+        var server = new FakeServer();
+        var signedIn = B.SignIn(server);
+        await server.ReachAsync(signedIn, false);
+
+        var player = new PlayerViewModel(signedIn, new PlayerRoute(new PlayRequest(B.Id(10))));
+        player.Attach(new FakePlayer(), new DeviceFacts(ClientName.Windows, 1920, 1080));
+        await player.AppearAsync();
+        await new WatchTogetherBanner(signedIn).RefreshAsync();
+
+        Assert.Empty(server.Sent("GET", "/playback/sessions"));
+        Assert.Empty(server.Sent("GET", "/watch-together"));
     }
 }
