@@ -1,7 +1,9 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Kiota.Serialization.Json;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Playback;
 using RabbitEars.Core.Session;
 
 namespace RabbitEars.Core.Settings;
@@ -29,6 +31,9 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
 
     public const string ConfirmReset = "Reset";
     public const string CancelReset = "Cancel";
+
+    private DeviceFacts? facts;
+    private Func<Task<DecoderSupport>>? decoders;
 
     /// <summary>Reset, for an adult only: a kid clears nothing.</summary>
     [ObservableProperty]
@@ -68,10 +73,28 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
         }
     }
 
+    /// <summary>The capability snapshot a play request would carry now, as JSON; empty until the page attaches the device.</summary>
+    public string CapabilityJson { get; private set; } = "";
+
+    /// <summary>What Send to server log sends: the rows, the capabilities whole, then the errors, cut to what the server keeps.</summary>
+    public string Report
+    {
+        get
+        {
+            List<string> lines = ["Rabbit Ears troubleshooting", .. Rows.Select(r => $"{r.Label}: {r.Value}")];
+            if (CapabilityJson.Length > 0) lines.AddRange(["", "Capabilities", CapabilityJson]);
+            if (Errors.Count > 0) lines.AddRange(["", ErrorsCaption, .. Errors]);
+            return string.Join("\n", lines);
+        }
+    }
+
+    /// <summary>The screen and decoders the platform reports, read as the page loads; set before it shows, as the player's are.</summary>
+    public void Attach(DeviceFacts facts, Func<Task<DecoderSupport>> decoders) => (this.facts, this.decoders) = (facts, decoders);
+
     /// <summary>The page copied its <see cref="Text"/>.</summary>
     public void DidCopy() => Status = Copied;
 
-    protected override Task LoadAsync(CancellationToken cancel)
+    protected override async Task LoadAsync(CancellationToken cancel)
     {
         var signedIn = session.SignedIn ?? throw new InvalidOperationException("No profile is browsing.");
         var endpoint = signedIn.Server.Endpoint;
@@ -81,10 +104,55 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
         if (me.Household?.Name is { } household) rows.Add(new("Household", household));
         if (signedIn.Profile.Name is { } profile) rows.Add(new("Profile", profile));
         rows.Add(new("Network", endpoint.IsLocalNetwork ? "Home network" : "Away"));
+        if (facts is { } screen && decoders is { } probe)
+        {
+            var snapshot = Capabilities.Snapshot(await probe(), screen, endpoint.IsLocalNetwork, QualityChoice.Auto);
+            rows.AddRange(Summary(snapshot));
+            CapabilityJson = Json(snapshot);
+        }
         Rows = rows;
         OffersReset = signedIn.Profile.Kind == AccountKind.Adult;
         Errors = [.. session.Reporter.Recent().Select(e => $"{Local(e.At)} {e.Context}: {e.Message}")];
-        return Task.CompletedTask;
+    }
+
+    /// <summary>The Apple clients' Video, HDR, Display and Audio rows.</summary>
+    private static IEnumerable<AboutRow> Summary(CapabilitySnapshot snapshot)
+    {
+        var codecs = snapshot.Decoder?.VideoCodecs ?? [];
+        var video = codecs.Select(c => $"{CodecName(c.Codec)} up to {c.MaxWidth}×{c.MaxHeight}").ToList();
+        var hdr = codecs.SelectMany(c => c.HdrFormats ?? []).Distinct().Select(HdrName).ToList();
+        var display = snapshot.Display;
+        yield return new("Video", video.Count == 0 ? "None" : string.Join(", ", video));
+        yield return new("HDR", hdr.Count == 0 ? "None" : string.Join(", ", hdr));
+        yield return new("Display",
+            $"{display?.Width}×{display?.Height}, {Math.Round(display?.RefreshRate ?? 0, MidpointRounding.AwayFromZero)} Hz{(display?.HdrFormats is { Count: > 0 } ? ", HDR" : "")}");
+        yield return new("Audio", $"{snapshot.AudioRoute?.Channels} channels");
+    }
+
+    private static string? CodecName(string? codec) => codec switch
+    {
+        "h264" => "H.264",
+        "hevc" => "HEVC",
+        "av1" => "AV1",
+        _ => codec,
+    };
+
+    // The spec's own words for each format, as the server reads them.
+    private static string HdrName(HdrFormat? format) => format switch
+    {
+        HdrFormat.Hdr10 => "hdr10",
+        HdrFormat.Hdr10plus => "hdr10plus",
+        HdrFormat.Dolby_vision => "dolby_vision",
+        HdrFormat.Hlg => "hlg",
+        _ => "unknown",
+    };
+
+    private static string Json(CapabilitySnapshot snapshot)
+    {
+        using var writer = new JsonSerializationWriter();
+        writer.WriteObjectValue(null, snapshot);
+        using var content = new StreamReader(writer.GetSerializedContent());
+        return content.ReadToEnd();
     }
 
     [RelayCommand]
@@ -94,7 +162,7 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
         try
         {
             var signedIn = session.SignedIn ?? throw new InvalidOperationException("No profile is browsing.");
-            await ErrorReporter.SendTroubleshootingAsync(signedIn.Api, session.Client.AppVersion, Text, session.Time);
+            await ErrorReporter.SendTroubleshootingAsync(signedIn.Api, session.Client.AppVersion, Report, session.Time);
             Status = Sent;
         }
         catch (Exception e)

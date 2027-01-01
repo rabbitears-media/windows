@@ -13,10 +13,9 @@
             <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.Note}" />
             <ListView
                 x:Name="Households"
-                IsItemClickEnabled="True"
-                ItemClick="OnChoose"
+                AutomationProperties.Name="Household"
                 ItemsSource="{x:Bind ViewModel.Households}"
-                SelectionMode="None">
+                SelectionMode="Single">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="session:HouseholdRow">
                         <StackPanel Padding="0,8">
@@ -30,6 +29,11 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
+            <Button
+                HorizontalAlignment="Stretch"
+                Click="OnContinue"
+                Content="Continue"
+                Style="{StaticResource AccentButtonStyle}" />
             <TextBlock
                 Style="{StaticResource SessionError}"
                 Text="{x:Bind ViewModel.Error, Mode=OneWay}"

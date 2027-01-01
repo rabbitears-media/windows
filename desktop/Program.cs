@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
+using IProtocolActivatedEventArgs = Windows.ApplicationModel.Activation.IProtocolActivatedEventArgs;
 
 namespace RabbitEars.Desktop;
 
@@ -24,7 +25,7 @@ public static class Program
             return 0;
         }
 
-        instance.Activated += (_, _) => App.Reactivate();
+        instance.Activated += (_, args) => App.Reactivate(LinkOf(args));
         Application.Start(callback =>
         {
             SynchronizationContext.SetSynchronizationContext(
@@ -34,6 +35,13 @@ public static class Program
         });
         return 0;
     }
+
+    /// <summary>The link this process was launched to open, if it was.</summary>
+    internal static string? LaunchLink() => LinkOf(AppInstance.GetCurrent().GetActivatedEventArgs());
+
+    /// <summary>The rabbit-ears:// link an activation opens; null for any other activation.</summary>
+    internal static string? LinkOf(AppActivationArguments args) =>
+        args.Kind == ExtendedActivationKind.Protocol && args.Data is IProtocolActivatedEventArgs protocol ? protocol.Uri?.OriginalString : null;
 
     // The redirect is awaited off the STA thread, which waits with COM pumping: a blocked STA would
     // deadlock the call.

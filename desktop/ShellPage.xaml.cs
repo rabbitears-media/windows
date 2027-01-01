@@ -6,9 +6,15 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
 using RabbitEars.Core.Music;
+using RabbitEars.Core.Session;
 using RabbitEars.Core.Shell;
 using RabbitEars.Core.Together;
 using RabbitEars.Ui;
+using FontFamily = Microsoft.UI.Xaml.Media.FontFamily;
+using FontWeights = Microsoft.UI.Text.FontWeights;
+using PointerUpdateKind = Microsoft.UI.Input.PointerUpdateKind;
+using VirtualKey = Windows.System.VirtualKey;
+using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
 
 namespace RabbitEars.Desktop;
 
@@ -20,6 +26,7 @@ public sealed partial class ShellPage : ScreenPage
     private readonly DispatcherQueueTimer toastTimer;
     private readonly Scrub miniSeek;
     private ShellNavigation? navigation;
+    private bool shortcutsOpen;
 
     public ShellPage()
     {
@@ -29,6 +36,18 @@ public sealed partial class ShellPage : ScreenPage
         toastTimer.IsRepeating = false;
         toastTimer.Tick += (_, _) => Toast.IsOpen = false;
         miniSeek = new Scrub(MiniSeek, seconds => Music?.Seek(seconds));
+        // Mouse buttons 4 and 5 go back and forward over whatever is under the pointer, which may take the press itself.
+        AddHandler(PointerPressedEvent, new PointerEventHandler(OnPointerPressed), true);
+        // Keys with no VirtualKey name: Ctrl+, (OEM comma) and ? (Shift+OEM 2).
+        AddAccelerator((VirtualKey)188, VirtualKeyModifiers.Control, OnSettingsKey);
+        AddAccelerator((VirtualKey)191, VirtualKeyModifiers.Shift, OnShortcuts);
+    }
+
+    private void AddAccelerator(VirtualKey key, VirtualKeyModifiers modifiers, Action<KeyboardAccelerator, KeyboardAcceleratorInvokedEventArgs> invoked)
+    {
+        var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
+        accelerator.Invoked += (sender, args) => invoked(sender, args);
+        KeyboardAccelerators.Add(accelerator);
     }
 
     public ShellViewModel ViewModel => (ShellViewModel)Screen!;
@@ -44,23 +63,28 @@ public sealed partial class ShellPage : ScreenPage
         base.OnNavigatedTo(e);
         ContentFrame.Navigated += OnContentNavigated;
         navigation = new ShellNavigation(ContentFrame, App.Session, Pages.For);
+        navigation.Changed += OnHistoryChanged;
         Music = navigation.Music.Player;
         Music.PropertyChanged += OnMusicChanged;
         Toasts.Shown += ShowToast;
         Banner = new WatchTogetherBanner(ViewModel.SignedIn);
         Banner.PropertyChanged += OnBannerChanged;
         _ = Banner.RefreshAsync();
-        navigation.Start(new HomeRoute());
+        navigation.Show(new HomeRoute());
+        App.Session.PropertyChanged += OnSessionChanged;
+        _ = FollowLinkAsync();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
+        App.Session.PropertyChanged -= OnSessionChanged;
         Toasts.Shown -= ShowToast;
         Banner.PropertyChanged -= OnBannerChanged;
         Banner.Dispose();
         if (Music is not null) Music.PropertyChanged -= OnMusicChanged;
         toastTimer.Stop();
         navigation?.Close();
+        navigation = null;
         base.OnNavigatedFrom(e);
     }
 
@@ -71,6 +95,35 @@ public sealed partial class ShellPage : ScreenPage
         Navigation.IsPaneVisible = !player;
         Dock.Visibility = player ? Visibility.Collapsed : Visibility.Visible;
         BannerHost.Visibility = player ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppSession.PendingLink)) _ = FollowLinkAsync();
+    }
+
+    // A link's details or player replace a player covering the window; what the profile can't see leaves the screen as it is.
+    private async Task FollowLinkAsync()
+    {
+        if (navigation is null || App.Session.TakeLink() is not { } link) return;
+        Route? route;
+        try
+        {
+            route = await link.RouteAsync(ViewModel.SignedIn, CancellationToken.None);
+        }
+        catch (Exception failure)
+        {
+            ShowToast(ScreenViewModel.Describe(failure));
+            return;
+        }
+        if (navigation is null) return;
+        if (route is null)
+        {
+            ShowToast("Not available");
+            return;
+        }
+        if (navigation.History.PlayerShown) navigation.Back();
+        navigation.Go(route);
     }
 
     // Why the banner's Join failed shows as the pages' messages do.
@@ -104,10 +157,25 @@ public sealed partial class ShellPage : ScreenPage
 
     private void OnItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        if (args.IsSettingsInvoked) navigation?.Start(new SettingsRoute());
-        else if (args.InvokedItemContainer?.Tag is ShellSection section) navigation?.Start(section.Route);
-        else if (Destination(args.InvokedItemContainer?.Tag) is { } route) navigation?.Start(route);
+        if (args.IsSettingsInvoked) navigation?.Show(new SettingsRoute());
+        else if (args.InvokedItemContainer?.Tag is ShellSection section) navigation?.Show(section.Route);
+        else if (Destination(args.InvokedItemContainer?.Tag) is { } route) navigation?.Show(route);
     }
+
+    // The back button and the sidebar follow the history, whichever way it moved.
+    private void OnHistoryChanged()
+    {
+        if (navigation?.History is not { } history) return;
+        Navigation.IsBackEnabled = history.CanGoBack;
+        var section = history.Section;
+        Navigation.SelectedItem = section is SettingsRoute
+            ? Navigation.SettingsItem
+            : (object?)ViewModel.Sections.FirstOrDefault(s => s.Route == section)
+                ?? Navigation.FooterMenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Destination(i.Tag) == section);
+    }
+
+    /// <summary>Whether the window takes navigation, which a player covering it does not.</summary>
+    private bool Browsing => navigation is { History.PlayerShown: false };
 
     private static Route? Destination(object? tag) => tag switch
     {
@@ -120,11 +188,123 @@ public sealed partial class ShellPage : ScreenPage
 
     private void OnFind(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (!Browsing) return;
         SearchBox.Focus(FocusState.Keyboard);
         args.Handled = true;
     }
 
+    private void OnRefresh(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing || navigation?.History.Current is not { } visit) return;
+        _ = visit.Screen.ReloadAsync();
+        args.Handled = true;
+    }
+
+    // Ctrl+1 to Ctrl+6; a section the profile lacks takes no key.
+    private void OnNumber(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing || ViewModel.Numbered(sender.Key - VirtualKey.Number0) is not { } section) return;
+        navigation?.Show(section);
+        args.Handled = true;
+    }
+
+    private void OnSettingsKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing) return;
+        navigation?.Show(new SettingsRoute());
+        args.Handled = true;
+    }
+
+    // "?" typed into a text field stays text.
+    private void OnShortcuts(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing || shortcutsOpen) return;
+        if (sender.Key != VirtualKey.F1 && FocusManager.GetFocusedElement(XamlRoot) is TextBox or PasswordBox or RichEditBox) return;
+        args.Handled = true;
+        _ = ShowShortcutsAsync();
+    }
+
+    private async Task ShowShortcutsAsync()
+    {
+        shortcutsOpen = true;
+        try
+        {
+            await new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Keyboard shortcuts",
+                Content = ShortcutList(Shortcuts.Groups),
+                CloseButtonText = "Done",
+                DefaultButton = ContentDialogButton.Close,
+            }.ShowAsync();
+        }
+        finally
+        {
+            shortcutsOpen = false;
+        }
+    }
+
+    private static StackPanel ShortcutList(IReadOnlyList<ShortcutGroup> groups)
+    {
+        var list = new StackPanel { Spacing = 16, MinWidth = 320 };
+        foreach (var group in groups)
+        {
+            var rows = new Grid { ColumnSpacing = 16, RowSpacing = 6 };
+            rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (var i = 0; i < group.Rows.Count; i++)
+            {
+                rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var keys = new TextBlock { Text = group.Rows[i].Keys, FontFamily = new FontFamily("Consolas") };
+                var does = new TextBlock { Text = group.Rows[i].Does };
+                Grid.SetRow(keys, i);
+                Grid.SetRow(does, i);
+                Grid.SetColumn(does, 1);
+                rows.Children.Add(keys);
+                rows.Children.Add(does);
+            }
+            list.Children.Add(new StackPanel
+            {
+                Spacing = 8,
+                Children = { new TextBlock { Text = group.Title, FontWeight = FontWeights.SemiBold }, rows },
+            });
+        }
+        return list;
+    }
+
     private void OnBackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => navigation?.Back();
+
+    public static string ProfileLabel(string name) => $"Profile: {name}";
+
+    private void OnSwitchProfile(object sender, RoutedEventArgs e) => App.Session.SwitchProfile();
+
+    private void OnOpenSettings(object sender, RoutedEventArgs e) => navigation?.Show(new SettingsRoute());
+
+    private void OnSignOut(object sender, RoutedEventArgs e) => _ = App.Session.SignOutAsync();
+
+    private void OnBackKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing) return;
+        navigation?.Back();
+        args.Handled = true;
+    }
+
+    private void OnForwardKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!Browsing) return;
+        navigation?.Forward();
+        args.Handled = true;
+    }
+
+    private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (!Browsing) return;
+        var kind = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
+        if (kind == PointerUpdateKind.XButton1Pressed) navigation?.Back();
+        else if (kind == PointerUpdateKind.XButton2Pressed) navigation?.Forward();
+        else return;
+        e.Handled = true;
+    }
 
     private void OnSearch(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) =>
         navigation?.Go(new SearchRoute(args.QueryText));

@@ -33,11 +33,17 @@ public partial class App : Application
         window = new MainWindow(Session);
         dispatcher = DispatcherQueue.GetForCurrentThread();
         window.Activate();
+        // Held before the launch, which may pick the profile it names.
+        _ = Session.OpenAsync(Program.LaunchLink());
         _ = Session.LaunchAsync();
     }
 
-    // A second launch was redirected here.
-    internal static void Reactivate() => dispatcher?.TryEnqueue(() => window?.BringToFront());
+    // A second launch, perhaps of a link, was redirected here.
+    internal static void Reactivate(string? link) => dispatcher?.TryEnqueue(() =>
+    {
+        window?.BringToFront();
+        _ = Session.OpenAsync(link);
+    });
 
     private static string PackageVersion()
     {

@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using RabbitEars.Core;
 using RabbitEars.Core.Settings;
 using RabbitEars.Ui;
+using RabbitEars.Windows.Media;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace RabbitEars.Desktop;
@@ -33,6 +35,13 @@ public sealed partial class TroubleshootingPage : ScreenPage
     public string ResetDetail => TroubleshootingViewModel.ResetDetail;
 
     public string ResetButton => TroubleshootingViewModel.ResetButton;
+
+    // The screen and decoders a play request would declare now, for the capability rows and the report.
+    protected override void Appear(ScreenViewModel screen)
+    {
+        if (App.Window is { } window) ViewModel.Attach(Display.Facts(window.AppWindow), MediaPlayerAdapter.ProbeAsync);
+        base.Appear(screen);
+    }
 
     private void OnCopy(object sender, RoutedEventArgs e)
     {

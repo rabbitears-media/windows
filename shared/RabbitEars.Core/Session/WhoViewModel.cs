@@ -164,7 +164,7 @@ public sealed partial class WhoViewModel : ObservableObject
         PinCount = 0;
     }
 
-    private static ProfileRow Row(Account p)
+    internal static ProfileRow Row(Account p)
     {
         var name = p.Name!;
         var hasPin = p.HasPin == true;

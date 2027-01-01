@@ -7,69 +7,87 @@ using Microsoft.UI.Xaml.Navigation;
 #endif
 using RabbitEars.Core;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Shell;
 
 namespace RabbitEars.Ui;
 
 /// <summary>
 /// Shows each route the signed-in shell is asked for in its content frame: the route's view model
-/// as the parameter of the app's page for it. A top-level section starts the frame's history over.
+/// as the parameter of the app's page for it. <see cref="History"/> keeps the pages gone back and
+/// forward over; the frame keeps none, and a view model is disposed once no page reaches it.
 /// </summary>
 public sealed class ShellNavigation
 {
     private readonly Frame frame;
-    private readonly AppSession session;
     private readonly SignedIn signedIn;
     private readonly Func<Route, Type> pageFor;
+    private ScreenViewModel? shown;
 
     public ShellNavigation(Frame frame, AppSession session, Func<Route, Type> pageFor)
     {
-        (this.frame, this.session, this.pageFor) = (frame, session, pageFor);
+        (this.frame, this.pageFor) = (frame, pageFor);
         signedIn = session.SignedIn ?? throw new InvalidOperationException("No profile is browsing.");
+        History = new ShellHistory(route => Screens.Create(route, session));
         Music = new MusicSession(signedIn, session.Client);
         frame.Navigated += HandNavigator;
         signedIn.Navigator.Requested += Go;
-        signedIn.Navigator.BackRequested += Back;
+        signedIn.Navigator.BackRequested += CloseShown;
     }
 
-    public Route? Current { get; private set; }
+    public ShellHistory History { get; }
+
+    public Route? Current => History.Current?.Route;
+
+    public bool CanGoBack => History.CanGoBack;
 
     /// <summary>The profile's music player, which outlives every screen but the shell.</summary>
     public MusicSession Music { get; }
+
+    /// <summary>After every change of the history, shown or not.</summary>
+    public event Action? Changed;
 
     private void HandNavigator(object sender, NavigationEventArgs e)
     {
         if (e.Content is ScreenPage page) page.Navigator = signedIn.Navigator;
     }
 
-    public void Go(Route route)
-    {
-        Current = route;
-        frame.Navigate(pageFor(route), Screens.Create(route, session));
-    }
+    public void Go(Route route) => Display(History.Go(route));
+
+    /// <summary>Shows a section as it was left; the section in view goes back to its first page.</summary>
+    public void Show(Route section) => Display(History.Show(section));
 
     /// <summary>Shows route with nothing to go back to, disposing what the history held.</summary>
-    public void Start(Route route)
-    {
-        Go(route);
-        foreach (var entry in frame.BackStack) (entry.Parameter as IDisposable)?.Dispose();
-        frame.BackStack.Clear();
-    }
+    public void Start(Route route) => Display(History.Start(route));
 
-    public void Back()
-    {
-        if (frame.CanGoBack) frame.GoBack();
-    }
+    public void Back() => Display(History.Back());
+
+    public void Forward() => Display(History.Forward());
+
+    // A view model asking to go back is done with its page, which is not gone forward to.
+    private void CloseShown() => Display(History.Close());
 
     /// <summary>Stops following the navigator, disposes every screen and ends the music, as at sign-out or a change of profile.</summary>
     public void Close()
     {
         signedIn.Navigator.Requested -= Go;
-        signedIn.Navigator.BackRequested -= Back;
+        signedIn.Navigator.BackRequested -= CloseShown;
         frame.Navigated -= HandNavigator;
-        foreach (var entry in frame.BackStack) (entry.Parameter as IDisposable)?.Dispose();
-        frame.BackStack.Clear();
-        (frame.Content as ScreenPage)?.Screen?.Dispose();
+        foreach (var screen in History.Clear()) screen.Dispose();
+        shown = null;
         frame.Content = null;
         _ = Music.CloseAsync();
+    }
+
+    // The page left hides its view model before any of those dropped is disposed.
+    private void Display(IReadOnlyList<ScreenViewModel> dropped)
+    {
+        if (History.Current is { } visit && !ReferenceEquals(visit.Screen, shown))
+        {
+            shown = visit.Screen;
+            frame.Navigate(pageFor(visit.Route), visit.Screen);
+            frame.BackStack.Clear();
+        }
+        foreach (var screen in dropped) screen.Dispose();
+        Changed?.Invoke();
     }
 }

@@ -26,6 +26,12 @@ public sealed partial class LinkTvDialog : ContentDialog
 
     private Visibility OnNeedsAdult(LinkTvStep step) => step == LinkTvStep.NeedsAdult ? Visibility.Visible : Visibility.Collapsed;
 
+    private void OnSwitchProfile(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        App.Session.SwitchProfile();
+    }
+
     // The view model dashes the code as it is typed, which puts the caret back at the start.
     private void OnCodeChanged(object sender, TextChangedEventArgs e) => CodeBox.SelectionStart = CodeBox.Text.Length;
 }

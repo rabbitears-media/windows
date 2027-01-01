@@ -10,7 +10,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid x:Name="AppTitleBar" Height="32">
-            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Text="Rabbit Ears" Style="{StaticResource CaptionTextBlockStyle}" />
+            <TextBlock x:Name="AppTitle" Margin="12,0,0,0" VerticalAlignment="Center" Text="Rabbit Ears" Style="{StaticResource CaptionTextBlockStyle}" />
         </Grid>
         <Frame x:Name="RootFrame" Grid.Row="1" />
     </Grid>

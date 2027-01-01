@@ -34,6 +34,14 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
         <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#1c1c1e" />
       </uap:VisualElements>
+      <Extensions>
+        <!-- rabbit-ears://item/<itemId> and rabbit-ears://play/<itemId>; see Core's DeepLink. -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="rabbit-ears">
+            <uap:DisplayName>Rabbit Ears</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+      </Extensions>
     </Application>
   </Applications>
 

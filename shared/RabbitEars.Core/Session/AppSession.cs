@@ -141,7 +141,24 @@ public sealed partial class AppSession : ObservableObject
 
     /// <summary>The name of the server signed in at or being signed in at, as it last said; "Rabbit Ears" until one has.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LaunchServer))]
     public partial string ServerName { get; private set; } = SessionText.ProductName;
+
+    /// <summary>The stored server's address, as the launch and Can't reach show it; empty before one is chosen.</summary>
+    public string ServerAddress => StoredEndpoint()?.Display ?? "";
+
+    /// <summary>Whether the stored server is reached over TLS, as the launch's lock shows.</summary>
+    public bool ServerEncrypted => StoredEndpoint()?.Encrypted != false;
+
+    /// <summary>The address, marked when it is plain http.</summary>
+    public string ServerAddressLine => ServerEncrypted ? ServerAddress : $"{ServerAddress} (not encrypted)";
+
+    /// <summary>The launch's server: the name it last said, else its address.</summary>
+    public string LaunchServer => ServerName == SessionText.ProductName ? ServerAddress : ServerName;
+
+    /// <summary>A link from outside the app, held until a profile is browsing; a later one replaces it.</summary>
+    [ObservableProperty]
+    public partial DeepLink? PendingLink { get; private set; }
 
     /// <summary>The device's server connection while signed in, as for avatars at Who's watching.</summary>
     public ServerConnection? Connection => connection;
@@ -280,6 +297,41 @@ public sealed partial class AppSession : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Holds a rabbit-ears:// link until a profile is browsing. At Who's watching the profile it names is picked when it
+    /// has no PIN. Anything not one of ours is ignored.
+    /// </summary>
+    public async Task OpenAsync(string? uri)
+    {
+        if (DeepLink.Parse(uri) is not { } link) return;
+        PendingLink = link;
+        if (Phase == Phase.Who) await ChooseLinkedAsync(default);
+    }
+
+    /// <summary>The held link, spent, once a profile is browsing; a link for another profile goes under this one.</summary>
+    public DeepLink? TakeLink()
+    {
+        if (Phase != Phase.Ready || PendingLink is not { } link) return null;
+        PendingLink = null;
+        return link;
+    }
+
+    /// <summary>Browses as the profile a held link names, when it is here and has no PIN; false leaves Who's watching to show.</summary>
+    private async Task<bool> ChooseLinkedAsync(CancellationToken cancel)
+    {
+        if (PendingLink?.Profile(Profiles) is not { } profile) return false;
+        try
+        {
+            await ChooseAsync(profile, null, cancel);
+            return Phase == Phase.Ready;
+        }
+        catch (Exception e) when (!cancel.IsCancellationRequested)
+        {
+            if (e is not (ApiFailure or HttpRequestException or TimeoutException)) Reporter.Report("link", e);
+            return false;
+        }
+    }
+
     /// <summary>Holds this device at Who's watching for another profile to be picked.</summary>
     [RelayCommand]
     public void SwitchProfile()
@@ -361,6 +413,7 @@ public sealed partial class AppSession : ObservableObject
             if (Readable(fresh) is null) throw new Shown("The server’s answer couldn’t be read. Try again.");
             me = fresh;
         }
+        if (await ChooseLinkedAsync(cancel)) return;
         ShowWho(null);
     }
 
@@ -386,6 +439,7 @@ public sealed partial class AppSession : ObservableObject
             Phase = Phase.Household;
             return;
         }
+        if (await ChooseLinkedAsync(cancel)) return;
         if (launching && await ResumeAsync(cancel)) return;
         ShowWho(pinPrompt);
     }
