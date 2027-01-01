@@ -21,6 +21,7 @@ public sealed partial class VideoPage : ScreenPage
 
     protected override void Appear(ScreenViewModel screen)
     {
+        if (App.Window is { } window) ViewModel.Attach(DeviceSnapshot.For(App.Session.SignedIn!, Display.Facts(window.AppWindow)));
         Together = new TitleTogether(App.Session.SignedIn!, ViewModel.VideoId);
         _ = Together.AppearAsync();
         base.Appear(screen);
