@@ -49,7 +49,7 @@ public sealed class ActionQueue(
     public const string ReplayVersion = "0.60.0";
 
     /// <summary>What ReplayVersionTests computes from openapi.yaml for the requests of <see cref="Operations"/>; the spec of <see cref="ReplayVersion"/> gives the same.</summary>
-    internal const string ReplayFingerprint = "7f5f96689bdbfa2e23dd11376969d5d31c814c853da00306a05797c40d54eab0";
+    internal const string ReplayFingerprint = "8cef8242173f556e69713c538b599763380d4c537a6bc00b357807dd92d214ee";
 
     /// <summary>SyncActionBatch's actions maxItems.</summary>
     internal const int BatchLimit = 100;
@@ -88,6 +88,11 @@ public sealed class ActionQueue(
         ["deleteStation"] = ("DELETE", "/stations/{stationId}"),
         ["rescheduleStation"] = ("POST", "/stations/{stationId}/reschedule"),
         ["putYouTubeChannelWatchState"] = ("PUT", "/profiles/{profileId}/youtube/channels/{channelId}/watch-state"),
+        ["sendFriendRequest"] = ("POST", "/friend-requests"),
+        ["deleteFriendRequest"] = ("DELETE", "/friend-requests/{requestId}"),
+        ["deleteFriend"] = ("DELETE", "/friends/{profileId}"),
+        ["sendProfileOffer"] = ("POST", "/household/offers"),
+        ["deleteProfileOffer"] = ("DELETE", "/household/offers/{offerId}"),
     };
 
     /// <summary>putWatchStates' itemIds maxItems: a larger selection is queued as several actions.</summary>
@@ -175,6 +180,9 @@ public sealed class ActionQueue(
         }).ConfigureAwait(false);
         Schedule();
     }
+
+    /// <summary>A call failed in transport: the server did not answer.</summary>
+    internal static bool Unreached(Exception e) => e is HttpRequestException or TaskCanceledException or IOException;
 
     /// <summary>A replica row by table and its key parts in primary-key order: ids, integers or text.</summary>
     public static SyncTouched Touch(string table, params object[] key) => new()
@@ -316,7 +324,7 @@ public sealed class ActionQueue(
             }
             catch (Exception e)
             {
-                if (e is HttpRequestException or TaskCanceledException or IOException) unreached = true;
+                if (Unreached(e)) unreached = true;
                 return (FlushResult.Offline, removed);
             }
         }

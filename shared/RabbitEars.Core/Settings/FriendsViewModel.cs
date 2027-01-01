@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Settings;
 
@@ -20,9 +22,11 @@ public sealed record FriendRow(Guid Id, string Name, string Initial, string Colo
 public sealed record SentRequestRow(Guid Id, string Email, string Dates);
 
 /// <summary>
-/// Settings' Friends, the adult's own: requests received to accept or decline, friends to remove,
-/// and requests sent to withdraw; Add Friend sends one by email. Only what the server lists to the
-/// adult shows, and nothing says whether an email belongs to anyone. Follows household events.
+/// Settings' Friends, the adult's own, read from the replica: requests received to accept or
+/// decline, friends to remove, and requests sent to withdraw; Add Friend sends one by email. What
+/// the replica holds of the adult is what shows, and nothing says whether an email belongs to
+/// anyone. Accepting is made on the server, as it does not replay; every other change is queued and
+/// made here at once. Reads again whenever the replica's household changes.
 /// </summary>
 public sealed partial class FriendsViewModel : ScreenViewModel
 {
@@ -34,16 +38,15 @@ public sealed partial class FriendsViewModel : ScreenViewModel
     public const string RemoveButton = "Remove";
     public const string WithdrawText = "Withdraw";
 
-    // listFriends' largest page; a friends list runs to a few pages at most.
-    private const int PageSize = 200;
-    private const int MaxPages = 10;
-
     private readonly SignedIn signedIn;
+
+    /// <summary>Requests the server said cannot be accepted, or were, until the replica drops them.</summary>
+    private readonly HashSet<Guid> gone = [];
 
     public FriendsViewModel(SignedIn signedIn)
     {
         this.signedIn = signedIn;
-        FollowLive(signedIn.Live, EventKind.Household, _ => true);
+        FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Household);
     }
 
     public ObservableCollection<FriendRequestRow> Received { get; } = [];
@@ -67,81 +70,125 @@ public sealed partial class FriendsViewModel : ScreenViewModel
 
     /// <summary>They are friends. One no longer listed goes silently; one who can no longer be a friend says so.</summary>
     [RelayCommand]
-    public Task AcceptAsync(FriendRequestRow request) => ActAsync(async () =>
+    public async Task AcceptAsync(FriendRequestRow request)
     {
         try
         {
             await signedIn.Api.FriendRequests[request.Id].Accept.PostAsync();
+            ActionError = null;
+            await CaughtUpAsync();
         }
         catch (ApiFailure f) when (f.NotFound)
         {
+            ActionError = null;
         }
         catch (ApiFailure f) when (f.Status == 409)
         {
+            ActionError = null;
             Notice = FriendsText.NoLongerAdded;
         }
-    });
+        catch (Exception e)
+        {
+            ActionError = Describe(e);
+            return;
+        }
+        gone.Add(request.Id);
+        Changed();
+    }
 
     [RelayCommand]
-    public Task DeclineAsync(FriendRequestRow request) => ActAsync(() => signedIn.Api.FriendRequests[request.Id].DeleteAsync());
+    public Task DeclineAsync(FriendRequestRow request) => QueueAsync(queue => queue.DeclineFriendRequestAsync(request.Id, signedIn.ProfileId));
 
     [RelayCommand]
-    public Task WithdrawAsync(SentRequestRow request) => ActAsync(() => signedIn.Api.FriendRequests[request.Id].DeleteAsync());
+    public Task WithdrawAsync(SentRequestRow request) => QueueAsync(queue => queue.WithdrawFriendRequestAsync(request.Id, signedIn.ProfileId));
 
     /// <summary>Ends the friendship once the page has asked <see cref="FriendsText.RemoveTitle"/>.</summary>
     [RelayCommand]
-    public Task RemoveAsync(FriendRow friend) => ActAsync(() => signedIn.Api.Friends[friend.Id].DeleteAsync());
+    public Task RemoveAsync(FriendRow friend) => QueueAsync(queue => queue.DeleteFriendAsync(friend.Id, signedIn.ProfileId));
 
     /// <summary>The Add Friend form, for a dialog the page opens; a request sent says so here.</summary>
-    public AddFriendViewModel CreateAddFriend() => new(signedIn, () =>
-    {
-        Notice = FriendsText.Sent;
-        Changed();
-    });
+    public AddFriendViewModel CreateAddFriend() => new(signedIn, () => Notice = FriendsText.Sent);
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var requests = signedIn.Api.FriendRequests.GetAsync(cancellationToken: cancel);
-        var friends = new List<Account>();
-        for (var page = 0; page < MaxPages; page++)
-        {
-            var answer = await signedIn.Api.Friends.GetAsync(q =>
-            {
-                q.QueryParameters.Limit = PageSize;
-                q.QueryParameters.Offset = friends.Count;
-            }, cancel);
-            friends.AddRange(answer?.Items ?? []);
-            if (answer?.NextOffset is null) break;
-        }
-        Show(await requests, friends);
-    }
-
-    private void Show(FriendRequestList? requests, List<Account> friends)
-    {
         var now = signedIn.Time.GetUtcNow();
-        Received.Patch([.. (requests?.Incoming ?? []).Where(r => r.Id is not null && !string.IsNullOrEmpty(r.FromName)).Select(r =>
-            new FriendRequestRow(r.Id!.Value, r.FromName!, SessionText.Initial(r.FromName!), SessionText.Color(r.FromColor, r.FromProfileId), r.FromAvatarUrl))], r => r.Id);
-        Friends.Patch([.. friends.Where(f => f.Id is not null && !string.IsNullOrEmpty(f.Name)).Select(f =>
-            new FriendRow(f.Id!.Value, f.Name!, SessionText.Initial(f.Name!), SessionText.Color(f), f.AvatarUrl, f.Email,
-                f.FriendsSince is { } since ? FriendsText.Friendship(since, now) : null))], f => f.Id);
-        var sent = (requests?.Outgoing ?? []).Where(r => r.Id is not null).Select(r =>
-            new SentRequestRow(r.Id!.Value, r.Email ?? "", FriendsText.Dates(r.CreatedAt, r.ExpiresAt, signedIn.Time))).ToList();
-        Sent.Patch(sent, r => r.Id);
+        var me = signedIn.ProfileId;
+        var (requests, friends, sent) = await signedIn.Sync.Replica.ReadAsync(db =>
+            (FriendRows.Received(db, me, now), FriendRows.Friends(db, me), FriendRows.Sent(db, me, now)));
+        if (cancel.IsCancellationRequested) return;
+        Received.Patch([.. requests.Where(r => !gone.Contains(r.Id)).Select(r =>
+            new FriendRequestRow(r.Id, r.From.Name, SessionText.Initial(r.From.Name), SessionText.Color(r.From.Color, r.From.Id), FriendsText.Avatar(r.From)))], r => r.Id);
+        Friends.Patch([.. friends.Select(f =>
+            new FriendRow(f.Person.Id, f.Person.Name, SessionText.Initial(f.Person.Name), SessionText.Color(f.Person.Color, f.Person.Id), FriendsText.Avatar(f.Person), f.Email,
+                f.Since is { } since ? FriendsText.Friendship(since, now) : null))], f => f.Id);
+        Sent.Patch([.. sent.Select(r => new SentRequestRow(r.Id, r.Email, FriendsText.Dates(r.CreatedAt, r.ExpiresAt, signedIn.Time)))], r => r.Id);
         SentTitle = $"Sent ({sent.Count})";
     }
 
-    private async Task ActAsync(Func<Task> act)
+    /// <summary>A catch-up brings the friendship an accepted request made; one that fails is the next pass's.</summary>
+    private async Task CaughtUpAsync()
     {
         try
         {
-            await act();
+            await signedIn.Sync.Engine.CatchUpAsync();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // The follow loop catches up again.
+        }
+    }
+
+    private async Task QueueAsync(Func<ActionQueue, Task> act)
+    {
+        try
+        {
+            await act(signedIn.Sync.Queue);
             ActionError = null;
         }
         catch (Exception e)
         {
             ActionError = Describe(e);
         }
-        Changed();
+    }
+}
+
+/// <summary>
+/// A request or an offer sent as Friends sends it: nothing when an equal one of the household
+/// stands, else the server asked first, and the queue when it does not answer.
+/// </summary>
+internal static class Sending
+{
+    /// <summary>stands reads the replica for an equal live one; post asks the server; queue makes it here and queues it.</summary>
+    internal static async Task SendAsync(SignedIn signedIn, Func<SqliteConnection, DateTimeOffset, bool> stands, Func<Task> post, Func<ActionQueue, Task> queue)
+    {
+        var now = signedIn.Time.GetUtcNow();
+        var stood = false;
+        try
+        {
+            stood = await signedIn.Sync.Replica.ReadAsync(db => stands(db, now));
+        }
+        catch (ReplicaException)
+        {
+            // Nothing to compare with before a snapshot: the server decides.
+        }
+        if (stood) return;
+        try
+        {
+            await post();
+        }
+        catch (Exception e) when (ActionQueue.Unreached(e))
+        {
+            await queue(signedIn.Sync.Queue);
+            return;
+        }
+        try
+        {
+            await signedIn.Sync.Engine.CatchUpAsync();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // The follow loop catches up again.
+        }
     }
 }
 
@@ -184,9 +231,12 @@ public sealed partial class AddFriendViewModel : ObservableObject
     {
         IsBusy = true;
         Error = null;
+        var email = Email.Trim();
+        var me = signedIn.ProfileId;
         try
         {
-            await signedIn.Api.FriendRequests.PostAsync(new FriendRequestInput { Email = Email.Trim() });
+            await Sending.SendAsync(signedIn, (db, now) => FriendRows.RequestStands(db, me, email, now), () => PostAsync(email),
+                queue => queue.SendFriendRequestAsync(Guid.CreateVersion7(), email, me));
             sent();
             Done = true;
         }
@@ -205,6 +255,25 @@ public sealed partial class AddFriendViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    /// <summary>A client id in use is the only conflict, so one more under a new id is taken, whatever it answers.</summary>
+    private async Task PostAsync(string email)
+    {
+        try
+        {
+            await signedIn.Api.FriendRequests.PostAsync(new FriendRequestInput { Id = Guid.CreateVersion7(), Email = email });
+        }
+        catch (ApiFailure f) when (f.Status == 409)
+        {
+            try
+            {
+                await signedIn.Api.FriendRequests.PostAsync(new FriendRequestInput { Id = Guid.CreateVersion7(), Email = email });
+            }
+            catch (ApiFailure again) when (again.Status == 409)
+            {
+            }
         }
     }
 }

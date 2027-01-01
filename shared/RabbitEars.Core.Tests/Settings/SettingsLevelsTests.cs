@@ -10,8 +10,7 @@ public class SettingsLevelsTests
 
     private async Task<(SettingsViewModel Settings, SettingsLevels Levels)> Open(bool kid = false)
     {
-        var (session, server, settings) = await SettingsTests.Settings(kid: kid);
-        SettingsTests.Echo(server);
+        var (session, _, settings) = await SettingsTests.Settings(kid: kid);
         session.SignedIn!.Navigator.Requested += routes.Add;
         return (settings, new SettingsLevels(settings));
     }
