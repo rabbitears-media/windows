@@ -657,6 +657,7 @@ public sealed partial class AppSession : ObservableObject
         if (await ChooseLinkedAsync(cancel)) return;
         if (launching && await ResumeAsync(cancel)) return;
         ShowWho(pinPrompt);
+        await locking;
     }
 
     private Account? pinPrompt;

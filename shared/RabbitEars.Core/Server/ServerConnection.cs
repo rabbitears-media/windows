@@ -17,6 +17,7 @@ public sealed class ServerConnection : IDisposable
     private readonly HttpClient http;
     private readonly HttpClientRequestAdapter adapter;
     private readonly SynchronizationContext? context = SynchronizationContext.Current;
+    private readonly SemaphoreSlim asking = new(1, 1);
 
     /// <param name="transport">The network, which tests replace; by default a handler that validates the endpoint's pin.</param>
     public ServerConnection(ServerEndpoint endpoint, ClientInfo client, string? token = null, HttpMessageHandler? transport = null)
@@ -138,9 +139,21 @@ public sealed class ServerConnection : IDisposable
         else context.Post(_ => Refused?.Invoke(failure), null);
     }
 
-    private Task<T> AskAsync<T>(Func<ServerEndpoint, CancellationToken, Task<T>> ask, ServerEndpoint from, CancellationToken cancel)
+    private async Task<T> AskAsync<T>(Func<ServerEndpoint, CancellationToken, Task<T>> ask, ServerEndpoint from, CancellationToken cancel)
     {
-        if (context is null) return ask(from, cancel);
+        if (context is null)
+        {
+            // One at a time, so the asker's state is never reached from two threads, as a launch's and its sync's would.
+            await asking.WaitAsync(cancel).ConfigureAwait(false);
+            try
+            {
+                return await ask(from, cancel).ConfigureAwait(false);
+            }
+            finally
+            {
+                asking.Release();
+            }
+        }
         var found = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         context.Post(async _ =>
         {
@@ -153,7 +166,7 @@ public sealed class ServerConnection : IDisposable
                 found.SetException(e);
             }
         }, null);
-        return found.Task;
+        return await found.Task.ConfigureAwait(false);
     }
 
     /// <summary>
