@@ -48,13 +48,19 @@ public class RediscoveryTests
     }
 
     /// <summary>A session signed in at Old, launched, with the server then answering at Moved and what is given at Old.</summary>
+    /// <summary>Launches, then waits for the sync's first catch-up, the one request still out, so no later change of network meets it.</summary>
+    private static async Task LaunchAsync(AppSession session)
+    {
+        await session.LaunchAsync(Kit.Cancel);
+        if (session.Sync is { } sync) await sync.Started;
+    }
+
     private static async Task<(AppSession Session, MemoryStore Store, Found Discovery)> MovedAsync(Network network, FakeServer server, FakeServer? atOld)
     {
         var store = Store();
         var discovery = new Found("192.168.1.9:8477");
         var session = Session(network.Serve(Old, server), store, discovery);
-        await session.LaunchAsync(Kit.Cancel);
-        await session.Sync!.Started;
+        await LaunchAsync(session);
         if (atOld is not null) network.Serve(Old, atOld).Serve(Moved, server);
         return (session, store, discovery);
     }
@@ -84,7 +90,7 @@ public class RediscoveryTests
         var network = new Network().Serve("https://192.168.1.20:8477", impostor).Serve("https://192.168.1.9:8477", server);
         var store = Store();
         var session = Session(network, store, new Found("192.168.1.20:8477", "192.168.1.9:8477"));
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
 
         Assert.Equal(Phase.Who, session.Phase);
         Assert.Equal(new Uri("https://192.168.1.9:8477/"), session.Connection!.Endpoint.BaseUri);
@@ -107,7 +113,7 @@ public class RediscoveryTests
         store.Set("server-address", "https://192.168.1.9:8477/");
         var discovery = new Found();
         var session = Session(network, store, discovery);
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
 
         Assert.Equal(Phase.Who, session.Phase);
         Assert.Equal(0, discovery.Browses);
@@ -123,7 +129,7 @@ public class RediscoveryTests
         store.Set($"profile-memory 192.168.1.5:8477 {Kit.ActiveId()}", $"1 1 {Kit.ActiveId()}");
         store.Set($"profile 192.168.1.5:8477 {Kit.ActiveId()} sort", "title");
         var session = Session(network, store, new Found("192.168.1.9:8477"));
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
 
         Assert.Equal(Phase.Ready, session.Phase);
         Assert.Equal("title", new ProfileValues(session.SignedIn!).Get("sort"));
@@ -135,13 +141,13 @@ public class RediscoveryTests
         var plain = Kit.Server();
         var network = new Network().Serve("http://192.168.1.9:8477", plain);
         var session = Session(network, Store(), new Found("192.168.1.9:8477"));
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
         Assert.Equal(Phase.Unreachable, session.Phase);
         Assert.Empty(plain.Requests);
 
         var unknown = new Found("192.168.1.9:8477");
         var withoutId = Session(new Network().Serve("https://192.168.1.9:8477", Kit.Server()), Store(serverId: null), unknown);
-        await withoutId.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(withoutId);
         Assert.Equal(Phase.Unreachable, withoutId.Phase);
         Assert.Equal(0, unknown.Browses);
     }
@@ -151,7 +157,7 @@ public class RediscoveryTests
     {
         var store = Store(serverId: null);
         var session = Session(new Network().Serve(Old, Kit.Server()), store, new Found());
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
 
         Assert.Equal(Phase.Who, session.Phase);
         Assert.Equal(ServerId, store.Get("server-id"));
@@ -166,7 +172,7 @@ public class RediscoveryTests
         var network = new Network().Serve(Old, server).Serve("https://192.168.1.20:8477", impostor);
         var store = Store();
         var session = Session(network, store, new Found("192.168.1.20:8477", "192.168.1.9:8477"));
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
         network.Drop(Old).Serve("https://192.168.1.9:8477", server);
 
         await session.Connection!.Api.Profiles[Kit.ActiveId()].Preferences.PutAsync(new Api.Models.ProfilePreferences { Autoplay = false }, cancellationToken: Kit.Cancel);
@@ -188,7 +194,7 @@ public class RediscoveryTests
         var discovery = new Found("192.168.1.9:8477");
         var network = new Network().Serve(Old, Kit.Server());
         var session = Session(network, Store(), discovery);
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
         network.Drop(Old).Serve("https://192.168.1.9:8477", Kit.Server());
 
         session.SetForeground(false);
@@ -283,7 +289,7 @@ public class RediscoveryTests
         var discovery = new Found();
         var network = new Network().Serve(Old, Kit.Server());
         var session = Session(network, Store(), discovery, time);
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
         network.Drop(Old);
 
         List<int> browses = [];
@@ -304,7 +310,7 @@ public class RediscoveryTests
         var store = PublicStore();
         var discovery = new Found("192.168.1.9:8477");
         var session = Session(network, store, discovery);
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
 
         Assert.Equal(Phase.Who, session.Phase);
         Assert.Equal(new Uri("https://192.168.1.9:8477/"), session.Connection!.Endpoint.BaseUri);
@@ -333,7 +339,7 @@ public class RediscoveryTests
         var network = new Network().Serve("https://192.168.1.9:8477", server);
         var discovery = new Found("192.168.1.9:8477");
         var session = Session(network, PublicStore(), discovery);
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
         network.Drop("https://192.168.1.9:8477").Serve(Kit.Https, server);
 
         Assert.NotNull(await Me(session));
@@ -348,7 +354,7 @@ public class RediscoveryTests
     {
         var network = new Network().Serve("https://192.168.1.9:8477", Kit.Server());
         var session = Session(network, PublicStore(), new Found("192.168.1.9:8477"));
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
 
         await session.SignOutAsync();
 
@@ -363,7 +369,7 @@ public class RediscoveryTests
         var store = new MemoryStore();
         store.Set("server-address", "https://192.168.1.9:8477/");
         var session = Session(new Network().Serve(Kit.Https, server), store, new Found());
-        await session.LaunchAsync(Kit.Cancel);
+        await LaunchAsync(session);
         session.Server.Address = "media.example.com";
         await session.Server.CheckAsync();
         session.SignIn!.Email = "admin@example.test";

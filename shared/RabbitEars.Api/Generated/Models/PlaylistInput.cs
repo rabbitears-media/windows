@@ -16,7 +16,7 @@ namespace RabbitEars.Api.Models
         public IDictionary<string, object> AdditionalData { get; set; }
         /// <summary>On createPlaylist: the new playlist&apos;s id, a UUIDv7 the client chose; absent, the server chooses one. An id already in use answers 409. On replacePlaylist, an id other than the path&apos;s answers 400.</summary>
         public Guid? Id { get; set; }
-        /// <summary>The library kind a playlist holds. movies takes movies and collections; tv takes shows, seasons and episodes; music takes artists, albums and songs; youtube takes YouTube videos and channels, a channel standing for its videos by publish date, oldest first.</summary>
+        /// <summary>The kind property</summary>
         public global::RabbitEars.Api.Models.PlaylistKind? Kind { get; set; }
         /// <summary>The name property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER

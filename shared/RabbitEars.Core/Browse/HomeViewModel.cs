@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Browse;
 
@@ -32,45 +33,61 @@ public sealed record HomeHero(
     PlayRequest Resume);
 
 /// <summary>
-/// Home as the server assembles it for the active profile: a hero from Continue watching, then each
-/// row in the server's order. A watch change naming what Home shows reads just the watching rows;
-/// anything else Home was hidden for reads all of it when it is shown. Home reads all of it again when
-/// the local day turns over, as occasions are the day's: at midnight while shown, else when shown again.
+/// Home as the server assembles it for the active profile, drawn from the answer this device kept and
+/// laid over the replica (<see cref="HomeAnswer"/>): a hero from Continue watching, then each row in
+/// the profile's order. The server is asked on showing, for the whole of Home whenever its libraries,
+/// profiles or stations change (a second after the last change of a burst), the app returns to the
+/// foreground or the local day turns over, and for the watching rows alone when a watch change names
+/// what Home shows, or otherwise at most once a minute. On now is asked alone when a program of a
+/// station it shows starts or ends. A failed ask leaves what shows, and nothing is asked while Home is
+/// hidden: what moved is asked once when it is shown again.
 /// </summary>
 public sealed partial class HomeViewModel : ScreenViewModel
 {
     private static readonly HomeRowKind[] Watching = [HomeRowKind.Continue_watching, HomeRowKind.Next_up, HomeRowKind.On_now];
 
+    private static readonly TimeSpan Settled = TimeSpan.FromSeconds(1);
+
+    private static readonly TimeSpan Period = TimeSpan.FromSeconds(60);
+
     private readonly SignedIn signedIn;
+    private readonly CancellationTokenSource lifetime = new();
     private readonly Dictionary<string, PlayRequest> plays = [];
     private List<HomeRow> rows = [];
     private HashSet<Guid> shown = [];
     private bool loaded;
+    private bool whole = true;
+    private bool watchOwed;
+    private bool settlePending;
+    private int loads;
+    private int fulls;
     private DateOnly day;
+    private DateTimeOffset askedAt;
+    private DateTimeOffset? airAt;
     private CancellationTokenSource? midnight;
+    private CancellationTokenSource? settling;
+    private CancellationTokenSource? pacing;
+    private CancellationTokenSource? airing;
 
     public HomeViewModel(SignedIn signedIn, HomeRoute _)
     {
         this.signedIn = signedIn;
-        Follow(signedIn.Live.On(EventKind.Library, _ => Changed()));
-        Follow(signedIn.Live.On(EventKind.Watch_state, e => Watched(e.ItemId)));
-        Follow(signedIn.Live.On(EventKind.Progress, _ => Watched(null)));
-        Follow(signedIn.Live.On(EventKind.Station, _ => Watched(null, stations: true)));
-        Follow(signedIn.Live.OnResync(Changed));
+        Follow(signedIn.Sync.Replica.OnChange(Heard));
+        signedIn.Sync.Foregrounded += Changed;
     }
 
     [ObservableProperty]
     public partial HomeHero? Hero { get; private set; }
 
-    /// <summary>"Also in progress": the rest of Continue watching beside the hero; empty without one.</summary>
+    /// <summary>"Also in progress": the rest of Continue watching beside the hero, at most three; empty without one.</summary>
     public ObservableCollection<Card> AlsoInProgress { get; } = [];
 
     public string AlsoInProgressTitle => "Also in progress";
 
-    /// <summary>Every row after the hero, in the server's order.</summary>
+    /// <summary>Every row after the hero, in the profile's order.</summary>
     public ObservableCollection<HomeShelf> Shelves { get; } = [];
 
-    /// <summary>The server answered and has nothing to show: say <see cref="EmptyText"/>.</summary>
+    /// <summary>The server answered or failed and Home has nothing to show: say <see cref="EmptyText"/>.</summary>
     [ObservableProperty]
     public partial bool IsEmpty { get; private set; }
 
@@ -97,15 +114,14 @@ public sealed partial class HomeViewModel : ScreenViewModel
         if (Hero is { } hero) signedIn.Navigator.Go(hero.Details);
     }
 
-    /// <summary>Takes a title or video out of Continue watching, keeping whether it was watched.</summary>
+    /// <summary>Takes a title or video out of Continue watching, keeping whether it was watched; at once here, and offline too.</summary>
     [RelayCommand]
     private async Task DismissAsync(Card card)
     {
         if (!Guid.TryParse(card.Key, out var id)) return;
-        signedIn.Live.Hold(EventKind.Watch_state, id);
         try
         {
-            await signedIn.Api.Profiles[signedIn.ProfileId].WatchState[id].Position.DeleteAsync();
+            await signedIn.Sync.Queue.DismissWatchStateAsync(id, signedIn.ProfileId);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -113,72 +129,186 @@ public sealed partial class HomeViewModel : ScreenViewModel
             return;
         }
         Notice = null;
-        await ReloadAsync();
     }
 
     /// <summary>Why the last Dismiss failed; null after one that works.</summary>
     [ObservableProperty]
     public partial string? Notice { get; private set; }
 
-    private void Watched(Guid? itemId, bool stations = false)
+    private DateTimeOffset Now => signedIn.Time.GetUtcNow();
+
+    private string Key => HomeAnswer.Key(signedIn.ProfileId, signedIn.ServerIdentity);
+
+    private void Heard(ReplicaChange change)
     {
-        if (!loaded || !IsShown) Changed();
-        else if (stations) Reread([HomeRowKind.On_now]);
-        else if (itemId is null || shown.Contains(itemId.Value)) Reread(Watching);
+        switch (change.Group)
+        {
+            case ReplicaGroup.Library or ReplicaGroup.Household or ReplicaGroup.Stations:
+                Settle();
+                break;
+            case ReplicaGroup.Watched or ReplicaGroup.Progress:
+                Watched(change);
+                break;
+        }
     }
 
-    private void Reread(HomeRowKind[] kinds) => _ = RereadAsync(kinds);
+    /// <summary>A commit of a burst: Home is asked for whole a second after the last.</summary>
+    private void Settle()
+    {
+        StopSettling();
+        if (!IsShown)
+        {
+            Changed();
+            return;
+        }
+        settlePending = true;
+        var cancel = (settling = new CancellationTokenSource()).Token;
+        _ = SettleAsync(cancel);
+    }
 
-    private async Task RereadAsync(HomeRowKind[] kinds)
+    private async Task SettleAsync(CancellationToken cancel)
     {
         try
         {
-            var fresh = await ReadAsync(kinds, CancellationToken.None);
-            var ok = fresh.All(f => rows.Any(r => r.Kind == f.Kind));
-            if (!ok)
-            {
-                Changed();
-                return;
-            }
-            var next = rows.SelectMany(r => kinds.Contains(r.Kind!.Value) ? fresh.Where(f => f.Kind == r.Kind) : [r]).ToList();
-            Show(next);
+            await Task.Delay(Settled, signedIn.Time, cancel);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
-            // What shows stays; the next full read corrects it.
-            Changed();
+            return;
         }
+        settlePending = false;
+        Changed();
     }
 
-    private async Task<List<HomeRow>> ReadAsync(HomeRowKind[]? kinds, CancellationToken cancel)
+    private void StopSettling()
     {
-        var home = await signedIn.Api.Profiles[signedIn.ProfileId].Home.GetAsync(q =>
+        settling?.Cancel();
+        settling = null;
+    }
+
+    /// <summary>A watch change names what Home shows at once; any other waits out a minute since the last ask.</summary>
+    private void Watched(ReplicaChange change)
+    {
+        if (!IsShown)
+        {
+            watchOwed = true;
+            return;
+        }
+        if (change.Ids is not { } ids || shown.Overlaps(ids)) Reread(Watching);
+        else Pace();
+    }
+
+    private void Pace()
+    {
+        if (pacing is not null) return;
+        var wait = askedAt + Period - Now;
+        if (wait <= TimeSpan.Zero)
+        {
+            Reread(Watching);
+            return;
+        }
+        var cancel = (pacing = new CancellationTokenSource()).Token;
+        _ = PacedAsync(wait, cancel);
+    }
+
+    private async Task PacedAsync(TimeSpan wait, CancellationToken cancel)
+    {
+        try
+        {
+            await Task.Delay(wait, signedIn.Time, cancel);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        pacing = null;
+        Reread(Watching);
+    }
+
+    private void StopPacing()
+    {
+        pacing?.Cancel();
+        pacing = null;
+    }
+
+    /// <summary>Asks for kinds alone; until a whole answer has landed, for the whole.</summary>
+    private void Reread(HomeRowKind[] kinds)
+    {
+        if (whole) Changed();
+        else _ = RereadAsync(kinds);
+    }
+
+    private async Task RereadAsync(HomeRowKind[] kinds)
+    {
+        var mine = ++loads;
+        askedAt = Now;
+        Home fresh;
+        try
+        {
+            fresh = await ReadAsync(kinds);
+        }
+        catch (Exception) when (!lifetime.IsCancellationRequested)
+        {
+            // What shows stays.
+            return;
+        }
+        var kept = await HomeAnswer.DecodeAsync(await Task.Run(() => signedIn.Sync.Replica.Kept(Key)));
+        if (mine != loads) return;
+        if (kept is null)
+        {
+            Changed();
+            return;
+        }
+        var patched = HomeAnswer.Patched(kept, fresh.Rows ?? [], kinds);
+        signedIn.Sync.Replica.Keep(Key, await HomeAnswer.EncodeAsync(patched));
+        await ShowAsync(patched, mine);
+    }
+
+    private async Task<Home> ReadAsync(HomeRowKind[]? kinds) =>
+        await signedIn.Api.Profiles[signedIn.ProfileId].Home.GetAsync(q =>
         {
             q.QueryParameters.Date = Pages.Today(signedIn);
             if (kinds is not null) q.QueryParameters.Rows = kinds;
-        }, cancel);
-        // A row of a kind this client does not know is left out.
-        return (home?.Rows ?? []).Where(r => r.Kind is not null).ToList();
-    }
+        }, lifetime.Token) ?? new Home();
 
-    public override Task AppearAsync()
+    public override async Task AppearAsync()
     {
         if (loaded && day != Today) Changed();
         StopWatchingDay();
         var cancel = (midnight = new CancellationTokenSource()).Token;
         _ = WatchDayAsync(cancel);
-        return base.AppearAsync();
+        var owed = watchOwed;
+        watchOwed = false;
+        var before = fulls;
+        await base.AppearAsync();
+        if (owed && fulls == before) Reread(Watching);
+        WakeOnAir();
     }
 
     public override void Disappear()
     {
         StopWatchingDay();
+        StopAiring();
+        // What moved while Home was up is asked once when it is shown again.
+        if (pacing is not null) watchOwed = true;
+        StopPacing();
         base.Disappear();
+        if (settlePending)
+        {
+            settlePending = false;
+            StopSettling();
+            Changed();
+        }
     }
 
     public override void Dispose()
     {
+        lifetime.Cancel();
+        signedIn.Sync.Foregrounded -= Changed;
         StopWatchingDay();
+        StopAiring();
+        StopPacing();
+        StopSettling();
         base.Dispose();
     }
 
@@ -207,12 +337,98 @@ public sealed partial class HomeViewModel : ScreenViewModel
         }
     }
 
+    /// <summary>
+    /// Arms a wake for the next start or end of a program of a station On now shows, which asks for On
+    /// now alone; each showing of Home sets the next.
+    /// </summary>
+    private void WakeOnAir()
+    {
+        var now = Now;
+        var next = rows.Where(r => r.Kind == HomeRowKind.On_now).SelectMany(r => r.Entries ?? [])
+            .SelectMany(e => new[] { e.Station?.OnAir?.Now, e.Station?.OnAir?.Next })
+            .SelectMany(p => new[] { p?.StartsAt, p?.EndsAt })
+            .OfType<DateTimeOffset>().Where(moment => moment > now).Select(moment => (DateTimeOffset?)moment).Min();
+        if (!IsShown || next == airAt) return;
+        StopAiring();
+        if (next is not { } moment) return;
+        airAt = moment;
+        var cancel = (airing = new CancellationTokenSource()).Token;
+        _ = AirAsync(moment - now, cancel);
+    }
+
+    private async Task AirAsync(TimeSpan wait, CancellationToken cancel)
+    {
+        try
+        {
+            await Task.Delay(wait, signedIn.Time, cancel);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        airAt = null;
+        Reread([HomeRowKind.On_now]);
+    }
+
+    private void StopAiring()
+    {
+        airing?.Cancel();
+        airing = null;
+        airAt = null;
+    }
+
+    /// <summary>
+    /// Draws the answer kept first, when nothing shows yet, and asks the server for Home whole on the local
+    /// day: the kept rows stay when it does not answer, and with some the ask goes on behind the load.
+    /// </summary>
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         day = Today;
-        var read = await ReadAsync(null, cancel);
+        whole = true;
+        fulls++;
+        var mine = ++loads;
+        askedAt = Now;
+        if (rows.Count == 0 && await HomeAnswer.DecodeAsync(await Task.Run(() => signedIn.Sync.Replica.Kept(Key))) is { } kept)
+        {
+            await ShowAsync(kept, mine);
+            if (rows.Count > 0)
+            {
+                _ = AskAsync(mine);
+                return;
+            }
+        }
+        await AskAsync(mine);
+    }
+
+    private async Task AskAsync(int mine)
+    {
+        Home fresh;
+        try
+        {
+            fresh = await ReadAsync(null);
+        }
+        catch (Exception) when (!lifetime.IsCancellationRequested)
+        {
+            // What shows stays, kept rows or none.
+            if (mine != loads) return;
+            loaded = true;
+            Show(rows);
+            return;
+        }
+        var bytes = await HomeAnswer.EncodeAsync(fresh);
+        if (mine != loads) return;
+        signedIn.Sync.Replica.Keep(Key, bytes);
         loaded = true;
-        Show(read);
+        if (await ShowAsync(fresh, mine)) whole = false;
+    }
+
+    /// <summary>Shows home laid over the replica, unless a later ask began meanwhile; whether it did.</summary>
+    private async Task<bool> ShowAsync(Home home, int mine)
+    {
+        var laid = await HomeAnswer.LaidAsync(signedIn.Sync.Replica, signedIn.ProfileId, home.Rows ?? []);
+        if (mine != loads) return false;
+        Show(laid);
+        return true;
     }
 
     private void Show(List<HomeRow> read)
@@ -234,7 +450,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
             {
                 case HomeRowKind.Continue_watching:
                     hero = entries.Select(HeroOf).FirstOrDefault(h => h is not null);
-                    also.AddRange(entries.Skip(1).Select(e => Wide(e, today, true)).OfType<Card>());
+                    also.AddRange(entries.Skip(1).Select(e => Wide(e, today, true)).OfType<Card>().Take(3));
                     break;
                 case HomeRowKind.Next_up:
                     Add(shelves, row, "Next up", entries.Select(e => Wide(e, today, true)));
@@ -258,7 +474,8 @@ public sealed partial class HomeViewModel : ScreenViewModel
         Hero = hero;
         AlsoInProgress.Patch(also, c => c.Key);
         Shelves.Patch(shelves, s => s.Key);
-        IsEmpty = hero is null && shelves.Count == 0;
+        IsEmpty = loaded && hero is null && shelves.Count == 0;
+        WakeOnAir();
     }
 
     private static void Add(List<HomeShelf> shelves, HomeRow row, string title, IEnumerable<Card?> cards, Route? seeAll = null, string? label = null)
@@ -315,7 +532,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         if (e.Video is { } video)
             return new HomeHero(video.Id!.Value, video.Title ?? "",
                 Words.Join(video.ChannelTitle, video.PositionMs is > 0 && video.DurationMs is { } d ? TimeText.Left(Math.Max(0, d - video.PositionMs.Value)) : null),
-                ContainerLine(e), Fraction(video.PositionMs, video.DurationMs), video.PosterUrl, new PlayerRoute(new PlayRequest(video.Id!.Value)), request);
+                ContainerLine(e), Fraction(video.PositionMs, video.DurationMs), video.PosterUrl, new VideoRoute(video.Id!.Value), request);
         if (e.Item is not { Id: { } id } item) return null;
         var parts = new List<string?>();
         if (item.Kind == ItemKind.Episode) parts.AddRange([Titles.EpisodeCode(item), Titles.EpisodeTitle(item)]);

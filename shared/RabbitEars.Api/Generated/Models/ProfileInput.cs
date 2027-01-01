@@ -25,7 +25,7 @@ namespace RabbitEars.Api.Models
 #else
         public string Color { get; set; }
 #endif
-        /// <summary>Absent keeps the stored mode; ratings for a new kid.</summary>
+        /// <summary>The filterMode property</summary>
         public global::RabbitEars.Api.Models.FilterMode? FilterMode { get; set; }
         /// <summary>On createProfile: the new kid&apos;s id, a UUIDv7 the client chose; absent, the server chooses one. An id already in use answers 409. On replaceProfile, an id other than the path&apos;s answers 400.</summary>
         public Guid? Id { get; set; }

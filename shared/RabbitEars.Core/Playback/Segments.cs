@@ -4,10 +4,11 @@ namespace RabbitEars.Core.Playback;
 
 /// <summary>
 /// Skip Intro and Skip Credits in one playback, as MediaSegment's description has every player do
-/// it, by the profile's introSkip and creditsSkip. Auto skips each segment at most once, when play
-/// starts in it or reaches it; one the viewer seeks into is theirs and shows its Skip control.
+/// it, by the profile's introSkip and creditsSkip as they stand at each check. Auto skips each
+/// segment at most once, when play starts in it or reaches it; one the viewer seeks into is theirs
+/// and shows its Skip control.
 /// </summary>
-internal sealed class SegmentSkips(IReadOnlyList<MediaSegment> segments, SkipMode? intro, SkipMode? credits)
+internal sealed class SegmentSkips(IReadOnlyList<MediaSegment> segments)
 {
     /// <summary>Credits ending this near the file's end end playback when skipped, so Up next follows.</summary>
     public const long CreditsEndMs = 5000;
@@ -35,7 +36,7 @@ internal sealed class SegmentSkips(IReadOnlyList<MediaSegment> segments, SkipMod
     }
 
     /// <summary>At ms as it plays: the segment whose Skip control shows, or the one to skip now.</summary>
-    public (MediaSegment? Show, MediaSegment? Skip) Check(long ms, long? durationMs)
+    public (MediaSegment? Show, MediaSegment? Skip) Check(long ms, long? durationMs, SkipMode? intro, SkipMode? credits)
     {
         if (At(ms, durationMs) is not { } segment || Label(segment) is null) return (null, null);
         var mode = (segment.Kind == MediaSegment_kind.Intro ? intro : credits) ?? SkipMode.Button;

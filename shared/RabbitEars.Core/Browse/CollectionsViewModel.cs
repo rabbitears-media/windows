@@ -1,18 +1,29 @@
-using RabbitEars.Api.Models;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Browse;
 
-/// <summary>The movie collections the profile may see, by name, a page at a time.</summary>
+/// <summary>
+/// The movie collections the profile browses, by name, read whole from the replica. A library or
+/// household change reads them again; a watch change, which moves their counts and marks, at most
+/// once a minute.
+/// </summary>
 public sealed class CollectionsViewModel : PagedViewModel
 {
     private readonly SignedIn signedIn;
+    private readonly WatchPacer pacer;
 
-    public CollectionsViewModel(SignedIn signedIn, CollectionsRoute _)
+    public CollectionsViewModel(SignedIn signedIn, CollectionsRoute route)
     {
         this.signedIn = signedIn;
-        FollowLive(signedIn.Live, EventKind.Library, _ => true);
-        Follow(signedIn.Live.On(EventKind.Watch_state, _ => Changed()));
+        pacer = new WatchPacer(signedIn.Time, Changed);
+        var replica = signedIn.Sync.Replica;
+        FollowReplica(replica, ReplicaGroup.Library);
+        FollowReplica(replica, ReplicaGroup.Household);
+        Follow(replica.OnChange(c =>
+        {
+            if (c.Group == ReplicaGroup.Watched) _ = pacer.HeardAsync();
+        }));
     }
 
     public string Title => "Collections";
@@ -21,11 +32,10 @@ public sealed class CollectionsViewModel : PagedViewModel
 
     protected override async Task<(IReadOnlyList<Card> Cards, int? Next)> FetchAsync(int offset, CancellationToken cancel)
     {
-        var page = await signedIn.Api.Collections.GetAsync(q =>
-        {
-            q.QueryParameters.Limit = PageSize;
-            q.QueryParameters.Offset = offset;
-        }, cancel);
-        return ((page?.Items ?? []).Select(Cards.Collection).OfType<Card>().ToList(), page?.NextOffset);
+        var profile = signedIn.ProfileId;
+        var collections = await signedIn.Sync.Replica.ReadAsync(db => CatalogRows.Collections(db, profile));
+        cancel.ThrowIfCancellationRequested();
+        pacer.Read();
+        return (collections.Select(Cards.Collection).OfType<Card>().ToList(), null);
     }
 }

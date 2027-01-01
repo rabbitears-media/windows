@@ -107,7 +107,7 @@ internal static class ReturnFocus
         {
             if (place.List is not { } at)
                 return place.Index < 0 || (Controls(page) is var controls && place.Index < controls.Count && controls[place.Index].Focus(FocusState.Programmatic));
-            if (Descendants(page, true).OfType<ListViewBase>().ElementAtOrDefault(at) is not { } list || BackFocus.IndexIn([.. list.Items], place) is not { } index)
+            if (Descendants(page, true).OfType<ListViewBase>().ElementAtOrDefault(at) is not { } list || BackFocus.IndexIn(list.Items.ToList(), place) is not { } index)
                 return false;
             if (list.ContainerFromIndex(index) is Control item) return item.Focus(FocusState.Programmatic);
             list.ScrollIntoView(list.Items[index]);

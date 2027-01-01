@@ -1,8 +1,12 @@
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playback;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
+using RabbitEars.Core.Tests.Sync;
+using static RabbitEars.Core.Tests.Sync.SyncKit;
 
 namespace RabbitEars.Core.Tests.Playback;
 
@@ -32,9 +36,7 @@ public class PlayerViewModelTests
          "chapters":[
            {"id":"01a2cbfa-0000-7000-8000-000000000008","position":0,"startMs":0,"title":"Opening"},
            {"id":"01a2cbfa-0000-7000-8000-000000000009","position":1,"startMs":600000,"title":"Lighthouse Keeper"}],
-         "segments":[
-           {"id":"01a2cbfa-0000-7000-8000-00000000000a","kind":"intro","startMs":0,"endMs":60000},
-           {"id":"01a2cbfa-0000-7000-8000-00000000000b","kind":"credits","startMs":5300000,"endMs":5398000}]}
+         "segments":[{"id":"01a2cbfa-0000-7000-8000-00000000000c","kind":"intro","startMs":100000,"endMs":200000}]}
         """;
 
     private static string Stream(long position = 0, string kind = "hls", string sidecars = "[]", string more = "", string session = Session, string key = "k1") => $$"""
@@ -57,7 +59,6 @@ public class PlayerViewModelTests
     }
 
     private static FakeServer Server(string? stream = null) => new FakeServer()
-        .Json("GET", "/items/{id}", Contract.Read("current", "getItem-movie.json"))
         .Json("POST", "/playback/sessions", stream ?? Stream(), 201)
         .Json("GET", "/media-files/{id}", File)
         .On("PUT", "/playback/sessions/{id}/position", _ => FakeServer.Answer(204))
@@ -72,6 +73,22 @@ public class PlayerViewModelTests
     }
 
     private static JsonElement Body(FakeServer server, string method, string path, int index = 0) => server.Sent(method, path)[index].Json;
+
+    /// <summary>The signed-in replica written as a sync would write it, before the player opens.</summary>
+    private static SignedIn Seeded(SignedIn signedIn, Action<SqliteConnection> body)
+    {
+        CatalogRowsTests.Seed(signedIn.Sync.Replica, body).GetAwaiter().GetResult();
+        return signedIn;
+    }
+
+    /// <summary>The file's intro, its first minute, and its credits, which end 2 s short of its end; the server's file names another intro.</summary>
+    private static void Segments(SqliteConnection db) => db.Execute("""
+        INSERT INTO media_segment (id, media_file_id, kind, start_ms, end_ms, source)
+        VALUES (?2, ?1, 'intro', 0, 60000, 'chapter'), (?3, ?1, 'credits', 5300000, 5398000, 'chapter')
+        """, Guid.Parse(FileId), Guid.CreateVersion7(), Guid.CreateVersion7());
+
+    /// <summary>Lantern's copy, named title, with no file of its own.</summary>
+    private static void Titled(SqliteConnection db, string id, string title) => PlayerRowsTests.Movie(db, Guid.Parse(id), title, 2030);
 
     [Fact]
     public async Task TheRecordedStartPlaysTheFileFromTheResumePoint()
@@ -265,7 +282,7 @@ public class PlayerViewModelTests
     {
         var server = Server(Stream(kind: "file")).Json("PUT", "/playback/sessions/{id}/tracks", Update("continue", Stream(kind: "file")));
         var player = new FakePlayer();
-        var vm = await Open(server.SignIn(Me(p => p.AudioLanguage = "fr")), player);
+        var vm = await Open(Seeded(server.SignIn(Me()), db => db.Execute("UPDATE account SET audio_language = 'fr' WHERE id = ?1", Profile)), player);
         await Wait.Until(() => vm.AudioOptions.Count == 2);
         Assert.Equal((1, 2), player.Audio);
         Assert.True(vm.AudioOptions[1].Selected);
@@ -280,7 +297,7 @@ public class PlayerViewModelTests
     {
         var server = Server(Stream(kind: "file"));
         var player = new FakePlayer();
-        var vm = await Open(server.SignIn(Me(p => p.AudioLanguage = "en")), player, new PlayRequest(Guid.Parse(Movie)) { AudioTrackId = Guid.Parse(French) });
+        var vm = await Open(Seeded(server.SignIn(Me()), db => db.Execute("UPDATE account SET audio_language = 'en' WHERE id = ?1", Profile)), player, new PlayRequest(Guid.Parse(Movie)) { AudioTrackId = Guid.Parse(French) });
         Assert.Equal(French, Body(server, "POST", "/playback/sessions").GetProperty("audioTrackId").GetString());
         await Wait.Until(() => vm.AudioOptions.Count == 2);
         Assert.Equal((1, 2), player.Audio);
@@ -296,11 +313,11 @@ public class PlayerViewModelTests
     }
 
     [Fact]
-    public async Task SkipIntroShowsInTheIntroAndSkipsToItsEnd()
+    public async Task SkipIntroShowsInTheReplicasIntroAndSkipsToItsEnd()
     {
         var server = Server();
         var player = new FakePlayer();
-        var vm = await Open(server.SignIn(Me()), player);
+        var vm = await Open(Seeded(server.SignIn(Me()), Segments), player);
         await Wait.Until(() => vm.ChapterRows.Count == 2);
         player.Move(5000);
         Assert.Equal("Skip Intro", vm.SkipLabel);
@@ -314,7 +331,11 @@ public class PlayerViewModelTests
     {
         var server = Server();
         var player = new FakePlayer();
-        var vm = await Open(server.SignIn(Me(p => p.IntroSkip = SkipMode.Auto)), player);
+        var vm = await Open(Seeded(server.SignIn(Me()), db =>
+        {
+            Segments(db);
+            db.Execute("UPDATE account SET intro_skip = 'auto' WHERE id = ?1", Profile);
+        }), player);
         await Wait.Until(() => vm.ChapterRows.Count == 2);
         player.Move(1000);
         Assert.Equal([60000L], player.Seeks);
@@ -375,10 +396,10 @@ public class PlayerViewModelTests
     public async Task TheSystemControlsShowThePosterAndSkipByTheProfilesSeconds()
     {
         var player = new FakePlayer();
-        var server = Server().Json("GET", "/items/{id}", $$$"""{"id":"{{{Movie}}}","kind":"movie","posterUrl":"/api/v2/artwork/posters/abc_1.jpg","metadata":{"title":"Lantern"}}""");
-        await Open(server.SignIn(Me(p => (p.SkipBackSeconds, p.SkipForwardSeconds) = (5, 30)), [ServerFeatures.ArtworkWidth]), player);
+        var signedIn = Server().SignIn(Me(p => (p.SkipBackSeconds, p.SkipForwardSeconds) = (5, 30)), [ServerFeatures.ArtworkWidth]);
+        await Open(Seeded(signedIn, db => db.Execute("UPDATE shown_metadata SET poster_path = '/abc_1.jpg', poster_from = 'tmdb' WHERE item_id = ?1", Guid.Parse(Movie))), player);
         var source = Assert.Single(player.Opened);
-        Assert.Equal("/api/v2/artwork/posters/abc_1.jpg?width=342", source.Artwork);
+        Assert.Equal("/api/v2/artwork/w500/abc_1.jpg?width=342", source.Artwork);
         Assert.False(source.StopOnly);
         player.Move(600_000);
         player.ControlsSkip(forward: true);
@@ -454,15 +475,31 @@ public class PlayerViewModelTests
         Assert.True(vm.SubtitleOptions[1].Selected);
     }
 
-    [Theory]
-    [InlineData("episode", "Next episode")]
-    [InlineData("movie", "Next")]
-    public async Task NextIsNamedForWhatFollows(string kind, string label)
+    [Fact]
+    public async Task AnEpisodesNextIsTheNextEpisodeOfItsShow()
     {
-        var server = Server().Json("GET", "/profiles/{id}/up-next/{id}", $$"""{"itemId":"{{Next}}","title":"Salt and Ember","kind":"{{kind}}"}""");
-        var vm = await Open(server.SignIn(Me()), new FakePlayer());
+        var server = Server();
+        var vm = await Open(server.SignIn(Me()), new FakePlayer(), new PlayRequest(Watched));
+        Assert.Equal("Alpha", vm.Title);
+        Assert.Equal("S1 E1 · Alpha", vm.Subtitle);
         Assert.True(vm.HasNext);
-        Assert.Equal(label, vm.NextLabel);
+        Assert.Equal("Next episode", vm.NextLabel);
+        await vm.NextCommand.ExecuteAsync(null);
+        Assert.Equal(CatalogRowsTests.Next.ToString(), Body(server, "POST", "/playback/sessions", 1).GetProperty("itemId").GetString());
+        Assert.False(vm.HasNext);
+    }
+
+    [Fact]
+    public async Task AMoviesNextIsTheNextOfItsFranchise()
+    {
+        var vm = await Open(Seeded(Server().SignIn(Me()), db =>
+        {
+            Titled(db, Next, "Salt and Ember");
+            db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Lanterns')", Guid.Parse(Playlist));
+            db.Execute("INSERT INTO collection_movie (collection_id, item_id) VALUES (?1, ?2), (?1, ?3)", Guid.Parse(Playlist), Guid.Parse(Movie), Guid.Parse(Next));
+        }), new FakePlayer());
+        Assert.True(vm.HasNext);
+        Assert.Equal("Next", vm.NextLabel);
     }
 
     [Fact]
@@ -479,12 +516,16 @@ public class PlayerViewModelTests
     public async Task SkippedCreditsAtTheEndEndTheSessionAndUpNextCountsDownToTheNextRow()
     {
         var time = new ManualTime(Start);
-        var server = Server()
-            .Json("GET", "/profiles/{id}/up-next/{id}", $$"""{"itemId":"{{Next}}","index":4,"title":"Salt and Ember","kind":"movie"}""")
-            .Json("GET", "/profiles/{id}/playlists/{id}", $$"""{"id":"{{Playlist}}","name":"MCU Chronological","itemCount":27}""");
+        var server = Server();
         var player = new FakePlayer { DurationMs = 5400000 };
         var request = new PlayRequest(Guid.Parse(Movie)) { PlaylistId = Guid.Parse(Playlist), Index = 3 };
-        var vm = await Open(server.SignIn(Me(p => p.CreditsSkip = SkipMode.Button), time: time), player, request);
+        var signedIn = Seeded(server.SignIn(Me(), time: time), db =>
+        {
+            Segments(db);
+            Titled(db, Next, "Salt and Ember");
+            PlayerRowsTests.Playlist(db, Guid.Parse(Playlist), "MCU Chronological", Watched, Watched, Watched, Guid.Parse(Movie), Guid.Parse(Next), Watched);
+        });
+        var vm = await Open(signedIn, player, request);
         Assert.True(vm.HasNext);
         await Wait.Until(() => vm.ChapterRows.Count == 2);
         player.Move(5310000);
@@ -492,9 +533,9 @@ public class PlayerViewModelTests
         vm.SkipSegmentCommand.Execute(null);
         await Wait.Until(() => vm.ShowsUpNext);
         Assert.Contains("positionMs=5400000", server.Sent("DELETE", "/playback/sessions/{id}")[0].Query);
-        Assert.Contains("playlistId=" + Playlist, server.Sent("GET", "/profiles/{id}/up-next/{id}")[^1].Query);
+        Assert.DoesNotContain(server.Requests, r => r.Method == "GET" && !r.Path.StartsWith("/media-files/", StringComparison.Ordinal) && r.Path != "/playback/sessions");
         Assert.Equal("Up next: Salt and Ember", vm.UpNextTitle);
-        Assert.Equal("5 of 27 in MCU Chronological", vm.UpNextLine);
+        Assert.Equal("5 of 6 in MCU Chronological", vm.UpNextLine);
         Assert.Equal("Plays in 10s", vm.UpNextCountdown);
         var shown = time.GetUtcNow();
         await Wait.Ticking(time, () => server.Sent("POST", "/playback/sessions").Count == 2);
@@ -510,20 +551,21 @@ public class PlayerViewModelTests
     [Fact]
     public async Task TurningAutoplayOffStopsTheCountdownAndIsSaved()
     {
-        var server = Server()
-            .Json("GET", "/profiles/{id}/up-next/{id}", $$"""{"itemId":"{{Next}}","title":"Salt and Ember","kind":"movie"}""")
-            .Json("PUT", "/profiles/{id}/preferences", $$"""{"id":"{{Profile}}","autoplay":false}""");
+        var server = Server();
         var player = new FakePlayer { DurationMs = 5400000 };
         var signedIn = server.SignIn(Me(), time: new ManualTime(Start));
-        var vm = await Open(signedIn, player);
+        var vm = await Open(signedIn, player, new PlayRequest(Watched));
         player.End();
         await Wait.Until(() => vm.UpNextCountdown is not null);
         Assert.Null(vm.UpNextLine);
         await vm.ToggleAutoplayCommand.ExecuteAsync(null);
         Assert.False(vm.Autoplay);
         Assert.Null(vm.UpNextCountdown);
-        Assert.False(Body(server, "PUT", "/profiles/{id}/preferences").GetProperty("autoplay").GetBoolean());
+        var (operation, method, path, body) = Assert.Single(Queued(signedIn.Sync.Replica.Folder));
+        Assert.Equal(("setProfilePreferences", "PUT", $"/profiles/{Profile}/preferences", """{"autoplay":false}"""), (operation, method, path, body));
+        Assert.False((await signedIn.Sync.Replica.ReadAsync(db => PlayerRows.Settings(db, Profile))).Autoplay);
         Assert.False(signedIn.Profile.Autoplay);
+        Assert.Empty(server.Sent("PUT", "/profiles/{id}/preferences"));
     }
 
     [Fact]
@@ -532,7 +574,12 @@ public class PlayerViewModelTests
         var other = Guid.Parse("01a2cbfa-0000-7000-8000-00000000000c");
         var server = Server();
         var player = new FakePlayer();
-        var vm = await Open(server.SignIn(Me()), player, new PlayRequest(Guid.Parse(Movie)) { Queue = [Guid.Parse(Next), other] });
+        var signedIn = Seeded(server.SignIn(Me()), db =>
+        {
+            Titled(db, Next, "Salt and Ember");
+            Titled(db, other.ToString(), "Tide");
+        });
+        var vm = await Open(signedIn, player, new PlayRequest(Guid.Parse(Movie)) { Queue = [Guid.Parse(Next), other] });
         Assert.True(vm.HasNext);
         Assert.Equal("Next", vm.NextLabel);
         player.Move(700000);
@@ -548,10 +595,11 @@ public class PlayerViewModelTests
     {
         var server = Server();
         var player = new FakePlayer { DurationMs = 5400000 };
-        var vm = await Open(server.SignIn(Me(), time: new ManualTime(Start)), player, new PlayRequest(Guid.Parse(Movie)) { Queue = [Guid.Parse(Next)] });
+        var signedIn = Seeded(server.SignIn(Me(), time: new ManualTime(Start)), db => Titled(db, Next, "Salt and Ember"));
+        var vm = await Open(signedIn, player, new PlayRequest(Guid.Parse(Movie)) { Queue = [Guid.Parse(Next)] });
         player.End();
         await Wait.Until(() => vm.ShowsUpNext);
-        Assert.Equal("Up next: Lantern", vm.UpNextTitle);
+        Assert.Equal("Up next: Salt and Ember", vm.UpNextTitle);
         Assert.Null(vm.UpNextLine);
         Assert.Empty(server.Sent("GET", "/profiles/{id}/up-next/{id}"));
     }
@@ -559,10 +607,13 @@ public class PlayerViewModelTests
     [Fact]
     public async Task AYouTubeVideoIsNamedWithItsChannel()
     {
-        var server = Server()
-            .On("GET", "/items/{id}", _ => FakeServer.Refusal(404, "not_found"))
-            .Json("GET", "/youtube/videos/{id}", $$"""{"id":"{{Movie}}","title":"Building a Canoe","channelTitle":"Woodworks","durationMs":600000}""");
-        var vm = await Open(server.SignIn(Me()), new FakePlayer());
+        var (channel, video) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var signedIn = Seeded(Server().SignIn(Me()), db =>
+        {
+            db.Execute("INSERT INTO item (id, library_id, kind, parsed_title) SELECT ?1, library_id, 'channel', 'Woodworks' FROM item WHERE id = ?2", channel, Guid.Parse(Movie));
+            db.Execute("INSERT INTO item (id, library_id, parent_id, kind, parsed_title) SELECT ?1, library_id, ?2, 'video', 'Building a Canoe' FROM item WHERE id = ?3", video, channel, Guid.Parse(Movie));
+        });
+        var vm = await Open(signedIn, new FakePlayer(), new PlayRequest(video));
         Assert.Equal("Building a Canoe", vm.Title);
         Assert.Equal("Woodworks", vm.Subtitle);
     }
@@ -651,5 +702,51 @@ public class PlayerViewModelTests
         vm.Volume = 0.4;
         var elsewhere = await Open(Server().SignIn(Me(), store: store, endpoint: new ServerEndpoint(new Uri("https://other.example"))), new FakePlayer());
         Assert.Equal(1, elsewhere.Volume);
+    }
+
+    [Fact]
+    public async Task SkipModesFollowTheProfileAsItChangesWhilePlaying()
+    {
+        var player = new FakePlayer();
+        var signedIn = Seeded(Server().SignIn(Me()), Segments);
+        var vm = await Open(signedIn, player);
+        await Wait.Until(() => vm.ChapterRows.Count == 2);
+        player.Move(1000);
+        Assert.Equal("Skip Intro", vm.SkipLabel);
+        await signedIn.Sync.Queue.ActAsync(Profile, "setProfilePreferences",
+            _ => signedIn.Api.Profiles[Profile].Preferences.ToPutRequestInformation(new ProfilePreferences { IntroSkip = SkipMode.Auto }),
+            [ActionQueue.Touch("account", Profile)], (db, _) => db.Execute("UPDATE account SET intro_skip = 'auto' WHERE id = ?1", Profile));
+        await Wait.Until(() =>
+        {
+            if (!player.Seeks.Contains(60000)) player.Move(2000);
+            return player.Seeks.Contains(60000);
+        });
+        Assert.Null(vm.SkipLabel);
+    }
+
+    [Fact]
+    public async Task ThePlayersOwnReportsComeBackToScreensBehindItOnceItPauses()
+    {
+        var player = new FakePlayer();
+        var signedIn = Server().SignIn(Me());
+        var replica = signedIn.Sync.Replica;
+        var heard = Heard(replica);
+        // As a catch-up brings the watch state a report moved.
+        Task Reported() => replica.WriteAsync(_ =>
+        {
+            var changes = new ReplicaChanges();
+            changes.Add("watch_state", new RowKey(Profile, Guid.Parse(Movie)));
+            return (0, changes);
+        });
+        var vm = await Open(signedIn, player);
+        player.Move(620_000);
+        await Reported();
+        await Reported();
+        await Reported();
+        Assert.Single(heard);
+        player.Pause();
+        await Until(() => heard.Count == 2);
+        Assert.Equal([Guid.Parse(Movie)], heard.Last().Ids!);
+        await vm.LeaveAsync();
     }
 }

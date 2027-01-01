@@ -14,7 +14,7 @@ namespace RabbitEars.Api.Models
     {
         /// <summary>Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.</summary>
         public IDictionary<string, object> AdditionalData { get; set; }
-        /// <summary>Audio-only sessions (songs): the source file and the delivered stream, for the details panel. Absent for video and for stations.</summary>
+        /// <summary>What the details panel of a song shows: the source file and what is delivered.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.AudioDetails? Audio { get; set; }
@@ -50,7 +50,7 @@ namespace RabbitEars.Api.Models
 #endif
         /// <summary>Where the player starts.</summary>
         public long? PositionMs { get; set; }
-        /// <summary>Absent when the file has none.</summary>
+        /// <summary>The file&apos;s seek preview frames, JPEGs at a fixed interval.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.PreviewFrames? Previews { get; set; }

@@ -1,21 +1,21 @@
+using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
 
 namespace RabbitEars.Core.Music;
 
-/// <summary>One order a list offers, as its Sort menu names it. Value is the listing's sort parameter; Ascending is its own direction.</summary>
-public sealed record SortOption(string Title, Enum Value, bool Ascending);
+/// <summary>One order a list offers, as its Sort menu names it. Value is the listing's sort; each sort starts in its own direction.</summary>
+public sealed record SortOption(string Title, Enum Value);
 
 /// <summary>One value of a Genre or Channel pick; a null Id is the "Any genre" entry.</summary>
 public sealed record ListChoice(Guid? Id, string Name);
 
 /// <summary>
-/// A list's sort and its direction. Choosing the current sort again reverses it, on a server that
-/// takes an order (list-order); another sort starts in its own direction. A list with a name keeps
-/// its choice per profile on this device.
+/// A list's sort and its direction. Choosing the current sort again reverses it, as does the
+/// Reverse Order toggle; another sort starts in its own direction. A list with a name keeps its
+/// choice per profile on this device.
 /// </summary>
 public sealed partial class ListSort : ObservableObject
 {
@@ -26,16 +26,13 @@ public sealed partial class ListSort : ObservableObject
     {
         values = new ProfileValues(signedIn);
         Options = options;
-        CanReverse = signedIn.Features.Has(ServerFeatures.ListOrder);
         key = list is null ? null : $"sort.{list}";
         var stored = key is null ? null : options.FirstOrDefault(o => o.Value.ToString() == values.Get(key));
         Chosen = stored ?? options[0];
-        Reversed = stored is not null && CanReverse && values.Get(key + ".reversed") == "true";
+        Reversed = stored is not null && values.Get(key + ".reversed") == "true";
     }
 
     public IReadOnlyList<SortOption> Options { get; }
-
-    public bool CanReverse { get; }
 
     [ObservableProperty]
     public partial SortOption Chosen { get; private set; }
@@ -47,9 +44,13 @@ public sealed partial class ListSort : ObservableObject
     public event Action? Changed;
 
     [RelayCommand]
-    public void Choose(SortOption option)
+    public void Choose(SortOption option) => Set(option, option == Chosen && !Reversed);
+
+    [RelayCommand]
+    public void SetReversed(bool reversed) => Set(Chosen, reversed);
+
+    private void Set(SortOption option, bool reversed)
     {
-        var reversed = option == Chosen && CanReverse && !Reversed;
         if (option == Chosen && reversed == Reversed) return;
         (Chosen, Reversed) = (option, reversed);
         if (key is not null)
@@ -60,24 +61,29 @@ public sealed partial class ListSort : ObservableObject
         Changed?.Invoke();
     }
 
-    /// <summary>The order parameter to send: null keeps the sort's own direction.</summary>
-    internal T? Order<T>(T ascending, T descending) where T : struct =>
-        Reversed ? (Chosen.Ascending ? descending : ascending) : null;
-
     /// <summary>The choice as a listing's identity, which a new choice changes.</summary>
     internal string Identity => $"{Chosen.Value}/{Reversed}";
 }
 
 /// <summary>
 /// A list's filters, which combine: Unwatched, Favorites and one pick (a genre or a channel). Each
-/// list offers only those its listing takes; they last while the screen does.
+/// list offers only those its listing takes; they last for the profile until the app quits.
 /// </summary>
 public sealed partial class ListFilters : ObservableObject
 {
-    private readonly string pickTitle;
+    private static readonly ConditionalWeakTable<SignedIn, Dictionary<string, Kept>> Lists = [];
 
+    private readonly string pickTitle;
+    private readonly Dictionary<string, Kept> held;
+    private readonly string key;
+    private Guid? wanted;
+    private bool quiet = true;
+
+    private sealed record Kept(bool Unwatched, bool Favorites, Guid? Pick);
+
+    /// <param name="list">The list's name, which its filters are kept under.</param>
     /// <param name="pick">The pick's title, "Genre" or "Channel"; null offers none.</param>
-    public ListFilters(bool offersUnwatched, bool offersFavorites, string? pick)
+    public ListFilters(SignedIn signedIn, string list, bool offersUnwatched, bool offersFavorites, string? pick)
     {
         OffersUnwatched = offersUnwatched;
         OffersFavorites = offersFavorites;
@@ -85,6 +91,10 @@ public sealed partial class ListFilters : ObservableObject
         OffersPick = pick is not null;
         Picked = Any;
         Choices = [Any];
+        held = Lists.GetOrCreateValue(signedIn);
+        key = $"{signedIn.ProfileId}/{list}";
+        if (held.GetValueOrDefault(key) is { } kept) (Unwatched, Favorites, wanted) = (kept.Unwatched, kept.Favorites, kept.Pick);
+        quiet = false;
     }
 
     public bool OffersUnwatched { get; }
@@ -96,9 +106,11 @@ public sealed partial class ListFilters : ObservableObject
     private ListChoice Any => new(null, $"Any {pickTitle.ToLowerInvariant()}");
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOn), nameof(Count), nameof(Label))]
     public partial bool Unwatched { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOn), nameof(Count), nameof(Label))]
     public partial bool Favorites { get; set; }
 
     /// <summary>The pick's values, its "Any" entry first.</summary>
@@ -106,29 +118,56 @@ public sealed partial class ListFilters : ObservableObject
     public partial IReadOnlyList<ListChoice> Choices { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PickLabel))]
+    [NotifyPropertyChangedFor(nameof(PickLabel), nameof(IsOn), nameof(Count), nameof(Label))]
     public partial ListChoice Picked { get; set; }
 
     /// <summary>"Genre", or "Genre: Jazz" once one is picked.</summary>
     public string PickLabel => Picked.Id is null ? pickTitle : $"{pickTitle}: {Picked.Name}";
 
-    public bool IsOn => Unwatched || Favorites || Picked.Id is not null;
+    public bool IsOn => Count > 0;
+
+    /// <summary>How many filters are on, as the Filter button's badge counts them.</summary>
+    public int Count => (Unwatched ? 1 : 0) + (Favorites ? 1 : 0) + (Picked.Id is null ? 0 : 1);
+
+    /// <summary>"Filter", or "Filter (2)" while some are on.</summary>
+    public string Label => Count == 0 ? "Filter" : $"Filter ({Count})";
 
     /// <summary>Raised once a filter changes what the list holds.</summary>
     public event Action? Changed;
 
-    /// <summary>The choices a listing offers; a pick no longer among them reads as Any.</summary>
+    /// <summary>Turns every filter off.</summary>
+    [RelayCommand]
+    public void Clear()
+    {
+        quiet = true;
+        (Unwatched, Favorites, Picked, wanted) = (false, false, Any, null);
+        quiet = false;
+        Moved();
+    }
+
+    /// <summary>The choices a listing offers; a pick no longer among them reads as Any, and one kept from before is picked again.</summary>
     internal void Offer(IEnumerable<ListChoice> choices)
     {
         Choices = [Any, .. choices];
-        if (Picked.Id is not null && !Choices.Any(c => c.Id == Picked.Id)) Picked = Any;
+        var pick = Picked.Id ?? wanted;
+        wanted = null;
+        quiet = true;
+        Picked = Choices.FirstOrDefault(c => c.Id == pick) ?? Any;
+        quiet = false;
     }
 
     internal string Identity => $"{Unwatched}/{Favorites}/{Picked.Id}";
 
-    partial void OnUnwatchedChanged(bool value) => Changed?.Invoke();
+    partial void OnUnwatchedChanged(bool value) => Moved();
 
-    partial void OnFavoritesChanged(bool value) => Changed?.Invoke();
+    partial void OnFavoritesChanged(bool value) => Moved();
 
-    partial void OnPickedChanged(ListChoice value) => Changed?.Invoke();
+    partial void OnPickedChanged(ListChoice value) => Moved();
+
+    private void Moved()
+    {
+        if (quiet) return;
+        held[key] = new(Unwatched, Favorites, Picked.Id ?? wanted);
+        Changed?.Invoke();
+    }
 }

@@ -42,6 +42,72 @@ public static class WatchActions
                     """, args);
             });
 
+    /// <summary>watchstate.MinResumeMs: a position under it is stored as 0.</summary>
+    internal const long MinResumeMs = 5000;
+
+    /// <summary>
+    /// putWatchState with a position, as a title played from its file reports where the profile
+    /// left it: watched as given, counting a play when it becomes watched, resuming at positionMs in
+    /// edition, else the default one. A position under <see cref="MinResumeMs"/> is no resume point.
+    /// The item's state still unsent is dropped when it is the last action queued on the item's
+    /// watch state and has the same watched: the server ends the same with the newer one alone,
+    /// play count included. Every putWatchState queued carries a position, a mark's 0.
+    /// </summary>
+    public static Task PutWatchStateAsync(this ActionQueue queue, bool watched, long positionMs, Guid? edition, Guid item, Guid profileId)
+    {
+        var position = positionMs < MinResumeMs ? 0 : positionMs;
+        return queue.ActAsync(profileId, "putWatchState",
+            at => queue.Api.Profiles[profileId].WatchState[item].ToPutRequestInformation(
+                new WatchStateInput { Watched = watched, PositionMs = position, EditionId = edition, At = at }),
+            [ActionQueue.Touch("watch_state", profileId, item)],
+            (db, at) =>
+            {
+                if (db.Long("""
+                    SELECT seq FROM queue.action
+                    WHERE seq = (SELECT max(action) FROM queue.action_touch WHERE table_name = 'watch_state' AND key1 = ?1 AND key2 = ?2)
+                        AND operation_id = 'putWatchState' AND json_extract(CAST(body AS TEXT), '$.watched') = ?3
+                    """, profileId.ToString(), item.ToString(), watched) is { } unsent)
+                    db.Execute("DELETE FROM queue.action_touch WHERE action = ?1; DELETE FROM queue.action WHERE seq = ?1", unsent);
+                object?[] args = [profileId, item, position, watched, at.ToUnixTimeMilliseconds(), edition];
+                db.Execute($"""
+                    UPDATE watch_state SET position_ms = ?3, watched = ?4, play_count = play_count + (?4 AND NOT watched),
+                        last_played_at = ?5, changed_at = ?5, edition_id = COALESCE(?6, {DefaultEdition("?2")})
+                    WHERE account_id = ?1 AND item_id = ?2 AND changed_at <= ?5
+                    """, args);
+                db.Execute($"""
+                    INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
+                    VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?5, COALESCE(?6, {DefaultEdition("?2")}))
+                    """, args);
+            });
+    }
+
+    /// <summary>
+    /// recordPlay: counts one finished play of edition, else the default one, that ended at ended,
+    /// for a play the server did not stream. The count only adds and lastPlayedAt goes to the later
+    /// play; over a state that changed no later, the item is watched from the start of that edition.
+    /// </summary>
+    public static Task RecordPlayAsync(this ActionQueue queue, Guid item, Guid? edition, DateTimeOffset ended, Guid profileId) =>
+        queue.ActAsync(profileId, "recordPlay",
+            _ => queue.Api.Profiles[profileId].WatchState[item].Plays.ToPostRequestInformation(new PlayInput { At = ended, EditionId = edition }),
+            [ActionQueue.Touch("watch_state", profileId, item)],
+            (db, at) =>
+            {
+                // The server takes a time ahead of its own as now.
+                object?[] args = [profileId, item, Math.Min(ended.ToUnixTimeMilliseconds(), at.ToUnixTimeMilliseconds()), edition];
+                db.Execute($"""
+                    UPDATE watch_state SET play_count = play_count + 1, last_played_at = MAX(COALESCE(last_played_at, 0), ?3),
+                        watched = CASE WHEN changed_at <= ?3 THEN 1 ELSE watched END,
+                        position_ms = CASE WHEN changed_at <= ?3 THEN 0 ELSE position_ms END,
+                        edition_id = CASE WHEN changed_at <= ?3 THEN COALESCE(?4, {DefaultEdition("?2")}) ELSE edition_id END,
+                        changed_at = MAX(changed_at, ?3)
+                    WHERE account_id = ?1 AND item_id = ?2
+                    """, args);
+                db.Execute($"""
+                    INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
+                    VALUES (?1, ?2, 0, 1, 1, ?3, ?3, COALESCE(?4, {DefaultEdition("?2")}))
+                    """, args);
+            });
+
     /// <summary>
     /// putWatchStates: marks a selection with no position, a show or season as each episode of it
     /// the profile may open and a channel as each of its videos. The episodes and videos are sent
@@ -57,23 +123,26 @@ public static class WatchActions
                 at => queue.Api.Profiles[profileId].WatchState.Batch.ToPutRequestInformation(
                     new WatchStateBatchInput { ItemIds = [.. chunk.Select(id => (Guid?)id)], Watched = watched, At = at }),
                 [.. chunk.Select(id => ActionQueue.Touch("watch_state", profileId, id))],
-                (db, at) =>
-                {
-                    foreach (var item in chunk)
-                    {
-                        object?[] args = [profileId, item, watched, at.ToUnixTimeMilliseconds()];
-                        db.Execute("""
-                            UPDATE watch_state SET position_ms = 0, watched = ?3, play_count = play_count + (?3 AND NOT watched),
-                                last_played_at = ?4, changed_at = ?4
-                            WHERE account_id = ?1 AND item_id = ?2 AND changed_at <= ?4
-                            """, args);
-                        db.Execute("""
-                            INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
-                            VALUES (?1, ?2, 0, ?3, ?3, ?4, ?4, NULL)
-                            """, args);
-                    }
-                }).ConfigureAwait(false);
+                (db, at) => Mark(db, profileId, chunk, watched, at)).ConfigureAwait(false);
         return targets;
+    }
+
+    /// <summary>watchstate.Mark(watched, 0) of each item, as the server saves it: a play counted when it becomes watched, and a state that changed later left alone.</summary>
+    internal static void Mark(SqliteConnection db, Guid profileId, IEnumerable<Guid> items, bool watched, DateTimeOffset at)
+    {
+        foreach (var item in items)
+        {
+            object?[] args = [profileId, item, watched, at.ToUnixTimeMilliseconds()];
+            db.Execute("""
+                UPDATE watch_state SET position_ms = 0, watched = ?3, play_count = play_count + (?3 AND NOT watched),
+                    last_played_at = ?4, changed_at = ?4
+                WHERE account_id = ?1 AND item_id = ?2 AND changed_at <= ?4
+                """, args);
+            db.Execute("""
+                INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
+                VALUES (?1, ?2, 0, ?3, ?3, ?4, ?4, NULL)
+                """, args);
+        }
     }
 
     /// <summary>dismissWatchState: takes the item out of progress, keeping watched, plays and the cut, unless its state changed later or is not in progress.</summary>

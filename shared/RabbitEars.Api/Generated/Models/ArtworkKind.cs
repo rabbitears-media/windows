@@ -3,7 +3,7 @@ using System.Runtime.Serialization;
 using System;
 namespace RabbitEars.Api.Models
 {
-    /// <summary>With itemId, which of its artwork; poster when absent.</summary>
+    /// <summary>A poster is portrait, or an episode&apos;s still; a backdrop is landscape.</summary>
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
     public enum ArtworkKind
     {

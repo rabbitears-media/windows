@@ -10,9 +10,9 @@
             <ResourceDictionary.MergedDictionaries>
                 <local:BrowseStyles />
             </ResourceDictionary.MergedDictionaries>
-            <!-- Tune in, from the Menu button on a station. -->
+            <!-- Open the station, from the Menu button on it; A tunes in. -->
             <MenuFlyout x:Key="TileMenu">
-                <MenuFlyoutItem Click="OnMenuTuneIn" FontSize="28" Text="Tune in" />
+                <MenuFlyoutItem Click="OnMenuOpen" FontSize="28" Text="Open station" />
             </MenuFlyout>
             <DataTemplate x:Key="TileTemplate" x:DataType="stations:StationTile">
                 <ContentControl

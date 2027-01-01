@@ -114,4 +114,30 @@ public class CatalogActionsTests
         Assert.Equal([("setAudience", "PUT", $"/items/{Show}/audience"), ("clearAudience", "DELETE", $"/items/{Show}/audience")],
             Queued(scratch.Folder).Select(q => (q.Operation, q.Method, q.Path)));
     }
+
+    [Fact]
+    public async Task ACollectionPlaceChangedLaterOutlivesAnOlderMove()
+    {
+        using var scratch = new Scratch();
+        using var replica = Adopted(scratch.Folder);
+        replica.Viewer = Admin;
+        var collection = Guid.CreateVersion7();
+        var now = Time.GetUtcNow().ToUnixTimeMilliseconds();
+        var queue = Queue(replica);
+        Task<(long, long, long)> Place() => Read(replica, "SELECT seq, started_at, changed_at FROM collection_progress WHERE collection_id = ?1",
+            r => (r.GetInt64(0), r.GetInt64(1), r.GetInt64(2)), collection);
+
+        // A skip past the last row lands on no movie; a later move keeps the run's start.
+        await queue.MoveCollectionProgressAsync(Admin, collection, 2, Started, skip: true);
+        Assert.Null(await replica.ReadAsync(db => db.Rows("SELECT item_id FROM collection_progress", r => ReplicaRows.Id(r, "item_id")).Single()));
+        await Seed(replica, db => db.Execute("UPDATE collection_progress SET started_at = 5"));
+        await queue.MoveCollectionProgressAsync(Admin, collection, 1, Started);
+        Assert.Equal((1L, 5L, now), await Place());
+
+        await Seed(replica, db => db.Execute("UPDATE collection_progress SET changed_at = ?1", now + 1));
+        await queue.MoveCollectionProgressAsync(Admin, collection, 0, Started, restart: true);
+        await queue.ClearCollectionProgressAsync(Admin, collection);
+        Assert.Equal((1L, 5L, now + 1), await Place());
+        Assert.Equal(["putCollectionProgress", "putCollectionProgress", "putCollectionProgress", "deleteCollectionProgress"], Queued(scratch.Folder).Select(q => q.Operation));
+    }
 }

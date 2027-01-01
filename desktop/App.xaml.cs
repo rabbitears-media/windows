@@ -32,6 +32,7 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Art.Use(Session);
+        Session.Said += Toasts.Show;
         window = new MainWindow(Session);
         dispatcher = DispatcherQueue.GetForCurrentThread();
         window.Activate();

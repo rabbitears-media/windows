@@ -9,6 +9,7 @@ using RabbitEars.Core.Music;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Playback;
 
@@ -254,8 +255,10 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         if (fileId is { } id) Run(() => ReadFileAsync(id));
     }
 
+    /// <summary>Its tracks and chapters as the server answers them, its skip segments as the replica holds them.</summary>
     private async Task ReadFileAsync(Guid id)
     {
+        var segments = SegmentsAsync(id);
         MediaFile? file;
         try
         {
@@ -266,9 +269,22 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
             return;
         }
         if (file is null || fileId != id || IsClosed) return;
+        file.Segments = await segments;
         subtitleTracks = [.. (file.Tracks ?? []).Where(t => t.Kind == TrackKind.Subtitle && t.Forced != true && t.Id is not null)];
         FileRead(file);
         Refresh();
+    }
+
+    private async Task<List<MediaSegment>> SegmentsAsync(Guid id)
+    {
+        try
+        {
+            return await SignedIn.Sync.Replica.ReadAsync(db => PlayerRows.Segments(db, id));
+        }
+        catch (ReplicaException)
+        {
+            return [];
+        }
     }
 
     /// <summary>The file in play was read; null as another starts, until it is.</summary>

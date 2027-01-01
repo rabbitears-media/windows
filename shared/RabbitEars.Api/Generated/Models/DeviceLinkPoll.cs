@@ -16,7 +16,7 @@ namespace RabbitEars.Api.Models
         public IDictionary<string, object> AdditionalData { get; set; }
         /// <summary>The expiresAt property</summary>
         public DateTimeOffset? ExpiresAt { get; set; }
-        /// <summary>The new device&apos;s token and Me, on the one poll that hands them over; absent otherwise.</summary>
+        /// <summary>The signIn property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.SignInResult? SignIn { get; set; }

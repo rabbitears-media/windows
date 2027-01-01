@@ -96,6 +96,9 @@ public sealed class SyncSession
         return new SyncSession(replica, outdated, connection, reporter, signOut, time);
     }
 
+    /// <summary>Raised when <see cref="Start"/> begins following, as on the app's return to the foreground.</summary>
+    public event Action? Foregrounded;
+
     /// <summary>Follows the server's changes, as the app does in the foreground; the network coming back ends a failure's wait.</summary>
     public void Start()
     {
@@ -107,6 +110,7 @@ public sealed class SyncSession
         }
         NetworkChange.NetworkAvailabilityChanged += NetworkChanged;
         _ = FollowAsync(cancel);
+        Foregrounded?.Invoke();
     }
 
     /// <summary>Stops following, as in the background; nothing runs until the next <see cref="Start"/>.</summary>
@@ -182,6 +186,11 @@ public sealed class SyncSession
             case FlushResult.Unsupported when !unsupportedOnce:
                 unsupportedOnce = true;
                 return;
+            case FlushResult.Unsupported:
+                // A server older than this build serves its replica but replays none of its actions;
+                // the pull between has read the ranges that say which side is older.
+                Tell();
+                throw new HttpRequestException(HttpRequestError.ConnectionError, "Actions wait unsent.");
             default:
                 throw new HttpRequestException(HttpRequestError.ConnectionError, "Actions wait unsent.");
         }
@@ -189,7 +198,12 @@ public sealed class SyncSession
 
     private void Check()
     {
-        if (!(Engine.Unsupported || Engine.ServerBehind)) return;
+        if (Engine.Unsupported) Tell();
+    }
+
+    /// <summary>Says once which side to update: the server when it is the older.</summary>
+    private void Tell()
+    {
         lock (gate)
         {
             if (told) return;

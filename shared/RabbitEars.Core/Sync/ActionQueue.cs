@@ -49,7 +49,7 @@ public sealed class ActionQueue(
     public const string ReplayVersion = "0.60.0";
 
     /// <summary>What ReplayVersionTests computes from openapi.yaml for the requests of <see cref="Operations"/>; the spec of <see cref="ReplayVersion"/> gives the same.</summary>
-    internal const string ReplayFingerprint = "2633d569a8a9771e93a244dbb9bdee07ad858af6b58d59ba914df67d8b8b49d7";
+    internal const string ReplayFingerprint = "27cd19105de50e59e41ad8062bd91c0ebc28a4f49bc645bef258b30637d7a3a9";
 
     /// <summary>SyncActionBatch's actions maxItems.</summary>
     internal const int BatchLimit = 100;
@@ -94,6 +94,15 @@ public sealed class ActionQueue(
         ["deletePlaylistHouseholdShare"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}/household-shares/{householdId}"),
         ["putPlaylistProgress"] = ("PUT", "/profiles/{profileId}/playlists/{playlistId}/progress"),
         ["deletePlaylistProgress"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}/progress"),
+        ["recordPlay"] = ("POST", "/profiles/{profileId}/watch-state/{itemId}/plays"),
+        ["setProfilePreferences"] = ("PUT", "/profiles/{profileId}/preferences"),
+        ["putCollectionProgress"] = ("PUT", "/profiles/{profileId}/collections/{collectionId}/progress"),
+        ["deleteCollectionProgress"] = ("DELETE", "/profiles/{profileId}/collections/{collectionId}/progress"),
+        ["createStation"] = ("POST", "/stations"),
+        ["replaceStation"] = ("PUT", "/stations/{stationId}"),
+        ["deleteStation"] = ("DELETE", "/stations/{stationId}"),
+        ["rescheduleStation"] = ("POST", "/stations/{stationId}/reschedule"),
+        ["putYouTubeChannelWatchState"] = ("PUT", "/profiles/{profileId}/youtube/channels/{channelId}/watch-state"),
     };
 
     /// <summary>putWatchStates' itemIds maxItems: a larger selection is queued as several actions.</summary>
@@ -401,7 +410,7 @@ public sealed class ActionQueue(
             using var copy = new MemoryStream();
             content.CopyTo(copy);
             content.Position = 0;
-            body = copy.ToArray();
+            body = copy.Length == 0 ? null : copy.ToArray();
         }
         return (method, path, body);
     }

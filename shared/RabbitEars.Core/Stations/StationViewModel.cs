@@ -4,7 +4,9 @@ using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Stations;
 
@@ -16,12 +18,14 @@ public sealed record ArtChoice(Guid ItemId, ArtworkKind Kind, string Label, stri
 
 /// <summary>
 /// A station: what is on, today's schedule, tuning in, and for its owner editing, rules and its
-/// image. Call <see cref="Tick"/> every 30 s while shown so the on-now marks and "left" move.
+/// image. Read from the replica; a change to the stations' rows, or a program starting or ending,
+/// reads it again. Call <see cref="Tick"/> every 30 s while shown so the on-now marks and "left" move.
 /// </summary>
 public sealed partial class StationViewModel : ScreenViewModel
 {
     private readonly SignedIn signedIn;
     private readonly Guid id;
+    private readonly ProgramWake wake;
     private Station? station;
     private List<StationProgram> programs = [];
 
@@ -29,7 +33,8 @@ public sealed partial class StationViewModel : ScreenViewModel
     {
         this.signedIn = signedIn;
         id = route.StationId;
-        FollowLive(signedIn.Live, EventKind.Station, e => e.StationId is null || e.StationId == id);
+        FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Stations);
+        Follow(wake = new ProgramWake(signedIn.Time, Changed));
     }
 
     [ObservableProperty]
@@ -108,19 +113,24 @@ public sealed partial class StationViewModel : ScreenViewModel
     /// <summary>Recomputes what depends on the clock: the on-now marks and the "left". No network.</summary>
     public void Tick() => Render();
 
+    /// <summary>A hidden screen waits on no clock; it reads again when it is shown.</summary>
+    public override void Disappear()
+    {
+        base.Disappear();
+        wake.Stop();
+        Changed();
+    }
+
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var read = await signedIn.Api.Stations[id].GetAsync(cancellationToken: cancel)
-            ?? throw new InvalidOperationException("The server sent no station.");
-        var today = await Access.AllAsync(async offset =>
-        {
-            var page = await signedIn.Api.Stations[id].Schedule.GetAsync(
-                q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
-            return (page?.Items, page?.NextOffset);
-        });
-        station = read;
-        programs = [.. today.Where(p => p.StartsAt is not null && p.EndsAt is not null).OrderBy(p => p.StartsAt)];
+        var (now, zone) = (signedIn.Time.GetUtcNow(), signedIn.ServerZone);
+        var read = await StationReads.ReadAsync(signedIn, db => (Station: StationRows.Get(db, signedIn.ProfileId, id, now, zone),
+            Today: StationRows.Schedule(db, signedIn.ProfileId, id, now, zone)));
+        if (read.Station is not { } found || read.Today is not { } today) throw new ApiFailure(404, "not_found", "Not available.");
+        station = found;
+        programs = [.. today.Where(p => p.StartsAt is not null && p.EndsAt is not null)];
         Render();
+        wake.Arm([found.OnAir]);
     }
 
     private void Render()
@@ -195,11 +205,10 @@ public sealed partial class StationViewModel : ScreenViewModel
         ArtChoices.Patch(PlaylistImageViewModel.ChoicesOf(entries), c => (c.ItemId, c.Kind));
     }
 
-    // The change is the owner's own: its echo would only reload what the answer already shows.
+    // The new cover arrives by sync, which reads the station again.
     private async Task ChangeImage(Func<Task<Station?>> change)
     {
         ImageError = null;
-        signedIn.Live.Hold(EventKind.Station, id);
         try
         {
             await change();

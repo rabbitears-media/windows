@@ -3,7 +3,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Stations;
 
@@ -74,7 +76,7 @@ internal static class Clock
 
 /// <summary>
 /// The station editor: a new station, or its owner's changes. The kind is chosen once, when the
-/// station is made. Saving an edit asks <see cref="StationText.RescheduleQuestion"/> (see
+/// station is made. Saving, deleting and rescheduling are queued, so they work offline. Saving an edit asks <see cref="StationText.RescheduleQuestion"/> (see
 /// <see cref="AsksReschedule"/>); making one opens it, or, made for what the route adds, puts that in
 /// it and closes, asking "Which edition?" first (<see cref="AsksEdition"/>) when the server will not choose.
 /// </summary>
@@ -91,7 +93,7 @@ public sealed partial class StationEditViewModel : ScreenViewModel
     private readonly Guid? id;
     private Station? station;
     private AddTarget? adds;
-    private Station? made;
+    private Guid? madePlaylist;
 
     public StationEditViewModel(SignedIn signedIn, StationEditRoute route)
     {
@@ -169,17 +171,11 @@ public sealed partial class StationEditViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string RatingLabel { get; private set; } = "None";
 
-    [ObservableProperty]
-    public partial string? NameError { get; private set; }
-
-    [ObservableProperty]
-    public partial string? KindError { get; private set; }
-
-    /// <summary>What is wrong with the days or times, as the server words it.</summary>
+    /// <summary>What is wrong with the days or times, as the server would word it.</summary>
     [ObservableProperty]
     public partial string? ScheduleError { get; private set; }
 
-    /// <summary>A refusal no field is named in, or why the save or delete failed.</summary>
+    /// <summary>Why the save, reschedule or delete could not be made.</summary>
     [ObservableProperty]
     public partial string? FormError { get; private set; }
 
@@ -203,7 +199,7 @@ public sealed partial class StationEditViewModel : ScreenViewModel
     public bool CanDelete => !IsNew && station?.Mine == true && !Busy;
 
     /// <summary>False once a new station is made, so another Save never makes a second one.</summary>
-    public bool CanSave => !string.IsNullOrWhiteSpace(Name) && !Busy && made is null && signedIn.IsAdult();
+    public bool CanSave => !string.IsNullOrWhiteSpace(Name) && !Busy && madePlaylist is null && signedIn.IsAdult();
 
     partial void OnNameChanged(string value) => OnPropertyChanged(nameof(CanSave));
 
@@ -228,8 +224,7 @@ public sealed partial class StationEditViewModel : ScreenViewModel
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         if (id is not { } stationId) return;
-        var read = await signedIn.Api.Stations[stationId].GetAsync(cancellationToken: cancel)
-            ?? throw new InvalidOperationException("The server sent no station.");
+        var read = await StationReads.StationAsync(signedIn, stationId) ?? throw new ApiFailure(404, "not_found", "Not available.");
         station = read;
         Name = read.Name ?? "";
         Kind = read.Kind ?? PlaylistKind.Movies;
@@ -284,7 +279,7 @@ public sealed partial class StationEditViewModel : ScreenViewModel
     }
 
     [RelayCommand(CanExecute = nameof(CanSave))]
-    private async Task SaveAsync(CancellationToken cancel)
+    private async Task SaveAsync()
     {
         ClearErrors();
         if (Input() is not { } input) return;
@@ -296,27 +291,31 @@ public sealed partial class StationEditViewModel : ScreenViewModel
         Busy = true;
         try
         {
+            // A range the station has keeps its id; a new one gets its own.
+            foreach (var range in input.Times!) range.Id ??= Guid.CreateVersion7();
             if (id is { } existing)
             {
-                await signedIn.Api.Stations[existing].PutAsync(input, cancellationToken: cancel);
+                var stored = await StationReads.StationAsync(signedIn, existing);
+                await signedIn.Sync.Queue.ReplaceStationAsync(existing, input, stored, signedIn.ProfileId);
                 AsksReschedule = true;
             }
             else
             {
-                var created = await signedIn.Api.Stations.PostAsync(input, cancellationToken: cancel);
+                var (created, playlist) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+                await signedIn.Sync.Queue.CreateStationAsync(created, playlist, input, signedIn.ProfileId);
                 if (adds is null)
                 {
                     signedIn.Navigator.Back();
-                    if (created?.Id is { } madeId) signedIn.Navigator.Go(new StationRoute(madeId));
+                    signedIn.Navigator.Go(new StationRoute(created));
                     return;
                 }
-                made = created ?? throw new InvalidOperationException("The server sent no station.");
+                madePlaylist = playlist;
                 await AddMadeAsync();
             }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Refused(e);
+            FormError = Describe(e);
         }
         finally
         {
@@ -328,7 +327,7 @@ public sealed partial class StationEditViewModel : ScreenViewModel
     [RelayCommand]
     private async Task ChooseEditionAsync(EditionChoice edition)
     {
-        if (adds is null || made is null) return;
+        if (adds is null || madePlaylist is null) return;
         adds = adds with { EditionId = edition.Id };
         AsksEdition = false;
         Busy = true;
@@ -348,8 +347,7 @@ public sealed partial class StationEditViewModel : ScreenViewModel
 
     private async Task AddMadeAsync()
     {
-        var playlist = made?.PlaylistId ?? throw new InvalidOperationException("The server sent no station playlist.");
-        if (await EntryAdd.AddAsync(signedIn, playlist, adds!) is { } editions)
+        if (await StationReads.AddAsync(signedIn, madePlaylist!.Value, adds!) is { } editions)
         {
             Editions.Patch(editions, e => e.Id);
             AsksEdition = true;
@@ -358,13 +356,13 @@ public sealed partial class StationEditViewModel : ScreenViewModel
         signedIn.Navigator.Back();
     }
 
-    /// <summary>The answer to the reschedule question: Now asks the server to rebuild the schedule, Later does nothing; either way the editor closes.</summary>
-    public async Task RescheduleAsync(bool now, CancellationToken cancel = default)
+    /// <summary>The answer to the reschedule question: Now queues a rebuild of the schedule, Later does nothing; either way the editor closes.</summary>
+    public async Task RescheduleAsync(bool now)
     {
         AsksReschedule = false;
         try
         {
-            if (now && id is { } stationId) await signedIn.Api.Stations[stationId].Reschedule.PostAsync(cancellationToken: cancel);
+            if (now && id is { } stationId) await signedIn.Sync.Queue.RescheduleStationAsync(stationId, signedIn.ProfileId);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -376,13 +374,13 @@ public sealed partial class StationEditViewModel : ScreenViewModel
 
     /// <summary>Deletes the station and leaves both the editor and its page; the page confirms first.</summary>
     [RelayCommand(CanExecute = nameof(CanDelete))]
-    private async Task DeleteAsync(CancellationToken cancel)
+    private async Task DeleteAsync()
     {
         ClearErrors();
         Busy = true;
         try
         {
-            await signedIn.Api.Stations[id!.Value].DeleteAsync(cancellationToken: cancel);
+            await signedIn.Sync.Queue.DeleteStationAsync(id!.Value, signedIn.ProfileId);
             signedIn.Navigator.Back();
             signedIn.Navigator.Back();
         }
@@ -396,28 +394,5 @@ public sealed partial class StationEditViewModel : ScreenViewModel
         }
     }
 
-    private void ClearErrors() => (NameError, KindError, ScheduleError, FormError) = (null, null, null, null);
-
-    /// <summary>A 400's fields name the form's: "name", "kind", and "days" or "times[0].to" for the schedule.</summary>
-    private void Refused(Exception failure)
-    {
-        var fields = Access.FieldsOf(failure);
-        if (fields.Count == 0)
-        {
-            FormError = Playlists.Access.Say(failure);
-            return;
-        }
-        var other = new List<string>();
-        foreach (var f in fields)
-        {
-            switch (f.Field.TrimStart().Split(['.', '['], 2)[0])
-            {
-                case "name": NameError = f.Message; break;
-                case "kind": KindError = f.Message; break;
-                case "days" or "times": ScheduleError = f.Message; break;
-                default: other.Add(f.Message); break;
-            }
-        }
-        FormError = other.Count == 0 ? null : string.Join(' ', other);
-    }
+    private void ClearErrors() => (ScheduleError, FormError) = (null, null);
 }

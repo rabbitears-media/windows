@@ -60,6 +60,7 @@ public sealed partial class Replica(string folder, TimeProvider? time = null) : 
     private readonly TimeProvider time = time ?? TimeProvider.System;
     private readonly object gate = new();
     private readonly List<Follower> followers = [];
+    private readonly PlaybackEcho echo = new();
     private ReplicaFile? file;
     private string? name;
     private Guid? viewer;
@@ -313,6 +314,16 @@ public sealed partial class Replica(string folder, TimeProvider? time = null) : 
         return follower;
     }
 
+    /// <summary>
+    /// item plays on this device at positionMs, or nothing does (null, as while paused): the echoes
+    /// of its own reports are held from the followers as <see cref="PlaybackEcho"/> says, and those
+    /// held come back as one change when another item or nothing plays.
+    /// </summary>
+    public void PlayingHere(Guid? item, long positionMs = 0)
+    {
+        if (echo.Play(item, positionMs) is { } held) Tell([held]);
+    }
+
     /// <summary>Signed out, or on another server: the replica and the unsent actions go.</summary>
     public void Wipe()
     {
@@ -393,7 +404,11 @@ public sealed partial class Replica(string folder, TimeProvider? time = null) : 
 
     private void Emit(ReplicaChanges changes)
     {
-        var heard = changes.PerGroup().Select(c => c.HeardBy(Viewer)).OfType<ReplicaChange>().ToList();
+        Tell([.. changes.PerGroup().Select(c => c.HeardBy(Viewer)).OfType<ReplicaChange>().Where(echo.Passes)]);
+    }
+
+    private void Tell(List<ReplicaChange> heard)
+    {
         if (heard.Count == 0) return;
         Follower[] all;
         lock (followers) all = [.. followers];

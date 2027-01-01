@@ -2,46 +2,49 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Browse;
 
 /// <summary>The three colors and the numbers a page draws behind an occasion, as OccasionWash says; each value in percent.</summary>
 public sealed record OccasionLook(IReadOnlyList<string> Colors, int Strength, int Brightness, int Sharpness, int Reach);
 
-/// <summary>An occasion in season and the movies and shows in it, a page at a time.</summary>
+/// <summary>
+/// An occasion in season on the local calendar day and the movies and shows in it the profile
+/// browses, by title, a page at a time, read from the replica. A library or household change reads
+/// it again.
+/// </summary>
 public sealed partial class OccasionViewModel : PagedViewModel
 {
     private readonly SignedIn signedIn;
-    private readonly WatchReader reader;
     private readonly Guid occasionId;
 
     public OccasionViewModel(SignedIn signedIn, OccasionRoute route)
     {
         this.signedIn = signedIn;
-        reader = new WatchReader(signedIn);
         occasionId = route.OccasionId;
-        FollowLive(signedIn.Live, EventKind.Library, _ => true);
-        Follow(signedIn.Live.On(EventKind.Watch_state, _ => Changed()));
+        FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
+        FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Household);
     }
 
     [ObservableProperty]
     public partial string Name { get; private set; } = "";
 
-    /// <summary>Null unless the occasion has exactly three colors and a wash.</summary>
+    /// <summary>Null unless the occasion has three colors.</summary>
     [ObservableProperty]
     public partial OccasionLook? Look { get; private set; }
 
     public string EmptyText => "Nothing here yet.";
 
-    protected override void Reloading() => reader.Reset();
-
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var occasion = await signedIn.Api.Occasions[occasionId].GetAsync(cancellationToken: cancel) ?? throw new InvalidOperationException("The server sent no occasion.");
-        // One out of season is not found, as the server answers an adult who is not an admin.
-        if (occasion.Active != true) throw new ApiFailure(404, "not_found", "This occasion isn’t in season.");
+        var profile = signedIn.ProfileId;
+        var today = DateOnly.FromDateTime(signedIn.Time.GetLocalNow().DateTime);
+        var occasion = await signedIn.Sync.Replica.ReadAsync(db => DetailRows.ActiveOccasions(db, profile, today).FirstOrDefault(o => o.Id == occasionId));
+        // One out of season, or holding nothing the profile browses, is not found, as the server answers it.
+        if (occasion is null) throw new ApiFailure(404, "not_found", "This occasion isn’t in season.");
         Name = occasion.Name ?? "";
-        Look = occasion.Colors is { Count: 3 } colors && occasion.Wash is { } w
+        Look = occasion.Colors is { Count: 3 } colors && colors.All(c => c.Length > 0) && occasion.Wash is { } w
             ? new OccasionLook(colors, w.Strength ?? 100, w.Brightness ?? 0, w.Sharpness ?? 0, w.Reach ?? 100)
             : null;
         await base.LoadAsync(cancel);
@@ -49,14 +52,14 @@ public sealed partial class OccasionViewModel : PagedViewModel
 
     protected override async Task<(IReadOnlyList<Card> Cards, int? Next)> FetchAsync(int offset, CancellationToken cancel)
     {
-        var page = await signedIn.Api.Items.GetAsync(q =>
+        var profile = signedIn.ProfileId;
+        var (items, marks) = await signedIn.Sync.Replica.ReadAsync(db =>
         {
-            q.QueryParameters.OccasionId = occasionId;
-            q.QueryParameters.Limit = PageSize;
-            q.QueryParameters.Offset = offset;
-        }, cancel);
-        var items = (page?.Items ?? []).Where(i => i.Id is not null).ToList();
-        var marks = await reader.ReadAsync(items, cancel);
-        return (items.Select(i => Cards.Item(i, marks)).OfType<Card>().ToList(), page?.NextOffset);
+            // One more than a page, to learn whether another follows.
+            var page = CatalogRows.OccasionMembers(db, profile, occasionId, PageSize + 1, offset);
+            return (page, ReplicaMarks.Read(db, profile, page));
+        });
+        var next = items.Count > PageSize ? offset + PageSize : (int?)null;
+        return (items.Take(PageSize).Select(i => Cards.Item(i, marks)).OfType<Card>().ToList(), next);
     }
 }

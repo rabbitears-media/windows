@@ -3,13 +3,16 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.YouTube;
 
 /// <summary>
-/// A video's page: Play (Resume), the watched toggle, the channel's link, the videos just after
-/// and before it, and more from its channel. No route opens it yet: see YouTubeCards.Video.
+/// A video's page, read from the replica: Play (Resume), the watched toggle, the channel's link,
+/// the videos just after and before it, and more from its channel. No route opens it yet: see
+/// YouTubeCards.Video.
 /// </summary>
 public sealed partial class VideoViewModel : ScreenViewModel
 {
@@ -18,16 +21,16 @@ public sealed partial class VideoViewModel : ScreenViewModel
     private readonly SignedIn signedIn;
     private readonly Guid id;
     private Guid? channelId;
-    private Guid? libraryId;
-    private HashSet<Guid> shown = [];
+    private IReadOnlySet<Guid> shown = new HashSet<Guid>();
 
     public VideoViewModel(SignedIn signedIn, Guid videoId)
     {
         this.signedIn = signedIn;
         id = videoId;
         Adds = AddTarget.ByRoute(new VideoRoute(videoId))!;
-        FollowLive(signedIn.Live, EventKind.Library, e => e.LibraryId is null || e.LibraryId == libraryId);
-        FollowLive(signedIn.Live, EventKind.Watch_state, e => e.ItemId is { } item && shown.Contains(item));
+        var replica = signedIn.Sync.Replica;
+        FollowReplica(replica, ReplicaGroup.Library);
+        FollowReplica(replica, ReplicaGroup.Watched, c => c.Ids is not { } ids || shown.Overlaps(ids));
     }
 
     public Guid VideoId => id;
@@ -98,12 +101,13 @@ public sealed partial class VideoViewModel : ScreenViewModel
     [RelayCommand]
     private void Open(Card card) => signedIn.Navigator.Go(card.Route);
 
+    /// <summary>Queues the mark: the replica takes it at once, which reloads the page.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ToggleWatchedAsync()
     {
         try
         {
-            await signedIn.Api.Profiles[signedIn.ProfileId].WatchState[id].PutAsync(new WatchStateInput { Watched = WatchSteps.Toggled(WatchStep) });
+            await signedIn.Sync.Queue.PutWatchStateAsync(WatchSteps.Toggled(WatchStep), id, signedIn.ProfileId);
         }
         catch (Exception e)
         {
@@ -111,21 +115,23 @@ public sealed partial class VideoViewModel : ScreenViewModel
             return;
         }
         Alert = null;
-        signedIn.Live.Hold(EventKind.Watch_state, id);
-        await ReloadAsync();
     }
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var api = signedIn.Api.Youtube.Videos;
-        var video = await api[id].GetAsync(cancellationToken: cancel) ?? throw new InvalidOperationException("The server sent no video.");
-        var related = api[id].Related.GetAsync(cancellationToken: cancel);
-        var more = api.GetAsync(q => (q.QueryParameters.ChannelId, q.QueryParameters.Limit) = (video.ChannelId, MoreCount + 1), cancel);
-        await Task.WhenAll(related, more);
+        var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
+        var (video, more, previous, next) = await replica.ReadAsync<(YouTubeVideo? Video, List<YouTubeVideo> More, YouTubeVideo? Previous, YouTubeVideo? Next)>(db =>
+        {
+            var found = YouTubeRows.Videos(db, profile, new() { Id = id, Open = true }).Rows.FirstOrDefault();
+            if (found?.ChannelId is not { } channel) return (found, [], null, null);
+            var around = YouTubeRows.Neighbors(db, profile, channel, id);
+            YouTubeVideo? One(Guid? other) => other is { } video ? YouTubeRows.Videos(db, profile, new() { Id = video }).Rows.FirstOrDefault() : null;
+            return (found, YouTubeRows.Videos(db, profile, new() { ChannelId = channel, Limit = MoreCount + 1 }).Rows, One(around.Previous), One(around.Next));
+        });
+        if (video is null) throw new ApiFailure(404, "not_found", "This video isn’t in the library.");
         var today = YouTubeCards.Today(signedIn.Time);
-        var around = await related;
-        var others = ((await more)?.Items ?? []).Where(v => v.Id != id).Take(MoreCount).ToList();
-        (channelId, libraryId) = (video.ChannelId, video.LibraryId);
+        var others = more.Where(v => v.Id != id).Take(MoreCount).ToList();
+        channelId = video.ChannelId;
         Title = video.Title ?? "";
         Line = Titles.VideoLine(video, inChannel: true, today);
         ChannelTitle = video.ChannelTitle ?? "";
@@ -134,10 +140,10 @@ public sealed partial class VideoViewModel : ScreenViewModel
         Quality = video.Height is > 0 and var height ? $"{height}p" : null;
         WatchStep = YouTubeCards.Step(video);
         PlayLabel = video.PositionMs > 0 ? "Resume" : "Play";
-        Next = around?.Next is { } next ? YouTubeCards.Video(next, inChannel: true, today) : null;
-        Previous = around?.Previous is { } previous ? YouTubeCards.Video(previous, inChannel: true, today) : null;
+        Next = next is { } n ? YouTubeCards.Video(n, inChannel: true, today) : null;
+        Previous = previous is { } p ? YouTubeCards.Video(p, inChannel: true, today) : null;
         MoreTitle = $"More from {ChannelTitle}";
         MoreFromChannel.Patch(others.Select(v => YouTubeCards.Video(v, inChannel: true, today)).ToList(), c => c.Key);
-        shown = [id, .. new[] { around?.Next, around?.Previous }.Concat(others).Select(v => v?.Id).OfType<Guid>()];
+        shown = new HashSet<Guid>([id, .. new[] { next, previous }.Concat(others).Select(v => v?.Id).OfType<Guid>()]);
     }
 }

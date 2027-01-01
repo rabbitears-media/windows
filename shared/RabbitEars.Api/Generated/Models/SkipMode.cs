@@ -3,7 +3,7 @@ using System.Runtime.Serialization;
 using System;
 namespace RabbitEars.Api.Models
 {
-    /// <summary>Always present. What a player does in a file&apos;s intro (MediaSegment kind intro); button for a new profile. Set with setProfilePreferences.</summary>
+    /// <summary>What a player does while the playhead is in a MediaSegment of a kind: button offers its Skip control (Skip Intro, Skip Credits); auto skips it by itself; off does neither. Any other value is a bad_request.</summary>
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
     public enum SkipMode
     {

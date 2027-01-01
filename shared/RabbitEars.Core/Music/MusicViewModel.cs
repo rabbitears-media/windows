@@ -1,13 +1,12 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
-using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
-using AlbumOrder = RabbitEars.Api.Music.Albums.GetOrderQueryParameterType;
-using SongOrder = RabbitEars.Api.Music.Songs.GetOrderQueryParameterType;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Music;
 
@@ -15,7 +14,8 @@ public enum MusicTab { Albums, Artists, Songs }
 
 /// <summary>
 /// Music: Recently played above the tab's list (Albums, Artists or Songs), each with its own sort
-/// and filters. The tab and each sort are kept on this device; a library scan reloads what shows.
+/// and filters, all read from the replica. The tab and each sort are kept on this device; a library
+/// or favorites change reloads what shows.
 /// </summary>
 public sealed partial class MusicViewModel : ScreenViewModel
 {
@@ -36,7 +36,6 @@ public sealed partial class MusicViewModel : ScreenViewModel
     /// <summary>Each tab's rows before any filter, for the caption's "of 1,210".</summary>
     private readonly Dictionary<MusicTab, int> totals = [];
 
-    private bool genresRead;
     private Guid? heardAlbum;
 
     public MusicViewModel(SignedIn signedIn, MusicRoute route, MusicPlayer player)
@@ -45,25 +44,25 @@ public sealed partial class MusicViewModel : ScreenViewModel
         this.signedIn = signedIn;
         values = new ProfileValues(signedIn);
         this.player = player;
-        var favorites = signedIn.Features.Has(ServerFeatures.FavoritesFilter);
         AlbumSort = new(signedIn, "albums",
         [
-            new("Recently added", MusicAlbumSort.Added, false), new("Title", MusicAlbumSort.Title, true),
-            new("Artist", MusicAlbumSort.Artist, true), new("Year", MusicAlbumSort.Year, false),
+            new("Recently added", MusicAlbumSort.Added), new("Title", MusicAlbumSort.Title),
+            new("Artist", MusicAlbumSort.Artist), new("Year", MusicAlbumSort.Year),
         ]);
         SongSort = new(signedIn, "songs",
         [
-            new("Title", MusicSongSort.Title, true), new("Artist", MusicSongSort.Artist, true),
-            new("Album", MusicSongSort.Album, true), new("Recently added", MusicSongSort.Added, false),
+            new("Title", MusicSongSort.Title), new("Artist", MusicSongSort.Artist),
+            new("Album", MusicSongSort.Album), new("Recently added", MusicSongSort.Added),
         ]);
-        AlbumFilters = new(false, favorites, "Genre");
-        ArtistFilters = new(false, false, "Genre");
-        SongFilters = new(false, favorites, "Genre");
+        AlbumFilters = new(signedIn, "albums", false, true, "Genre");
+        ArtistFilters = new(signedIn, "artists", false, true, "Genre");
+        SongFilters = new(signedIn, "songs", false, true, "Genre");
         foreach (var sort in new[] { AlbumSort, SongSort }) sort.Changed += Changed;
         foreach (var filters in new[] { AlbumFilters, ArtistFilters, SongFilters }) filters.Changed += Changed;
         Tab = Enum.TryParse<MusicTab>(values.Get(TabKey), out var tab) ? tab : MusicTab.Albums;
         heardAlbum = player.AlbumId;
-        FollowLive(signedIn.Live, EventKind.Library, _ => true);
+        FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
+        FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Favorites, _ => Filters.Favorites);
         Follow(player.OnSongChanged(SongChanged));
     }
 
@@ -135,8 +134,19 @@ public sealed partial class MusicViewModel : ScreenViewModel
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         var tab = Tab;
-        var recent = signedIn.Api.Profiles[signedIn.ProfileId].Music.RecentlyPlayed.GetAsync(q => q.QueryParameters.Limit = RecentLimit, cancel);
-        if (!genresRead) await ReadGenresAsync(cancel);
+        var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
+        var (recent, genres, unfiltered) = await replica.ReadAsync(db => (
+            MusicRows.Recent(db, profile, RecentLimit),
+            MusicRows.Genres(db, profile),
+            tab switch
+            {
+                MusicTab.Albums => MusicRows.CountAlbums(db, profile, new()),
+                MusicTab.Artists => MusicRows.CountArtists(db, profile, new()),
+                _ => MusicRows.CountSongs(db, profile, new()),
+            }));
+        var choices = genres.Where(g => g.Id is not null).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(g => new ListChoice(g.Id, g.Name ?? "")).ToList();
+        foreach (var filters in new[] { AlbumFilters, ArtistFilters, SongFilters }) filters.Offer(choices);
         var query = tab switch
         {
             MusicTab.Albums => AlbumSort.Identity + AlbumFilters.Identity,
@@ -150,85 +160,49 @@ public sealed partial class MusicViewModel : ScreenViewModel
             MusicTab.Artists => fresh ? Artists.StartAsync(ArtistListing(), cancel) : Artists.RefreshAsync(cancel),
             _ => fresh ? Songs.StartAsync(SongListing(), cancel) : Songs.RefreshAsync(cancel),
         });
-        if (FiltersOf(tab).IsOn && await UnfilteredTotalAsync(tab, cancel) is { } total) totals[tab] = total;
-        Recent.Patch((await recent)?.Items?.Select(MusicCards.Recent).OfType<Card>().DistinctBy(c => c.Key).ToList() ?? [], c => c.Key);
+        totals[tab] = unfiltered;
+        Recent.Patch(recent.Select(MusicCards.Recent).OfType<Card>().DistinctBy(c => c.Key).ToList(), c => c.Key);
         listed[tab] = query;
         if (tab == Tab) Caption = CaptionOf(tab);
     }
 
-    private async Task ReadGenresAsync(CancellationToken cancel)
-    {
-        // Album is the kind songs and artists are filed under too.
-        var genres = await Pages.AllAsync(async offset =>
-        {
-            var page = await signedIn.Api.Genres.GetAsync(q =>
-            {
-                q.QueryParameters.Kind = AnyItemKind.Album;
-                q.QueryParameters.Limit = PageSize;
-                q.QueryParameters.Offset = offset;
-            }, cancel);
-            return (page?.Items, page?.NextOffset);
-        });
-        var choices = genres.Where(g => g.Id is not null).Select(g => new ListChoice(g.Id, g.Name ?? "")).ToList();
-        foreach (var filters in new[] { AlbumFilters, ArtistFilters, SongFilters }) filters.Offer(choices);
-        genresRead = true;
-    }
+    private Func<int, CancellationToken, Task<ListPage<Card>>> AlbumListing() =>
+        Listing(new MusicFilter { AlbumSort = (MusicAlbumSort)AlbumSort.Chosen.Value, Reversed = AlbumSort.Reversed, Favorites = AlbumFilters.Favorites, GenreId = AlbumFilters.Picked.Id, Limit = PageSize },
+            MusicRows.Albums, MusicRows.CountAlbums, rows => rows.Select(a => MusicCards.Album(a)));
 
-    private Func<int, CancellationToken, Task<ListPage<Card>>> AlbumListing()
-    {
-        var (sort, order) = ((MusicAlbumSort)AlbumSort.Chosen.Value, AlbumSort.Order(AlbumOrder.Asc, AlbumOrder.Desc));
-        var (favorite, genre) = (AlbumFilters.Favorites ? true : (bool?)null, AlbumFilters.Picked.Id);
-        return async (offset, cancel) =>
-        {
-            var page = await signedIn.Api.Music.Albums.GetAsync(q =>
+    private Func<int, CancellationToken, Task<ListPage<Card>>> ArtistListing() =>
+        Listing(new MusicFilter { Favorites = ArtistFilters.Favorites, GenreId = ArtistFilters.Picked.Id, Limit = PageSize },
+            MusicRows.Artists, MusicRows.CountArtists, rows => rows.Select(MusicCards.Artist));
+
+    private Func<int, CancellationToken, Task<ListPage<SongRow>>> SongListing() =>
+        Listing(new MusicFilter { SongSort = (MusicSongSort)SongSort.Chosen.Value, Reversed = SongSort.Reversed, Favorites = SongFilters.Favorites, GenreId = SongFilters.Picked.Id, Limit = PageSize },
+            MusicRows.Songs, MusicRows.CountSongs, rows =>
             {
-                (q.QueryParameters.Limit, q.QueryParameters.Offset) = (PageSize, offset);
-                (q.QueryParameters.Sort, q.QueryParameters.Order) = (sort, order);
-                (q.QueryParameters.Favorite, q.QueryParameters.GenreId) = (favorite, genre);
-            }, cancel);
-            return new([.. (page?.Items ?? []).Select(a => MusicCards.Album(a))], page?.NextOffset, page?.Total);
+                var items = rows.ToList();
+                foreach (var song in items) songs[song.Id!.Value] = song;
+                var playing = player.PlayingSongId;
+                return items.Select(s => MusicCards.Song(s, "", Words.Join(s.ArtistName, s.AlbumTitle), playing));
+            });
+
+    /// <summary>A listing's pages read from the replica; its size is counted with the first.</summary>
+    private Func<int, CancellationToken, Task<ListPage<TRow>>> Listing<TModel, TRow>(
+        MusicFilter filter, Func<SqliteConnection, Guid, MusicFilter, (List<TModel> Rows, int? Next)> read,
+        Func<SqliteConnection, Guid, MusicFilter, int> count, Func<IEnumerable<TModel>, IEnumerable<TRow>> shape)
+    {
+        var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
+        int? total = null;
+        return async (offset, _) =>
+        {
+            var (rows, next, counted) = await replica.ReadAsync(db =>
+            {
+                var page = filter with { Offset = offset };
+                var (found, following) = read(db, profile, page);
+                return (found, following, offset == 0 ? count(db, profile, page) : (int?)null);
+            });
+            total = counted ?? total;
+            return new([.. shape(rows)], next, total);
         };
     }
-
-    private Func<int, CancellationToken, Task<ListPage<Card>>> ArtistListing()
-    {
-        var genre = ArtistFilters.Picked.Id;
-        return async (offset, cancel) =>
-        {
-            var page = await signedIn.Api.Music.Artists.GetAsync(q =>
-            {
-                (q.QueryParameters.Limit, q.QueryParameters.Offset) = (PageSize, offset);
-                q.QueryParameters.GenreId = genre;
-            }, cancel);
-            return new([.. (page?.Items ?? []).Select(MusicCards.Artist)], page?.NextOffset, page?.Total);
-        };
-    }
-
-    private Func<int, CancellationToken, Task<ListPage<SongRow>>> SongListing()
-    {
-        var (sort, order) = ((MusicSongSort)SongSort.Chosen.Value, SongSort.Order(SongOrder.Asc, SongOrder.Desc));
-        var (favorite, genre) = (SongFilters.Favorites ? true : (bool?)null, SongFilters.Picked.Id);
-        return async (offset, cancel) =>
-        {
-            var page = await signedIn.Api.Music.Songs.GetAsync(q =>
-            {
-                (q.QueryParameters.Limit, q.QueryParameters.Offset) = (PageSize, offset);
-                (q.QueryParameters.Sort, q.QueryParameters.Order) = (sort, order);
-                (q.QueryParameters.Favorite, q.QueryParameters.GenreId) = (favorite, genre);
-            }, cancel);
-            var items = page?.Items ?? [];
-            foreach (var song in items) songs[song.Id!.Value] = song;
-            var playing = player.PlayingSongId;
-            return new([.. items.Select(s => MusicCards.Song(s, "", Words.Join(s.ArtistName, s.AlbumTitle), playing))], page?.NextOffset, page?.Total);
-        };
-    }
-
-    private async Task<int?> UnfilteredTotalAsync(MusicTab tab, CancellationToken cancel) => tab switch
-    {
-        MusicTab.Albums => (await signedIn.Api.Music.Albums.GetAsync(q => q.QueryParameters.Limit = 1, cancel))?.Total,
-        MusicTab.Artists => (await signedIn.Api.Music.Artists.GetAsync(q => q.QueryParameters.Limit = 1, cancel))?.Total,
-        _ => (await signedIn.Api.Music.Songs.GetAsync(q => q.QueryParameters.Limit = 1, cancel))?.Total,
-    };
 
     private string CaptionOf(MusicTab tab)
     {

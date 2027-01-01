@@ -48,7 +48,7 @@ namespace RabbitEars.Api.Models
 #else
         public List<global::RabbitEars.Api.Models.StationTimeRange> Times { get; set; }
 #endif
-        /// <summary>Absent on create is the kind&apos;s: hour for movies, half_hour for tv, continuous for music. Absent on replace keeps the station&apos;s, or takes the new kind&apos;s when kind changes.</summary>
+        /// <summary>When a program starts after the one before ends. continuous: at once, with no gap. half_hour: at the next hour or half hour. hour: at the top of the next hour. A program ending exactly on a boundary is followed at that boundary.</summary>
         public global::RabbitEars.Api.Models.StationTiming? Timing { get; set; }
         /// <summary>Absent is private on create and keeps the station&apos;s on replace. server is set by setStationServerWide only.</summary>
         public global::RabbitEars.Api.Models.StationInput_visibility? Visibility { get; set; }

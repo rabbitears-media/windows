@@ -1,67 +1,64 @@
-using RabbitEars.Api.Models;
+using System.Text.Json;
+using RabbitEars.Core.Sync;
 using RabbitEars.Core.Tests.Music;
 using RabbitEars.Core.YouTube;
-using static RabbitEars.Core.Tests.YouTube.YouTubeJson;
+using static RabbitEars.Core.Tests.Music.MusicRig;
+using static RabbitEars.Core.Tests.Sync.SyncKit;
 
 namespace RabbitEars.Core.Tests.YouTube;
 
 public class ChannelAndVideoTests
 {
-    private static readonly Guid ChannelId = MusicRig.Id(600);
+    private static readonly Guid ChannelId = Id(601);
 
-    /// <summary>A channel whose video 3 is in progress, its videos read two to a page.</summary>
-    private static MusicRig ChannelRig(bool inProgress = true)
+    /// <summary>Veritasium, whose video 3 is in progress.</summary>
+    private static async Task<(MusicRig Rig, Tests.Session.ManualTime Time)> ChannelRig(bool inProgress = true)
     {
-        var rig = Rig();
-        rig.Server.Json("GET", "/youtube/channels/{id}", Channel(600, "Veritasium"));
-        rig.Server.On("GET", "/youtube/videos", s => FakeServer.Answer(200,
-            s.Query.Contains("inProgress=true", StringComparison.Ordinal) ? (inProgress ? Page(Video(3, "Half seen", positionMs: 60_000)) : Page())
-            : s.Query.Contains("limit=1&", StringComparison.Ordinal) || s.Query.EndsWith("limit=1", StringComparison.Ordinal) ? Page(Video(1, "Newest"))
-            : s.Query.Contains("offset=2", StringComparison.Ordinal) ? Page([Video(3, "Half seen", positionMs: 60_000), Video(4, "Gone", unavailable: true)])
-            : Page([Video(1, "Newest"), Video(2, "Older")], 2)));
-        rig.Server.On("PUT", $"/profiles/{MusicRig.Profile}/youtube/channels/{{id}}/watch-state", _ => FakeServer.Answer(204));
-        return rig;
+        var made = await YouTubeKit.Rig();
+        if (inProgress) await made.Rig.Write(db => MusicKit.Played(db, 73, position: 60_000), "watch_state", Profile, Id(73));
+        return made;
     }
 
     [Fact]
     public async Task AChannelResumesTheVideoInProgressAndListsItsVideosWithoutItsName()
     {
-        var rig = ChannelRig();
+        var (rig, _) = await ChannelRig();
         var vm = new ChannelViewModel(rig.SignedIn, new ChannelRoute(ChannelId));
 
         await vm.AppearAsync();
 
         Assert.Equal("Veritasium", vm.Title);
-        Assert.Equal("212 videos · 3 unwatched · Last video yesterday", vm.Line);
+        Assert.Equal("4 videos · 4 unwatched · Last video 3 days ago", vm.Line);
         Assert.Equal("Resume", vm.PlayLabel);
         Assert.True(vm.CanPlay);
-        Assert.Equal(MusicRig.Id(3), vm.PlayItemId);
+        Assert.Equal(Id(73), vm.PlayItemId);
         Assert.Equal("Mark as Watched", vm.WatchLabel);
-        Assert.Equal(["Newest", "Older"], vm.Videos.Items.Select(c => c.Title));
+        Assert.Equal(["Why boats float", "Older", "Half seen", "Gone"], vm.Videos.Items.Select(c => c.Title));
         Assert.Equal("12m 5s · 3 days ago", vm.Videos.Items[0].Subtitle);
-        Assert.Contains($"channelId={ChannelId}", rig.Server.Sent("GET", "/youtube/videos")[^1].Query, StringComparison.Ordinal);
         Assert.Equal(["Newest", "Oldest", "Title", "Length", "Recently played"], vm.VideoSort.Options.Select(o => o.Title));
+        Assert.DoesNotContain(rig.Server.Requests, r => r.Path.StartsWith("/youtube", StringComparison.Ordinal));
 
         vm.PlayCommand.Execute(null);
-        Assert.Equal(new PlayerRoute(new PlayRequest(MusicRig.Id(3))), Assert.Single(rig.Routes));
+        Assert.Equal(new PlayerRoute(new PlayRequest(Id(73))), Assert.Single(rig.Routes));
     }
 
     [Fact]
-    public async Task WithNothingInProgressPlayStartsTheNewest()
+    public async Task AWatchedVideoWithAResumePositionStillStartsThePlayAndWithNoneTheNewest()
     {
-        var rig = ChannelRig(inProgress: false);
+        var (rig, _) = await ChannelRig(inProgress: false);
         var vm = new ChannelViewModel(rig.SignedIn, new ChannelRoute(ChannelId));
         await vm.AppearAsync();
-        Assert.Equal("Play", vm.PlayLabel);
-        Assert.Equal(MusicRig.Id(1), vm.PlayItemId);
-        vm.PlayCommand.Execute(null);
-        Assert.Equal(new PlayerRoute(new PlayRequest(MusicRig.Id(1))), Assert.Single(rig.Routes));
+        Assert.Equal(("Play", Id(71)), (vm.PlayLabel, vm.PlayItemId));
+
+        await rig.Write(db => MusicKit.Played(db, 72, position: 9_000, watched: true, plays: 1), "watch_state", Profile, Id(72));
+        await Until(() => vm.PlayItemId == Id(72));
+        Assert.Equal("Resume", vm.PlayLabel);
     }
 
     [Fact]
-    public async Task ShuffleQueuesEveryVideoWithAFileOnceEachFromItsStart()
+    public async Task ShuffleQueuesEveryAvailableVideoOnceEachFromItsStart()
     {
-        var rig = ChannelRig();
+        var (rig, _) = await ChannelRig();
         var vm = new ChannelViewModel(rig.SignedIn, new ChannelRoute(ChannelId));
         await vm.AppearAsync();
 
@@ -69,80 +66,72 @@ public class ChannelAndVideoTests
 
         var request = Assert.IsType<PlayerRoute>(Assert.Single(rig.Routes)).Request;
         Assert.Equal(0, request.PositionMs);
-        Assert.Equal([MusicRig.Id(1), MusicRig.Id(2), MusicRig.Id(3)], new[] { request.ItemId }.Concat(request.Queue!).Order());
+        Assert.Equal([Id(71), Id(72), Id(73)], new[] { request.ItemId }.Concat(request.Queue!).Order());
     }
 
     [Fact]
-    public async Task MarkingTheChannelWatchedReloadsItOnceAndItsVideosEchoesPass()
+    public async Task MarkingTheChannelWatchedAppliesAtOnceAndQueuesOneRequestTouchingEveryVideo()
     {
-        var rig = ChannelRig();
+        var (rig, _) = await ChannelRig();
         var vm = new ChannelViewModel(rig.SignedIn, new ChannelRoute(ChannelId));
         await vm.AppearAsync();
 
         await vm.ToggleWatchedCommand.ExecuteAsync(null);
 
-        Assert.Equal("""{"watched":true}""", Assert.Single(rig.Server.Sent("PUT", $"/profiles/{MusicRig.Profile}/youtube/channels/{{id}}/watch-state")).Body);
-        Assert.Equal(2, rig.Server.Sent("GET", "/youtube/channels/{id}").Count);
-        rig.SignedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = MusicRig.Id(2) });
-        rig.SignedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = MusicRig.Id(3) });
-        Assert.Equal(2, rig.Server.Sent("GET", "/youtube/channels/{id}").Count);
+        Assert.Null(vm.Alert);
+        await Until(() => vm.WatchLabel == "Mark as Unwatched");
+        Assert.Equal("Mark as Unwatched", vm.WatchLabel);
+        var (operation, method, path, body) = Assert.Single(Queued(rig.SignedIn.Sync.Replica.Folder));
+        Assert.Equal(("putYouTubeChannelWatchState", "PUT", $"/profiles/{Profile}/youtube/channels/{ChannelId}/watch-state"), (operation, method, path));
+        Assert.True(JsonDocument.Parse(body!).RootElement.GetProperty("watched").GetBoolean());
+        Assert.Equal(4, await rig.SignedIn.Sync.Replica.ReadAsync(db => db.Long("SELECT COUNT(*) FROM watch_state WHERE account_id = ?1 AND watched = 1 AND item_id IN (SELECT id FROM item WHERE parent_id = ?2)", Profile, ChannelId)));
         Assert.Null(vm.Alert);
     }
 
     [Fact]
-    public async Task AWatchChangeToOneOfItsVideosReloadsItAndAFailedMarkSaysWhy()
+    public async Task AWatchChangeToOneOfItsVideosReloadsItAndAnotherChannelsDoesNot()
     {
-        var rig = ChannelRig();
-        rig.Server.On("PUT", $"/profiles/{MusicRig.Profile}/youtube/channels/{{id}}/watch-state", _ => FakeServer.Answer(503));
+        var (rig, _) = await ChannelRig();
         var vm = new ChannelViewModel(rig.SignedIn, new ChannelRoute(ChannelId));
         await vm.AppearAsync();
 
-        rig.SignedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = MusicRig.Id(77) });
-        Assert.Single(rig.Server.Sent("GET", "/youtube/channels/{id}"));
-        rig.SignedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = MusicRig.Id(2) });
-        await YouTubeViewModelTests.Until(() => rig.Server.Sent("GET", "/youtube/channels/{id}").Count == 2);
-
-        await vm.ToggleWatchedCommand.ExecuteAsync(null);
-        Assert.Equal("The server answered 503.", vm.Alert);
+        await rig.Write(db => db.Execute("UPDATE item SET parsed_title = 'Renamed' WHERE id = ?1", Id(601)), "watch_state", Profile, Id(75));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal("Veritasium", vm.Title);
+        await rig.Write(db => MusicKit.Played(db, 72, watched: true, plays: 1), "watch_state", Profile, Id(72));
+        await Until(() => vm.Title == "Renamed");
     }
 
     [Fact]
-    public async Task AVideoShowsItsNeighborsAndMoreFromItsChannel()
+    public async Task AVideoShowsItsNeighborsAndMoreFromItsChannelAndTogglesWatchedThroughTheQueue()
     {
-        var rig = Rig();
-        rig.Server.Json("GET", "/youtube/videos/{id}", Video(1, "Why boats float", positionMs: 30_000));
-        rig.Server.Json("GET", "/youtube/videos/{id}/related", $$"""{"next":{{Video(2, "Next one")}},"previous":null}""");
-        rig.Server.Json("GET", "/youtube/videos", Page([.. Enumerable.Range(1, 13).Select(n => Video(n, $"V{n}"))]));
-        rig.Server.On("PUT", $"/profiles/{MusicRig.Profile}/watch-state/{{id}}", _ => FakeServer.Answer(200, """{"watched":true,"positionMs":0}"""));
-        var vm = new VideoViewModel(rig.SignedIn, MusicRig.Id(1));
+        var (rig, _) = await YouTubeKit.Rig();
+        await rig.Write(db => MusicKit.Played(db, 72, position: 30_000), "watch_state", Profile, Id(72));
+        var vm = new VideoViewModel(rig.SignedIn, Id(72));
 
         await vm.AppearAsync();
 
-        Assert.Equal("Why boats float", vm.Title);
-        Assert.Equal("12m 5s · 3 days ago", vm.Line);
+        Assert.Equal("Older", vm.Title);
+        Assert.Equal("12m 5s · last week", vm.Line);
         Assert.Equal("Veritasium", vm.ChannelTitle);
         Assert.Equal("1080p", vm.Quality);
         Assert.Equal("Resume", vm.PlayLabel);
-        Assert.Equal("Next one", vm.Next?.Title);
-        Assert.Null(vm.Previous);
+        Assert.Equal("Why boats float", vm.Next?.Title);
+        Assert.Equal("Half seen", vm.Previous?.Title);
         Assert.Equal("More from Veritasium", vm.MoreTitle);
-        Assert.Equal(12, vm.MoreFromChannel.Count);
-        Assert.DoesNotContain(vm.MoreFromChannel, c => c.Title == "V1");
-        Assert.Contains("limit=13", rig.Server.Sent("GET", "/youtube/videos")[0].Query, StringComparison.Ordinal);
+        Assert.Equal(["Why boats float", "Half seen", "Gone"], vm.MoreFromChannel.Select(c => c.Title));
 
         vm.PlayCommand.Execute(null);
         vm.OpenChannelCommand.Execute(null);
-        Assert.Equal([new PlayerRoute(new PlayRequest(MusicRig.Id(1))), new ChannelRoute(ChannelId)], rig.Routes);
+        Assert.Equal([new PlayerRoute(new PlayRequest(Id(72))), new ChannelRoute(ChannelId)], rig.Routes);
 
         await vm.ToggleWatchedCommand.ExecuteAsync(null);
-        Assert.True(Assert.Single(rig.Server.Sent("PUT", $"/profiles/{MusicRig.Profile}/watch-state/{{id}}")).Json.GetProperty("watched").GetBoolean());
-        Assert.Equal(2, rig.Server.Sent("GET", "/youtube/videos/{id}").Count);
-        rig.SignedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = MusicRig.Id(1) });
-        Assert.Equal(2, rig.Server.Sent("GET", "/youtube/videos/{id}").Count);
-
-        rig.SignedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = MusicRig.Id(50) });
-        Assert.Equal(2, rig.Server.Sent("GET", "/youtube/videos/{id}").Count);
-        rig.SignedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = MusicRig.Id(2) });
-        await YouTubeViewModelTests.Until(() => rig.Server.Sent("GET", "/youtube/videos/{id}").Count == 3);
+        await Until(() => vm.PlayLabel == "Play");
+        var (operation, method, path, body) = Assert.Single(Queued(rig.SignedIn.Sync.Replica.Folder));
+        Assert.Equal(("putWatchState", "PUT", $"/profiles/{Profile}/watch-state/{Id(72)}"), (operation, method, path));
+        Assert.True(JsonDocument.Parse(body!).RootElement.GetProperty("watched").GetBoolean());
+        Assert.DoesNotContain(rig.Server.Requests, r => r.Path.StartsWith("/youtube", StringComparison.Ordinal));
     }
+
+    private static Task Until(Func<bool> done) => MusicPlayerTests.Until(done);
 }

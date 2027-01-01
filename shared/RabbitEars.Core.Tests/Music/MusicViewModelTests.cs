@@ -1,204 +1,183 @@
-using RabbitEars.Api.Models;
 using RabbitEars.Core.Music;
-using RabbitEars.Core.Server;
+using RabbitEars.Core.Sync;
 using static RabbitEars.Core.Tests.Music.MusicRig;
 
 namespace RabbitEars.Core.Tests.Music;
 
 public class MusicViewModelTests
 {
-    private static string Recent(string kind, string body) => $$"""{"kind":"{{kind}}","playedAt":"2026-12-30T10:00:00Z",{{body}}}""";
-
-    [Fact]
-    public async Task AlbumsListNewestAddedFirstUnderRecentlyPlayedAndAKindNotKnownIsLeftOut()
+    private static async Task<MusicRig> Seeded()
     {
         var rig = new MusicRig();
-        rig.Server.Json("GET", "/music/albums", Page(Album(1, "In Rainbows"), Album(2, "Kid A", year: null)));
-        rig.Server.Json("GET", $"/profiles/{Profile}/music/recently-played", Page(
-            Recent("album", $"\"album\":{Album(2, "Kid A")}"),
-            Recent("playlist", $$"""
-                "playlist":{"id":"{{Id(70)}}","name":"Road trip","kind":"music","itemCount":12,"imageUrl":"/api/v2/playlists/a/image"}
-                """),
-            Recent("hologram", "\"hologram\":{}")));
+        await rig.SeedAsync();
+        return rig;
+    }
+
+    [Fact]
+    public async Task AlbumsListNewestAddedFirstFromTheReplicaUnderWhatTheProfilePlayedLast()
+    {
+        var rig = await Seeded();
+        await rig.Write(db =>
+        {
+            MusicKit.Played(db, 21, plays: 1, lastPlayed: 2000);
+            MusicKit.Played(db, 41, plays: 1, lastPlayed: 1000);
+        }, "watch_state", Profile, Id(21));
         var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player);
 
         await vm.AppearAsync();
 
-        Assert.Equal(["limit=200", "offset=0", "sort=added"], Query(Assert.Single(rig.Server.Sent("GET", "/music/albums"))).TrimStart('?').Split('&').Order());
-        var album = vm.Albums.Items[0];
-        Assert.Equal(new Card(Id(1).ToString(), "In Rainbows", "Radiohead", "/api/v2/artwork/poster/1", CardShape.Square, 0, new AlbumRoute(Id(1))), album);
-        Assert.Equal("2 albums", vm.Caption);
+        Assert.Equal(["Homogenic", "A Moon Shaped Pool", "Demos", "In Rainbows"], vm.Albums.Items.Select(c => c.Title));
+        var album = vm.Albums.Items[3];
+        Assert.Equal(new Card(Id(1).ToString(), "In Rainbows", "Radiohead", "/api/v2/artwork/local/1.jpg", CardShape.Square, 0, new AlbumRoute(Id(1))), album);
+        Assert.Equal("4 albums", vm.Caption);
         Assert.False(vm.Albums.HasMore);
-        Assert.Equal(["Kid A", "Road trip"], vm.Recent.Select(c => c.Title));
-        Assert.Equal(new PlaylistRoute(Id(70)), vm.Recent[1].Route);
-        Assert.Equal("12 songs", vm.Recent[1].Subtitle);
-        Assert.Equal("/api/v2/playlists/a/image", vm.Recent[1].Artwork);
-        Assert.Null(vm.Sort!.Options.FirstOrDefault(o => o.Title == "Popular"));
-        Assert.Equal(["Recently added", "Title", "Artist", "Year"], vm.Sort.Options.Select(o => o.Title));
+        Assert.Equal(["A Moon Shaped Pool", "Radiohead", "Homogenic", "Björk"], vm.Recent.Select(c => c.Title));
+        Assert.Equal(["Recently added", "Title", "Artist", "Year"], vm.Sort!.Options.Select(o => o.Title));
+        Assert.DoesNotContain(rig.Server.Requests, r => r.Path.StartsWith("/music", StringComparison.Ordinal) || r.Path == "/genres");
 
         vm.OpenCommand.Execute(album);
         Assert.Equal(new AlbumRoute(Id(1)), Assert.Single(rig.Routes));
     }
 
     [Fact]
-    public async Task ChoosingTheSortAgainReversesItOnlyOnAServerThatTakesAnOrderAndTheChoiceIsKeptPerProfile()
+    public async Task ChoosingTheSortAgainReversesItAndTheChoiceIsKeptPerProfile()
     {
-        var rig = new MusicRig(ServerFeatures.ListOrder);
-        rig.Server.Json("GET", "/music/albums", Page(Album(1, "In Rainbows")));
+        var rig = await Seeded();
         var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player);
         await vm.AppearAsync();
 
         var title = vm.AlbumSort.Options[1];
         vm.AlbumSort.Choose(title);
-        await Until(() => rig.Server.Sent("GET", "/music/albums").Count == 2);
-        Assert.DoesNotContain("order=", rig.Server.Sent("GET", "/music/albums")[1].Query, StringComparison.Ordinal);
-        Assert.Contains("sort=title", rig.Server.Sent("GET", "/music/albums")[1].Query, StringComparison.Ordinal);
+        await Until(() => vm.Albums.Items[0].Title == "A Moon Shaped Pool");
+        Assert.Equal(["A Moon Shaped Pool", "Demos", "Homogenic", "In Rainbows"], vm.Albums.Items.Select(c => c.Title));
 
         vm.AlbumSort.Choose(title);
-        await Until(() => rig.Server.Sent("GET", "/music/albums").Count == 3);
-        Assert.Contains("order=desc", rig.Server.Sent("GET", "/music/albums")[2].Query, StringComparison.Ordinal);
+        await Until(() => vm.Albums.Items[0].Title == "In Rainbows");
+        Assert.Equal(["In Rainbows", "Homogenic", "Demos", "A Moon Shaped Pool"], vm.Albums.Items.Select(c => c.Title));
         Assert.True(vm.AlbumSort.Reversed);
+
+        vm.AlbumSort.SetReversedCommand.Execute(false);
+        await Until(() => vm.Albums.Items[0].Title == "A Moon Shaped Pool");
+        vm.AlbumSort.SetReversedCommand.Execute(true);
+        await Until(() => vm.Albums.Items[0].Title == "In Rainbows");
 
         var again = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player);
         Assert.Equal(title, again.AlbumSort.Chosen);
         Assert.True(again.AlbumSort.Reversed);
-
-        var plain = new MusicRig();
-        plain.Server.Json("GET", "/music/albums", Page(Album(1, "In Rainbows")));
-        var old = new MusicViewModel(plain.SignedIn, new MusicRoute(), plain.Player);
-        await old.AppearAsync();
-        old.AlbumSort.Choose(old.AlbumSort.Chosen);
-        Assert.False(old.AlbumSort.Reversed);
-        Assert.Single(plain.Server.Sent("GET", "/music/albums"));
     }
 
     [Fact]
-    public async Task ARecentlyAddedSortReversedAsksOldestFirst()
+    public async Task ARecentlyAddedSortReversedListsOldestFirst()
     {
-        var rig = new MusicRig(ServerFeatures.ListOrder);
-        rig.Server.Json("GET", "/music/albums", Page(Album(1, "In Rainbows")));
+        var rig = await Seeded();
         var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player);
         await vm.AppearAsync();
         vm.AlbumSort.Choose(vm.AlbumSort.Chosen);
-        await Until(() => rig.Server.Sent("GET", "/music/albums").Count == 2);
-        Assert.Contains("order=asc", rig.Server.Sent("GET", "/music/albums")[1].Query, StringComparison.Ordinal);
+        await Until(() => vm.Albums.Items[0].Title == "In Rainbows");
+        Assert.Equal(["In Rainbows", "Demos", "A Moon Shaped Pool", "Homogenic"], vm.Albums.Items.Select(c => c.Title));
     }
 
     [Fact]
-    public async Task FiltersNarrowTheListAndTheCaptionCountsItOfEveryAlbum()
+    public async Task FiltersNarrowTheListCountItAgainstEveryAlbumAndAreKeptUntilCleared()
     {
-        var rig = new MusicRig(ServerFeatures.FavoritesFilter);
-        rig.Server.Json("GET", "/genres", Page(Genre(800, "Jazz"), Genre(801, "Rock")));
-        rig.Server.On("GET", "/music/albums", s => FakeServer.Answer(200, s.Query.Contains("limit=1&", StringComparison.Ordinal) || s.Query.EndsWith("limit=1", StringComparison.Ordinal)
-            ? Page([Album(1, "In Rainbows")], 1, 1210)
-            : Page([Album(1, "In Rainbows")], null, s.Query.Contains("favorite", StringComparison.Ordinal) ? 38 : 1210)));
+        var rig = await Seeded();
+        await rig.Write(db => db.Execute("INSERT INTO favorite VALUES (?1, ?2, 1)", Profile, Id(1)), "favorite", Profile, Id(1));
         var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player);
         await vm.AppearAsync();
-        Assert.Equal("1,210 albums", vm.Caption);
+        Assert.Equal("4 albums", vm.Caption);
         Assert.True(vm.Filters.OffersFavorites);
-        Assert.False(vm.ArtistFilters.OffersFavorites);
-        Assert.Equal(["Any genre", "Jazz", "Rock"], vm.Filters.Choices.Select(c => c.Name));
-        Assert.Contains("kind=album", Assert.Single(rig.Server.Sent("GET", "/genres")).Query, StringComparison.Ordinal);
+        Assert.True(vm.ArtistFilters.OffersFavorites);
+        Assert.Equal(["Any genre", "Electronic", "Rock"], vm.Filters.Choices.Select(c => c.Name));
+        Assert.Equal("Filter", vm.Filters.Label);
 
         vm.Filters.Favorites = true;
-        await Until(() => vm.Caption == "38 of 1,210 albums");
+        await Until(() => vm.Caption == "1 of 4 albums");
+        Assert.Equal(["In Rainbows"], vm.Albums.Items.Select(c => c.Title));
+        vm.Filters.Picked = vm.Filters.Choices[1];
+        await Until(() => vm.Albums.Items.Count == 0);
+        Assert.Equal("Genre: Electronic", vm.Filters.PickLabel);
+        Assert.Equal("Filter (2)", vm.Filters.Label);
         vm.Filters.Picked = vm.Filters.Choices[2];
-        await Until(() => rig.Server.Sent("GET", "/music/albums").Any(s => s.Query.Contains($"genreId={Id(801)}", StringComparison.Ordinal)));
-        Assert.Equal("Genre: Rock", vm.Filters.PickLabel);
-        Assert.Contains("favorite=true", rig.Server.Sent("GET", "/music/albums").Last(s => s.Query.Contains("genreId", StringComparison.Ordinal)).Query, StringComparison.Ordinal);
+        await Until(() => vm.Albums.Items.Count == 1);
 
-        var plain = new MusicRig();
-        Assert.False(new MusicViewModel(plain.SignedIn, new MusicRoute(), plain.Player).Filters.OffersFavorites);
+        var again = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player);
+        await again.AppearAsync();
+        Assert.Equal((true, "Genre: Rock", "1 of 4 albums"), (again.Filters.Favorites, again.Filters.PickLabel, again.Caption));
+
+        again.Filters.ClearCommand.Execute(null);
+        await Until(() => again.Caption == "4 albums");
+        Assert.Equal(("Filter", 4), (again.Filters.Label, again.Albums.Items.Count));
+        Assert.Equal("Filter", new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player).Filters.Label);
     }
 
     [Fact]
     public async Task ATabReadsAPageAtATimeAndIsKept()
     {
-        var rig = new MusicRig();
-        rig.Server.On("GET", "/music/artists", s => FakeServer.Answer(200, s.Query.Contains("offset=200", StringComparison.Ordinal)
-            ? Page([Artist(2, "Björk", albums: 1)], null, 2)
-            : Page([Artist(1, "Radiohead")], 200, 2)));
+        var rig = await Seeded();
+        await rig.Write(db =>
+        {
+            for (var n = 0; n < MusicViewModel.PageSize + 5; n++) MusicKit.Song(db, 1000 + n, $"Song {n:D3}", 1);
+        }, "item", Id(1000));
         var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player) { Tab = MusicTab.Artists };
         await vm.AppearAsync();
         Assert.Null(vm.Sort);
-        Assert.Equal(new Card(Id(1).ToString(), "Radiohead", "2 albums", "/api/v2/artwork/poster/1", CardShape.Circle, 0, new ArtistRoute(Id(1))), Assert.Single(vm.Artists.Items));
-        Assert.True(vm.Artists.HasMore);
+        Assert.Equal(new Card(Id(500).ToString(), "Radiohead", "3 albums", "/api/v2/artwork/local/2.jpg", CardShape.Circle, 0, new ArtistRoute(Id(500))), vm.Artists.Items[1]);
+        Assert.Equal(["Björk", "Radiohead"], vm.Artists.Items.Select(c => c.Title));
+        Assert.Equal("1 album", vm.Artists.Items[0].Subtitle);
         Assert.Equal("2 artists", vm.Caption);
-
-        await vm.Artists.LoadMoreAsync();
-        Assert.Equal(["Radiohead", "Björk"], vm.Artists.Items.Select(c => c.Title));
-        Assert.Equal("1 album", vm.Artists.Items[1].Subtitle);
-        Assert.False(vm.Artists.HasMore);
-        Assert.Empty(rig.Server.Sent("GET", "/music/albums"));
-
         Assert.Equal(MusicTab.Artists, new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player).Tab);
+
+        vm.Tab = MusicTab.Songs;
+        await Until(() => vm.Songs.Items.Count > 0);
+        Assert.Equal(MusicViewModel.PageSize, vm.Songs.Items.Count);
+        Assert.True(vm.Songs.HasMore);
+        await vm.Songs.LoadMoreAsync();
+        Assert.Equal(MusicViewModel.PageSize + 11, vm.Songs.Items.Count);
+        Assert.False(vm.Songs.HasMore);
+        Assert.Equal($"{MusicViewModel.PageSize + 11:N0} songs", vm.Caption);
     }
 
     [Fact]
     public async Task ASongPlaysWithTheWholeListAsItsQueueAndIsMarkedPlaying()
     {
-        var rig = new MusicRig();
-        rig.Server.On("GET", "/music/songs", s => FakeServer.Answer(200, s.Query.Contains("offset=200", StringComparison.Ordinal)
-            ? Page([Song(12, "Reckoner")], null, 2)
-            : Page([Song(11, "Nude")], 200, 2)));
+        var rig = await Seeded();
         var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player) { Tab = MusicTab.Songs };
         await vm.AppearAsync();
-        Assert.Contains("sort=title", rig.Server.Sent("GET", "/music/songs")[0].Query, StringComparison.Ordinal);
-        var nude = Assert.Single(vm.Songs.Items);
-        Assert.Equal(new SongRow(Id(11).ToString(), Id(11), "", "Nude", "Radiohead · In Rainbows", "4:05", "/api/v2/artwork/poster/1", false), nude);
+        var first = vm.Songs.Items[0];
+        Assert.Equal(new SongRow(Id(11).ToString(), Id(11), "", "15 Step", "Radiohead · In Rainbows", "4:05", "/api/v2/artwork/local/1.jpg", false), first);
 
-        await vm.PlaySongCommand.ExecuteAsync(nude);
+        await vm.PlaySongCommand.ExecuteAsync(vm.Songs.Items[1]);
 
-        Assert.Equal([Id(11)], rig.Started);
+        Assert.Equal([Id(12)], rig.Started);
         Assert.Equal("Playing from Songs", rig.Player.PlayingFrom);
-        Assert.Equal(["Reckoner"], rig.Player.UpNext.Select(r => r.Title));
-        Assert.True(vm.Songs.Items[0].Playing);
-        Assert.False(vm.Songs.Items[1].Playing);
+        Assert.Equal(["Burn the Witch", "Creep (demo)", "Hunter", "MK 1"], rig.Player.UpNext.Select(r => r.Title));
+        Assert.Equal([false, true], vm.Songs.Items.Take(2).Select(r => r.Playing));
     }
 
     [Fact]
-    public async Task APlayWhoseSongsCannotBeReadSaysWhyAndPlaysNothing()
+    public async Task ALibraryChangeRereadsWhatShowsInPlaceAndMovesRecentlyPlayed()
     {
-        var rig = new MusicRig();
-        rig.Server.On("GET", "/music/songs", s => s.Query.Contains("offset=200", StringComparison.Ordinal)
-            ? FakeServer.Answer(503)
-            : FakeServer.Answer(200, Page([Song(11, "Nude")], 200, 2)));
-        var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player) { Tab = MusicTab.Songs };
-        await vm.AppearAsync();
-        await vm.PlaySongCommand.ExecuteAsync(vm.Songs.Items[0]);
-        Assert.Empty(rig.Started);
-        Assert.Equal("The server answered 503.", rig.Player.Alert);
-    }
-
-    [Fact]
-    public async Task ALibraryScanRereadsWhatShowsInPlaceAndANewAlbumPlayedMovesRecentlyPlayed()
-    {
-        var rig = new MusicRig();
-        var calls = 0;
-        rig.Server.On("GET", "/music/albums", _ => FakeServer.Answer(200, ++calls == 1 ? Page(Album(1, "In Rainbows")) : Page(Album(1, "In Rainbows"), Album(2, "Kid A"))));
+        var rig = await Seeded();
         var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player);
         await vm.AppearAsync();
         var first = vm.Albums.Items[0];
 
-        rig.SignedIn.Live.Dispatch(new Event { Kind = EventKind.Library, LibraryId = Id(900) });
-        await Until(() => vm.Albums.Items.Count == 2);
-        Assert.Same(first, vm.Albums.Items[0]);
-        Assert.Equal("2 albums", vm.Caption);
-
-        var recents = rig.Server.Sent("GET", $"/profiles/{Profile}/music/recently-played").Count;
-        await rig.Player.PlayAsync([AudioQueueTests.Song("A")], 0, "In Rainbows");
-        await Until(() => rig.Server.Sent("GET", $"/profiles/{Profile}/music/recently-played").Count == recents + 1);
+        await rig.Write(db => MusicKit.Played(db, 11, plays: 1, lastPlayed: 5), "watch_state", Profile, Id(11));
+        await rig.Write(db => MusicKit.Item(db, 5, "album", "Kid A", 500, 900, year: 2000, added: 50), "item", Id(5));
+        await Until(() => vm.Albums.Items.Count == 5 && vm.Caption == "5 albums");
+        Assert.Equal(["Kid A", "Homogenic"], vm.Albums.Items.Take(2).Select(c => c.Title));
+        Assert.Same(first, vm.Albums.Items[1]);
+        Assert.Equal(["In Rainbows", "Radiohead"], vm.Recent.Select(c => c.Title));
     }
 
     [Fact]
-    public async Task AFailedFirstLoadSaysWhy()
+    public async Task WithTheServerUnreachableAndNoMusicTheScreenIsEmptyAndHasNoError()
     {
         var rig = new MusicRig();
-        rig.Server.On("GET", "/music/albums", _ => FakeServer.Refusal(403, "forbidden", "Music is not shared with this profile."));
         var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player);
         await vm.AppearAsync();
-        Assert.Equal("Music is not shared with this profile.", vm.Error);
-        Assert.Equal("", vm.Caption);
+        Assert.Null(vm.Error);
+        Assert.Empty(vm.Albums.Items);
     }
 
     private static Task Until(Func<bool> done) => MusicPlayerTests.Until(done);

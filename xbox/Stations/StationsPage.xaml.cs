@@ -6,7 +6,7 @@ using Windows.UI.Xaml.Input;
 
 namespace RabbitEars.Xbox;
 
-/// <summary>The stations the profile may see, a row per kind: A opens a station, the Menu button tunes in.</summary>
+/// <summary>The stations the profile may see, a row per kind: A tunes a station in, the Menu button opens its page.</summary>
 public sealed partial class StationsPage : ScreenPage
 {
     private StationTile? menuTile;
@@ -20,7 +20,7 @@ public sealed partial class StationsPage : ScreenPage
 
     private void OnTile(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is StationTile tile) ViewModel.OpenCommand.Execute(tile);
+        if (e.ClickedItem is StationTile tile) ViewModel.TuneInCommand.Execute(tile);
     }
 
     private void OnTileMenu(UIElement sender, ContextRequestedEventArgs e)
@@ -32,5 +32,5 @@ public sealed partial class StationsPage : ScreenPage
         e.Handled = true;
     }
 
-    private void OnMenuTuneIn(object sender, RoutedEventArgs e) => ViewModel.TuneInCommand.Execute(menuTile);
+    private void OnMenuOpen(object sender, RoutedEventArgs e) => ViewModel.OpenCommand.Execute(menuTile);
 }

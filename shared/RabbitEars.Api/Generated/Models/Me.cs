@@ -54,7 +54,7 @@ namespace RabbitEars.Api.Models
 #endif
         /// <summary>Requests are on and the active profile is an adult. Clients show Discover only while it is true.</summary>
         public bool? Requests { get; set; }
-        /// <summary>On every Me from 0.40.0.</summary>
+        /// <summary>The server&apos;s identity and TLS key, the same for the server&apos;s lifetime. The server&apos;s one port takes TLS with this certificate as well as plain HTTP. A client keeps this at sign in, trusts only this key over TLS, and finds the server again on the local network by serverId: Bonjour&apos;s TXT record id, then Health.serverId over a connection with this key.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.ServerKey? ServerKey { get; set; }

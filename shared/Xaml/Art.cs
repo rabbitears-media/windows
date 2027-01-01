@@ -19,7 +19,8 @@ namespace RabbitEars.Ui;
 /// <summary>
 /// <c>ui:Art.Url</c> on an Image shows a server image (a Card's Artwork, an avatar) at the width the
 /// image is drawn, fetched with the device's token through a cache of the session's current server
-/// connection and decoded at that width. A new address, as a recycled list container gets, cancels
+/// connection, kept on the session's shelf for when the server can't send it, and decoded at that
+/// width. A new address, as a recycled list container gets, cancels
 /// the load it replaces.
 /// </summary>
 public static class Art
@@ -43,7 +44,7 @@ public static class Art
     private static ArtworkCache? Cache()
     {
         var connection = session?.Connection;
-        if (connection != cachedFor) (cachedFor, cache) = (connection, connection is null ? null : new ArtworkCache(connection));
+        if (connection != cachedFor) (cachedFor, cache) = (connection, connection is null ? null : new ArtworkCache(connection, session!.Shelf));
         return cache;
     }
 

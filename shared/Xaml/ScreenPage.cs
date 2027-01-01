@@ -31,10 +31,12 @@ public abstract class ScreenPage : Page
     /// <summary>The signed-in shell's navigator, which ShellNavigation hands each page it shows.</summary>
     public Navigator? Navigator { get; internal set; }
 
-    /// <summary>ItemClick of a list of cards: shows the chosen card's route.</summary>
+    /// <summary>ItemClick of a list of cards: plays a card the screen plays, else shows the chosen card's route.</summary>
     protected void OpenCard(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is Card card) Navigator?.Go(card.Route);
+        if (e.ClickedItem is not Card card) return;
+        if (Screen?.Plays(card) == true) Screen.PlayChosen(card);
+        else Navigator?.Go(card.Route);
     }
 
     private void OnContextRequested(UIElement sender, ContextRequestedEventArgs e) => AddMenu.Open(this, e);

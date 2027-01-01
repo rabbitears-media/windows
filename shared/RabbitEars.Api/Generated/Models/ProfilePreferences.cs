@@ -33,7 +33,7 @@ namespace RabbitEars.Api.Models
 #else
         public string Color { get; set; }
 #endif
-        /// <summary>The active profile&apos;s own, or an adult&apos;s for a kid of the household.</summary>
+        /// <summary>What a player does while the playhead is in a MediaSegment of a kind: button offers its Skip control (Skip Intro, Skip Credits); auto skips it by itself; off does neither. Any other value is a bad_request.</summary>
         public global::RabbitEars.Api.Models.SkipMode? CreditsSkip { get; set; }
         /// <summary>The active adult&apos;s own only; on any other profile it answers 403.</summary>
         public bool? HideKidsContent { get; set; }
@@ -45,11 +45,11 @@ namespace RabbitEars.Api.Models
 #else
         public List<global::RabbitEars.Api.Models.HomeRowSetting> HomeRows { get; set; }
 #endif
-        /// <summary>The active profile&apos;s own, or an adult&apos;s for a kid of the household.</summary>
+        /// <summary>What a player does while the playhead is in a MediaSegment of a kind: button offers its Skip control (Skip Intro, Skip Credits); auto skips it by itself; off does neither. Any other value is a bad_request.</summary>
         public global::RabbitEars.Api.Models.SkipMode? IntroSkip { get; set; }
-        /// <summary>The active profile&apos;s own, or an adult&apos;s for a kid of the household.</summary>
+        /// <summary>The seconds one press of a skip control jumps. Any other value is a bad_request.</summary>
         public int? SkipBackSeconds { get; set; }
-        /// <summary>The active profile&apos;s own, or an adult&apos;s for a kid of the household.</summary>
+        /// <summary>The seconds one press of a skip control jumps. Any other value is a bad_request.</summary>
         public int? SkipForwardSeconds { get; set; }
         /// <summary>Sets Account.subtitleLanguage; an empty string blanks it. The active profile&apos;s own, or an adult&apos;s for a kid of the household.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
