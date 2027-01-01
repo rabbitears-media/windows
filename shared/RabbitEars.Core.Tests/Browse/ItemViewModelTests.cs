@@ -1,6 +1,12 @@
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
+using RabbitEars.Core.Format;
+using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
+using RabbitEars.Core.Tests.Session;
+using static RabbitEars.Core.Tests.Sync.SyncKit;
 
 namespace RabbitEars.Core.Tests.Browse;
 
@@ -9,41 +15,79 @@ public class ItemViewModelTests
     private static readonly Guid Theatrical = B.Id(701);
     private static readonly Guid Directors = B.Id(702);
 
-    private const string Editions = """
-        "editions":[{"id":"01a2c383-0000-7000-8000-000000000701","name":"Theatrical","isDefault":true,"runtimeMs":6000000,"copies":[{"quality":"1080p","height":1080,"width":1920}]},
-        {"id":"01a2c383-0000-7000-8000-000000000702","name":"Director’s Cut","runtimeMs":7200000}]
-        """;
-
-    private static FakeServer Server(int id, string item, string? state = null)
+    /// <summary>A signed-in admin whose replica holds only what seed writes, its queue held unsent.</summary>
+    private static SignedIn Seeded(Action<SqliteConnection> seed, bool kid = false)
     {
-        var server = new FakeServer().Json("GET", $"/items/{B.Id(id)}", item);
-        if (state is not null) server.Json("GET", $"/profiles/{{id}}/watch-state/{B.Id(id)}", state);
-        return server;
-    }
-
-    private static (ItemViewModel Vm, List<Route> Routes, RabbitEars.Core.Session.SignedIn SignedIn) Open(FakeServer server, int id, AccountKind kind = AccountKind.Adult, string[]? features = null)
-    {
-        var signedIn = B.SignIn(server, features, kind);
-        return (new ItemViewModel(signedIn, new ItemRoute(B.Id(id))), B.Navigated(signedIn), signedIn);
-    }
-
-    /// <summary>A server listing the given children under each parent id.</summary>
-    private static FakeServer WithChildren(FakeServer server, Dictionary<int, string[]> children) =>
-        server.Json("GET", "/profiles/{id}/watch-state", B.Page([])).On("GET", "/items", sent =>
+        var signedIn = R.SignIn(kid: kid, time: new ManualTime());
+        R.Write(signedIn, db =>
         {
-            var parent = Guid.Parse(B.Query(sent, "parentId"));
-            var key = children.Keys.First(k => B.Id(k) == parent);
-            return FakeServer.Answer(200, B.Page(children[key]));
-        });
+            R.Clear(db);
+            db.Execute($"""
+                DELETE FROM credit; DELETE FROM person; DELETE FROM collection_movie; DELETE FROM collection; DELETE FROM occasion;
+                DELETE FROM occasion_item; DELETE FROM media_file; DELETE FROM track;
+                DELETE FROM {ReplicaPeople.Stored("watch_state")}; DELETE FROM {ReplicaPeople.Stored("favorite")};
+                UPDATE server_info SET metadata_source = 'tmdb', metadata_mode = 'preferred';
+                """);
+            seed(db);
+        }).Wait();
+        return signedIn;
+    }
+
+    private static async Task<ItemViewModel> Shown(SignedIn signedIn, int id)
+    {
+        var vm = new ItemViewModel(signedIn, new ItemRoute(B.Id(id)));
+        await vm.AppearAsync();
+        return vm;
+    }
+
+    private static List<(string Operation, string Method, string Path, string? Body)> Sent(SignedIn signedIn) => Queued(signedIn.Sync.Replica.Folder);
+
+    private static JsonElement Body(SignedIn signedIn, string operation) =>
+        JsonDocument.Parse(Sent(signedIn).Single(a => a.Operation == operation).Body!).RootElement;
+
+    /// <summary>An edition of an item with one file, its picture height and, when missing, its file gone.</summary>
+    private static void Cut(SqliteConnection db, int item, int edition, int file, string? tag, long runtimeMs, int height = 1080, bool missing = false)
+    {
+        db.Execute("INSERT INTO edition (id, item_id, tag, runtime_ms) VALUES (?1, ?2, ?3, ?4)", B.Id(edition), B.Id(item), tag, runtimeMs);
+        db.Execute("INSERT INTO media_file (id, size_bytes, missing_at) VALUES (?1, 1, ?2)", B.Id(file), missing ? 1 : null);
+        db.Execute("INSERT INTO edition_file VALUES (?1, ?2)", B.Id(edition), B.Id(file));
+        if (height > 0)
+            db.Execute("INSERT INTO track (id, media_file_id, stream_index, kind, width, height) VALUES (?1, ?2, 0, 'video', ?3, ?4)",
+                Guid.CreateVersion7(), B.Id(file), height * 16 / 9, height);
+    }
+
+    private static void Audio(SqliteConnection db, int track, int file, int index, string kind, string? language = null, int? channels = null, bool isDefault = false) =>
+        db.Execute("INSERT INTO track (id, media_file_id, stream_index, kind, language, channels, is_default) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            B.Id(track), B.Id(file), index, kind, language, channels, isDefault);
+
+    private static void Place(SqliteConnection db, int item, long positionMs, int? edition = null, bool watched = false, long? lastPlayed = null) =>
+        db.Execute($"""
+            INSERT OR REPLACE INTO {ReplicaPeople.Stored("watch_state")} (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
+            VALUES (?1, ?2, ?3, ?4, ?4, ?5, COALESCE(?5, 0), ?6)
+            """, Admin, B.Id(item), positionMs, watched, lastPlayed, edition is null ? null : B.Id(edition.Value));
+
+    /// <summary>A season of show, its episodes numbered as the season says.</summary>
+    private static void Season(SqliteConnection db, int n, int show, int number, params int[] episodes)
+    {
+        R.Season(db, n, show, number, episodes);
+        db.Execute("UPDATE item SET season_number = ?1 WHERE parent_id = ?2", number, B.Id(n));
+    }
+
+    private static void Quietly(SignedIn signedIn, Action<SqliteConnection> body) => R.Write(signedIn, body).Wait();
+
+    private static string[] Titles(IEnumerable<Card> cards) => [.. cards.Select(c => c.Title)];
 
     // Movies.
 
     [Fact]
     public async Task AMovieSaysWhatItIsAndOffersItsEditions()
     {
-        var server = Server(10, B.Movie(10, "Lantern", 2001, 100, Editions));
-        var (vm, _, _) = Open(server, 10);
-        await vm.AppearAsync();
+        var vm = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern", 2001);
+            Cut(db, 10, 701, 801, "Theatrical", 6_000_000);
+            Cut(db, 10, 702, 802, "Director’s Cut", 7_200_000, height: 0);
+        }), 10);
 
         Assert.Equal(DetailKind.Movie, vm.Kind);
         Assert.Equal("Lantern", vm.Title);
@@ -60,14 +104,21 @@ public class ItemViewModelTests
     [Fact]
     public async Task ResumeIsOfferedOnlyForTheEditionTheSavedPlaceBelongsTo()
     {
-        var server = Server(10, B.Movie(10, "Lantern", 2001, 100, Editions), B.State(10, positionMs: 600_000, edition: 702));
-        var (vm, routes, _) = Open(server, 10);
-        await vm.AppearAsync();
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern", 2001);
+            Cut(db, 10, 701, 801, "Theatrical", 6_000_000);
+            Cut(db, 10, 702, 802, "Director’s Cut", 7_200_000);
+            Place(db, 10, 600_000, edition: 702);
+        });
+        var routes = B.Navigated(signedIn);
+        var vm = await Shown(signedIn, 10);
 
         Assert.Equal(Directors, vm.SelectedEdition!.Id);
         Assert.Equal("Resume", vm.PlayLabel);
         Assert.Equal("1h 30m left", vm.PlayLine);
         Assert.True(vm.CanStartOver);
+        Assert.True(vm.CanDismiss);
         vm.PlayCommand.Execute(null);
         var resume = Assert.IsType<PlayerRoute>(routes[^1]).Request;
         Assert.Equal((B.Id(10), (Guid?)Directors, (long?)null), (resume.ItemId, resume.EditionId, resume.PositionMs));
@@ -78,30 +129,52 @@ public class ItemViewModelTests
         vm.SelectedEdition = vm.Editions[0];
         Assert.Equal("Play", vm.PlayLabel);
         Assert.False(vm.CanStartOver);
+        Assert.False(vm.CanDismiss);
         vm.PlayCommand.Execute(null);
         var other = Assert.IsType<PlayerRoute>(routes[^1]).Request;
         Assert.Equal((Theatrical, 0L), (other.EditionId, other.PositionMs));
     }
 
     [Fact]
+    public async Task APlaceNamingNoEditionBelongsToTheDefaultAndASingleEditionAlwaysResumes()
+    {
+        var two = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            Cut(db, 10, 701, 801, "Theatrical", 6_000_000);
+            Cut(db, 10, 702, 802, "Director’s Cut", 7_200_000);
+            Place(db, 10, 600_000);
+        }), 10);
+        Assert.Equal("Resume", two.PlayLabel);
+        two.SelectedEdition = two.Editions[1];
+        Assert.Equal("Play", two.PlayLabel);
+
+        var one = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            Cut(db, 10, 701, 801, null, 6_000_000);
+            Place(db, 10, 600_000, edition: 702);
+        }), 10);
+        Assert.False(one.HasEditions);
+        Assert.Equal("Resume", one.PlayLabel);
+        Assert.True(one.CanStartOver);
+    }
+
+    [Fact]
     public async Task AWatchTogetherCarriesTheAudioPickOnlyWhileTheDefaultEditionIsChosen()
     {
-        const string cuts = """
-            "editions":[{"id":"01a2c383-0000-7000-8000-000000000701","name":"Theatrical","isDefault":true,"copies":[{"mediaFileId":"01a2c383-0000-7000-8000-000000000801"}]},
-            {"id":"01a2c383-0000-7000-8000-000000000702","name":"Director’s Cut","isDefault":false,"copies":[{"mediaFileId":"01a2c383-0000-7000-8000-000000000802"}]}]
-            """;
-        const string files = """
-            {"items":[
-             {"id":"01a2c383-0000-7000-8000-000000000801","tracks":[
-               {"id":"01a2c383-0000-7000-8000-000000000811","kind":"audio","streamIndex":1,"language":"eng","channels":6,"isDefault":true},
-               {"id":"01a2c383-0000-7000-8000-000000000812","kind":"audio","streamIndex":2,"language":"fra","channels":2}]},
-             {"id":"01a2c383-0000-7000-8000-000000000802","tracks":[
-               {"id":"01a2c383-0000-7000-8000-000000000815","kind":"audio","streamIndex":1,"language":"eng","channels":6,"isDefault":true},
-               {"id":"01a2c383-0000-7000-8000-000000000816","kind":"audio","streamIndex":2,"language":"spa","channels":2}]}]}
-            """;
-        var server = Server(10, B.Movie(10, "Lantern", 2001, 100, cuts)).Json("GET", "/media-files", files);
-        var (vm, routes, _) = Open(server, 10);
-        await vm.AppearAsync();
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            Cut(db, 10, 701, 801, "Theatrical", 6_000_000);
+            Cut(db, 10, 702, 802, "Director’s Cut", 7_200_000);
+            Audio(db, 811, 801, 1, "audio", "eng", 6, isDefault: true);
+            Audio(db, 812, 801, 2, "audio", "fra", 2);
+            Audio(db, 815, 802, 1, "audio", "eng", 6, isDefault: true);
+            Audio(db, 816, 802, 2, "audio", "spa", 2);
+        });
+        var routes = B.Navigated(signedIn);
+        var vm = await Shown(signedIn, 10);
         Assert.Null(vm.TogetherAudioTrackId);
 
         vm.SelectedAudio = vm.AudioTracks[1];
@@ -117,24 +190,20 @@ public class ItemViewModelTests
     [Fact]
     public async Task AudioOffersTheTracksOfTheChosenEditionsFileAndPlaySendsOnlyAPick()
     {
-        const string cuts = """
-            "editions":[{"id":"01a2c383-0000-7000-8000-000000000701","name":"Theatrical","isDefault":true,"copies":[{"mediaFileId":"01a2c383-0000-7000-8000-000000000801"}]},
-            {"id":"01a2c383-0000-7000-8000-000000000702","name":"Director’s Cut","copies":[{"mediaFileId":"01a2c383-0000-7000-8000-000000000802"}]}]
-            """;
-        const string files = """
-            {"items":[
-             {"id":"01a2c383-0000-7000-8000-000000000802","tracks":[{"id":"01a2c383-0000-7000-8000-000000000813","kind":"audio","streamIndex":1,"language":"eng","channels":2}]},
-             {"id":"01a2c383-0000-7000-8000-000000000801","tracks":[
-               {"id":"01a2c383-0000-7000-8000-000000000810","kind":"video","streamIndex":0},
-               {"id":"01a2c383-0000-7000-8000-000000000812","kind":"audio","streamIndex":2,"language":"fra","channels":2},
-               {"id":"01a2c383-0000-7000-8000-000000000811","kind":"audio","streamIndex":1,"language":"eng","channels":6,"isDefault":true},
-               {"id":"01a2c383-0000-7000-8000-000000000814","kind":"subtitle","streamIndex":3,"language":"eng"}]}]}
-            """;
-        var server = Server(10, B.Movie(10, "Lantern", 2001, 100, cuts)).Json("GET", "/media-files", files);
-        var (vm, routes, _) = Open(server, 10);
-        await vm.AppearAsync();
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            Cut(db, 10, 701, 801, "Theatrical", 6_000_000);
+            Cut(db, 10, 702, 802, "Director’s Cut", 7_200_000);
+            Audio(db, 813, 802, 1, "audio", "eng", 2);
+            Audio(db, 810, 801, 0, "video");
+            Audio(db, 812, 801, 2, "audio", "fra", 2);
+            Audio(db, 811, 801, 1, "audio", "eng", 6, isDefault: true);
+            Audio(db, 814, 801, 3, "subtitle", "eng");
+        });
+        var routes = B.Navigated(signedIn);
+        var vm = await Shown(signedIn, 10);
 
-        Assert.Contains("itemId=" + B.Id(10), server.Sent("GET", "/media-files")[0].Query);
         Assert.True(vm.HasAudioChoices);
         Assert.Equal(["English · 5.1", "French · Stereo"], vm.AudioTracks.Select(a => a.Label));
         Assert.Equal(B.Id(811), vm.SelectedAudio!.Id);
@@ -159,149 +228,202 @@ public class ItemViewModelTests
     }
 
     [Fact]
-    public async Task AFileListThatCannotBeReadOffersNoAudio()
+    public async Task AMovieWhoseEveryFileIsMissingCannotPlayButOneWithNoFileYetCan()
     {
-        var server = Server(10, B.Movie(10, "Lantern")).On("GET", "/media-files", _ => FakeServer.Refusal(500, "internal"));
-        var (vm, _, _) = Open(server, 10);
-        await vm.AppearAsync();
-        Assert.Null(vm.Error);
-        Assert.Equal("Lantern", vm.Title);
-        Assert.False(vm.HasAudioChoices);
-    }
-
-    [Fact]
-    public async Task AMovieWithNoFileCannotPlay()
-    {
-        var (vm, _, _) = Open(Server(10, B.Movie(10, "Gone", extra: """ "unavailable":true """)), 10);
-        await vm.AppearAsync();
-        Assert.False(vm.CanPlay);
-    }
-
-    [Fact]
-    public async Task AMissingItemShowsTheError()
-    {
-        var (vm, _, _) = Open(new FakeServer(), 10);
-        await vm.AppearAsync();
-        Assert.NotNull(vm.Error);
-    }
-
-    [Fact]
-    public async Task MarkWatchedWritesTheStateAndTheLabelFollowsTheServer()
-    {
-        var watched = false;
-        var server = Server(10, B.Movie(10, "Lantern"));
-        server.On("GET", $"/profiles/{{id}}/watch-state/{B.Id(10)}", _ => FakeServer.Answer(200, B.State(10, watched: watched)));
-        server.On("PUT", $"/profiles/{{id}}/watch-state/{B.Id(10)}", _ =>
+        var gone = await Shown(Seeded(db =>
         {
-            watched = true;
-            return FakeServer.Answer(200, B.State(10, watched: true));
-        });
-        var (vm, _, _) = Open(server, 10);
-        await vm.AppearAsync();
+            R.Movie(db, 10, "Gone");
+            Cut(db, 10, 701, 801, null, 6_000_000, missing: true);
+            R.Movie(db, 11, "Fresh");
+        }), 10);
+        Assert.False(gone.CanPlay);
+    }
+
+    [Fact]
+    public async Task ATitleTheProfileMayNotOpenOrThatDoesNotExistShowsTheError()
+    {
+        var kid = Seeded(db => R.Movie(db, 10, "Adults only"), kid: true);
+        Assert.NotNull((await Shown(kid, 10)).Error);
+        Assert.NotNull((await Shown(Seeded(_ => { }), 99)).Error);
+    }
+
+    [Fact]
+    public async Task MarkWatchedQueuesTheWriteAndTheLabelFollowsTheReplica()
+    {
+        var signedIn = Seeded(db => R.Movie(db, 10, "Lantern"));
+        var vm = await Shown(signedIn, 10);
         Assert.Equal("Mark as Watched", vm.WatchedLabel);
 
         await vm.ToggleWatchedCommand.ExecuteAsync(null);
 
-        var body = server.Sent("PUT", $"/profiles/{B.Profile}/watch-state/{B.Id(10)}").Single().Json;
-        Assert.True(body.GetProperty("watched").GetBoolean());
-        Assert.Equal(0, body.GetProperty("positionMs").GetInt64());
-        Assert.Equal("Mark as Unwatched", vm.WatchedLabel);
+        await B.Until(() => vm.WatchedLabel == "Mark as Unwatched");
+        var (operation, method, path, _) = Assert.Single(Sent(signedIn));
+        Assert.Equal(("putWatchState", "PUT", $"/profiles/{Admin}/watch-state/{B.Id(10)}"), (operation, method, path));
+        Assert.True(Body(signedIn, "putWatchState").GetProperty("watched").GetBoolean());
+        Assert.Null(vm.Notice);
     }
 
     [Fact]
-    public async Task FavoritingWritesAndUnfavoritingDeletes()
+    public async Task TheStarIsReadAtLoadAndFavoritingQueuesThePutOrDelete()
     {
-        var server = Server(10, B.Movie(10, "Lantern"))
-            .Json("PUT", $"/profiles/{{id}}/favorites/{B.Id(10)}", "", 204)
-            .Json("DELETE", $"/profiles/{{id}}/favorites/{B.Id(10)}", "", 204);
-        var (vm, _, _) = Open(server, 10);
-        await vm.AppearAsync();
+        var starred = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            R.Favorite(db, 10);
+        }), 10);
+        Assert.True(starred.IsFavorite);
+        Assert.Equal("Unfavorite", starred.FavoriteLabel);
+
+        var signedIn = Seeded(db => R.Movie(db, 10, "Lantern"));
+        var vm = await Shown(signedIn, 10);
         Assert.Equal("Favorite", vm.FavoriteLabel);
 
         await vm.ToggleFavoriteCommand.ExecuteAsync(null);
-        Assert.True(vm.IsFavorite);
+        await B.Until(() => vm.IsFavorite);
         Assert.Equal("Unfavorite", vm.FavoriteLabel);
         await vm.ToggleFavoriteCommand.ExecuteAsync(null);
-        Assert.False(vm.IsFavorite);
-        Assert.Single(server.Sent("PUT", $"/profiles/{B.Profile}/favorites/{B.Id(10)}"));
-        Assert.Single(server.Sent("DELETE", $"/profiles/{B.Profile}/favorites/{B.Id(10)}"));
+        await B.Until(() => !vm.IsFavorite);
+
+        Assert.Equal([("putFavorite", "PUT"), ("deleteFavorite", "DELETE")], Sent(signedIn).Select(a => (a.Operation, a.Method)));
+        Assert.All(Sent(signedIn), a => Assert.StartsWith($"/profiles/{Admin}/favorites/{B.Id(10)}?at=", a.Path));
     }
 
     [Fact]
-    public async Task AFavoriteThatFailsKeepsItsStateAndSaysWhy()
+    public async Task AWriteRefusedBeforeItIsQueuedShowsWhyAndQueuesNothing()
     {
-        var server = Server(10, B.Movie(10, "Lantern")).On("PUT", $"/profiles/{{id}}/favorites/{B.Id(10)}", _ => FakeServer.Refusal(500, "internal", "Nope."));
-        var (vm, _, _) = Open(server, 10);
-        await vm.AppearAsync();
-        await vm.ToggleFavoriteCommand.ExecuteAsync(null);
-        Assert.False(vm.IsFavorite);
-        Assert.Equal("Nope.", vm.Notice);
+        var signedIn = Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 31);
+        });
+        var vm = await Shown(signedIn, 20);
+        Quietly(signedIn, db => db.Execute("DELETE FROM item WHERE id = ?1", B.Id(20)));
+
+        await vm.ToggleWatchedCommand.ExecuteAsync(null);
+
+        Assert.Equal("That title is no longer available.", vm.Notice);
+        Assert.Empty(Sent(signedIn));
     }
 
     [Fact]
     public async Task DismissIsOfferedInProgressAndForgetsThePlace()
     {
-        var server = Server(10, B.Movie(10, "Lantern"), B.State(10, positionMs: 600_000))
-            .Json("DELETE", $"/profiles/{{id}}/watch-state/{B.Id(10)}/position", "", 204);
-        var (vm, _, _) = Open(server, 10);
-        await vm.AppearAsync();
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            Place(db, 10, 600_000);
+        });
+        var vm = await Shown(signedIn, 10);
         Assert.True(vm.CanDismiss);
+
         await vm.DismissCommand.ExecuteAsync(null);
-        Assert.Single(server.Sent("DELETE", $"/profiles/{B.Profile}/watch-state/{B.Id(10)}/position"));
+
+        await B.Until(() => !vm.CanDismiss);
+        var (operation, method, path, _) = Assert.Single(Sent(signedIn));
+        Assert.Equal(("dismissWatchState", "DELETE"), (operation, method));
+        Assert.StartsWith($"/profiles/{Admin}/watch-state/{B.Id(10)}/position?at=", path);
+        Assert.Equal("Play", vm.PlayLabel);
     }
 
     [Fact]
-    public async Task ForSetsOrClearsTheMarkForAnAdultOnAMovieOrShowOnly()
+    public async Task ForSetsOrClearsTheMarkForAnAdultAndDoesNotReadThePageAgain()
     {
-        var server = Server(10, B.Movie(10, "Lantern"))
-            .Json("PUT", $"/items/{B.Id(10)}/audience", "", 204)
-            .Json("DELETE", $"/items/{B.Id(10)}/audience", "", 204);
-        var (vm, _, _) = Open(server, 10);
-        await vm.AppearAsync();
+        var signedIn = Seeded(db => R.Movie(db, 10, "Lantern"));
+        var vm = await Shown(signedIn, 10);
         Assert.True(vm.CanSetFor);
         Assert.Equal("Adults", vm.ForName);
-        Assert.Equal(["By rating", "Adults", "Everyone", "Kids"], vm.ForOptions.Select(o => o.Name));
+        Assert.Equal(["Adults", "Everyone", "Kids", "By rating"], vm.ForOptions.Select(o => o.Name));
+
+        // A page read again would show this title; the write's own echo does not read it.
+        Quietly(signedIn, db => db.Execute("UPDATE shown_metadata SET title = 'Changed' WHERE item_id = ?1", B.Id(10)));
+        await vm.SetForCommand.ExecuteAsync(vm.ForOptions[2]);
+        Assert.Equal("Kids", vm.ForName);
+        Assert.Equal(Audience.Kids, vm.ForSetting);
+        Assert.Equal("kids", Body(signedIn, "setAudience").GetProperty("audience").GetString());
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal("Lantern", vm.Title);
 
         await vm.SetForCommand.ExecuteAsync(vm.ForOptions[3]);
-        Assert.Equal("kids", server.Sent("PUT", $"/items/{B.Id(10)}/audience").Single().Json.GetProperty("audience").GetString());
-        await vm.SetForCommand.ExecuteAsync(vm.ForOptions[0]);
-        Assert.Single(server.Sent("DELETE", $"/items/{B.Id(10)}/audience"));
+        Assert.Equal(["setAudience", "clearAudience"], Sent(signedIn).Select(a => a.Operation));
+        Assert.Null(vm.ForSetting);
+        Assert.Equal("Adults", vm.ForName);
 
-        var (kid, _, _) = Open(server, 10, AccountKind.Kid);
-        await kid.AppearAsync();
+        var kid = await Shown(Seeded(db => R.Movie(db, 10, "Lantern", audience: "kids"), kid: true), 10);
         Assert.False(kid.CanSetFor);
+    }
+
+    [Fact]
+    public async Task ForOnASeasonOrEpisodeMarksItsShow()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 31);
+        });
+        var vm = await Shown(signedIn, 31);
+        Assert.True(vm.CanSetFor);
+        Assert.Equal("Adults", vm.ForName);
+
+        await vm.SetForCommand.ExecuteAsync(vm.ForOptions[1]);
+
+        Assert.Equal($"/items/{B.Id(20)}/audience", Assert.Single(Sent(signedIn)).Path);
+        Assert.Equal("Everyone", vm.ForName);
+        Assert.True((await Shown(signedIn, 21)).CanSetFor);
     }
 
     [Fact]
     public async Task CastAndCrewShowOncePerPersonWithAllTheirJobs()
     {
-        var person = (int n) => B.Id(n);
-        var server = Server(10, B.Movie(10, "Lantern")).Json("GET", $"/items/{B.Id(10)}/credits", $$"""
-            {"cast":[{"personId":"{{person(81)}}","name":"Ada","character":"Ray"},{"personId":"{{person(82)}}","name":"Bo","character":"Sam"}],
-             "crew":[{"personId":"{{person(83)}}","name":"Cy","job":"Director"},{"personId":"{{person(83)}}","name":"Cy","job":"Writer"},{"personId":"{{person(84)}}","name":"Di","job":"Writer"}]}
-            """);
-        var (vm, routes, _) = Open(server, 10);
-        await vm.AppearAsync();
+        void Credit(SqliteConnection db, int person, string name, string kind, int position, string? character = null, string? job = null)
+        {
+            db.Execute("INSERT OR IGNORE INTO person (id, name) VALUES (?1, ?2)", B.Id(person), name);
+            db.Execute("INSERT INTO credit (id, item_id, person_id, kind, character, job, position) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                Guid.CreateVersion7(), B.Id(10), B.Id(person), kind, character, job, position);
+        }
+        void Credits(SqliteConnection db)
+        {
+            R.Movie(db, 10, "Lantern");
+            Credit(db, 81, "Ada", "cast", 0, character: "Ray");
+            Credit(db, 82, "Bo", "cast", 1, character: "Sam");
+            Credit(db, 83, "Cy", "crew", 0, job: "Director");
+            Credit(db, 83, "Cy", "crew", 1, job: "Writer");
+            Credit(db, 84, "Di", "crew", 2, job: "Writer");
+        }
+        var signedIn = Seeded(Credits);
+        var routes = B.Navigated(signedIn);
+        var vm = await Shown(signedIn, 10);
 
         Assert.Equal([("Ada", "Ray"), ("Bo", "Sam")], vm.Cast.Select(c => (c.Title, c.Subtitle!)));
         Assert.Equal([("Cy", "Director, Writer"), ("Di", "Writer")], vm.Crew.Select(c => (c.Title, c.Subtitle!)));
         Assert.Equal(new PersonRoute(B.Id(83)), vm.Crew[0].Route);
         Assert.Equal(CardShape.Circle, vm.Cast[0].Shape);
         Assert.Empty(routes);
+
+        // The server's own metadata alone names no credits.
+        var local = Seeded(db =>
+        {
+            Credits(db);
+            db.Execute("UPDATE server_info SET metadata_source = 'local', metadata_mode = 'only'");
+        });
+        var bare = await Shown(local, 10);
+        Assert.Empty(bare.Cast);
+        Assert.Empty(bare.Crew);
     }
 
     [Fact]
     public async Task RelatedCollectionsAndNeighborsAreListedWithoutTheTitleItself()
     {
-        var server = Server(10, B.Movie(10, "Part Two")).Json("GET", $"/items/{B.Id(10)}/related", $$"""
-            {"collections":[{"collection":{"id":"{{B.Id(600)}}","name":"Saga"},"items":[{{B.Movie(9, "Part One")}},{{B.Movie(10, "Part Two")}},{{B.Movie(11, "Part Three")}}]}],
-             "previous":{{B.Movie(9, "Part One")}},"next":{{B.Movie(11, "Part Three")}}}
-            """);
-        var (vm, _, _) = Open(server, 10);
-        await vm.AppearAsync();
+        var vm = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 9, "Part One", 2001);
+            R.Movie(db, 10, "Part Two", 2002);
+            R.Movie(db, 11, "Part Three", 2003);
+            db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Saga')", B.Id(600));
+            foreach (var n in new[] { 9, 10, 11 }) db.Execute("INSERT INTO collection_movie VALUES (?1, ?2)", B.Id(600), B.Id(n));
+        }), 10);
 
         var shelf = Assert.Single(vm.RelatedShelves);
-        Assert.Equal(["Part One", "Part Three"], shelf.Cards.Select(c => c.Title));
+        Assert.Equal(["Part One", "Part Three"], Titles(shelf.Cards));
         Assert.Equal(new CollectionRoute(B.Id(600)), shelf.SeeAll);
         Assert.Equal("See all Saga", shelf.SeeAllLabel);
         Assert.Equal(("Part One", "Part Three"), (vm.Previous!.Title, vm.Next!.Title));
@@ -309,67 +431,115 @@ public class ItemViewModelTests
     }
 
     [Fact]
-    public async Task OccasionsInSeasonListTheirOtherMembersWithSeeAll()
+    public async Task AnEpisodesNeighborsAreItsShowsEpisodesAroundIt()
     {
-        var server = Server(10, B.Movie(10, "Pumpkin"))
-            .Json("GET", "/profiles/{id}/occasions", $$"""{"items":[{"id":"{{B.Id(500)}}","name":"Halloween","headline":"Spooky season"}]}""")
-            .Json("GET", "/profiles/{id}/watch-state", B.Page([]))
-            .Json("GET", "/items", B.Page([B.Movie(10, "Pumpkin"), B.Movie(12, "Ghost")]));
-        var (vm, _, _) = Open(server, 10);
-        await vm.AppearAsync();
+        var vm = await Shown(Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 31, 32, 33);
+        }), 32);
+
+        Assert.Equal((B.Id(31).ToString(), B.Id(33).ToString()), (vm.Previous!.Key, vm.Next!.Key));
+        Assert.Equal("Previous episode", vm.PreviousLabel);
+        Assert.Empty(vm.RelatedShelves);
+    }
+
+    [Fact]
+    public async Task OccasionsInSeasonListTheirOtherMembersByNameWithSeeAll()
+    {
+        var vm = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 10, "Pumpkin");
+            R.Movie(db, 12, "Ghost");
+            R.Show(db, 20, "Alpha");
+            db.Execute("INSERT INTO occasion (id, name, month, day, days_before, days_after) VALUES (?1, 'Year End', 12, 31, 5, 5)", B.Id(500));
+            db.Execute("INSERT INTO occasion (id, name, month, day, days_before, days_after) VALUES (?1, 'Spring', 4, 1, 5, 5)", B.Id(501));
+            db.Execute("INSERT INTO occasion_phrase VALUES (?1, 'Party time')", B.Id(500));
+            foreach (var o in new[] { 500, 501 })
+                foreach (var n in new[] { 10, 12, 20 }) db.Execute("INSERT INTO occasion_item VALUES (?1, ?2)", B.Id(o), B.Id(n));
+        }), 10);
 
         var shelf = Assert.Single(vm.OccasionShelves);
-        Assert.Equal("Spooky season", shelf.Title);
-        Assert.Equal(["Ghost"], shelf.Cards.Select(c => c.Title));
+        Assert.Equal("Year End", shelf.Title);
+        Assert.Equal(["Alpha", "Ghost"], Titles(shelf.Cards));
         Assert.Equal(new OccasionRoute(B.Id(500)), shelf.SeeAll);
-        var asked = server.Requests.First(r => r.Path == "/profiles/" + B.Profile + "/occasions");
-        Assert.Equal(B.Id(10).ToString(), B.Query(asked, "itemId"));
-        Assert.Matches(@"^\d{4}-\d{2}-\d{2}$", B.Query(asked, "date"));
+        Assert.Equal("See all Year End", shelf.SeeAllLabel);
+    }
+
+    [Fact]
+    public async Task OnlyAMovieShowsOccasionsAndAnOccasionRowHoldsTwentyTitles()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "Pumpkin");
+            R.Show(db, 20, "Alpha");
+            db.Execute("INSERT INTO occasion (id, name, month, day, days_before, days_after) VALUES (?1, 'Year End', 12, 31, 5, 5)", B.Id(500));
+            db.Execute("INSERT INTO occasion_item VALUES (?1, ?2)", B.Id(500), B.Id(10));
+            db.Execute("INSERT INTO occasion_item VALUES (?1, ?2)", B.Id(500), B.Id(20));
+            for (var n = 1; n <= 25; n++)
+            {
+                R.Movie(db, 100 + n, $"Film {n:D2}");
+                db.Execute("INSERT INTO occasion_item VALUES (?1, ?2)", B.Id(500), B.Id(100 + n));
+            }
+        });
+
+        Assert.Empty((await Shown(signedIn, 20)).OccasionShelves);
+        var cards = Assert.Single((await Shown(signedIn, 10)).OccasionShelves).Cards;
+        Assert.Equal(20, cards.Count);
+        Assert.Equal("Alpha", cards[0].Title);
     }
 
     // Shows and seasons.
 
-    [Fact]
-    public async Task AShowPlaysTheServersNextEpisodeAndListsItsSeasonsWithTheirSteps()
+    private static void Alpha(SqliteConnection db)
     {
-        var server = Server(20, B.Show(20, "Alpha"))
-            .Json("GET", $"/profiles/{{id}}/show-progress/{B.Id(20)}", $$"""
-                {"showId":"{{B.Id(20)}}","seasons":2,"episodes":4,"unwatched":3,"inProgress":false,"watchStep":25,"nextEpisodeId":"{{B.Id(31)}}",
-                 "seasonProgress":[{"seasonId":"{{B.Id(21)}}","episodes":2,"unwatched":1,"inProgress":false,"watchStep":50},{"seasonId":"{{B.Id(22)}}","episodes":2,"unwatched":2,"inProgress":false,"watchStep":0}]}
-                """)
-            .Json("GET", $"/items/{B.Id(31)}", B.Episode(31, 21, 20, 2, "Second"))
-            .Json("GET", $"/profiles/{{id}}/watch-state/{B.Id(31)}", B.State(31, positionMs: 600_000));
-        WithChildren(server, new() { [20] = [B.Season(21, 20, 1), B.Season(22, 20, 2)] });
-        var (vm, routes, _) = Open(server, 20);
-        await vm.AppearAsync();
+        R.Show(db, 20, "Alpha");
+        Season(db, 21, 20, 1, 31, 32);
+        Season(db, 22, 20, 2, 33, 34);
+    }
+
+    [Fact]
+    public async Task AShowPlaysTheNextEpisodeAndListsItsSeasonsWithTheirSteps()
+    {
+        var signedIn = Seeded(db =>
+        {
+            Alpha(db);
+            Place(db, 31, 0, watched: true, lastPlayed: 1);
+            Place(db, 32, 600_000, lastPlayed: 2);
+        });
+        var routes = B.Navigated(signedIn);
+        var vm = await Shown(signedIn, 20);
 
         Assert.Equal(DetailKind.Show, vm.Kind);
         Assert.Equal("45m · 2 seasons", vm.Line);
-        Assert.Equal(25, vm.WatchStep);
-        Assert.Equal([("Season 1", 50), ("Season 2", 0)], vm.Seasons.Select(s => (s.Title, s.WatchStep)));
-        Assert.Equal(B.Id(31), vm.NextUp!.Id);
+        Assert.Equal(WatchSteps.Container(4, 1, true), vm.WatchStep);
+        Assert.Equal([("Season 1", WatchSteps.Container(2, 1, true)), ("Season 2", WatchSteps.Container(2, 0, false))], vm.Seasons.Select(s => (s.Title, s.WatchStep)));
+        Assert.Equal(B.Id(32), vm.NextUp!.Id);
         Assert.Equal("Resume", vm.PlayLabel);
-        Assert.StartsWith("S1 E2 · Second · ", vm.PlayLine);
+        Assert.StartsWith("S1 E2 · Episode 2 · ", vm.PlayLine);
         vm.PlayCommand.Execute(null);
-        Assert.Equal(B.Id(31), Assert.IsType<PlayerRoute>(routes[^1]).Request.ItemId);
+        Assert.Equal(B.Id(32), Assert.IsType<PlayerRoute>(routes[^1]).Request.ItemId);
         Assert.True(vm.CanShuffle);
         Assert.False(vm.CanDismiss);
+        Assert.False(vm.CanStartOver);
     }
 
     [Fact]
-    public async Task MarkingAShowWatchedUsesTheBatchWrite()
+    public async Task MarkingAShowWatchedQueuesItsEpisodesAndTheStepsFollow()
     {
-        var server = Server(20, B.Show(20, "Alpha")).Json("PUT", "/profiles/{id}/watch-state/batch", "", 204);
-        WithChildren(server, new() { [20] = [] });
-        var (vm, _, _) = Open(server, 20);
-        await vm.AppearAsync();
+        var signedIn = Seeded(Alpha);
+        var vm = await Shown(signedIn, 20);
+        Assert.Equal("Mark as Watched", vm.WatchedLabel);
+
         await vm.ToggleWatchedCommand.ExecuteAsync(null);
-        var body = server.Sent("PUT", $"/profiles/{B.Profile}/watch-state/batch").Single().Json;
-        Assert.Equal(B.Id(20).ToString(), body.GetProperty("itemIds")[0].GetString());
+
+        await B.Until(() => vm.WatchStep == WatchSteps.Watched);
+        Assert.All(vm.Seasons, s => Assert.Equal(WatchSteps.Watched, s.WatchStep));
+        Assert.Equal("Mark as Unwatched", vm.WatchedLabel);
+        var body = Body(signedIn, "putWatchStates");
+        Assert.Equal([B.Id(31), B.Id(32), B.Id(33), B.Id(34)], body.GetProperty("itemIds").EnumerateArray().Select(e => e.GetGuid()));
         Assert.True(body.GetProperty("watched").GetBoolean());
     }
-
-    private static readonly string[] Played = ["2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"];
 
     [Theory]
     [InlineData("", 41)]
@@ -379,47 +549,64 @@ public class ItemViewModelTests
     [InlineData("ac", 42)]
     public async Task ASeasonPlaysTheEpisodeInProgressElseTheOneAfterTheLastWatchedElseTheFirstUnwatched(string watched, int expected)
     {
-        // Season 21: episodes 41..43. "a" watched first; "ab" watched in order; "abc" all.
-        var states = new List<string>();
-        if (watched.Contains('a')) states.Add(B.State(41, watched: true, lastPlayed: Played[0]));
-        if (watched.Contains('b')) states.Add(B.State(42, watched: true, lastPlayed: Played[1]));
-        if (watched.Contains('c')) states.Add(B.State(43, watched: true, lastPlayed: "2026-03-01T00:00:00Z"));
-        var server = Server(21, B.Season(21, 20, 1)).Json("GET", $"/items/{B.Id(20)}", B.Show(20, "Alpha"));
-        WithChildren(server, new() { [21] = [B.Episode(41, 21, 20, 1, "One"), B.Episode(42, 21, 20, 2, "Two"), B.Episode(43, 21, 20, 3, "Three")] });
-        server.Json("GET", "/profiles/{id}/watch-state", B.Page(states));
-        var (vm, _, _) = Open(server, 21);
-        await vm.AppearAsync();
+        var vm = await Shown(Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 41, 42, 43);
+            if (watched.Contains('a')) Place(db, 41, 0, watched: true, lastPlayed: 1);
+            if (watched.Contains('b')) Place(db, 42, 0, watched: true, lastPlayed: 2);
+            if (watched.Contains('c')) Place(db, 43, 0, watched: true, lastPlayed: 3);
+        }), 21);
 
         Assert.Equal(DetailKind.Season, vm.Kind);
         Assert.Equal(B.Id(expected), vm.NextUp!.Id);
     }
 
     [Fact]
-    public async Task ASeasonResumesTheEpisodeInProgressBeforeAnyOther()
+    public async Task ASeasonResumesTheEpisodeInProgressBeforeAnyOtherAndOffersNoStartOver()
     {
-        var server = Server(21, B.Season(21, 20, 1)).Json("GET", $"/items/{B.Id(20)}", B.Show(20, "Alpha"));
-        WithChildren(server, new() { [21] = [B.Episode(41, 21, 20, 1, "One"), B.Episode(42, 21, 20, 2, "Two"), B.Episode(43, 21, 20, 3, "Three")] });
-        server.Json("GET", "/profiles/{id}/watch-state", B.Page([B.State(41, watched: true, lastPlayed: Played[1]), B.State(43, positionMs: 600_000, lastPlayed: Played[0])]));
-        server.Json("GET", $"/profiles/{{id}}/watch-state/{B.Id(43)}", B.State(43, positionMs: 600_000));
-        var (vm, _, _) = Open(server, 21);
-        await vm.AppearAsync();
+        var vm = await Shown(Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 41, 42, 43);
+            Place(db, 41, 0, watched: true, lastPlayed: 2);
+            Place(db, 43, 600_000, lastPlayed: 1);
+        }), 21);
+
         Assert.Equal(B.Id(43), vm.NextUp!.Id);
         Assert.Equal("Resume", vm.PlayLabel);
-        Assert.Equal(["One", "Two", "Three"], vm.Episodes.Select(e => e.Title));
+        Assert.False(vm.CanStartOver);
+        Assert.Equal(["Episode 1", "Episode 2", "Episode 3"], vm.Episodes.Select(e => e.Title));
         Assert.Equal("Season 1", vm.Title);
         Assert.Equal("Alpha", vm.Eyebrow);
     }
 
     [Fact]
+    public async Task AnEpisodeWithNoFileIsNotSkippedAsWhatSeasonPlayStarts()
+    {
+        var vm = await Shown(Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 41, 42);
+            Cut(db, 41, 701, 801, null, 1_800_000, missing: true);
+        }), 21);
+
+        Assert.Equal(B.Id(41), vm.NextUp!.Id);
+        Assert.False(vm.CanPlay);
+        Assert.True(vm.Episodes[0].Unavailable);
+    }
+
+    [Fact]
     public async Task ShuffleQueuesEveryEpisodeWithAFileOnceAndStartsEachFromTheTop()
     {
-        var server = Server(21, B.Season(21, 20, 1)).Json("GET", $"/items/{B.Id(20)}", B.Show(20, "Alpha"));
-        WithChildren(server, new()
+        var signedIn = Seeded(db =>
         {
-            [21] = [B.Episode(41, 21, 20, 1, "One"), B.Episode(42, 21, 20, 2, "Two", """ "unavailable":true """), B.Episode(43, 21, 20, 3, "Three"), B.Episode(44, 21, 20, 4, "Four")],
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 41, 42, 43, 44);
+            Cut(db, 42, 701, 801, null, 1_800_000, missing: true);
         });
-        var (vm, routes, _) = Open(server, 21);
-        await vm.AppearAsync();
+        var routes = B.Navigated(signedIn);
+        var vm = await Shown(signedIn, 21);
         Assert.True(vm.CanShuffle);
 
         await vm.ShuffleCommand.ExecuteAsync(null);
@@ -433,70 +620,134 @@ public class ItemViewModelTests
     [Fact]
     public async Task ShufflingAShowReadsEverySeasonsEpisodes()
     {
-        var server = Server(20, B.Show(20, "Alpha"));
-        WithChildren(server, new()
-        {
-            [20] = [B.Season(21, 20, 1), B.Season(22, 20, 2)],
-            [21] = [B.Episode(41, 21, 20, 1, "One")],
-            [22] = [B.Episode(51, 22, 20, 1, "Two"), B.Episode(52, 22, 20, 2, "Three")],
-        });
-        var (vm, routes, _) = Open(server, 20);
-        await vm.AppearAsync();
+        var signedIn = Seeded(Alpha);
+        var routes = B.Navigated(signedIn);
+        var vm = await Shown(signedIn, 20);
         await vm.ShuffleCommand.ExecuteAsync(null);
         var request = Assert.IsType<PlayerRoute>(routes[^1]).Request;
-        Assert.Equal([B.Id(41), B.Id(51), B.Id(52)], request.Queue!.Append(request.ItemId).Order());
+        Assert.Equal([B.Id(31), B.Id(32), B.Id(33), B.Id(34)], request.Queue!.Append(request.ItemId).Order());
     }
 
     [Fact]
     public async Task AnEpisodeNamesItsShowAndLinksToItAndItsSeason()
     {
-        var server = Server(41, B.Episode(41, 21, 20, 5, "Pilot")).Json("GET", $"/items/{B.Id(20)}", B.Show(20, "Alpha"));
-        var (vm, routes, _) = Open(server, 41);
-        await vm.AppearAsync();
+        var signedIn = Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 41, 42, 43, 44, 45);
+        });
+        var routes = B.Navigated(signedIn);
+        var vm = await Shown(signedIn, 45);
 
         Assert.Equal(DetailKind.Episode, vm.Kind);
-        Assert.Equal("Pilot", vm.Title);
+        Assert.Equal("Episode 5", vm.Title);
         Assert.Equal("Alpha · S1 E5", vm.Eyebrow);
         Assert.Equal("Next episode", vm.NextLabel);
-        Assert.False(vm.CanSetFor);
         vm.GoToShowCommand.Execute(null);
         vm.GoToSeasonCommand.Execute(null);
         Assert.Equal<Route>([new ItemRoute(B.Id(20)), new ItemRoute(B.Id(21))], routes);
     }
 
+    // Following the replica.
+
     [Fact]
-    public async Task AWatchChangeToThisItemReloadsItExceptTheEchoOfItsOwnWrite()
+    public async Task AWatchChangeReadsOnlyTheMarksOfWhatItNamesAndNeverThePage()
     {
-        var server = Server(10, B.Movie(10, "Lantern")).Json("PUT", $"/profiles/{{id}}/watch-state/{B.Id(10)}", B.State(10, watched: true));
-        var (vm, _, signedIn) = Open(server, 10);
-        await vm.AppearAsync();
-        int Reads() => server.Sent("GET", $"/items/{B.Id(10)}").Count;
-        Assert.Equal(1, Reads());
+        var signedIn = Seeded(Alpha);
+        var vm = await Shown(signedIn, 20);
+        Quietly(signedIn, db => db.Execute("UPDATE shown_metadata SET title = 'Changed' WHERE item_id = ?1", B.Id(20)));
 
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = B.Id(10) });
-        await B.Until(() => Reads() == 2);
+        // An episode of the show names its season and show.
+        await R.Write(signedIn, db => Place(db, 33, 0, watched: true, lastPlayed: 1), ("watch_state", [Admin, B.Id(33)]));
 
-        await vm.ToggleWatchedCommand.ExecuteAsync(null);
-        Assert.Equal(3, Reads());
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = B.Id(10) });
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Watch_state, ItemId = B.Id(99) });
-        await Task.Delay(100, TestContext.Current.CancellationToken);
-        Assert.Equal(3, Reads());
+        await B.Until(() => vm.NextUp!.Id == B.Id(34) && vm.Seasons[1].WatchStep == WatchSteps.Container(2, 1, false));
+        Assert.Equal(WatchSteps.Container(4, 1, false), vm.WatchStep);
+        Assert.Equal("Alpha", vm.Title);
     }
 
-    [Theory]
-    [InlineData("0.60.0", "getItem-movie.json")]
-    [InlineData("current", "getItem-movie.json")]
-    [InlineData("future", "getItem-movie.json")]
-    [InlineData("0.60.0", "getItem-show.json")]
-    [InlineData("current", "getItem-show.json")]
-    [InlineData("future", "getItem-show.json")]
-    public async Task RecordedItemsRead(string set, string file)
+    [Fact]
+    public async Task AWatchChangeNamingNothingOnThePageIsPassedOver()
     {
-        var id = JsonDocument.Parse(Contract.Read(set, file)).RootElement.GetProperty("id").GetGuid();
-        var vm = new ItemViewModel(B.SignIn(Contract.Server(set)), new ItemRoute(id));
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            R.Movie(db, 11, "Other");
+        });
+        var vm = await Shown(signedIn, 10);
+
+        // This state is not announced, so only a change naming the movie could show it.
+        Quietly(signedIn, db => Place(db, 10, 0, watched: true, lastPlayed: 1));
+        await R.Write(signedIn, db => Place(db, 11, 0, watched: true, lastPlayed: 1), ("watch_state", [Admin, B.Id(11)]));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal("Mark as Watched", vm.WatchedLabel);
+
+        await R.Write(signedIn, _ => { }, ("watch_state", [Admin, B.Id(10)]));
+        await B.Until(() => vm.WatchedLabel == "Mark as Unwatched");
+    }
+
+    [Fact]
+    public async Task AHiddenPageDoesNoWorkForAChangeAndReadsItselfWhenShownAgain()
+    {
+        var signedIn = Seeded(db => R.Movie(db, 10, "Lantern"));
+        var vm = await Shown(signedIn, 10);
+        vm.Disappear();
+
+        await R.Write(signedIn, db => Place(db, 10, 0, watched: true, lastPlayed: 1), ("watch_state", [Admin, B.Id(10)]));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal("Mark as Watched", vm.WatchedLabel);
+
         await vm.AppearAsync();
-        Assert.Null(vm.Error);
-        Assert.NotEqual("", vm.Title);
+        Assert.Equal("Mark as Unwatched", vm.WatchedLabel);
+    }
+
+    [Fact]
+    public async Task ALibraryChangeReadsThePageAgain()
+    {
+        var signedIn = Seeded(db => R.Movie(db, 10, "Lantern"));
+        var vm = await Shown(signedIn, 10);
+
+        await R.Write(signedIn, db => db.Execute("UPDATE shown_metadata SET title = 'Renamed' WHERE item_id = ?1", B.Id(10)), ("item", [B.Id(10)]));
+
+        await B.Until(() => vm.Title == "Renamed");
+    }
+
+    [Fact]
+    public async Task AStarChangeReadsTheStarAlone()
+    {
+        var signedIn = Seeded(db => R.Movie(db, 10, "Lantern"));
+        var vm = await Shown(signedIn, 10);
+        Quietly(signedIn, db => db.Execute("UPDATE shown_metadata SET title = 'Renamed' WHERE item_id = ?1", B.Id(10)));
+
+        await R.Write(signedIn, db => R.Favorite(db, 10), ("favorite", [Admin, B.Id(10)]));
+
+        await B.Until(() => vm.IsFavorite);
+        Assert.Equal("Lantern", vm.Title);
+    }
+
+    // Recorded servers.
+
+    public static TheoryData<string> Sets => [.. Contract.Sets];
+
+    [Theory]
+    [MemberData(nameof(Sets))]
+    public async Task EveryRecordedTitleOpens(string set)
+    {
+        var profile = JsonDocument.Parse(Contract.Read(set, "getMe.json")).RootElement.GetProperty("activeProfileId").GetGuid();
+        var signedIn = Contract.Server(set).SignIn(new Me
+        {
+            ActiveProfileId = profile,
+            Profiles = [new Account { Id = profile, Name = "Me", Kind = AccountKind.Adult }],
+        }, set: set, time: new ManualTime());
+        var ids = await signedIn.Sync.Replica.ReadAsync(db =>
+            db.Rows("SELECT id FROM item WHERE kind IN ('movie', 'show', 'season', 'episode')", r => Sql.Id((byte[])r.GetValue(0))));
+        Assert.NotEmpty(ids);
+
+        foreach (var id in ids)
+        {
+            var vm = new ItemViewModel(signedIn, new ItemRoute(id));
+            await vm.AppearAsync();
+            Assert.Null(vm.Error);
+            Assert.NotEqual("", vm.Title);
+        }
     }
 }

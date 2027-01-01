@@ -111,6 +111,14 @@ public abstract partial class ScreenViewModel : ObservableObject, IDisposable
 
     protected abstract Task LoadAsync(CancellationToken cancel);
 
+    /// <summary>Whether choosing card plays it here (see <see cref="PlayChosen"/>) rather than opening its route.</summary>
+    public virtual bool Plays(Card card) => false;
+
+    /// <summary>Plays a chosen card that <see cref="Plays"/> says this screen plays.</summary>
+    public virtual void PlayChosen(Card card)
+    {
+    }
+
     /// <summary>A failure as the screen says it.</summary>
     public static string Describe(Exception e) => e switch
     {

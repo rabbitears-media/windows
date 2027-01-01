@@ -201,11 +201,15 @@ public class TitleTogetherTests
     [Fact]
     public async Task OnASeasonsPageItIsOnTheEpisodePlayPlaysOnceThePageKnowsIt()
     {
-        var server = new FakeServer().Json("GET", $"/items/{B.Id(21)}", B.Season(21, 20, 1)).Json("GET", $"/items/{B.Id(20)}", B.Show(20, "Alpha"))
-            .Json("GET", "/items", B.Page([B.Episode(41, 21, 20, 1, "One"), B.Episode(42, 21, 20, 2, "Two")]))
-            .Json("GET", "/profiles/{id}/watch-state", B.Page([B.State(41, watched: true, lastPlayed: "2026-03-01T00:00:00Z")]))
-            .Json("GET", "/watch-together", Page());
-        var signedIn = B.SignIn(server);
+        var server = new FakeServer().Json("GET", "/watch-together", Page());
+        var signedIn = R.SignIn(server);
+        await R.Write(signedIn, db =>
+        {
+            R.Clear(db);
+            R.Show(db, 20, "Alpha");
+            R.Season(db, 21, 20, 1, 41, 42);
+            R.State(db, 41, watched: true, lastPlayed: 1);
+        });
         var details = new ItemViewModel(signedIn, new ItemRoute(B.Id(21)));
         using var together = TitleTogether.For(signedIn, details);
         await together.AppearAsync();
@@ -222,13 +226,15 @@ public class TitleTogetherTests
     public async Task OnACollectionsPageItIsOnTheMoviePlayPlaysAndFollowsItAsThePlaceMoves()
     {
         var progress = $$"""{"collectionId":"{{B.Id(600)}}","status":"next","index":1,"count":2,"itemId":"{{B.Id(11)}}"}""";
-        var server = new FakeServer()
-            .Json("GET", "/profiles/{id}/watch-state", B.Page([]))
-            .Json("GET", $"/collections/{B.Id(600)}", $$"""{"id":"{{B.Id(600)}}","name":"Saga","movieCount":2}""")
-            .Json("GET", $"/collections/{B.Id(600)}/movies", B.Page([B.Movie(10, "One"), B.Movie(11, "Two")]))
-            .Json("GET", $"/items/{B.Id(11)}", B.Movie(11, "Two"))
-            .Json("GET", "/watch-together", Page());
-        var signedIn = B.SignIn(server);
+        var server = new FakeServer().Json("GET", "/watch-together", Page());
+        var signedIn = R.SignIn(server);
+        await R.Write(signedIn, db =>
+        {
+            R.Clear(db);
+            R.Movie(db, 10, "One", 2001);
+            R.Movie(db, 11, "Two", 2002);
+            R.Collection(db, 600, "Saga", 10, 11);
+        });
         var collection = new CollectionViewModel(signedIn, new CollectionRoute(B.Id(600)));
         using var together = TitleTogether.For(signedIn, collection, () => collection.PlayItemId);
         await together.AppearAsync();

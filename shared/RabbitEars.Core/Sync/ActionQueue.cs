@@ -81,6 +81,8 @@ public sealed class ActionQueue(
         ["clearAudience"] = ("DELETE", "/items/{itemId}/audience"),
         ["recordPlay"] = ("POST", "/profiles/{profileId}/watch-state/{itemId}/plays"),
         ["setProfilePreferences"] = ("PUT", "/profiles/{profileId}/preferences"),
+        ["putCollectionProgress"] = ("PUT", "/profiles/{profileId}/collections/{collectionId}/progress"),
+        ["deleteCollectionProgress"] = ("DELETE", "/profiles/{profileId}/collections/{collectionId}/progress"),
     };
 
     /// <summary>putWatchStates' itemIds maxItems: a larger selection is queued as several actions.</summary>

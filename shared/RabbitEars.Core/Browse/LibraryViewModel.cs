@@ -1,11 +1,13 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
-using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Browse;
 
@@ -19,10 +21,15 @@ public sealed record GenreChoice(Guid Id, string Name);
 /// <summary>One entry of the For pick: Anyone (null) or who a title is for.</summary>
 public sealed record AudienceChoice(Audience? Audience, string Name);
 
+/// <summary>The filters a Library of one kind keeps for its profile until sign-out: Unwatched, Favorites, genre and For.</summary>
+internal sealed record LibraryFilters(bool Unwatched, bool FavoritesOnly, Guid? GenreId, Audience? For);
+
 /// <summary>
-/// The titles of every library of one kind (Movies or TV), paged as they are scrolled. Recently added
-/// and Title read pages in the server's own order; Released, Last watched, a reversed order and
-/// Favorites need the whole list, so they read it once and page it from memory.
+/// The titles of every library of one kind (Movies or TV) the profile browses, read whole from the
+/// replica and filtered, sorted and counted in memory, then shown a page at a time as they are
+/// scrolled. The catalog reads again on a library or household change; a watch change re-reads the
+/// marks of the titles it names, or, while the list is ordered or filtered by watching, the whole
+/// list at most once a minute unless it names a title of it.
 /// </summary>
 public sealed partial class LibraryViewModel : PagedViewModel
 {
@@ -31,34 +38,42 @@ public sealed partial class LibraryViewModel : PagedViewModel
         new(null, "Anyone"), new(Api.Models.Audience.Adults, "Adults"), new(Api.Models.Audience.Everyone, "Everyone"), new(Api.Models.Audience.Kids, "Kids"),
     ];
 
+    private static readonly ConditionalWeakTable<SignedIn, Dictionary<bool, LibraryFilters>> Kept = [];
+
     private readonly SignedIn signedIn;
     private readonly ProfileValues values;
-    private readonly WatchReader reader;
     private readonly bool tv;
     private readonly bool ready;
-    private List<Item>? arranged;
-    private Dictionary<Guid, Mark>? everything;
+    private readonly WatchPacer pacer;
+    private List<Item> titles = [];
+    private HashSet<Guid> apart = [];
+    private Dictionary<Guid, Mark> marks = [];
+    private HashSet<Guid> favorites = [];
+    private List<Item> arranged = [];
 
     public LibraryViewModel(SignedIn signedIn, LibraryRoute route)
     {
         this.signedIn = signedIn;
         values = new ProfileValues(signedIn);
-        reader = new WatchReader(signedIn);
+        pacer = new WatchPacer(signedIn.Time, Changed);
         tv = route.Kind == LibraryKind.Tv;
         Title = tv ? "TV" : "Movies";
         EmptyText = tv ? "No shows match." : "No movies match.";
-        OffersUnwatched = signedIn.Features.Has(ServerFeatures.WatchStateFilters);
         OffersAudience = signedIn.Profile.Kind == AccountKind.Adult;
-        // A stored sort this server no longer offers reads as the default, in its default direction.
-        var stored = StoredSort();
-        Sort = stored is { } sort && Offered(sort) ? sort : LibrarySort.RecentlyAdded;
-        Reversed = stored is { } kept && Offered(kept) && values.Get(Key(".reversed")) == "true";
+        Sort = StoredSort() ?? LibrarySort.RecentlyAdded;
+        Reversed = StoredSort() is not null && values.Get(Key(".reversed")) == "true";
+        if (Kept.GetOrCreateValue(signedIn).GetValueOrDefault(tv) is { } kept)
+            (Unwatched, FavoritesOnly, GenreId, For) = (kept.Unwatched, kept.FavoritesOnly, kept.GenreId, kept.For);
         ready = true;
-        FollowLive(signedIn.Live, EventKind.Library, _ => true);
-        Follow(signedIn.Live.On(EventKind.Watch_state, e =>
+        var replica = signedIn.Sync.Replica;
+        FollowReplica(replica, ReplicaGroup.Library);
+        FollowReplica(replica, ReplicaGroup.Household);
+        FollowReplica(replica, ReplicaGroup.Favorites, _ => FavoritesOnly);
+        Follow(replica.OnChange(c =>
         {
-            // A list ordered or filtered by watching reads again; any other only for a title it shows.
-            if (OnlyWatched || Sort == LibrarySort.LastWatched || e.ItemId is { } id && Items.Any(c => c.Key == id.ToString())) Changed();
+            if (c.Group != ReplicaGroup.Watched) return;
+            if (c.Ids is not { } ids) Changed();
+            else _ = WatchedAsync(ids);
         }));
     }
 
@@ -68,9 +83,6 @@ public sealed partial class LibraryViewModel : PagedViewModel
     /// <summary>What to say under the filters while <see cref="Items"/> is empty and the first page has come: "No movies match."</summary>
     public string EmptyText { get; }
 
-    /// <summary>Whether the Unwatched filter and the Last watched sort are offered: the server lists watch-state-filters.</summary>
-    public bool OffersUnwatched { get; }
-
     /// <summary>Whether a view of the movie collections is offered: collections group movies, not shows.</summary>
     public bool OffersCollections => !tv;
 
@@ -79,7 +91,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
 
     public IReadOnlyList<AudienceChoice> AudienceChoices => Audiences;
 
-    public IReadOnlyList<SortChoice> Sorts => Offering().Select(s => new SortChoice(s, SortTitle(s), s == Sort)).ToList();
+    public IReadOnlyList<SortChoice> Sorts => Offering.Select(s => new SortChoice(s, SortTitle(s), s == Sort)).ToList();
 
     /// <summary>The genres of these titles, by name, for the Genre pick (its "Any genre" is GenreId null).</summary>
     public ObservableCollection<GenreChoice> Genres { get; } = [];
@@ -105,6 +117,10 @@ public sealed partial class LibraryViewModel : PagedViewModel
     [ObservableProperty]
     public partial Audience? For { get; set; }
 
+    /// <summary>How many titles show of how many of the kind: "412 movies", or "38 of 412 movies" while a filter is on; empty before the first read.</summary>
+    [ObservableProperty]
+    public partial string CountText { get; private set; } = "";
+
     /// <summary>How many filters are on, as the Filter button's badge counts them.</summary>
     public int FilterCount => (Unwatched ? 1 : 0) + (FavoritesOnly ? 1 : 0) + (GenreId is null ? 0 : 1) + (For is null ? 0 : 1);
 
@@ -124,20 +140,20 @@ public sealed partial class LibraryViewModel : PagedViewModel
         }
     }
 
-    private bool OnlyWatched => Unwatched;
+    /// <summary>The list is ordered or filtered by watching, so watching anywhere may move it.</summary>
+    private bool FollowsWatching => Unwatched || Sort == LibrarySort.LastWatched;
+
+    private static IReadOnlyList<LibrarySort> Offering => [LibrarySort.RecentlyAdded, LibrarySort.Title, LibrarySort.Released, LibrarySort.LastWatched];
 
     /// <summary>The current sort flips its direction; another starts in its own default one.</summary>
     [RelayCommand]
-    private void ChooseSort(LibrarySort sort)
+    private void ChooseSort(LibrarySort sort) => Arrange(sort, sort == Sort && !Reversed);
+
+    /// <summary>The Reverse order toggle: the current sort against its default direction, or back.</summary>
+    [RelayCommand]
+    private void SetReversed(bool reversed)
     {
-        if (!Offered(sort)) return;
-        var reversed = sort == Sort && !Reversed;
-        Sort = sort;
-        Reversed = reversed;
-        values.Set(Key(""), char.ToLowerInvariant(sort.ToString()[0]) + sort.ToString()[1..]);
-        values.Set(Key(".reversed"), reversed ? "true" : null);
-        OnPropertyChanged(nameof(Sorts));
-        Restart();
+        if (reversed != Reversed) Arrange(Sort, reversed);
     }
 
     [RelayCommand]
@@ -154,19 +170,31 @@ public sealed partial class LibraryViewModel : PagedViewModel
 
     partial void OnForChanged(Audience? value) => FilterChanged();
 
+    private void Arrange(LibrarySort sort, bool reversed)
+    {
+        (Sort, Reversed) = (sort, reversed);
+        values.Set(Key(""), char.ToLowerInvariant(sort.ToString()[0]) + sort.ToString()[1..]);
+        values.Set(Key(".reversed"), reversed ? "true" : null);
+        OnPropertyChanged(nameof(Sorts));
+        Rearrange();
+    }
+
     private void FilterChanged()
     {
         OnPropertyChanged(nameof(FilterCount));
         OnPropertyChanged(nameof(FilterSummary));
-        if (ready) Restart();
+        if (!ready) return;
+        Kept.GetOrCreateValue(signedIn)[tv] = new LibraryFilters(Unwatched, FavoritesOnly, GenreId, For);
+        Rearrange();
     }
 
-    private IEnumerable<LibrarySort> Offering() =>
-        OffersUnwatched
-            ? [LibrarySort.RecentlyAdded, LibrarySort.Title, LibrarySort.Released, LibrarySort.LastWatched]
-            : [LibrarySort.RecentlyAdded, LibrarySort.Title, LibrarySort.Released];
-
-    private bool Offered(LibrarySort sort) => Offering().Contains(sort);
+    /// <summary>Arranges again what was read, from the first page; before the first read there is nothing to arrange.</summary>
+    private void Rearrange()
+    {
+        if (pacer.ReadAt == default) return;
+        arranged = Arranged();
+        Restart();
+    }
 
     private static string SortTitle(LibrarySort sort) => sort switch
     {
@@ -182,151 +210,83 @@ public sealed partial class LibraryViewModel : PagedViewModel
 
     private ItemKind ItemKind => tv ? Api.Models.ItemKind.Show : Api.Models.ItemKind.Movie;
 
-    private bool KidsOnly => For == Audience.Kids && signedIn.Profile.HideKidsContent == true;
-
-    /// <summary>The list needs all of the titles in hand: a sort or filter the server does not do.</summary>
-    private bool InMemory => FavoritesOnly || Reversed || Sort is LibrarySort.Released or LibrarySort.LastWatched;
-
-    protected override void Reloading()
-    {
-        reader.Reset();
-        arranged = null;
-        everything = null;
-    }
-
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        await ReadGenresAsync(cancel);
+        var profile = signedIn.ProfileId;
+        var (read, held, all, stars) = await signedIn.Sync.Replica.ReadAsync(db =>
+        {
+            var (browsed, kids) = CatalogRows.Titles(db, profile, ItemKind);
+            return (browsed, kids, ReplicaMarks.Read(db, profile, [.. browsed, .. kids], everything: true), CatalogRows.Favorites(db, profile));
+        });
+        cancel.ThrowIfCancellationRequested();
+        (titles, apart, marks, favorites) = ([.. read, .. held], held.Select(i => i.Id!.Value).ToHashSet(), all, stars);
+        pacer.Read();
+        // A genre no title carries any longer is dropped.
+        Genres.Patch(read.SelectMany(i => i.Genres ?? []).Where(g => g.Id is not null && !string.IsNullOrEmpty(g.Name))
+            .DistinctBy(g => g.Id).Select(g => new GenreChoice(g.Id!.Value, g.Name!))
+            .OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), g => g.Id);
+        if (GenreId is { } genre && Genres.All(g => g.Id != genre)) GenreId = null;
+        OnPropertyChanged(nameof(FilterSummary));
+        arranged = Arranged();
         await base.LoadAsync(cancel);
     }
 
-    private async Task ReadGenresAsync(CancellationToken cancel)
+    protected override Task<(IReadOnlyList<Card> Cards, int? Next)> FetchAsync(int offset, CancellationToken cancel)
     {
-        try
-        {
-            var all = await Pages.AllAsync<Genre>(async offset =>
-            {
-                var page = await signedIn.Api.Genres.GetAsync(q =>
-                {
-                    q.QueryParameters.Kind = tv ? AnyItemKind.Show : AnyItemKind.Movie;
-                    q.QueryParameters.Limit = 200;
-                    q.QueryParameters.Offset = offset;
-                }, cancel);
-                return (page?.Items, page?.NextOffset);
-            }, cancel);
-            // Names are unique ignoring case.
-            Genres.Patch(all.Where(g => g.Id is not null && !string.IsNullOrEmpty(g.Name))
-                .GroupBy(g => g.Name!.ToUpperInvariant()).Select(g => new GenreChoice(g.First().Id!.Value, g.First().Name!))
-                .OrderBy(g => g.Name, StringComparer.InvariantCultureIgnoreCase).ToList(), g => g.Id);
-            OnPropertyChanged(nameof(FilterSummary));
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            // Genres are extra to the list: a read that fails leaves the pick as it was.
-        }
-    }
-
-    protected override Task<(IReadOnlyList<Card> Cards, int? Next)> FetchAsync(int offset, CancellationToken cancel) =>
-        InMemory ? FromMemoryAsync(offset, cancel) : FromServerAsync(offset, cancel);
-
-    private async Task<(IReadOnlyList<Card>, int?)> FromServerAsync(int offset, CancellationToken cancel)
-    {
-        var cards = new List<Card>();
-        int? at = offset;
-        var pages = 0;
-        while (at is { } start)
-        {
-            var page = await signedIn.Api.Items.GetAsync(q =>
-            {
-                q.QueryParameters.Kind = ItemKind;
-                q.QueryParameters.Sort = Sort == LibrarySort.Title ? ItemSort.Title : ItemSort.Added;
-                q.QueryParameters.GenreId = GenreId;
-                q.QueryParameters.KidsContent = KidsOnly ? true : null;
-                q.QueryParameters.Limit = PageSize;
-                q.QueryParameters.Offset = start;
-            }, cancel);
-            var items = (page?.Items ?? []).Where(i => i.Id is not null).ToList();
-            var marks = await reader.ReadAsync(items, cancel);
-            cards.AddRange(items.Where(i => Keeps(i, marks)).Select(i => Cards.Item(i, marks)).OfType<Card>());
-            at = page?.NextOffset is { } n && n > start ? n : null;
-            pages++;
-            // A filter the server cannot apply thins a page: read on until the grid has enough to show.
-            if (cards.Count >= PageSize || pages >= 5 && cards.Count > 0) break;
-        }
-        return (cards, at);
-    }
-
-    private async Task<(IReadOnlyList<Card>, int?)> FromMemoryAsync(int offset, CancellationToken cancel)
-    {
-        arranged = offset == 0 || arranged is null ? await ArrangeAsync(cancel) : arranged;
         var slice = arranged.Skip(offset).Take(PageSize).ToList();
-        var marks = everything ?? await reader.ReadAsync(slice, cancel);
         var next = offset + PageSize < arranged.Count ? offset + PageSize : (int?)null;
-        return (slice.Select(i => Cards.Item(i, marks)).OfType<Card>().ToList(), next);
+        return Task.FromResult<(IReadOnlyList<Card>, int?)>((slice.Select(i => Cards.Item(i, marks)).OfType<Card>().ToList(), next));
     }
 
-    private async Task<List<Item>> ArrangeAsync(CancellationToken cancel)
+    /// <summary>
+    /// A watch change naming ids, an episode naming its show: while watching orders or filters the
+    /// list, it reads again now if it names a title the list shows, else once the pace allows;
+    /// otherwise the marks of the titles it names are read again in place.
+    /// </summary>
+    private async Task WatchedAsync(IReadOnlySet<Guid> ids)
     {
-        var items = FavoritesOnly ? await FavoriteItemsAsync(cancel) : await AllItemsAsync(cancel);
-        if (Unwatched || Sort == LibrarySort.LastWatched) everything = await reader.ReadAsync(items, cancel, everything: true);
-        var marks = everything ?? [];
-        var kept = items.Where(i => Keeps(i, marks) && (GenreId is not { } genre || !FavoritesOnly || i.Genres?.Any(g => g.Id == genre) == true)).ToList();
-        return Arrange(kept, marks);
-    }
-
-    private async Task<List<Item>> AllItemsAsync(CancellationToken cancel) =>
-        (await Pages.AllAsync<Item>(async offset =>
+        var all = titles.Select(i => i.Id!.Value).ToHashSet();
+        var named = (await signedIn.Sync.Replica.ReadAsync(db => ReplicaMarks.Moved(db, ids))).Where(all.Contains).ToHashSet();
+        if (FollowsWatching)
         {
-            var page = await signedIn.Api.Items.GetAsync(q =>
-            {
-                q.QueryParameters.Kind = ItemKind;
-                q.QueryParameters.GenreId = GenreId;
-                q.QueryParameters.KidsContent = KidsOnly ? true : null;
-                q.QueryParameters.Limit = 200;
-                q.QueryParameters.Offset = offset;
-            }, cancel);
-            return (page?.Items, page?.NextOffset);
-        }, cancel)).Where(i => i.Id is not null).ToList();
-
-    private async Task<List<Item>> FavoriteItemsAsync(CancellationToken cancel)
-    {
-        var favorites = await Pages.AllAsync<Favorite>(async offset =>
-        {
-            var page = await signedIn.Api.Profiles[signedIn.ProfileId].Favorites.GetAsync(q =>
-            {
-                q.QueryParameters.Kind = tv ? FavoriteKind.Show : FavoriteKind.Movie;
-                q.QueryParameters.Limit = 200;
-                q.QueryParameters.Offset = offset;
-            }, cancel);
-            return (page?.Items, page?.NextOffset);
-        }, cancel);
-        var found = new List<Item>();
-        foreach (var chunk in favorites.Where(f => f.ItemId is not null).Select(f => f.ItemId!.Value).Chunk(8))
-            found.AddRange((await Task.WhenAll(chunk.Select(id => ItemOrNullAsync(id, cancel)))).OfType<Item>());
-        return found.Where(i => i.Kind == ItemKind && i.Id is not null && (!KidsOnly || i.ShownAudience == Audience.Kids)).ToList();
-    }
-
-    private async Task<Item?> ItemOrNullAsync(Guid id, CancellationToken cancel)
-    {
-        try
-        {
-            return await signedIn.Api.Items[id].GetAsync(cancellationToken: cancel);
+            if (arranged.Any(i => named.Contains(i.Id!.Value))) Changed();
+            else await pacer.HeardAsync();
+            return;
         }
-        catch (ApiFailure f) when (f.NotFound)
+        if (named.Count == 0) return;
+        if (!IsShown)
         {
-            return null;
+            Changed();
+            return;
+        }
+        var profile = signedIn.ProfileId;
+        var items = titles.Where(i => named.Contains(i.Id!.Value)).ToList();
+        foreach (var (id, mark) in await signedIn.Sync.Replica.ReadAsync(db => ReplicaMarks.Read(db, profile, items))) marks[id] = mark;
+        foreach (var item in items)
+        {
+            var at = Items.ToList().FindIndex(c => c.Key == item.Id!.Value.ToString());
+            if (at >= 0 && Cards.Item(item, marks) is { } card) Items[at] = card;
         }
     }
 
-    /// <summary>Whether a title passes the filters the server did not apply.</summary>
-    private bool Keeps(Item item, IReadOnlyDictionary<Guid, Mark> marks) =>
-        (!Unwatched || marks.GetValueOrDefault(item.Id!.Value) is { Unwatched: > 0 })
-        && (For is not { } who || item.ShownAudience == who);
+    /// <summary>The titles passing the filters, in the sort's order, and the count beside them.</summary>
+    private List<Item> Arranged()
+    {
+        var kind = titles.Where(i => For == Audience.Kids || !apart.Contains(i.Id!.Value)).ToList();
+        var kept = kind.Where(i =>
+            (!Unwatched || marks.GetValueOrDefault(i.Id!.Value) is { Unwatched: > 0 })
+            && (!FavoritesOnly || favorites.Contains(i.Id!.Value))
+            && (GenreId is not { } genre || i.Genres?.Any(g => g.Id == genre) == true)
+            && (For is not { } who || i.ShownAudience == who)).ToList();
+        var noun = tv ? "show" : "movie";
+        CountText = FilterCount == 0 ? Words.Count(kind.Count, noun) : $"{kept.Count} of {Words.Count(kind.Count, noun)}";
+        return Sorted(kept);
+    }
 
-    private List<Item> Arrange(List<Item> items, IReadOnlyDictionary<Guid, Mark> marks)
+    private List<Item> Sorted(List<Item> items)
     {
         DateTimeOffset? Played(Item i) => marks.GetValueOrDefault(i.Id!.Value)?.LastPlayed;
-        var name = StringComparer.InvariantCultureIgnoreCase;
+        var culture = CultureInfo.CurrentCulture.CompareInfo;
         bool Lacks(Item i) => Sort switch
         {
             LibrarySort.Released => Titles.Year(i) is null,
@@ -334,19 +294,24 @@ public sealed partial class LibraryViewModel : PagedViewModel
             _ => false,
         };
 
-        // The sort's forward order, whole: ties fall to when a title was added, then its id.
+        // The sort's forward order, whole: a title's ties fall to its id; any other's to when the title was added, then its id, latest first.
         int Forward(Item a, Item b)
         {
-            var order = Sort switch
+            if (Sort == LibrarySort.Title)
             {
-                LibrarySort.Title => name.Compare(a.SortTitle ?? Titles.Title(a), b.SortTitle ?? Titles.Title(b)),
+                var order = culture.Compare(a.SortTitle ?? Titles.Title(a), b.SortTitle ?? Titles.Title(b),
+                    CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace | CompareOptions.NumericOrdering);
+                return order != 0 ? order : a.Id!.Value.CompareTo(b.Id!.Value);
+            }
+            var key = Sort switch
+            {
                 LibrarySort.Released => Nullable.Compare(Titles.Year(b), Titles.Year(a)),
                 LibrarySort.LastWatched => Nullable.Compare(Played(b), Played(a)),
                 _ => 0,
             };
-            if (order != 0) return order;
-            if (Sort != LibrarySort.Title) order = Nullable.Compare(b.AddedAt, a.AddedAt);
-            return order != 0 ? order : a.Id!.Value.CompareTo(b.Id!.Value);
+            if (key != 0) return key;
+            key = Nullable.Compare(b.AddedAt, a.AddedAt);
+            return key != 0 ? key : b.Id!.Value.CompareTo(a.Id!.Value);
         }
 
         return items.Order(Comparer<Item>.Create((a, b) =>
