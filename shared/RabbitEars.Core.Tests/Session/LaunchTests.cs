@@ -119,6 +119,26 @@ public class LaunchTests
     }
 
     [Fact]
+    public async Task TheLaunchAndAnUnreachableServerShowItsAddressAndWhetherItIsEncrypted()
+    {
+        var store = Kit.SignedInStore();
+        var fresh = Kit.Session(new Network(), new MemoryStore());
+        Assert.Equal(("", "", true), (fresh.ServerAddress, fresh.LaunchServer, fresh.ServerEncrypted));
+
+        var session = Kit.Session(new Network(), store);
+        await session.LaunchAsync(Kit.Cancel);
+        Assert.Equal(Phase.Unreachable, session.Phase);
+        Assert.Equal(("media.example.com", "media.example.com", true), (session.ServerAddress, session.LaunchServer, session.ServerEncrypted));
+        store.Set("server-name", "Den");
+        await session.LaunchAsync(Kit.Cancel);
+        Assert.Equal("Den", session.LaunchServer);
+
+        var plain = Kit.Session(new Network(), Kit.SignedInStore("http://192.168.1.5:8477/"));
+        Assert.Equal(("192.168.1.5 (not encrypted)", false), (plain.ServerAddressLine, plain.ServerEncrypted));
+        Assert.Equal("media.example.com", session.ServerAddressLine);
+    }
+
+    [Fact]
     public async Task AServerThatDoesNotAnswerKeepsTheSessionForRetry()
     {
         var store = Kit.SignedInStore();

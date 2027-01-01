@@ -103,7 +103,12 @@ public sealed partial class MainWindow : Window
     }
 
     // The phase moves first or last among the properties a phase shows, so any change re-picks the page.
-    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e) => Show();
+    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // The window is named for the server, as on macOS.
+        if (e.PropertyName == nameof(AppSession.ServerName)) Title = AppTitle.Text = session.ServerName;
+        Show();
+    }
 
     private void Show()
     {

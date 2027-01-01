@@ -14,6 +14,10 @@
                 Glyph="&#xE7BA;" />
             <TextBlock Style="{StaticResource SessionTitle}" Text="Can’t reach your server" />
             <TextBlock Style="{StaticResource SessionNote}"><Run Text="{x:Bind ViewModel.ServerName, Mode=OneWay}" /><Run Text=" didn’t answer. Check that it is running and that this PC is online, then try again." /></TextBlock>
+            <TextBlock
+                Foreground="{StaticResource SubtleTextBrush}"
+                IsTextSelectionEnabled="True"
+                Text="{x:Bind ViewModel.ServerAddressLine}" />
             <Button
                 HorizontalAlignment="Stretch"
                 Command="{x:Bind ViewModel.LaunchCommand}"

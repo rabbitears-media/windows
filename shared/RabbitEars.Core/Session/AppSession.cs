@@ -140,7 +140,20 @@ public sealed partial class AppSession : ObservableObject
 
     /// <summary>The name of the server signed in at or being signed in at, as it last said; "Rabbit Ears" until one has.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LaunchServer))]
     public partial string ServerName { get; private set; } = SessionText.ProductName;
+
+    /// <summary>The stored server's address, as the launch and Can't reach show it; empty before one is chosen.</summary>
+    public string ServerAddress => StoredEndpoint()?.Display ?? "";
+
+    /// <summary>Whether the stored server is reached over TLS, as the launch's lock shows.</summary>
+    public bool ServerEncrypted => StoredEndpoint()?.Encrypted != false;
+
+    /// <summary>The address, marked when it is plain http.</summary>
+    public string ServerAddressLine => ServerEncrypted ? ServerAddress : $"{ServerAddress} (not encrypted)";
+
+    /// <summary>The launch's server: the name it last said, else its address.</summary>
+    public string LaunchServer => ServerName == SessionText.ProductName ? ServerAddress : ServerName;
 
     /// <summary>A link from outside the app, held until a profile is browsing; a later one replaces it.</summary>
     [ObservableProperty]
