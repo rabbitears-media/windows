@@ -10,9 +10,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid x:Name="AppTitleBar" Height="32">
-            <TextBlock x:Name="AppTitle" Margin="12,0,0,0" VerticalAlignment="Center" Text="Rabbit Ears" Style="{StaticResource CaptionTextBlockStyle}" />
-        </Grid>
+        <!-- Back and the pane toggle show while the signed-in shell is attached to it. -->
+        <TitleBar x:Name="AppTitleBar" Title="Rabbit Ears" />
         <Frame x:Name="RootFrame" Grid.Row="1" />
         <!-- Over the root screen, which is made beneath it. -->
         <local:LaunchSplash Grid.Row="1" />

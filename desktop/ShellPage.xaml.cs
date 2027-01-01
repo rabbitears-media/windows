@@ -28,6 +28,7 @@ public sealed partial class ShellPage : ScreenPage
     private readonly DispatcherQueueTimer toastTimer;
     private readonly Scrub miniSeek;
     private ShellNavigation? navigation;
+    private TitleBar? titleBar;
     private bool shortcutsOpen;
     private PictureInPictureWindow? overlay;
     private (PlaybackViewModel Player, PlayerOutput Output)? returned;
@@ -56,17 +57,31 @@ public sealed partial class ShellPage : ScreenPage
 
     public ShellViewModel ViewModel => (ShellViewModel)Screen!;
 
-    /// <summary>
-    /// The sidebar's fixed entries under the lists. They are data, as the rows above are: the sidebar's template
-    /// selector also gets the footer's items, and WinUI fails on one it returns no template for.
-    /// </summary>
-    public System.Collections.ObjectModel.ObservableCollection<object> Footer { get; } =
-    [
-        new ShellSection("Stations", "\uE774", new StationsRoute()),
-        new ShellSection("Playlists", "\uE8FD", new PlaylistsRoute()),
-        new ShellSection("Favorites", "\uE734", new FavoritesRoute()),
-        new ShellSection("Collections", "\uE8F1", new CollectionsRoute()),
-    ];
+    /// <summary>Puts the shell's Back and pane toggle in the window's title bar, until the shell is navigated from.</summary>
+    internal void Attach(TitleBar bar)
+    {
+        titleBar = bar;
+        bar.BackRequested += OnBackRequested;
+        bar.PaneToggleRequested += OnPaneToggleRequested;
+        UpdateTitleBar();
+    }
+
+    private void Detach()
+    {
+        if (titleBar is not { } bar) return;
+        titleBar = null;
+        bar.BackRequested -= OnBackRequested;
+        bar.PaneToggleRequested -= OnPaneToggleRequested;
+        bar.IsBackButtonVisible = bar.IsPaneToggleButtonVisible = false;
+    }
+
+    // The title bar's buttons go with the sidebar while a player fills the window.
+    private void UpdateTitleBar()
+    {
+        if (titleBar is not { } bar) return;
+        bar.IsBackButtonVisible = bar.IsPaneToggleButtonVisible = Navigation.IsPaneVisible;
+        bar.IsBackButtonEnabled = navigation?.CanGoBack == true;
+    }
 
     /// <summary>The profile's music player, which the mini player shows; set before the page loads.</summary>
     public MusicPlayer? Music { get; private set; }
@@ -100,6 +115,7 @@ public sealed partial class ShellPage : ScreenPage
         Banner.PropertyChanged -= OnBannerChanged;
         Banner.Dispose();
         if (Music is not null) Music.PropertyChanged -= OnMusicChanged;
+        Detach();
         toastTimer.Stop();
         navigation?.Close();
         navigation = null;
@@ -162,6 +178,7 @@ public sealed partial class ShellPage : ScreenPage
         Navigation.IsPaneVisible = !player;
         Dock.Visibility = player ? Visibility.Collapsed : Visibility.Visible;
         BannerHost.Visibility = player ? Visibility.Collapsed : Visibility.Visible;
+        UpdateTitleBar();
     }
 
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
@@ -229,23 +246,18 @@ public sealed partial class ShellPage : ScreenPage
 
     private void OnItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        if (args.IsSettingsInvoked) navigation?.Show(new SettingsRoute());
-        else if (args.InvokedItemContainer?.Tag is ShellSection section) navigation?.Show(section.Route);
+        if (args.InvokedItemContainer?.Tag is ShellSection section) navigation?.Show(section.Route);
         else if (args.InvokedItemContainer?.Tag is SidebarList list) navigation?.Show(list.Route);
     }
 
-    // The back button and the sidebar follow the history, whichever way it moved.
+    // The back button and the sidebar follow the history, whichever way it moved; a section with no row, as Settings, marks none.
     private void OnHistoryChanged()
     {
         if (navigation?.History is not { } history) return;
         if (history.Aside is null) EndOverlay();
-        Navigation.IsBackEnabled = history.CanGoBack;
+        UpdateTitleBar();
         var section = history.Section;
-        Navigation.SelectedItem = section is SettingsRoute
-            ? Navigation.SettingsItem
-            : (object?)ViewModel.Sections.FirstOrDefault(s => s.Route == section)
-                ?? (object?)ViewModel.Sidebar.OfType<SidebarList>().FirstOrDefault(l => l.Route == section)
-                ?? Footer.OfType<ShellSection>().FirstOrDefault(s => s.Route == section);
+        Navigation.SelectedItem = ViewModel.Sidebar.FirstOrDefault(o => o is ShellSection s ? s.Route == section : o is SidebarList l && l.Route == section);
         GoHomeIfGone();
     }
 
@@ -362,7 +374,9 @@ public sealed partial class ShellPage : ScreenPage
         return list;
     }
 
-    private void OnBackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => navigation?.Back();
+    private void OnBackRequested(TitleBar sender, object args) => navigation?.Back();
+
+    private void OnPaneToggleRequested(TitleBar sender, object args) => Navigation.IsPaneOpen = !Navigation.IsPaneOpen;
 
     public string ProfileLabel(string name) => $"Profile: {name}";
 

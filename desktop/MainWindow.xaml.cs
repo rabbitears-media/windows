@@ -109,7 +109,7 @@ public sealed partial class MainWindow : Window
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
     {
         // The window is named for the server, as on macOS.
-        if (e.PropertyName == nameof(AppSession.ServerName)) Title = AppTitle.Text = session.ServerName;
+        if (e.PropertyName == nameof(AppSession.ServerName)) Title = AppTitleBar.Title = session.ServerName;
         Show();
     }
 
@@ -129,6 +129,7 @@ public sealed partial class MainWindow : Window
         });
         foreach (var entry in RootFrame.BackStack) (entry.Parameter as IDisposable)?.Dispose();
         RootFrame.BackStack.Clear();
+        Shell?.Attach(AppTitleBar);
     }
 
     // The page of the session's phase and what identifies its view model; null while a phase's own is not yet set.

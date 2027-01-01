@@ -107,7 +107,7 @@ public class ShellViewModelTests
         return shell;
     }
 
-    private static string[] Rows(ShellViewModel shell) => [.. shell.Sidebar.Skip(shell.Sections.Count).Select(o => o switch
+    private static string[] Rows(ShellViewModel shell) => [.. shell.Sidebar.SkipWhile(o => o is ShellSection).Select(o => o switch
     {
         SidebarHeader h => $"# {h.Title}",
         SidebarList l => $"{l.Name}{(l.IsShared ? " shared" : "")}{(l.IsSmart ? " smart" : "")}",
@@ -138,6 +138,17 @@ public class ShellViewModelTests
         Assert.Equal(["# Playlists", "Clips smart", "Road", "weekend shared", "# Stations", "Lofi", "Marvel"], Rows(shell));
         Assert.Equal(new PlaylistRoute(road), shell.Sidebar.OfType<SidebarList>().Single(l => l.Name == "Road").Route);
         Assert.Equal(new StationRoute(marvel), shell.Sidebar.OfType<SidebarList>().Single(l => l.Name == "Marvel").Route);
+    }
+
+    [Fact]
+    public async Task TheSidebarListsStationsAfterTheLibrariesForAKidTooAndTheSectionsDoNot()
+    {
+        var shell = new ShellViewModel(new FakeServer().SignIn(KidMe()), lists: true);
+        Assert.Equal(["Home", "TV", "Movies", "Music", "YouTube", "Stations"], shell.Sidebar.OfType<ShellSection>().Select(s => s.Title));
+        await shell.AppearAsync();
+        Assert.Equal(["Home", "TV", "Movies", "Stations"], shell.Sidebar.OfType<ShellSection>().Select(s => s.Title));
+        Assert.Equal(new StationsRoute(), shell.Sidebar.OfType<ShellSection>().Last().Route);
+        Assert.Equal(["Home", "TV", "Movies"], shell.Sections.Select(s => s.Title));
     }
 
     [Fact]

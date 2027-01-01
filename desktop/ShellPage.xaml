@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ui:ScreenPage
     x:Class="RabbitEars.Desktop.ShellPage"
+    KeyboardAcceleratorPlacementMode="Hidden"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="using:RabbitEars.Ui"
@@ -22,7 +23,7 @@
         <KeyboardAccelerator Key="F1" Invoked="OnShortcuts" />
     </ui:ScreenPage.KeyboardAccelerators>
     <ui:ScreenPage.Resources>
-        <!-- The sidebar: the sections, then a heading over the playlists and one over the adult's own stations. -->
+        <!-- The sidebar: the sections and Stations, then a heading over the playlists and one over the adult's own stations. -->
         <DataTemplate x:Key="SectionItem" x:DataType="shell:ShellSection">
             <NavigationViewItem Content="{x:Bind Title}" Tag="{x:Bind}">
                 <NavigationViewItem.Icon>
@@ -30,8 +31,44 @@
                 </NavigationViewItem.Icon>
             </NavigationViewItem>
         </DataTemplate>
+        <!-- WinUI's heading template with a small dim caption for its text; the pane states are the names NavigationView sets. -->
+        <Style x:Key="SidebarHeading" TargetType="NavigationViewItemHeader">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="NavigationViewItemHeader">
+                        <Grid x:Name="NavigationViewItemHeaderRootGrid">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="PaneStates">
+                                    <VisualState x:Name="HeaderTextVisible" />
+                                    <VisualState x:Name="HeaderTextCollapsed">
+                                        <VisualState.Setters>
+                                            <Setter Target="HeaderText.Visibility" Value="Collapsed" />
+                                            <Setter Target="InnerHeaderGrid.Height" Value="0" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Grid
+                                x:Name="InnerHeaderGrid"
+                                Height="40"
+                                Margin="{ThemeResource NavigationViewItemInnerHeaderMargin}"
+                                HorizontalAlignment="Left">
+                                <TextBlock
+                                    x:Name="HeaderText"
+                                    Margin="0,0,0,4"
+                                    VerticalAlignment="Bottom"
+                                    Foreground="{StaticResource SubtleTextBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{TemplateBinding Content}"
+                                    TextWrapping="NoWrap" />
+                            </Grid>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <DataTemplate x:Key="HeaderItem" x:DataType="shell:SidebarHeader">
-            <NavigationViewItemHeader Content="{x:Bind Title}" />
+            <NavigationViewItemHeader Content="{x:Bind Title}" Style="{StaticResource SidebarHeading}" />
         </DataTemplate>
         <DataTemplate x:Key="ListItem" x:DataType="shell:SidebarList">
             <NavigationViewItem Tag="{x:Bind}">
@@ -43,17 +80,19 @@
                     <FontIcon
                         VerticalAlignment="Center"
                         FontFamily="{StaticResource IconFont}"
-                        FontSize="12"
-                        Glyph="&#xE716;"
-                        ToolTipService.ToolTip="Shared"
-                        Visibility="{x:Bind IsShared}" />
-                    <FontIcon
-                        VerticalAlignment="Center"
-                        FontFamily="{StaticResource IconFont}"
-                        FontSize="12"
+                        FontSize="10"
+                        Foreground="{StaticResource SubtleTextBrush}"
                         Glyph="&#xE945;"
                         ToolTipService.ToolTip="Smart"
                         Visibility="{x:Bind IsSmart}" />
+                    <FontIcon
+                        VerticalAlignment="Center"
+                        FontFamily="{StaticResource IconFont}"
+                        FontSize="10"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Glyph="&#xE716;"
+                        ToolTipService.ToolTip="Shared"
+                        Visibility="{x:Bind IsShared}" />
                 </StackPanel>
             </NavigationViewItem>
         </DataTemplate>
@@ -63,18 +102,18 @@
             List="{StaticResource ListItem}"
             Section="{StaticResource SectionItem}" />
     </ui:ScreenPage.Resources>
+    <!-- Back and the pane toggle are in the window's title bar (Attach). -->
     <NavigationView
         x:Name="Navigation"
         PaneDisplayMode="Left"
-        IsSettingsVisible="True"
-        IsBackButtonVisible="Auto"
-        IsBackEnabled="False"
+        IsSettingsVisible="False"
+        IsBackButtonVisible="Collapsed"
+        IsPaneToggleButtonVisible="False"
+        IsTitleBarAutoPaddingEnabled="False"
         MenuItemsSource="{x:Bind ViewModel.Sidebar}"
-        FooterMenuItemsSource="{x:Bind Footer}"
         MenuItemTemplateSelector="{StaticResource SidebarItems}"
         ContextRequested="OnSidebarMenu"
-        ItemInvoked="OnItemInvoked"
-        BackRequested="OnBackRequested">
+        ItemInvoked="OnItemInvoked">
         <!-- Who is browsing, and what anyone may do from anywhere: switch profile, settings, requests, sign out. -->
         <NavigationView.PaneFooter>
             <Button

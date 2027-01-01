@@ -9,7 +9,11 @@ using RabbitEars.Core.Sync;
 namespace RabbitEars.Core.Shell;
 
 /// <summary>A top-level section: a sidebar row on the desktop, a tab on the Xbox. Glyph is a Segoe icon font code point.</summary>
-public sealed record ShellSection(string Title, string Glyph, Route Route);
+public sealed record ShellSection(string Title, string Glyph, Route Route)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Title;
+}
 
 /// <summary>A heading over the sidebar's playlists or stations.</summary>
 public sealed record SidebarHeader(string Title);
@@ -22,8 +26,8 @@ public sealed record SidebarList(Guid Id, string Name, bool IsShared, bool IsSma
 /// Music and YouTube each when the replica holds a library of its kind, read again on each library
 /// change. Every section shows while the kinds are unknown, as before the first snapshot. The Xbox's
 /// tabs end with Search, as the TV clients' do. With <c>lists</c>, as on the desktop, the
-/// <see cref="Sidebar"/> goes on with the profile's playlists, and an adult's own stations, each
-/// under a heading, read again when they change.
+/// <see cref="Sidebar"/> goes on with Stations, as the macOS sidebar's libraries end, then the
+/// profile's playlists, and an adult's own stations, each under a heading, read again when they change.
 /// </summary>
 public sealed partial class ShellViewModel : ScreenViewModel
 {
@@ -57,7 +61,7 @@ public sealed partial class ShellViewModel : ScreenViewModel
         this.lists = lists;
         Sections = [Home, .. Libraries.Select(l => l.Section)];
         Tabs = [.. Sections, Search];
-        Sidebar = [.. Sections];
+        Sidebar = lists ? [.. Sections, Stations] : [.. Sections];
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
         if (lists)
         {
@@ -77,7 +81,7 @@ public sealed partial class ShellViewModel : ScreenViewModel
     /// <summary>The sections, then Search.</summary>
     public ObservableCollection<ShellSection> Tabs { get; }
 
-    /// <summary>The sections, then the lists' <see cref="SidebarHeader"/>s and <see cref="SidebarList"/>s; only the sections unless made with lists.</summary>
+    /// <summary>The sections, Stations, then the lists' <see cref="SidebarHeader"/>s and <see cref="SidebarList"/>s; only the sections unless made with lists.</summary>
     public ObservableCollection<object> Sidebar { get; }
 
     /// <summary>Home when section is a playlist or station the sidebar no longer lists; null when it stays.</summary>
@@ -129,7 +133,7 @@ public sealed partial class ShellViewModel : ScreenViewModel
         }
         Sections.Patch([Home, .. Libraries.Where(l => kinds?.Contains(l.Kind) != false).Select(l => l.Section)], s => s.Title);
         Tabs.Patch([.. Sections, Search], s => s.Title);
-        List<object> sidebar = [.. Sections];
+        List<object> sidebar = lists ? [.. Sections, Stations] : [.. Sections];
         if (adult || playlists.Count > 0)
             sidebar.AddRange([new SidebarHeader("Playlists"), .. playlists.Select(p => new SidebarList(p.Id!.Value, p.Name!, p.Shared == true, p.Smart == true, new PlaylistRoute(p.Id.Value)))]);
         if (stations.Count > 0)
