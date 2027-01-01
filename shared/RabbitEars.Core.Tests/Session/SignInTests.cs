@@ -228,6 +228,38 @@ public class JoinTests
     }
 
     [Fact]
+    public async Task AnInviteLinkForAnotherServerChecksThatServerAndJoinsThere()
+    {
+        const string other = "https://other.example.com";
+        var there = Kit.Server().Json("GET", "/join/7KQ4-MNP2", """{"name":"Sam","invitedBy":"Alex"}""");
+        var session = Kit.Session(new Network().Serve(Kit.Https, Kit.Server()).Serve(other, there));
+        await session.LaunchAsync(Kit.Cancel);
+        session.Server.Address = "media.example.com";
+        await session.Server.CheckAsync();
+        session.SignIn!.JoinCommand.Execute(null);
+        var page = session.Join!;
+        page.Code = $"{other}/join/7kq4-mnp2";
+        await page.LookUpCommand.ExecuteAsync(null);
+
+        Assert.Equal(Phase.Join, session.Phase);
+        Assert.NotSame(page, session.Join);
+        await Kit.Until(() => session.Join!.Step == JoinStep.Account);
+        Assert.Equal("Alex invited you to Test", session.Join!.Invited);
+        Assert.Single(there.Sent("GET", "/join/{code}"));
+    }
+
+    [Fact]
+    public async Task AnInviteLinkForThisServerIsLookedUpHere()
+    {
+        var server = Kit.Server().Json("GET", "/join/7KQ4-MNP2", """{"name":"Sam"}""");
+        var (session, page) = await JoinPage(server);
+        page.Code = "https://media.example.com/join/7kq4-mnp2";
+        await page.LookUpCommand.ExecuteAsync(null);
+        Assert.Same(page, session.Join);
+        Assert.Equal(JoinStep.Account, page.Step);
+    }
+
+    [Fact]
     public async Task AnUnknownOrMalformedCodeSaysSo()
     {
         var (_, page) = await JoinPage(Kit.Server());

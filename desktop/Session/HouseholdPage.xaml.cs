@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using RabbitEars.Core.Session;
 
 namespace RabbitEars.Desktop;
@@ -10,13 +9,18 @@ public sealed partial class HouseholdPage : SessionPage
     public HouseholdPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => Households.Focus(FocusState.Programmatic);
+        // The adult's own, which the server lists first, is chosen until another is.
+        Loaded += (_, _) =>
+        {
+            Households.SelectedIndex = 0;
+            Households.Focus(FocusState.Programmatic);
+        };
     }
 
     public HouseholdViewModel ViewModel => (HouseholdViewModel)Parameter!;
 
-    private void OnChoose(object sender, ItemClickEventArgs e)
+    private void OnContinue(object sender, RoutedEventArgs e)
     {
-        if (e.ClickedItem is HouseholdRow row) Submit.Run(ViewModel.ChooseCommand, row);
+        if (Households.SelectedItem is HouseholdRow row) Submit.Run(ViewModel.ChooseCommand, row);
     }
 }

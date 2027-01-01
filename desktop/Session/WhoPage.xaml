@@ -95,6 +95,22 @@
             </Border.Resources>
             <StackPanel HorizontalAlignment="Center" Spacing="16">
                 <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ui:Show.If(ViewModel.IsBusy), Mode=OneWay}" />
+                <Grid
+                    Width="72"
+                    Height="72"
+                    HorizontalAlignment="Center"
+                    AutomationProperties.AccessibilityView="Raw"
+                    Background="{x:Bind local:SessionLook.Fill(ViewModel.PinProfile.Color), Mode=OneWay}"
+                    CornerRadius="36">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontSize="30"
+                        FontWeight="SemiBold"
+                        Foreground="White"
+                        Text="{x:Bind ViewModel.PinProfile.Initial, Mode=OneWay}" />
+                    <Image ui:Art.Url="{x:Bind ViewModel.PinProfile.AvatarUrl, Mode=OneWay}" Stretch="UniformToFill" />
+                </Grid>
                 <TextBlock
                     HorizontalAlignment="Center"
                     Style="{StaticResource SessionTitle}"
