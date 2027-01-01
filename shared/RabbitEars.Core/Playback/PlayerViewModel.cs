@@ -634,7 +634,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         if (next is null)
         {
             await LeaveAsync();
-            SignedIn.Navigator.Back();
+            GoBack();
             return;
         }
         upNext = next;
@@ -803,7 +803,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         Run(async () =>
         {
             await LeaveAsync();
-            SignedIn.Navigator.Back();
+            GoBack();
         });
     }
 }

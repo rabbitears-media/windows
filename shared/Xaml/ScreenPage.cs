@@ -22,8 +22,11 @@ public abstract class ScreenPage : Page
 {
     protected ScreenPage()
     {
-        // A tile or row that a page gives no menu of its own gets Add to playlist and Add to station.
+        // A tile or row that a page gives no menu of its own gets its More menu.
         ContextRequested += OnContextRequested;
+#if UWP
+        KeyDown += OnPlayKey;
+#endif
     }
 
     public ScreenViewModel? Screen { get; private set; }
@@ -40,6 +43,16 @@ public abstract class ScreenPage : Page
     }
 
     private void OnContextRequested(UIElement sender, ContextRequestedEventArgs e) => AddMenu.Open(this, e);
+
+#if UWP
+    /// <summary>Whether a remote's play key plays what has the focus here (<see cref="AddMenu.PlayKey"/>); a player answers its keys itself.</summary>
+    protected virtual bool TakesPlayKey => true;
+
+    private void OnPlayKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (!e.Handled && TakesPlayKey) e.Handled = AddMenu.PlayKey(this, e.Key);
+    }
+#endif
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

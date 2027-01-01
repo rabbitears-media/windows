@@ -48,12 +48,10 @@ public class MusicViewModelTests
 
         var title = vm.AlbumSort.Options[1];
         vm.AlbumSort.Choose(title);
-        await Until(() => vm.Albums.Items[0].Title == "A Moon Shaped Pool");
-        Assert.Equal(["A Moon Shaped Pool", "Demos", "Homogenic", "In Rainbows"], vm.Albums.Items.Select(c => c.Title));
+        await Until(() => vm.Albums.Items.Select(c => c.Title).SequenceEqual(["A Moon Shaped Pool", "Demos", "Homogenic", "In Rainbows"]));
 
         vm.AlbumSort.Choose(title);
-        await Until(() => vm.Albums.Items[0].Title == "In Rainbows");
-        Assert.Equal(["In Rainbows", "Homogenic", "Demos", "A Moon Shaped Pool"], vm.Albums.Items.Select(c => c.Title));
+        await Until(() => vm.Albums.Items.Select(c => c.Title).SequenceEqual(["In Rainbows", "Homogenic", "Demos", "A Moon Shaped Pool"]));
         Assert.True(vm.AlbumSort.Reversed);
 
         vm.AlbumSort.SetReversedCommand.Execute(false);
@@ -73,8 +71,7 @@ public class MusicViewModelTests
         var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player);
         await vm.AppearAsync();
         vm.AlbumSort.Choose(vm.AlbumSort.Chosen);
-        await Until(() => vm.Albums.Items[0].Title == "In Rainbows");
-        Assert.Equal(["In Rainbows", "Demos", "A Moon Shaped Pool", "Homogenic"], vm.Albums.Items.Select(c => c.Title));
+        await Until(() => vm.Albums.Items.Select(c => c.Title).SequenceEqual(["In Rainbows", "Demos", "A Moon Shaped Pool", "Homogenic"]));
     }
 
     [Fact]

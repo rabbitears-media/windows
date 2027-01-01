@@ -35,9 +35,15 @@ public sealed partial class ChannelPage : ScreenPage
         Together.Dispose();
     }
 
-    private void AddToPlaylist(object sender, RoutedEventArgs e) => AddMenu.AddToPlaylist(this, ViewModel.Adds);
+    private void OpenMore(object sender, RoutedEventArgs e) =>
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new ChannelRoute(ViewModel.ChannelId), Together.CanOpen, take: TakeTogether);
 
-    private void AddToStation(object sender, RoutedEventArgs e) => AddMenu.AddToStation(this, ViewModel.Adds);
+    private bool TakeTogether(MenuEntry entry)
+    {
+        if (entry.Action != MenuAction.WatchTogether) return false;
+        Together.OpenCommand.Execute(null);
+        return true;
+    }
 
     private void FillSort(object sender, object e) => ListLook.FillSort((MenuFlyout)sender, ViewModel.VideoSort);
 

@@ -72,4 +72,9 @@ public sealed partial class MusicPage : ScreenPage
     private void PlaySong(object sender, ItemClickEventArgs e) => ViewModel.PlaySongCommand.Execute(e.ClickedItem);
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
+
+    private void StarSong(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is SongRow row) ViewModel.StarSongCommand.Execute(row);
+    }
 }

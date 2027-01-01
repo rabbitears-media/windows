@@ -49,9 +49,15 @@ public sealed partial class ChannelPage : ScreenPage
         _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => target.Focus(FocusState.Programmatic));
     }
 
-    private void OnAddToPlaylist(object sender, RoutedEventArgs e) => AddMenu.AddToPlaylist(this, ViewModel.Adds);
+    private void OnMore(object sender, RoutedEventArgs e) =>
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new ChannelRoute(ViewModel.ChannelId), Together.CanOpen, take: Take);
 
-    private void OnAddToStation(object sender, RoutedEventArgs e) => AddMenu.AddToStation(this, ViewModel.Adds);
+    private bool Take(MenuEntry entry)
+    {
+        if (entry.Action != MenuAction.WatchTogether) return false;
+        Together.OpenCommand.Execute(null);
+        return true;
+    }
 
     private void OnSort(object sender, RoutedEventArgs e)
     {

@@ -24,6 +24,7 @@
                         <ColumnDefinition Width="28" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock
                         Foreground="{StaticResource SubtleTextBrush}"
@@ -43,8 +44,25 @@
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock
                         Grid.Column="2"
+                        VerticalAlignment="Center"
                         Foreground="{StaticResource SubtleTextBrush}"
                         Text="{x:Bind Length}" />
+                    <Button
+                        Grid.Column="3"
+                        Padding="6"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="{x:Bind local:ListLook.StarName(Favorite)}"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="StarSong"
+                        Tag="{x:Bind}"
+                        ToolTipService.ToolTip="{x:Bind local:ListLook.StarName(Favorite)}">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="13"
+                            Foreground="{x:Bind local:ListLook.StarBrush(Favorite)}"
+                            Glyph="{x:Bind local:ListLook.StarGlyph(Favorite)}" />
+                    </Button>
                 </Grid>
             </StackPanel>
         </DataTemplate>
@@ -105,6 +123,7 @@
                                 Content="Play"
                                 Style="{StaticResource AccentButtonStyle}" />
                             <Button Command="{x:Bind ViewModel.ShuffleCommand}" Content="Shuffle" />
+                            <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
                             <Button AutomationProperties.Name="More actions" Visibility="{x:Bind ui:AddMenu.IsAdult}">
                                 <FontIcon
                                     FontFamily="{StaticResource IconFont}"

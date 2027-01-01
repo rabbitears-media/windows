@@ -44,6 +44,13 @@ public static class ListLook
     /// <summary>Gold for the song playing, or a control that is on.</summary>
     public static Brush Accent(bool on) => (Brush)Application.Current.Resources[on ? "GoldBrush" : "TextBrush"];
 
+    /// <summary>A song row's star: filled gold once the profile starred the song.</summary>
+    public static string StarGlyph(bool on) => on ? "\uE735" : "\uE734";
+
+    public static Brush StarBrush(bool on) => (Brush)Application.Current.Resources[on ? "GoldBrush" : "SubtleTextBrush"];
+
+    public static string StarName(bool on) => on ? "Unfavorite" : "Favorite";
+
     /// <summary>A collection's or channel's More shows while it has a row: Watch Together, or an adult's adds.</summary>
     public static Visibility More(bool canOpen) => Show.If(canOpen || AddMenu.IsAdult);
 

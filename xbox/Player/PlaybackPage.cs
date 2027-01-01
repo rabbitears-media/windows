@@ -39,6 +39,8 @@ public abstract class PlaybackPage : ScreenPage
 
     private PlaybackViewModel Playback => (PlaybackViewModel)Screen!;
 
+    protected override bool TakesPlayKey => false;
+
     /// <summary>The page's MediaPlayerElement.</summary>
     protected abstract MediaPlayerElement Surface { get; }
 

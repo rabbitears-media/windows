@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
 using RabbitEars.Core.Music;
+using RabbitEars.Core.Playback;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Shell;
 using RabbitEars.Core.Together;
@@ -28,6 +29,8 @@ public sealed partial class ShellPage : ScreenPage
     private readonly Scrub miniSeek;
     private ShellNavigation? navigation;
     private bool shortcutsOpen;
+    private PictureInPictureWindow? overlay;
+    private (PlaybackViewModel Player, PlayerOutput Output)? returned;
 
     public ShellPage()
     {
@@ -88,7 +91,56 @@ public sealed partial class ShellPage : ScreenPage
         toastTimer.Stop();
         navigation?.Close();
         navigation = null;
+        EndOverlay();
         base.OnNavigatedFrom(e);
+    }
+
+    /// <summary>A player page's picture in picture: the player plays on in its own window while this one goes back; false when it is not set aside.</summary>
+    internal bool SetAside(PlaybackViewModel player, PlayerOutput output)
+    {
+        if (navigation is null) return false;
+        navigation.SetAside();
+        if (navigation.History.Aside?.Screen != player) return false;
+        overlay = new PictureInPictureWindow(player, output, ReturnAside, CloseOverlay);
+        return true;
+    }
+
+    /// <summary>The platform player picture in picture handed back with player, for its page to show.</summary>
+    internal PlayerOutput? TakeReturned(PlaybackViewModel player)
+    {
+        if (returned is not { } back || back.Player != player) return null;
+        returned = null;
+        return back.Output;
+    }
+
+    // Back to window: the player shows here again over the page in view, on the platform player it plays on.
+    private void ReturnAside()
+    {
+        if (overlay is not { } shown || navigation is null) return;
+        overlay = null;
+        returned = (shown.Player, shown.Release());
+        navigation.Return();
+        App.Window?.BringToFront();
+    }
+
+    // Closing picture in picture is the player's Back: while others still watch together it asks first, here.
+    private async void CloseOverlay()
+    {
+        if (overlay is not { } closing) return;
+        if (!closing.Shut && closing.Player is PlayerViewModel video)
+        {
+            App.Window?.BringToFront();
+            if (!await PlayerHost.ConfirmLeaveAsync(XamlRoot, video)) return;
+        }
+        if (overlay == closing) navigation?.EndAside();
+    }
+
+    // The player set aside has ended, by its window, by itself, for another player or music, or with the shell.
+    private void EndOverlay()
+    {
+        if (overlay is not { } ended) return;
+        overlay = null;
+        _ = ended.EndAsync();
     }
 
     // A player fills the window: the sidebar and the mini player go while it shows.
@@ -148,6 +200,9 @@ public sealed partial class ShellPage : ScreenPage
             ShowToast(alert);
             music.DismissAlert();
         }
+        // Video and music share the speakers: music playing ends the video set aside, as on macOS.
+        else if (e.PropertyName == nameof(MusicPlayer.IsPlaying) && music.IsPlaying && navigation?.History.Aside is not null)
+            navigation.EndAside();
     }
 
     private void ShowToast(string text)
@@ -172,6 +227,7 @@ public sealed partial class ShellPage : ScreenPage
     private void OnHistoryChanged()
     {
         if (navigation?.History is not { } history) return;
+        if (history.Aside is null) EndOverlay();
         Navigation.IsBackEnabled = history.CanGoBack;
         var section = history.Section;
         Navigation.SelectedItem = section is SettingsRoute

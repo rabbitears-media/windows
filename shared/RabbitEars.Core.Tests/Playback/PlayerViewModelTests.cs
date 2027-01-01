@@ -683,6 +683,26 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task SetAsideThePlayersOwnCloseEndsPictureInPictureNotThePageInView()
+    {
+        var server = Server().Json("GET", "/playback/sessions/{id}", """{"movedToDeviceName":"Kitchen iPad"}""");
+        var player = new FakePlayer();
+        var signedIn = server.SignIn(Me());
+        var backs = 0;
+        signedIn.Navigator.BackRequested += () => backs++;
+        var vm = await Open(signedIn, player);
+        var asides = 0;
+        vm.CloseAside = () => asides++;
+        signedIn.Live.Dispatch(new Event { Kind = EventKind.Playback, Change = "moved", SessionId = Guid.Parse(Session) });
+        await Wait.Until(() => asides == 1);
+        Assert.Equal("Moved to Kitchen iPad", vm.Notice);
+        Assert.True(player.Closed);
+        await vm.CloseCommand.ExecuteAsync(null);
+        Assert.Equal(2, asides);
+        Assert.Equal(0, backs);
+    }
+
+    [Fact]
     public async Task TheVolumeIsKeptForEveryPlayerOnTheDevice()
     {
         var signedIn = Server().SignIn(Me());
@@ -748,5 +768,29 @@ public class PlayerViewModelTests
         await Until(() => heard.Count == 2);
         Assert.Equal([Guid.Parse(Movie)], heard.Last().Ids!);
         await vm.LeaveAsync();
+    }
+
+    /// <summary>Picture in picture ends a player by disposing it, with screens of the window in view.</summary>
+    [Fact]
+    public async Task ThePlayersOwnReportsComeBackToTheScreensInViewOnceItIsDisposed()
+    {
+        var player = new FakePlayer();
+        var signedIn = Server().SignIn(Me());
+        var replica = signedIn.Sync.Replica;
+        var heard = Heard(replica);
+        Task Reported() => replica.WriteAsync(_ =>
+        {
+            var changes = new ReplicaChanges();
+            changes.Add("watch_state", new RowKey(Profile, Guid.Parse(Movie)));
+            return (0, changes);
+        });
+        var vm = await Open(signedIn, player);
+        player.Move(620_000);
+        await Reported();
+        await Reported();
+        Assert.Single(heard);
+        vm.Dispose();
+        await Until(() => heard.Count == 2);
+        Assert.Equal([Guid.Parse(Movie)], heard.Last().Ids!);
     }
 }

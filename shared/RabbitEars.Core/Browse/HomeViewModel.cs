@@ -114,6 +114,9 @@ public sealed partial class HomeViewModel : ScreenViewModel
         else signedIn.Navigator.Go(card.Route);
     }
 
+    /// <summary>What Play starts for a tile of Continue watching or Next up, in its playlist or collection; null for any other.</summary>
+    internal PlayRequest? PlayOf(Card card) => plays.GetValueOrDefault(card.Key);
+
     [RelayCommand]
     private void Resume()
     {
