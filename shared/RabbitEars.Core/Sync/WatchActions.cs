@@ -183,7 +183,7 @@ public static class WatchActions
                     """),
                 "season" => Ids($"SELECT i.id FROM item i WHERE i.parent_id = ?2 AND i.kind = 'episode' AND {ReplicaRows.Seen("i.id")} ORDER BY {ReplicaRows.TitleOrder}"),
                 // Every video of it, as the server marks them whoever sees them.
-                "channel" => Ids("SELECT id FROM item WHERE parent_id = ?2 AND kind = 'video' ORDER BY id"),
+                "channel" => db.Rows("SELECT id FROM item WHERE parent_id = ?1 AND kind = 'video' ORDER BY id", r => Sql.Id((byte[])r.GetValue(0)), id),
                 _ => throw WatchRefusalException.NotWatchable,
             });
         }
