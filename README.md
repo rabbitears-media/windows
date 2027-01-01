@@ -33,8 +33,9 @@ is invited to one.
 - Screens read the replica, not the API, and follow only its changes to what
   they show. A change made here is applied to the replica at once and
   queued; the queue is sent when the server answers. What the server alone
-  can do (playback, tuning a station, smart rules, accepting a friend) stays
-  a request, and turns off while the last request got no answer. Playback
+  can do (playback, tuning a station, smart rules, accepting a friend, Requests
+  for titles outside the library) stays a request, and turns off while the
+  last request got no answer. Playback
   sessions and Watch Together still follow the server's live events.
 - On the desktop, a title, album, show or playlist can be downloaded from
   its More menu into `LocalFolder\Downloads`. A downloaded title plays with
