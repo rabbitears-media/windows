@@ -1,3 +1,4 @@
+using RabbitEars.Core.Browse;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Tests.Browse;
@@ -49,5 +50,58 @@ public class NeedsServerTests
         Assert.False(fresh.Offline);
         Assert.False(fresh.Answered);
         Assert.True(fresh.Plays(B.Id(10)));
+    }
+
+    [Fact]
+    public async Task DetailsPlayAndStartOverAreOffOfflineWhileTheQueuedWritesStayOn()
+    {
+        var server = new FakeServer();
+        var signedIn = R.SignIn(server);
+        await R.Write(signedIn, db =>
+        {
+            R.Clear(db);
+            R.Movie(db, 10, "Lantern");
+        });
+        var routes = B.Navigated(signedIn);
+        var vm = new ItemViewModel(signedIn, new ItemRoute(B.Id(10)));
+        await vm.AppearAsync();
+        Assert.True(vm.PlaysNow);
+
+        await server.ReachAsync(signedIn, false);
+        Assert.False(vm.PlaysNow);
+        Assert.False(vm.PlayCommand.CanExecute(null));
+        Assert.False(vm.StartOverCommand.CanExecute(null));
+        Assert.True(vm.ToggleWatchedCommand.CanExecute(null));
+        vm.PlayCommand.Execute(null);
+        Assert.Empty(routes);
+
+        await server.ReachAsync(signedIn, true);
+        Assert.True(vm.PlaysNow);
+        Assert.True(vm.PlayCommand.CanExecute(null));
+        vm.PlayCommand.Execute(null);
+        Assert.Equal(B.Id(10), Assert.IsType<PlayerRoute>(Assert.Single(routes)).Request.ItemId);
+    }
+
+    [Fact]
+    public async Task ACollectionsPlayIsOffOffline()
+    {
+        var server = new FakeServer();
+        var signedIn = R.SignIn(server);
+        await R.Write(signedIn, db =>
+        {
+            R.Clear(db);
+            R.Movie(db, 10, "One", 2001);
+            R.Movie(db, 11, "Two", 2002);
+            R.Collection(db, 600, "Saga", 10, 11);
+        });
+        var vm = new CollectionViewModel(signedIn, new CollectionRoute(B.Id(600)));
+        await vm.AppearAsync();
+        Assert.True(vm.PlayCommand.CanExecute(null));
+
+        await server.ReachAsync(signedIn, false);
+        Assert.False(vm.PlayCommand.CanExecute(null));
+
+        await server.ReachAsync(signedIn, true);
+        Assert.True(vm.PlayCommand.CanExecute(null));
     }
 }

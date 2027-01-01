@@ -32,6 +32,7 @@ public sealed partial class CollectionViewModel : PagedViewModel
         FollowReplica(replica, ReplicaGroup.Favorites, c => c.Ids?.Contains(collectionId) != false);
         FollowReplica(replica, ReplicaGroup.Progress, c => c.Ids?.Contains(collectionId) != false);
         FollowReplica(replica, ReplicaGroup.Watched, c => c.Ids?.Overlaps(movies.Select(m => m.Id!.Value)) != false);
+        Follow(signedIn.OnReach(PlaysChanged));
     }
 
     /// <summary>The collection's id, as Add to playlist takes it.</summary>
@@ -77,6 +78,17 @@ public sealed partial class CollectionViewModel : PagedViewModel
     /// <summary>The movie Play plays, which a Watch Together here plays too; null without one.</summary>
     [ObservableProperty]
     public partial Guid? PlayItemId { get; private set; }
+
+    /// <summary>Play can start now: off while what it plays needs a server that doesn't answer.</summary>
+    public bool PlaysNow => PlayItemId is not { } item || signedIn.Plays(item);
+
+    partial void OnPlayItemIdChanged(Guid? value) => PlaysChanged();
+
+    private void PlaysChanged()
+    {
+        OnPropertyChanged(nameof(PlaysNow));
+        PlayCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>Start over, Skip to next and Clear progress are offered: the profile has a place that is not finished.</summary>
     [ObservableProperty]
@@ -161,10 +173,10 @@ public sealed partial class CollectionViewModel : PagedViewModel
         return (movies.Select(i => Cards.Item(i, marks)).OfType<Card>().ToList(), null);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(PlaysNow))]
     private void Play()
     {
-        if (play is { } request) signedIn.Navigator.Go(new PlayerRoute(request));
+        if (play is { } request && PlaysNow) signedIn.Navigator.Go(new PlayerRoute(request));
     }
 
     /// <summary>Plays every movie with a file in a fresh random order, from the start of each.</summary>
