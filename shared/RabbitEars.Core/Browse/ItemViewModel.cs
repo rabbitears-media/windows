@@ -32,7 +32,15 @@ public sealed record EpisodeRow(
     PlayRequest Play);
 
 /// <summary>Who a title is for, as the For menu offers it; null is By rating (the mark cleared).</summary>
-public sealed record ForChoice(Audience? Audience, string Name);
+public sealed record ForChoice(Audience? Audience, string Name)
+{
+    /// <summary>A movie's or show's: a mark, or By rating.</summary>
+    public static IReadOnlyList<ForChoice> Titles { get; } =
+        [new(Api.Models.Audience.Adults, "Adults"), new(Api.Models.Audience.Everyone, "Everyone"), new(Api.Models.Audience.Kids, "Kids"), new(null, "By rating")];
+
+    /// <summary>A channel's, which has no rating to go by: unmarked, it is for adults.</summary>
+    public static IReadOnlyList<ForChoice> Channels { get; } = [.. Titles.Take(3)];
+}
 
 /// <summary>
 /// A movie, show, season or episode: <see cref="Kind"/> says which, and each part of the page that
@@ -42,11 +50,6 @@ public sealed record ForChoice(Audience? Audience, string Name);
 /// </summary>
 public sealed partial class ItemViewModel : ScreenViewModel
 {
-    private static readonly ForChoice[] ForChoices =
-    [
-        new(Audience.Adults, "Adults"), new(Audience.Everyone, "Everyone"), new(Audience.Kids, "Kids"), new(null, "By rating"),
-    ];
-
     private readonly SignedIn signedIn;
     private readonly Guid id;
     private readonly object gate = new();
@@ -216,7 +219,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
     /// <summary>Whether For is offered: an adult profile, where the movie or the show of a season or episode is in hand to mark.</summary>
     public bool CanSetFor => holder is not null && signedIn.Profile.Kind == AccountKind.Adult;
 
-    public IReadOnlyList<ForChoice> ForOptions => ForChoices;
+    public IReadOnlyList<ForChoice> ForOptions => ForChoice.Titles;
 
     /// <summary>The mark an adult set on the movie, or on the show of a season or episode; null when the rating decides.</summary>
     [ObservableProperty]
@@ -521,7 +524,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
     {
         holder = of;
         ForSetting = of?.Audience;
-        ForName = of?.ShownAudience is { } shown ? ForChoices.FirstOrDefault(c => c.Audience == shown)?.Name : null;
+        ForName = of?.ShownAudience is { } shown ? ForChoice.Titles.FirstOrDefault(c => c.Audience == shown)?.Name : null;
         OnPropertyChanged(nameof(CanSetFor));
     }
 
