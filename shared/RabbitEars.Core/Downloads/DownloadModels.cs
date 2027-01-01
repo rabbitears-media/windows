@@ -35,6 +35,15 @@ public sealed record KeepTarget(KeepScope Scope, Guid Id, string Name, bool Stan
     public static KeepTarget Collection(Guid id, string name) => new(KeepScope.Collection, id, name, true);
 
     public static KeepTarget Playlist(Guid id, string name, bool music) => new(KeepScope.Playlist, id, name, true, music);
+
+    /// <summary>What a tile, row or page adds, as a download; its name and whether it stands are the replica's once planned.</summary>
+    public static KeepTarget? Of(AddTarget? add) => add switch
+    {
+        { CollectionId: { } id } => Collection(id, ""),
+        { PlaylistId: { } id } => Playlist(id, "", add.Kind == PlaylistKind.Music),
+        { ItemId: { } id } => new(KeepScope.Item, id, "", false, add.Kind == PlaylistKind.Music, add.EditionId),
+        _ => null,
+    };
 }
 
 public enum TitleState { Pending, WaitingForSpace, Preparing, Downloading, OnDevice, Failed }

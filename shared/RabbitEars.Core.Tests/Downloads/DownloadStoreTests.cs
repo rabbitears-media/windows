@@ -58,6 +58,19 @@ public class DownloadStoreTests
     }
 
     [Fact]
+    public async Task WhatATileAddsIsPlannedAsTheReplicaNamesIt()
+    {
+        using var kit = new DownloadKit();
+        kit.Store.Attach(kit.SignedIn);
+
+        var show = await kit.PlanAsync(KeepTarget.Of(new AddTarget(PlaylistKind.Tv, Show))!);
+        var movie = await kit.PlanAsync(KeepTarget.Of(new AddTarget(PlaylistKind.Movies, Movie, EditionId: LanternEdition))!);
+
+        Assert.Equal(("Alpha", true, 2), (show.Target.Name, show.Target.Standing, show.Count));
+        Assert.Equal(("Lantern", false, LanternEdition), (movie.Target.Name, movie.Target.Standing, movie.Target.EditionId));
+    }
+
+    [Fact]
     public async Task RemovingARequestDeletesWhatOnlyItHeld()
     {
         using var kit = new DownloadKit();

@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
@@ -15,10 +16,39 @@ public sealed partial class DownloadStore
     public async Task<DownloadPlan> PlanAsync(KeepTarget target, Guid profile)
     {
         var signedIn = link ?? throw new InvalidOperationException("Downloads are not signed in.");
+        target = await signedIn.Sync.Replica.ReadAsync(db => Shaped(db, target)).ConfigureAwait(false);
         var quality = await QualityAsync(target, profile, signedIn).ConfigureAwait(false);
         var titles = await ResolveAsync(target, profile, signedIn).ConfigureAwait(false)
             ?? throw new ApiFailure(404, "not_found", "This is no longer available.");
         return new DownloadPlan(profile, target, quality, Kept(titles, target, profile));
+    }
+
+    /// <summary>
+    /// The target as the replica names it, and for an item whether it stands: a movie, episode,
+    /// song or video stands for itself, at the edition asked for only if a movie or episode.
+    /// </summary>
+    private static KeepTarget Shaped(SqliteConnection db, KeepTarget target)
+    {
+        switch (target.Scope)
+        {
+            case KeepScope.Collection:
+                return target with { Name = db.Text("SELECT name FROM collection WHERE id = ?1", target.Id) ?? target.Name };
+            case KeepScope.Playlist:
+                return target with { Name = db.Text("SELECT name FROM playlist WHERE id = ?1", target.Id) ?? target.Name };
+        }
+        var item = db.Rows("""
+            SELECT i.kind, COALESCE(NULLIF(m.title, ''), i.parsed_title) FROM item i LEFT JOIN shown_metadata m ON m.item_id = i.id
+            WHERE i.id = ?1
+            """, r => (Kind: r.GetString(0), Name: r.IsDBNull(1) ? null : r.GetString(1)), target.Id).FirstOrDefault();
+        if (item.Kind is null) return target;
+        var single = item.Kind is "movie" or "episode" or "song" or "video";
+        return target with
+        {
+            Name = item.Name ?? target.Name,
+            Standing = !single,
+            Music = target.Music || item.Kind is "song" or "album" or "artist",
+            EditionId = item.Kind is "movie" or "episode" ? target.EditionId : null,
+        };
     }
 
     /// <summary>Plans and keeps a request in one go, unless it is big enough to ask about first; then the plan is answered.</summary>

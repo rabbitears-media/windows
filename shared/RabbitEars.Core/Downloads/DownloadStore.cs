@@ -9,7 +9,7 @@ namespace RabbitEars.Core.Downloads;
 /// The device's downloads: each profile's requests, and the one stored copy of each title they
 /// cover, reference counted across requests and profiles. What the titles are and how far each
 /// profile has watched them is the replica's. Safe to use from any thread; <see cref="Changed"/>
-/// is raised on the context the store was made on.
+/// is raised on the context the store was made or first attached on.
 /// </summary>
 public sealed partial class DownloadStore
 {
@@ -24,7 +24,7 @@ public sealed partial class DownloadStore
     public const string Unkeepable = "Nothing this device can keep";
 
     private readonly Lock gate = new();
-    private readonly SynchronizationContext? context = SynchronizationContext.Current;
+    private SynchronizationContext? context = SynchronizationContext.Current;
     private readonly Func<long> freeBytes;
     private readonly TimeProvider time;
     private readonly TimeSpan pollInterval;
@@ -67,6 +67,7 @@ public sealed partial class DownloadStore
     /// </summary>
     public void Attach(SignedIn signedIn)
     {
+        context ??= SynchronizationContext.Current;
         Detach();
         lock (gate)
         {
