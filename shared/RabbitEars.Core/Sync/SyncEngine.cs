@@ -25,6 +25,7 @@ public sealed class SyncEngine(Replica replica, RabbitEarsApiClient api, Func<Ta
 {
     private readonly TimeProvider time = time ?? TimeProvider.System;
     private readonly object gate = new();
+    private readonly CancellationTokenSource stopping = new();
     private Task? pass;
     private TaskCompletionSource woken = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -70,6 +71,26 @@ public sealed class SyncEngine(Replica replica, RabbitEarsApiClient api, Func<Ta
     {
         if (!replica.IsEmpty) await replica.WriteAsync(db => (db.Execute("DELETE FROM sync_state"), ReplicaChanges.None)).ConfigureAwait(false);
         await CatchUpAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Ends every pass for good, as a session ends: one in flight abandons its request and writes
+    /// nothing more. Completes once that pass has ended, so nothing of it lands after.
+    /// </summary>
+    public async Task StopAsync()
+    {
+        await stopping.CancelAsync().ConfigureAwait(false);
+        Task? running;
+        lock (gate) running = pass;
+        if (running is null) return;
+        try
+        {
+            await running.ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // How it ended is its callers' to hear.
+        }
     }
 
     /// <summary>Ends a failure's wait at once, as when the network returns or a flush removed actions.</summary>
@@ -122,12 +143,16 @@ public sealed class SyncEngine(Replica replica, RabbitEarsApiClient api, Func<Ta
     {
         try
         {
-            while (!Unsupported)
+            while (!Unsupported && !stopping.IsCancellationRequested)
             {
                 await flush().ConfigureAwait(false);
                 // A server behind refuses the queue, which flushing again cannot empty.
                 if (await PullAsync().ConfigureAwait(false) || ServerBehind) break;
             }
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+            // Stopped: nothing more of the pass lands.
         }
         finally
         {
@@ -146,7 +171,8 @@ public sealed class SyncEngine(Replica replica, RabbitEarsApiClient api, Func<Ta
                 q.QueryParameters.Schema = (int)held.Schema;
                 q.QueryParameters.AfterVersion = held.Version;
                 q.QueryParameters.After = held.Cursor;
-            }).ConfigureAwait(false) ?? throw new MalformedPageException("no answer");
+            }, stopping.Token).ConfigureAwait(false) ?? throw new MalformedPageException("no answer");
+            stopping.Token.ThrowIfCancellationRequested();
             Ranges = page.Ranges ?? throw new MalformedPageException("no ranges");
             if (page.Mode == SyncChanges_mode.Unsupported || !Supports(page.Ranges, held.Schema))
             {
@@ -211,10 +237,11 @@ public sealed class SyncEngine(Replica replica, RabbitEarsApiClient api, Func<Ta
         var file = replica.PartFile();
         try
         {
-            await using var body = await api.Sync.Snapshot.GetAsync(q => q.QueryParameters.Schema = (int)schema).ConfigureAwait(false)
+            await using var body = await api.Sync.Snapshot.GetAsync(q => q.QueryParameters.Schema = (int)schema, stopping.Token).ConfigureAwait(false)
                 ?? throw new MalformedPageException("no snapshot");
             await using var part = File.Create(file);
-            await body.CopyToAsync(part).ConfigureAwait(false);
+            await body.CopyToAsync(part, stopping.Token).ConfigureAwait(false);
+            stopping.Token.ThrowIfCancellationRequested();
         }
         catch
         {

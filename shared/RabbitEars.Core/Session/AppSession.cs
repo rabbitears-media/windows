@@ -1045,12 +1045,14 @@ public sealed partial class AppSession : ObservableObject
         }
         if (ended is null && !wipe) return;
         var before = ending;
+        // Begun here, so nothing more of it is sent once asked to end; it opened after the last ending.
+        var end = ended?.EndAsync(wipe, flush);
         ending = Task.Run(async () =>
         {
             await before.ConfigureAwait(false);
             try
             {
-                if (ended is not null) await ended.EndAsync(wipe, flush).ConfigureAwait(false);
+                if (end is not null) await end.ConfigureAwait(false);
                 else new Replica(ReplicaFolder, Time).Wipe();
             }
             catch (Exception e)
