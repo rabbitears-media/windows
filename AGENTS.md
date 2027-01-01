@@ -43,8 +43,10 @@
     answers, never edited by hand: `0.60.0`, the oldest server with a
     recording, and `current` and `future` from the
     `rabbit-ears-contract-fixtures-v<version>.tar.gz` a server release
-    attaches, without the replica snapshot this client does not read. The
-    contract tests read each set through the real client. When
+    attaches, replica snapshots among them. The contract tests read each set
+    through the real client, and adopt its snapshot and recorded diff through
+    the sync engine; `make spec` pins the replica shape a launch requires,
+    `ReplicaShipped.cs`, to `current`'s snapshot. When
     `ClientInfo.FloorVersion` rises to a release with a recording, that
     recording replaces `0.60.0`.
 - Never send the device's token over plain http to a server the person did

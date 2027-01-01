@@ -61,6 +61,9 @@ public sealed class ServerConnection : IDisposable
 
     public RabbitEarsApiClient Api { get; }
 
+    /// <summary>What sends a request built ahead, as a queued action's.</summary>
+    internal HttpClientRequestAdapter Adapter => adapter;
+
     /// <summary>The device token, sent as the bearer of every request while set.</summary>
     public string? Token { get; set; }
 
