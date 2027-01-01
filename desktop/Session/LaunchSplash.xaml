@@ -5,11 +5,90 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:session="using:RabbitEars.Core.Session"
     xmlns:ui="using:RabbitEars.Ui">
+    <UserControl.Resources>
+        <!-- Raised: the ground is up at once, so the screen beneath never shows half made; what is on it fades in. -->
+        <Storyboard x:Name="Arrive">
+            <DoubleAnimation
+                Storyboard.TargetName="Brand"
+                Storyboard.TargetProperty="Opacity"
+                From="0"
+                To="1"
+                Duration="0:0:0.25">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation
+                Storyboard.TargetName="BrandScale"
+                Storyboard.TargetProperty="ScaleX"
+                From="0.97"
+                To="1"
+                Duration="0:0:0.25">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation
+                Storyboard.TargetName="BrandScale"
+                Storyboard.TargetProperty="ScaleY"
+                From="0.97"
+                To="1"
+                Duration="0:0:0.25">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+        <!-- Lifted: all of it fades out over the screen it bares. -->
+        <Storyboard x:Name="Lift">
+            <DoubleAnimation
+                Storyboard.TargetName="Cover"
+                Storyboard.TargetProperty="Opacity"
+                To="0"
+                Duration="0:0:0.3">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+        <!-- A tick: the rows slide up a slot from where they were. -->
+        <Storyboard x:Name="Slide">
+            <DoubleAnimation
+                Storyboard.TargetName="RowsOffset"
+                Storyboard.TargetProperty="Y"
+                From="26"
+                To="0"
+                Duration="0:0:0.15">
+                <DoubleAnimation.EasingFunction>
+                    <SineEase EasingMode="EaseInOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+    </UserControl.Resources>
     <Grid
+        x:Name="Cover"
         AutomationProperties.Name="{x:Bind Launching.Announcement, Mode=OneWay}"
-        Background="{StaticResource GroundBrush}"
-        Visibility="{x:Bind ui:Show.If(Launching.Covering), Mode=OneWay}">
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+        Background="{StaticResource GroundBrush}">
+        <StackPanel
+            x:Name="Brand"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            RenderTransformOrigin="0.5,0.5"
+            Spacing="14">
+            <StackPanel.RenderTransform>
+                <ScaleTransform x:Name="BrandScale" />
+            </StackPanel.RenderTransform>
+            <!-- The app's mark, as its tiles draw it. -->
+            <Path
+                Width="64"
+                Height="64"
+                HorizontalAlignment="Center"
+                Data="M3,25 H61 V61 H3 Z M15.76,3 L32,25 L48.24,3"
+                Stroke="{StaticResource GoldBrush}"
+                StrokeEndLineCap="Round"
+                StrokeLineJoin="Round"
+                StrokeStartLineCap="Round"
+                StrokeThickness="4" />
             <TextBlock
                 HorizontalAlignment="Center"
                 FontSize="34"
@@ -35,46 +114,54 @@
                     Foreground="{StaticResource SubtleTextBrush}"
                     Text="{x:Bind Session.LaunchServer, Mode=OneWay}" />
             </StackPanel>
-            <!-- The row last done, the current one and the next. -->
-            <ItemsControl
+            <!-- The row last done, the current one and the next, clipped to their three slots as they slide. -->
+            <Grid
                 Width="200"
+                Height="78"
                 Margin="0,8,0,0"
-                IsTabStop="False"
-                ItemsSource="{x:Bind Launching.Rows, Mode=OneWay}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="session:LaunchRow">
-                        <StackPanel
-                            Height="26"
-                            Opacity="{x:Bind Opacity}"
-                            Orientation="Horizontal"
-                            Spacing="9">
-                            <Grid Width="14" Height="14" VerticalAlignment="Center">
-                                <Ellipse Stroke="{StaticResource RaisedBrush}" StrokeThickness="1.5" />
-                                <ProgressRing
-                                    Width="14"
-                                    Height="14"
-                                    MinWidth="14"
-                                    MinHeight="14"
-                                    Foreground="{StaticResource GoldBrush}"
-                                    IsActive="{x:Bind Spinning}" />
-                                <Grid Visibility="{x:Bind ui:Show.If(Done)}">
-                                    <Ellipse Fill="{StaticResource GoldBrush}" />
-                                    <FontIcon
-                                        FontFamily="{StaticResource IconFont}"
-                                        FontSize="8"
-                                        Foreground="{StaticResource GroundBrush}"
-                                        Glyph="&#xE73E;" />
+                Visibility="{x:Bind ui:Show.If(Launching.HasRows), Mode=OneWay}">
+                <Grid.Clip>
+                    <RectangleGeometry Rect="0,0,200,78" />
+                </Grid.Clip>
+                <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Launching.Rows, Mode=OneWay}">
+                    <ItemsControl.RenderTransform>
+                        <TranslateTransform x:Name="RowsOffset" />
+                    </ItemsControl.RenderTransform>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="session:LaunchRow">
+                            <StackPanel
+                                Height="26"
+                                Opacity="{x:Bind Opacity}"
+                                Orientation="Horizontal"
+                                Spacing="9">
+                                <Grid Width="14" Height="14" VerticalAlignment="Center">
+                                    <Ellipse Stroke="{StaticResource RaisedBrush}" StrokeThickness="1.5" />
+                                    <ProgressRing
+                                        Width="14"
+                                        Height="14"
+                                        MinWidth="14"
+                                        MinHeight="14"
+                                        Foreground="{StaticResource GoldBrush}"
+                                        IsActive="{x:Bind Spinning}" />
+                                    <Grid Visibility="{x:Bind ui:Show.If(Done)}">
+                                        <Ellipse Fill="{StaticResource GoldBrush}" />
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="8"
+                                            Foreground="{StaticResource GroundBrush}"
+                                            Glyph="&#xE73E;" />
+                                    </Grid>
                                 </Grid>
-                            </Grid>
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="12.5"
-                                Foreground="{StaticResource TextBrush}"
-                                Text="{x:Bind Label}" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontSize="12.5"
+                                    Foreground="{StaticResource TextBrush}"
+                                    Text="{x:Bind Label}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
         </StackPanel>
     </Grid>
 </UserControl>

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
@@ -140,7 +141,7 @@ public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
         }
         catch (Exception e)
         {
-            RenameError = Describe(e);
+            RenameError = Access.Say(e);
         }
         finally
         {
@@ -169,7 +170,7 @@ public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
         }
         catch (Exception e)
         {
-            ActionError = Describe(e);
+            ActionError = Access.Say(e);
             return;
         }
         gone.Add(offer.Id);

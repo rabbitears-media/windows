@@ -61,5 +61,13 @@ public static class TimeText
         };
     }
 
+    /// <summary>"Today, 6:12 AM" or "Jan 5, 2026, 6:12 AM" for an instant in the viewer's zone, by their calendar day <paramref name="today"/>.</summary>
+    public static string Added(DateTimeOffset local, DateOnly today)
+    {
+        var time = local.ToString("h:mm tt", CultureInfo.InvariantCulture);
+        var day = DateOnly.FromDateTime(local.DateTime);
+        return day == today ? $"Today, {time}" : $"{Months[day.Month - 1]} {day.Day}, {Number(day.Year)}, {time}";
+    }
+
     private static string Ago(int count, string unit) => count == 1 ? $"last {unit}" : $"{count} {unit}s ago";
 }

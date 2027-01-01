@@ -10,15 +10,15 @@ is invited to one.
   `desktop/` is the desktop app, a WinUI 3 (Windows App SDK) window for
   mouse, keyboard and touch; `xbox/` is the Xbox app, a UWP app on modern
   .NET compiled ahead of time, full screen and driven by the controller.
-- Everything below the pages is shared, in plain .NET class libraries that
-  build and test on macOS and Linux: `shared/RabbitEars.Api` is the API client
-  Kiota generates from the server's spec, `openapi.yaml`, and
-  `shared/RabbitEars.Core` holds the server connection, sign-in, the view
-  model of every screen, playback logic and live events. The pages bind to
-  those view models, and their code-behind only connects platform events.
-  `shared/RabbitEars.Windows` holds the Windows pieces both apps use:
-  settings and credential storage and the players on `Windows.Media`.
-  `shared/Xaml/` holds the theme and page plumbing both apps compile in.
+- Everything below the pages is shared, in plain .NET class libraries that build
+  and test on macOS and Linux: `shared/RabbitEars.Api` is the API client Kiota
+  generates from the server's spec, `openapi.yaml`, and `shared/RabbitEars.Core`
+  holds the server connection, sign-in, the replica and its sync, the view model
+  of every screen, playback logic and downloads. The pages bind to those view
+  models, and their code-behind only connects platform events.
+  `shared/RabbitEars.Windows` holds the Windows pieces both apps use: settings
+  and credential storage and the players on `Windows.Media`. `shared/Xaml/`
+  holds the theme and page plumbing both apps compile in.
 - The apps talk only to a Rabbit Ears server, through its REST API. Signed
   in, each keeps a replica of the server's data for its household in
   `shared/RabbitEars.Core/Sync/`: a SQLite file that follows the server's sync
@@ -30,12 +30,22 @@ is invited to one.
   profile last browsing, and kept artwork shows while the server can't send
   it. Sign-out deletes it after a last try at sending what is unsent; Reset
   deletes it at once.
+- Screens read the replica, not the API, and follow only its changes to what
+  they show. A change made here is applied to the replica at once and
+  queued; the queue is sent when the server answers. What the server alone
+  can do (playback, tuning a station, smart rules, accepting a friend) stays
+  a request, and turns off while the last request got no answer. Playback
+  sessions and Watch Together still follow the server's live events.
+- On the desktop, a title, album, show or playlist can be downloaded from
+  its More menu into `LocalFolder\Downloads`. A downloaded title plays with
+  the server unreachable, its progress queued like any change, and while the
+  server is known to be unreachable the library lists show only what is
+  downloaded. The Xbox does not download.
 - Besides the replica, the device keeps only the server's address, name and
   pinned certificate key, the device token in the system's credential store,
   the plain-http servers the person chose, which profile to open and whether
   to skip its PIN, each profile's view choices (sorts, the music and YouTube
-  tab, the player's volume), and the desktop window's place. Each screen
-  follows only the server's live events about what it shows.
+  tab, the player's volume), and the desktop window's place.
 - Video plays in the platform player, `Windows.Media`'s `MediaPlayer`:
   direct play, or HLS with MPEG-TS segments, as Windows' adaptive streaming
   does not play fragmented MP4 HLS, with subtitles as WebVTT sidecars. Music

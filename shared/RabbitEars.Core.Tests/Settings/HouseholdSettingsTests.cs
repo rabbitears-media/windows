@@ -123,6 +123,13 @@ public class HouseholdSettingsTests
 
         Assert.Equal("Broken.", household.ActionError);
         Assert.Single(household.ReceivedOffers);
+
+        // Offline it stays on, as on Apple's, and says so.
+        server.Unreachable = true;
+        await household.AcceptOfferCommand.ExecuteAsync(household.ReceivedOffers[0]);
+        Assert.Equal("Can’t reach that server.", household.ActionError);
+        Assert.True(household.AcceptOfferCommand.CanExecute(household.ReceivedOffers[0]));
+        Assert.Single(household.ReceivedOffers);
     }
 
     [Fact]

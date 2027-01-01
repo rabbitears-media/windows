@@ -127,6 +127,50 @@ public class MediaTextTests
         Assert.Null(MediaText.DefaultAudio([Sub("en")]));
     }
 
+    private static MediaFile File(Track[] tracks, long? size = 2_854_000_000, long? bitrate = 38_000_000) =>
+        new() { Tracks = [.. tracks], SizeBytes = size, Bitrate = bitrate };
+
+    [Fact]
+    public void LinesWhatAFilePlaysAs()
+    {
+        var atmos = Audio("eng", 8, "eac3");
+        atmos.Profile = "Dolby Digital Plus + Dolby Atmos";
+        Assert.Equal("4K · HDR10 · English · 7.1 · Atmos · English, French",
+            MediaText.FormatLine(File([Video(hdr: HdrFormat.Hdr10), atmos, Sub("en"), Sub("fr"), Sub("eng", "SDH")])));
+        Assert.Equal("1080p · English · 5.1", MediaText.FormatLine(File([Video(1920, 1080), Audio("eng", 6)])));
+        Assert.Equal("English · Stereo", MediaText.FormatLine(File([Video(null, null), Audio("eng", 2)])));
+        Assert.Equal("", MediaText.FormatLine(File([])));
+        Assert.Equal("", MediaText.FormatLine(null));
+    }
+
+    [Fact]
+    public void LinesPlayabilityAsOnThisDevice()
+    {
+        Assert.Equal("Direct play on this device", MediaText.Playability(Verdict.Direct_play));
+        Assert.Equal("Remux on this device", MediaText.Playability(Verdict.Remux));
+        Assert.Equal("Transcode on this device", MediaText.Playability(Verdict.Video_transcode));
+        Assert.Equal("", MediaText.Playability(null));
+    }
+
+    [Fact]
+    public void ListsTheDetailsInOrderWithoutWhatTheFileLacks()
+    {
+        var english = Audio("eng", 6);
+        var file = File([Video(hdr: HdrFormat.Hdr10), english, Audio("fra", 2), Sub("en"), Sub("fr")]);
+        Assert.Equal(
+            [new("Audio", "English · 5.1"), new("Subtitles", "English, French"), new("Video", "4K HDR10 · HEVC · 38 Mb/s"), new("File", "2.85 GB")],
+            MediaText.Details(file, english, episode: false));
+        // An episode has no File row; the verdict ends the Video row.
+        Assert.Equal(
+            [new("Audio", "English · 5.1"), new("Subtitles", "English, French"), new("Video", "4K HDR10 · HEVC · 38 Mb/s · Direct play on this device")],
+            MediaText.Details(file, english, episode: true, Verdict.Direct_play));
+        Assert.Equal([new("Video", "SD · 38 Mb/s · Remux on this device"), new("File", "2.85 GB")],
+            MediaText.Details(File([Video(null, null, null, null)]), null, episode: false, Verdict.Remux));
+        // No video track: the verdict has nothing to end.
+        Assert.Equal([new("Audio", "English · 5.1")], MediaText.Details(File([english], size: null), english, episode: true, Verdict.Direct_play));
+        Assert.Empty(MediaText.Details(null, english, episode: false));
+    }
+
     [Theory]
     [InlineData("en", "English")]
     [InlineData("ENG", "English")]

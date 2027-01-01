@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
 using RabbitEars.Core.Browse;
@@ -37,6 +39,17 @@ public sealed partial class CollectionPage : ScreenPage
 
     private void OpenMore(object sender, RoutedEventArgs e) =>
         _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new CollectionRoute(ViewModel.CollectionId), Together.CanOpen, take: Take);
+
+    private void PlayRow(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is CollectionRow row) ViewModel.PlayRowCommand.Execute(row);
+    }
+
+    // A click plays, so the menu leads with Go to details.
+    private void RowMenu(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is CollectionRow row) AddMenu.Open(this, (FrameworkElement)sender, row.Card, e, row.Card.Route);
+    }
 
     /// <summary>More's rows this page runs itself: its place's, which it shows, and Watch Together on what Play plays.</summary>
     private bool Take(MenuEntry entry)

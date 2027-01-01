@@ -83,6 +83,16 @@ public sealed class ShellHistory(Func<Route, ScreenViewModel> create)
         return IsPlayer(route) ? [.. dropped, .. EndAside()] : dropped;
     }
 
+    /// <summary>Opens route in place of the page in view: Back skips the page replaced, which is not gone forward to.</summary>
+    public IReadOnlyList<ScreenViewModel> Replace(Route route)
+    {
+        var shown = pages ?? throw new InvalidOperationException("No section is shown.");
+        var dropped = shown.Ahead.Select(v => v.Screen).Prepend(shown.Current.Screen).ToList();
+        shown.Ahead.Clear();
+        shown.Current = Open(route);
+        return dropped;
+    }
+
     /// <summary>Back to the page before, keeping the page left for Forward unless it is a player.</summary>
     public IReadOnlyList<ScreenViewModel> Back() => Leave(keep: !PlayerShown);
 

@@ -57,6 +57,8 @@ public sealed partial class LibraryViewModel : PagedViewModel
         values = new ProfileValues(signedIn);
         pacer = new WatchPacer(signedIn.Time, Changed);
         tv = route.Kind == LibraryKind.Tv;
+        Selection = new(signedIn);
+        Selection.Use(tv ? SelectKind.Show : SelectKind.Movie, SelectionSource.Of(this));
         Title = tv ? "TV" : "Movies";
         OffersAudience = signedIn.Profile.Kind == AccountKind.Adult;
         Sort = StoredSort() ?? LibrarySort.RecentlyAdded;
@@ -64,6 +66,10 @@ public sealed partial class LibraryViewModel : PagedViewModel
         if (Kept.GetOrCreateValue(signedIn).GetValueOrDefault(tv) is { } kept)
             (Unwatched, FavoritesOnly, GenreId, For) = (kept.Unwatched, kept.FavoritesOnly, kept.GenreId, kept.For);
         Views = new KindViews(signedIn, tv ? PlaylistKind.Tv : PlaylistKind.Movies, !tv);
+        Views.PropertyChanged += (sender, e) =>
+        {
+            if (e.PropertyName == nameof(KindViews.Current) && Views.Current is not null) Selection.End();
+        };
         ready = true;
         var replica = signedIn.Sync.Replica;
         FollowReplica(replica, ReplicaGroup.Library);
@@ -86,6 +92,8 @@ public sealed partial class LibraryViewModel : PagedViewModel
 
     /// <summary>"Movies" or "TV".</summary>
     public string Title { get; }
+
+    public LibrarySelection Selection { get; }
 
     /// <summary>What to say under the filters while <see cref="Items"/> is empty and the first page has come: "No movies match."</summary>
     public string EmptyText => DownloadedOnly ? "Nothing downloaded here yet." : tv ? "No shows match." : "No movies match.";
@@ -172,6 +180,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
 
     public override void Disappear()
     {
+        Selection.End();
         base.Disappear();
         Views.Disappear();
     }

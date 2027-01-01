@@ -11,13 +11,22 @@
       "Picture in picture keeps a video playing in a small window as you browse.",
       "Right-click a tile or row for Play, Favorite, Go to and more; star music too.",
       "Download from a More menu to play offline; Settings lists what’s downloaded.",
-      "Library pages add Playlists and Stations tabs; the sidebar lists your playlists.",
-      "Every profile gets More on album, artist, channel and collection pages."
+      "Library pages add Playlists and Stations tabs, and Select to pick many at once.",
+      "Every profile gets More on album, artist, channel and collection pages.",
+      "Detail pages show audio, subtitles, video and how it plays, with linked names."
     ]
   },
   {
     "date": "2026-12-31",
     "changes": [
+      "Back and Forward keep each section’s history, with Alt+arrows and mouse buttons.",
+      "Keyboard shortcuts reach sections, Search, Refresh and Settings, with a list.",
+      "The sidebar’s account menu switches profile, opens Settings or signs out.",
+      "rabbit-ears:// links open a title or play it.",
+      "The player adds keys for mute, volume, subtitles, skipping and chapters.",
+      "Cast a video or station from the player; media controls show the artwork.",
+      "The mini player adds Previous, Stop and volume; Now playing adds Clear.",
+      "Troubleshooting lists this PC’s video, HDR, display and audio support.",
       "Settings shows the server’s last known version when it doesn’t answer.",
       "The PIN pad drops its “Forgot it?” line.",
       "Up next keeps Autoplay in view at large text sizes."

@@ -127,18 +127,36 @@ public sealed class SyncSession
     /// <summary>
     /// Stops syncing and closes the replica, keeping its files for the next session. wipe, for a
     /// replica no longer this device's, first gives the queue <see cref="LastFlush"/> to reach the
-    /// server unless not to flush, then deletes the replica and whatever is still unsent.
+    /// server unless not to flush, then deletes the replica and whatever is still unsent. From the
+    /// call on, a pass in flight writes and sends nothing more, and neither does the queue after its
+    /// last flush; their work ends before the replica closes, waited for <see cref="LastFlush"/> at
+    /// most.
     /// </summary>
     public async Task EndAsync(bool wipe, bool flush = true)
     {
         Stop();
+        var last = wipe && flush && !Replica.IsEmpty;
+        try
+        {
+            await Task.WhenAll(Engine.StopAsync(), last ? LastFlushAsync() : Queue.StopAsync()).WaitAsync(LastFlush, time).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // What the last flush leaves stays unsent.
+        }
+        _ = Queue.StopAsync();
         if (!wipe)
         {
             Replica.Close();
             return;
         }
-        if (flush && !Replica.IsEmpty) await Task.WhenAny(Queue.FlushAsync(), Task.Delay(LastFlush, time)).ConfigureAwait(false);
         await Task.Run(Replica.Wipe).ConfigureAwait(false);
+    }
+
+    private async Task LastFlushAsync()
+    {
+        await Queue.FlushAsync().ConfigureAwait(false);
+        await Queue.StopAsync().ConfigureAwait(false);
     }
 
     /// <summary>The line a person reads when the server refused one of their changes.</summary>

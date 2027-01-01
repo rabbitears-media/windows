@@ -196,6 +196,34 @@ public class ActionQueueTests
     }
 
     [Fact]
+    public async Task AStoppedQueueSendsNothingMoreOnceTheBatchInFlightIsAnswered()
+    {
+        using var scratch = new Scratch();
+        using var replica = Adopted(scratch.Folder);
+        var answer = new TaskCompletionSource();
+        var server = new FakeServer().OnAsync("POST", "/sync/actions", async sent =>
+        {
+            await answer.Task;
+            return FakeServer.Accepted(sent);
+        });
+        var queue = Queue(replica, server);
+        await queue.PutWatchStateAsync(true, Watched, Admin);
+        var flushed = queue.FlushAsync();
+        await Until(() => server.Sent("POST", "/sync/actions").Count == 1);
+        await queue.PutWatchStateAsync(true, Started, Admin);
+        // Asked during the drain, which would go on to send it.
+        _ = queue.FlushAsync();
+
+        var stopped = queue.StopAsync();
+        answer.SetResult();
+        await stopped;
+
+        Assert.Equal(FlushResult.Offline, await flushed);
+        Assert.Single(server.Sent("POST", "/sync/actions"));
+        Assert.Equal($"/profiles/{Admin}/watch-state/{Started}", Assert.Single(Queued(scratch.Folder)).Path);
+    }
+
+    [Fact]
     public void ARequestIsRecordedRelativeToTheApiAndOnlyForAnOperationTheQueueSends()
     {
         var api = new FakeServer().Connect().Api;

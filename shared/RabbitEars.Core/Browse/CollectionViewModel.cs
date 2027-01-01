@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
@@ -7,6 +8,9 @@ using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Browse;
+
+/// <summary>One movie of a collection as its page lists it: numbered, the current one marked; choosing it plays the collection from it.</summary>
+public sealed record CollectionRow(Card Card, int Number, bool Current, bool Unavailable, PlayRequest Play);
 
 /// <summary>
 /// A movie collection read from the replica: its header and the profile's place in it, then every
@@ -98,6 +102,9 @@ public sealed partial class CollectionViewModel : PagedViewModel
     [ObservableProperty]
     public partial string? CurrentKey { get; private set; }
 
+    /// <summary>Every movie of it the profile browses, in order, as <see cref="PagedViewModel.Items"/> holds their cards.</summary>
+    public ObservableCollection<CollectionRow> Rows { get; } = [];
+
     [ObservableProperty]
     public partial string? Notice { get; private set; }
 
@@ -170,7 +177,31 @@ public sealed partial class CollectionViewModel : PagedViewModel
     {
         var profile = signedIn.ProfileId;
         var marks = await signedIn.Sync.Replica.ReadAsync(db => ReplicaMarks.Read(db, profile, movies));
-        return (movies.Select(i => Cards.Item(i, marks)).OfType<Card>().ToList(), null);
+        var rows = new List<CollectionRow>();
+        foreach (var (movie, at) in movies.Select((m, at) => (m, at)))
+        {
+            if (Cards.Item(movie, marks) is not { } card) continue;
+            var current = card.Key == CurrentKey && play is not null;
+            rows.Add(new CollectionRow(card, at + 1, current, movie.Unavailable == true,
+                current ? play! : new PlayRequest(movie.Id!.Value) { CollectionId = collectionId }));
+        }
+        cancel.ThrowIfCancellationRequested();
+        Rows.Patch(rows, r => r.Card.Key);
+        return (rows.Select(r => r.Card).ToList(), null);
+    }
+
+    /// <summary>A row plays the collection from its movie, and so does Play in its menu.</summary>
+    public override bool Plays(Card card) => Rows.Any(r => r.Card.Key == card.Key);
+
+    public override void PlayChosen(Card card)
+    {
+        if (Rows.FirstOrDefault(r => r.Card.Key == card.Key) is { } row) PlayRow(row);
+    }
+
+    [RelayCommand]
+    private void PlayRow(CollectionRow row)
+    {
+        if (!row.Unavailable && signedIn.Plays(row.Play.ItemId)) signedIn.Navigator.Go(new PlayerRoute(row.Play));
     }
 
     [RelayCommand(CanExecute = nameof(PlaysNow))]

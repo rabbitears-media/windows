@@ -31,7 +31,7 @@ internal static class EntryAdd
         var prepared = await signedIn.Sync.Replica.ReadAsync(db => Prepare(db, profile, playlistId, target));
         if (prepared.Ask is { } ask) return ask;
         var queue = signedIn.Sync.Queue;
-        if (target.PlaylistId is not null) await queue.AddPlaylistEntriesAsync(profile, playlistId, prepared.Entries);
+        if (target.PlaylistId is not null || target.ItemIds is not null) await queue.AddPlaylistEntriesAsync(profile, playlistId, prepared.Entries);
         else await queue.AddPlaylistEntryAsync(profile, playlistId, prepared.Entries[0]);
         return null;
     }
@@ -41,9 +41,9 @@ internal static class EntryAdd
         var playlist = PlaylistRows.One(db, profile, playlistId) ?? throw new PlaylistRefusalException("That playlist isn’t available.");
         if (playlist.Access is not (PlaylistAccess.Owner or PlaylistAccess.Write) || playlist.Smart == true)
             throw new PlaylistRefusalException("Your access to this playlist does not allow that.");
-        if (target.PlaylistId is { } source)
+        if (target.PlaylistId is not null || target.ItemIds is not null)
         {
-            var ids = PlaylistRows.Entries(db, profile, source).Select(e => e.ItemId).OfType<Guid>().ToList();
+            var ids = target.ItemIds is { } picked ? picked.ToList() : PlaylistRows.Entries(db, profile, target.PlaylistId!.Value).Select(e => e.ItemId).OfType<Guid>().ToList();
             var ranks = PlaylistRows.RanksLast(db, playlistId, ids.Count);
             return ([.. ids.Zip(ranks, (id, rank) => Input(id, null, Kind(db, id, playlist) is var kind && Titles.Contains(kind) ? CatalogRows.Editions(db, id).FirstOrDefault()?.Id : null, rank))], null);
         }

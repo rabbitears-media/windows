@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
@@ -100,7 +101,7 @@ public sealed partial class FriendsViewModel : ScreenViewModel
         }
         catch (Exception e)
         {
-            ActionError = Describe(e);
+            ActionError = Access.Say(e);
             return;
         }
         gone.Add(request.Id);

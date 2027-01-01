@@ -89,6 +89,42 @@ public class AddToPlaylistViewModelTests
     }
 
     [Fact]
+    public async Task ASelectionIsAddedEachInItsOrderAfterTheLastEntryInItsDefaultEdition()
+    {
+        var rig = await Open();
+        Guid first = default, second = default;
+        await Seed(rig.SignedIn.Sync.Replica, db =>
+        {
+            first = SeedTitle(db, "Bravo");
+            second = SeedTitle(db, "Charlie");
+        });
+        var vm = new AddToPlaylistViewModel(rig.SignedIn, new AddTarget(PlaylistKind.Movies, ItemIds: [second, first, rig.Title]));
+        await vm.AppearAsync();
+
+        await vm.AddCommand.ExecuteAsync(Weekend(vm));
+
+        var added = Entries(rig.SignedIn, rig.Lists[0]).Skip(1).ToList();
+        Assert.Equal([second, first, rig.Title], added.Select(e => e.Item));
+        Assert.All(added, e => Assert.NotNull(e.Edition));
+        Assert.Equal((true, "Added to Weekend", null), (vm.IsDone, vm.Message, vm.AddError));
+    }
+
+    [Fact]
+    public async Task ASelectionWithAnItemThePlaylistDoesNotHoldAddsNothing()
+    {
+        var rig = await Open();
+        Guid show = default;
+        await Seed(rig.SignedIn.Sync.Replica, db => show = SeedTitle(db, "Severance", "show"));
+        var vm = new AddToPlaylistViewModel(rig.SignedIn, new AddTarget(PlaylistKind.Movies, ItemIds: [rig.Title, show]));
+        await vm.AppearAsync();
+
+        await vm.AddCommand.ExecuteAsync(Weekend(vm));
+
+        Assert.Equal(("The item does not belong in this kind of playlist.", false), (vm.AddError, vm.IsDone));
+        Assert.Single(Entries(rig.SignedIn, rig.Lists[0]));
+    }
+
+    [Fact]
     public async Task AChosenEditionIsKept()
     {
         var rig = await Open(editions: 2);

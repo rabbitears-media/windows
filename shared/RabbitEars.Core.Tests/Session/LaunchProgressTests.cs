@@ -39,6 +39,30 @@ public class LaunchProgressTests
     }
 
     [Fact]
+    public async Task TheRowsSlideUpASlotOnlyAsTheCurrentOneMovesOn()
+    {
+        var time = new ManualTime();
+        var p = new LaunchProgress(time);
+        var slid = new List<bool>();
+        p.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LaunchProgress.Rows)) slid.Add(p.Slid);
+        };
+        p.Start(LaunchStage.Opening, LaunchStage.Home);
+        p.Begin(LaunchStage.Opening);
+        // Not expected, so it takes the next slot in place.
+        p.Begin(LaunchStage.Account);
+        time.Advance(LaunchProgress.Row);
+        await Kit.Until(() => slid.Count == 4);
+
+        // Handed off, the rows only expected go, and the last row stays in the middle slot as it ticks.
+        p.HandOff();
+        time.Advance(LaunchProgress.Row);
+        await Kit.Until(() => slid.Count == 6);
+        Assert.Equal([false, false, false, true, false, false], slid);
+    }
+
+    [Fact]
     public async Task ASplashWithNoRowsShowsItsLeastTimeThenLifts()
     {
         var time = new ManualTime();

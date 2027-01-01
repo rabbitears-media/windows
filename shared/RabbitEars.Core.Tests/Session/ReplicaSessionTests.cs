@@ -103,6 +103,39 @@ public class ReplicaSessionTests
     }
 
     [Fact]
+    public async Task AResetDropsWhatIsUnsentThoughAPassIsInFlight()
+    {
+        var server = Kit.Server();
+        var store = Kit.SignedInStore();
+        var session = await BrowsingAsync(server, store, new ManualTime());
+        await Kit.Until(() => server.Sent("GET", "/sync/version").Count == 1);
+        var sync = session.SignedIn!.Sync;
+        var asked = new TaskCompletionSource();
+        var page = new TaskCompletionSource<HttpResponseMessage>();
+        server.OnAsync("GET", "/sync/changes", _ =>
+        {
+            asked.TrySetResult();
+            return page.Task;
+        });
+        // Held, so the connection the pass sends through stays open until the pass has ended.
+        var signedOut = new TaskCompletionSource<HttpResponseMessage>();
+        server.OnAsync("POST", "/auth/sign-out", _ => signedOut.Task);
+        var pass = sync.Engine.CatchUpAsync();
+        await asked.Task;
+        await sync.Queue.PutWatchStateAsync(true, Guid.CreateVersion7(), Kit.KidId());
+
+        var reset = session.ResetAsync();
+        // The page meets the action, which a pass going on would flush.
+        page.SetResult(FakeServer.Answer(200, SyncKit.Page(1000)));
+        await Task.WhenAny(pass);
+        signedOut.SetResult(FakeServer.Answer(204));
+        await reset;
+        await Kit.Until(() => !Directory.Exists(Kit.Replicas(store)));
+
+        Assert.Empty(server.Sent("POST", "/sync/actions"));
+    }
+
+    [Fact]
     public async Task ASignInStartsFromNoReplica()
     {
         var server = Kit.Server().Json("POST", "/auth/sign-in", Kit.SignInResult(Kit.Me()), 201);

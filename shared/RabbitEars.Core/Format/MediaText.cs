@@ -3,6 +3,9 @@ using RabbitEars.Api.Models;
 
 namespace RabbitEars.Core.Format;
 
+/// <summary>One labeled line of a details block, such as Audio "English · 5.1".</summary>
+public sealed record DetailRow(string Label, string Value);
+
 /// <summary>What the details screens and the player say about a media file and its tracks.</summary>
 public static class MediaText
 {
@@ -52,15 +55,60 @@ public static class MediaText
     {
         if (video is null) return "";
         var quality = Quality(video.Width, video.Height);
-        if (video.HdrFormat is { } hdr) quality += " " + hdr switch
-        {
-            HdrFormat.Hdr10 => "HDR10",
-            HdrFormat.Hdr10plus => "HDR10+",
-            HdrFormat.Dolby_vision => "Dolby Vision",
-            HdrFormat.Hlg => "HLG",
-            _ => "HDR",
-        };
+        if (video.HdrFormat is { } hdr) quality += " " + HdrName(hdr);
         return Words.Join(quality, video.Codec?.ToUpperInvariant(), fileBitrate is { } bitrate ? Bitrate(bitrate) : null);
+    }
+
+    private static string HdrName(HdrFormat hdr) => hdr switch
+    {
+        HdrFormat.Hdr10 => "HDR10",
+        HdrFormat.Hdr10plus => "HDR10+",
+        HdrFormat.Dolby_vision => "Dolby Vision",
+        HdrFormat.Hlg => "HLG",
+        _ => "HDR",
+    };
+
+    /// <summary>
+    /// What a file plays as, for the header: "1080p · HDR10 · English · 5.1 · Atmos · English, French" (resolution, HDR,
+    /// the default audio, the subtitle languages); a part the file lacks is left out.
+    /// </summary>
+    public static string FormatLine(MediaFile? file)
+    {
+        var tracks = file?.Tracks ?? [];
+        var video = tracks.FirstOrDefault(t => t.Kind == TrackKind.Video);
+        var audio = DefaultAudio(tracks);
+        var atmos = audio?.Profile?.Contains("atmos", StringComparison.OrdinalIgnoreCase) == true ? "Atmos" : null;
+        return Words.Join(
+            video is { Height: > 0 } ? Quality(video.Width, video.Height) : null,
+            video?.HdrFormat is { } hdr ? HdrName(hdr) : null,
+            audio is null ? null : TrackLabel(audio),
+            atmos,
+            Words.List(tracks.Where(t => t.Kind == TrackKind.Subtitle).Select(t => Language(t.Language)).Distinct()));
+    }
+
+    /// <summary>"Direct play on this device", or how the server converts; "" for no verdict.</summary>
+    public static string Playability(Verdict? verdict) =>
+        Playback.Quality.VerdictLabel(verdict) is { Length: > 0 } label ? $"{label} on this device" : "";
+
+    /// <summary>
+    /// The details block under an overview, in order: Audio (the track Play starts), Subtitles, Video, File (the size; none
+    /// for an episode). A line the file lacks is left out. <paramref name="verdict"/> ends the Video line, "· Direct play on this device".
+    /// </summary>
+    public static IReadOnlyList<DetailRow> Details(MediaFile? file, Track? audio, bool episode, Verdict? verdict = null)
+    {
+        if (file is null) return [];
+        var tracks = file.Tracks ?? [];
+        List<DetailRow> rows = [];
+        void Add(string label, string value)
+        {
+            if (value.Length > 0) rows.Add(new(label, value));
+        }
+        Add("Audio", audio is null ? "" : TrackLabel(audio));
+        Add("Subtitles", SubtitleLine(tracks));
+        var video = VideoLine(tracks.FirstOrDefault(t => t.Kind == TrackKind.Video), file.Bitrate);
+        Add("Video", video.Length > 0 ? Words.Join(video, Playability(verdict)) : "");
+        if (!episode) Add("File", FileLine(null, file.SizeBytes));
+        return rows;
     }
 
     /// <summary>

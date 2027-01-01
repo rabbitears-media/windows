@@ -26,6 +26,7 @@ public sealed partial class ItemPage : ScreenPage
 
     protected override void Appear(ScreenViewModel screen)
     {
+        if (App.Window is { } window) ViewModel.Attach(DeviceSnapshot.For(App.Session.SignedIn!, Display.Facts(window.AppWindow)));
         Together = TitleTogether.For(App.Session.SignedIn!, ViewModel);
         _ = Together.AppearAsync();
         base.Appear(screen);
@@ -45,6 +46,8 @@ public sealed partial class ItemPage : ScreenPage
         if ((sender as FrameworkElement)?.Tag is Route route) Navigator?.Go(route);
     }
 
+    private void OpenLink(object sender, RoutedEventArgs e) => SeeAll(sender, e);
+
     private void OpenEpisode(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is EpisodeRow row) Navigator?.Go(row.Route);
@@ -62,7 +65,7 @@ public sealed partial class ItemPage : ScreenPage
 
     private void OpenNeighbor(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is Card card) Navigator?.Go(card.Route);
+        if ((sender as FrameworkElement)?.Tag is Card card) ViewModel.ReplaceWithCommand.Execute(card);
     }
 
     private void ChooseFor(object sender, SelectionChangedEventArgs e)

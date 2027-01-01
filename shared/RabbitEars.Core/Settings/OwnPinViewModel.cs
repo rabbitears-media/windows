@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
 
 namespace RabbitEars.Core.Settings;
@@ -82,7 +83,7 @@ public sealed partial class OwnPinViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            Error = ScreenViewModel.Describe(e);
+            Error = Access.Say(e);
         }
         finally
         {

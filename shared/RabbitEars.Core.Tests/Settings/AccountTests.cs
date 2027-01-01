@@ -93,6 +93,13 @@ public class AccountTests
         Assert.Equal("Not yours to change.", pin.Error);
         Assert.False(pin.Done);
         Assert.False(session.SignedIn!.Profile.HasPin);
+
+        // Offline it stays on, as on every other client, and says so.
+        server.Unreachable = true;
+        await pin.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("Can’t reach that server.", pin.Error);
+        Assert.True(session.SignedIn.Offline);
+        Assert.True(pin.SaveCommand.CanExecute(null));
     }
 
     [Fact]
@@ -133,6 +140,12 @@ public class AccountTests
 
         await settings.LeaveCommand.ExecuteAsync(null);
         Assert.Equal("Not now.", settings.SaveError);
+        Assert.Equal(Phase.Ready, session.Phase);
+
+        server.Unreachable = true;
+        await settings.LeaveCommand.ExecuteAsync(null);
+        Assert.Equal("Can’t reach that server.", settings.SaveError);
+        Assert.True(settings.LeaveCommand.CanExecute(null));
         Assert.Equal(Phase.Ready, session.Phase);
     }
 

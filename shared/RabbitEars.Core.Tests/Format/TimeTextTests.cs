@@ -91,4 +91,12 @@ public class TimeTextTests
 
     [Fact]
     public void SaysNothingForNoDay() => Assert.Equal("", TimeText.Since(null, Today));
+
+    [Theory]
+    [InlineData("2026-12-31T06:12:00", "Today, 6:12 AM")]
+    [InlineData("2026-12-31T18:05:00", "Today, 6:05 PM")]
+    [InlineData("2026-12-30T23:59:00", "Dec 30, 2026, 11:59 PM")]
+    [InlineData("2025-01-05T00:07:00", "Jan 5, 2025, 12:07 AM")]
+    public void SaysWhenSomethingWasAddedByTheViewersClock(string local, string text) =>
+        Assert.Equal(text, TimeText.Added(new DateTimeOffset(DateTime.Parse(local, System.Globalization.CultureInfo.InvariantCulture), TimeSpan.FromHours(-5)), Today));
 }
