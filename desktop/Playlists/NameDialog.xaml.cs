@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml.Controls;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Session;
 using RabbitEars.Ui;
 
 namespace RabbitEars.Desktop;
@@ -19,6 +20,8 @@ public sealed partial class NameDialog : ContentDialog
     {
         this.submit = submit;
         IsNew = isNew;
+        // Rules need the server: offline, Smart is off and says so.
+        Online = App.Session.SignedIn?.Offline != true;
         InitializeComponent();
         Title = title;
         PrimaryButtonText = confirm;
@@ -37,7 +40,9 @@ public sealed partial class NameDialog : ContentDialog
         new(PlaylistKind.Youtube, "YouTube"),
     ];
 
-    public string SmartNote => SmartRulesViewModel.SmartNote;
+    public bool Online { get; }
+
+    public string SmartNote => Online ? SmartRulesViewModel.SmartNote : SignedIn.NeedsServer;
 
     public string PlaylistName => NameBox.Text;
 

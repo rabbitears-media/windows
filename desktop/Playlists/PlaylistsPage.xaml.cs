@@ -46,9 +46,9 @@ public sealed partial class PlaylistsPage : ScreenPage
     private MenuFlyout TileMenuOf(PlaylistViewModel menu)
     {
         var flyout = new MenuFlyout();
-        void Item(string text, Action choose)
+        void Item(string text, Action choose, bool enabled = true)
         {
-            var item = new MenuFlyoutItem { Text = text };
+            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
             item.Click += (_, _) => choose();
             flyout.Items.Add(item);
         }
@@ -57,7 +57,7 @@ public sealed partial class PlaylistsPage : ScreenPage
             if (flyout.Items.Count > 0 && flyout.Items[flyout.Items.Count - 1] is not MenuFlyoutSeparator) flyout.Items.Add(new MenuFlyoutSeparator());
         }
 
-        if (menu.CanPlay) Item(menu.PlayLabel, () => menu.PlayCommand.Execute(null));
+        if (menu.CanPlay) Item(menu.PlayLabel, () => menu.PlayCommand.Execute(null), menu.PlaysNow);
         if (menu.CanMarkWatched) Item(menu.WatchedLabel, () => Changed(menu, menu.ToggleWatchedCommand.ExecuteAsync(null)));
         Item(menu.FavoriteLabel, () => Changed(menu, menu.ToggleFavoriteCommand.ExecuteAsync(null)));
         Section();
@@ -77,7 +77,7 @@ public sealed partial class PlaylistsPage : ScreenPage
         if (menu.CanManage)
         {
             Item("Share", () => Changed(menu, PlaylistDialogs.ShowSharesAsync(XamlRoot, menu)));
-            if (menu.CanEditRules) Item("Edit rules…", () => Changed(menu, PlaylistDialogs.EditRulesAsync(XamlRoot, menu)));
+            if (menu.CanEditRules) Item("Edit rules…", () => Changed(menu, PlaylistDialogs.EditRulesAsync(XamlRoot, menu)), menu.Online);
             Item("Rename", () => Changed(menu, PlaylistDialogs.RenameAsync(XamlRoot, menu)));
             Item("Set image…", () => Changed(menu, PlaylistDialogs.SetImageAsync(XamlRoot, menu)));
             if (menu.HasImage) Item("Remove image", () => Changed(menu, menu.RemoveImageCommand.ExecuteAsync(null)));

@@ -1,7 +1,9 @@
 using RabbitEars.Core.Browse;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Music;
+using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Stations;
 using RabbitEars.Core.Tests.Browse;
 using RabbitEars.Core.Tests.Music;
 using RabbitEars.Core.YouTube;
@@ -158,5 +160,28 @@ public class NeedsServerTests
         await rig.Server.ReachAsync(rig.SignedIn, true);
         Assert.True(channel.PlayCommand.CanExecute(null));
         Assert.True(video.PlayCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task APlaylistsPlayAndRulesAndAStationsRulesAreOffOffline()
+    {
+        var server = new FakeServer();
+        var signedIn = B.SignIn(server);
+        var playlist = new PlaylistViewModel(signedIn, new PlaylistRoute(B.Id(7)));
+        var station = new StationViewModel(signedIn, new StationRoute(B.Id(8)));
+        Assert.True(playlist.PlayCommand.CanExecute(null));
+        Assert.True(playlist.Online);
+        Assert.True(station.Online);
+
+        await server.ReachAsync(signedIn, false);
+        Assert.False(playlist.PlaysNow);
+        Assert.False(playlist.PlayCommand.CanExecute(null));
+        Assert.False(playlist.Online);
+        Assert.False(station.Online);
+
+        await server.ReachAsync(signedIn, true);
+        Assert.True(playlist.PlayCommand.CanExecute(null));
+        Assert.True(playlist.Online);
+        Assert.True(station.Online);
     }
 }

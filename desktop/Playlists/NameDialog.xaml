@@ -22,7 +22,10 @@
             SelectedIndex="0"
             Visibility="{x:Bind IsNew}" />
         <StackPanel Spacing="4" Visibility="{x:Bind IsNew}">
-            <CheckBox x:Name="SmartBox" Content="Smart" />
+            <CheckBox
+                x:Name="SmartBox"
+                Content="Smart"
+                IsEnabled="{x:Bind Online}" />
             <TextBlock
                 FontSize="12"
                 Foreground="{StaticResource SubtleTextBrush}"
