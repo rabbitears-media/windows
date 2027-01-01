@@ -1,5 +1,6 @@
 using RabbitEars.Core.Music;
 using RabbitEars.Core.YouTube;
+using Windows.UI;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
@@ -9,6 +10,8 @@ namespace RabbitEars.Xbox;
 /// <summary>What the Xbox player, music and YouTube pages bind that view models hold only as state, for x:Bind functions.</summary>
 public static class MediaLook
 {
+    private static readonly Brush Success = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0x30, 0xD1, 0x58));
+
     public static bool Not(bool value) => !value;
 
     /// <summary>Either is under way: the spinner shows.</summary>
@@ -54,4 +57,20 @@ public static class MediaLook
     public static double On(bool on) => on ? 1 : 0.45;
 
     public static double Repeating(RepeatMode repeat) => On(repeat != RepeatMode.Off);
+
+    public static string StarGlyph(bool starred) => starred ? "\uE735" : "\uE734";
+
+    public static string DetailsName(bool shown) => shown ? "Show album art" : "Show file details";
+
+    /// <summary>A file detail's value: green for a good verdict, gold for a caution.</summary>
+    public static Brush ToneBrush(AudioTone tone) =>
+        tone == AudioTone.Success ? Success : (Brush)Application.Current.Resources[tone == AudioTone.Caution ? "GoldBrush" : "TextBrush"];
+
+    /// <summary>Clear shows while Up next has songs of the listener's own, which a station's are not.</summary>
+    public static Visibility Clearable(int count, bool tuned) => count > 0 && !tuned ? Visibility.Visible : Visibility.Collapsed;
+
+    public static Visibility NothingAfter(int count, bool tuned) => count == 0 && !tuned ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The line under Up next: what a remote does with a song, or that the station sets the order.</summary>
+    public static string UpNextNote(bool tuned, string? hint) => tuned ? hint ?? "" : "Press Menu on a song to remove it.";
 }
