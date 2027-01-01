@@ -82,6 +82,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
             if (c.Group == ReplicaGroup.Watched) _ = WatchedAsync(c);
             else if (c.Group == ReplicaGroup.Favorites && c.Names("favorite", new RowKey(signedIn.ProfileId, id))) _ = StarAsync();
         }));
+        Follow(signedIn.OnReach(PlaysChanged));
     }
 
     /// <summary>The item's id, as Add to playlist takes it.</summary>
@@ -143,6 +144,9 @@ public sealed partial class ItemViewModel : ScreenViewModel
     /// <summary>What Play starts: "S2 E4 · Woe’s Hollow · 23m left" for an episode, "1h 12m left" for a movie in progress; "" for neither.</summary>
     [ObservableProperty]
     public partial string PlayLine { get; private set; } = "";
+
+    /// <summary>Play, Resume and Start over can start now: off while what they play needs a server that doesn't answer.</summary>
+    public bool PlaysNow => play is not { } request || signedIn.Plays(request.ItemId);
 
     /// <summary>Whether Start over is offered: what Play starts is in progress.</summary>
     [ObservableProperty]
@@ -252,20 +256,30 @@ public sealed partial class ItemViewModel : ScreenViewModel
 
     partial void OnIsFavoriteChanged(bool value) => OnPropertyChanged(nameof(FavoriteLabel));
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(PlaysNow))]
     private void Play()
     {
-        if (play is { } request) signedIn.Navigator.Go(new PlayerRoute(request));
+        if (play is { } request && PlaysNow) signedIn.Navigator.Go(new PlayerRoute(request));
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(PlaysNow))]
     private void StartOver()
     {
-        if (startOver is { } request) signedIn.Navigator.Go(new PlayerRoute(request));
+        if (startOver is { } request && PlaysNow) signedIn.Navigator.Go(new PlayerRoute(request));
     }
 
     [RelayCommand]
-    private void PlayEpisode(EpisodeRow row) => signedIn.Navigator.Go(new PlayerRoute(row.Play));
+    private void PlayEpisode(EpisodeRow row)
+    {
+        if (signedIn.Plays(row.Id)) signedIn.Navigator.Go(new PlayerRoute(row.Play));
+    }
+
+    private void PlaysChanged()
+    {
+        OnPropertyChanged(nameof(PlaysNow));
+        PlayCommand.NotifyCanExecuteChanged();
+        StartOverCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>Plays every episode with a file in a fresh random order, from the start of each.</summary>
     [RelayCommand]
@@ -620,6 +634,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
             CanStartOver = mine;
             CanDismiss = mine;
             CanShuffle = false;
+            PlaysChanged();
             return;
         }
         var target = NextUp;
@@ -632,6 +647,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
         CanStartOver = false;
         CanDismiss = false;
         CanShuffle = Kind == DetailKind.Show ? children.Count > 0 : children.Any(e => e.Unavailable != true);
+        PlaysChanged();
     }
 
     private static string? Left(Item item, WatchState state) =>

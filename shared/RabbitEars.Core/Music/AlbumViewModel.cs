@@ -32,7 +32,15 @@ public sealed partial class AlbumViewModel : ScreenViewModel
             if (c.Group == ReplicaGroup.Favorites) _ = StarsMovedAsync();
         }));
         Follow(player.OnSongChanged(() => MusicCards.MarkPlaying(Tracks, player.PlayingSongId)));
+        Follow(signedIn.OnReach(() =>
+        {
+            OnPropertyChanged(nameof(PlaysNow));
+            PlayCommand.NotifyCanExecuteChanged();
+        }));
     }
+
+    /// <summary>Play can start now: off while the album needs a server that doesn't answer.</summary>
+    public bool PlaysNow => signedIn.Plays(id);
 
     /// <summary>What Add to playlist and Add to station add: the album.</summary>
     public AddTarget Adds { get; }
@@ -77,7 +85,7 @@ public sealed partial class AlbumViewModel : ScreenViewModel
     /// <summary>The artist's other albums, newest first, as the desktop shows them under the songs.</summary>
     public ObservableCollection<Card> MoreByArtist { get; } = [];
 
-    [RelayCommand(AllowConcurrentExecutions = true)]
+    [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(PlaysNow))]
     private Task PlayAsync() => songs.Count == 0 ? Task.CompletedTask : player.PlayAsync(songs, 0, Title);
 
     [RelayCommand(AllowConcurrentExecutions = true)]

@@ -32,9 +32,17 @@ public sealed partial class VideoViewModel : ScreenViewModel
         FollowReplica(replica, ReplicaGroup.Library);
         FollowReplica(replica, ReplicaGroup.Watched, c => c.Ids is not { } ids || shown.Overlaps(ids));
         FollowReplica(replica, ReplicaGroup.Favorites, c => c.Ids?.Contains(id) != false);
+        Follow(signedIn.OnReach(() =>
+        {
+            OnPropertyChanged(nameof(PlaysNow));
+            PlayCommand.NotifyCanExecuteChanged();
+        }));
     }
 
     public Guid VideoId => id;
+
+    /// <summary>Play can start now: off while the video needs a server that doesn't answer.</summary>
+    public bool PlaysNow => signedIn.Plays(id);
 
     /// <summary>What Add to playlist and Add to station add: the video.</summary>
     public AddTarget Adds { get; }
@@ -96,8 +104,11 @@ public sealed partial class VideoViewModel : ScreenViewModel
     public ObservableCollection<Card> MoreFromChannel { get; } = [];
 
     /// <summary>Plays from the profile's resume position, as the player reads it.</summary>
-    [RelayCommand]
-    private void Play() => signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(id)));
+    [RelayCommand(CanExecute = nameof(PlaysNow))]
+    private void Play()
+    {
+        if (PlaysNow) signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(id)));
+    }
 
     [RelayCommand]
     private void OpenChannel()

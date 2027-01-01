@@ -26,14 +26,14 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <!-- While a song is current: opens Now Playing. -->
+            <!-- While a song is current or a station is tuned in: opens Now Playing. -->
             <Button
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Now Playing"
                 Click="OnNowPlaying"
                 FontSize="30"
                 Padding="16,8"
-                Visibility="{x:Bind ui:Show.If(Music.HasSong), Mode=OneWay}">
+                Visibility="{x:Bind ui:Show.If(Music.Showing), Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <FontIcon FontFamily="{StaticResource IconFont}" FontSize="26" Glyph="&#xE8D6;" />
                     <TextBlock MaxWidth="400" Text="{x:Bind Music.Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />

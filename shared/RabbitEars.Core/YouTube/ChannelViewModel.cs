@@ -44,6 +44,7 @@ public sealed partial class ChannelViewModel : ScreenViewModel
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Favorites, c => c.Ids?.Contains(id) != false);
         Follow(signedIn.Sync.Replica.OnChange(Watched));
+        Follow(signedIn.OnReach(PlaysChanged));
     }
 
     [ObservableProperty]
@@ -83,6 +84,17 @@ public sealed partial class ChannelViewModel : ScreenViewModel
     [ObservableProperty]
     public partial Guid? PlayItemId { get; private set; }
 
+    /// <summary>Play can start now: off while what it plays needs a server that doesn't answer.</summary>
+    public bool PlaysNow => PlayItemId is not { } video || signedIn.Plays(video);
+
+    partial void OnPlayItemIdChanged(Guid? value) => PlaysChanged();
+
+    private void PlaysChanged()
+    {
+        OnPropertyChanged(nameof(PlaysNow));
+        PlayCommand.NotifyCanExecuteChanged();
+    }
+
     /// <summary>What Add to playlist and Add to station add: the channel.</summary>
     public AddTarget Adds { get; }
 
@@ -98,10 +110,10 @@ public sealed partial class ChannelViewModel : ScreenViewModel
     /// <summary>The order of Videos, which this screen alone keeps.</summary>
     public ListSort VideoSort { get; }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(PlaysNow))]
     private void Play()
     {
-        if (play?.Id is { } video) signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(video)));
+        if (play?.Id is { } video && PlaysNow) signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(video)));
     }
 
     /// <summary>Every video the server has a file for, once each in an order fixed now, each from its start.</summary>

@@ -40,9 +40,10 @@ public sealed partial class WatchTogetherBanner : ObservableObject, IDisposable
     /// <summary>Each person in it, earliest first, with their picture.</summary>
     public ObservableCollection<MemberRow> Faces { get; } = [];
 
-    /// <summary>Lists what the profile finds now; a failure keeps what shows.</summary>
+    /// <summary>Lists what the profile finds now; offline, or on a failure, what shows stays.</summary>
     public async Task RefreshAsync()
     {
+        if (signedIn.Offline) return;
         var mine = ++asked;
         try
         {

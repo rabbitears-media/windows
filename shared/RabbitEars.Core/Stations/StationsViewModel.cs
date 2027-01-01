@@ -42,7 +42,7 @@ public sealed partial class StationsViewModel : ScreenViewModel
     private void Open(StationTile tile) => signedIn.Navigator.Go(tile.Card.Route);
 
     [RelayCommand]
-    private void TuneIn(StationTile tile) => signedIn.Navigator.Go(new StationPlayerRoute(tile.Id));
+    private void TuneIn(StationTile tile) => signedIn.Navigator.Go(StationText.TuneIn(tile.Id, tile.IsMusic));
 
     /// <summary>A hidden screen waits on no clock; it reads again when it is shown.</summary>
     public override void Disappear()

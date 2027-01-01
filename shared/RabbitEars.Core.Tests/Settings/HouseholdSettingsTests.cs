@@ -1,29 +1,32 @@
 using System.Text.Json.Nodes;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
+using RabbitEars.Core.Sync;
 using RabbitEars.Core.Tests.Session;
+using RabbitEars.Core.Tests.Sync;
+using static RabbitEars.Core.Tests.Sync.FriendRowsTests;
+using static RabbitEars.Core.Tests.Sync.SyncKit;
 
 namespace RabbitEars.Core.Tests.Settings;
 
 public class HouseholdSettingsTests
 {
-    private const string OfferId = "01a2cbfa-1111-7000-8000-000000000001";
-    private const string SentId = "01a2cbfa-1111-7000-8000-000000000002";
+    private static readonly Guid OfferId = Guid.Parse("01a2cbfa-1111-7000-8000-000000000001");
+    private static readonly Guid SentId = Guid.Parse("01a2cbfa-1111-7000-8000-000000000002");
 
-    private const string Offers = $$"""
-        {"incoming":[{"id":"{{OfferId}}","profileId":"01a2cbfa-2222-7000-8000-000000000001","profileName":"Ada","profileKind":"kid",
-          "fromName":"Sam","fromProfileId":"01a2cbfa-2222-7000-8000-000000000002","householdName":"The Smiths",
-          "createdAt":"2026-12-30T12:00:00Z","expiresAt":"2027-01-29T12:00:00Z"}],
-         "outgoing":[{"id":"{{SentId}}","profileId":"01a2cbfa-6228-7688-92f6-52fc09e1040d","profileName":"Kit","profileKind":"kid",
-          "email":"robin@example.test","fromName":"admin@example.test","fromProfileId":"01a2cbfa-61b6-774f-9e0a-6dc75db45d6d",
-          "createdAt":"2026-12-01T12:00:00Z","expiresAt":"2026-12-31T12:00:00Z"}]}
-        """;
+    private readonly ManualTime time = new(Now);
 
-    private static async Task<(AppSession Session, FakeServer Server, HouseholdSettingsViewModel Household)> Household(
-        Action<JsonObject>? me = null, ClientInfo? client = null, string? profile = null)
+    private async Task<(AppSession Session, FakeServer Server, HouseholdSettingsViewModel Household)> Household(
+        Action<JsonObject>? me = null, ClientInfo? client = null, string? profile = null, Network? network = null)
     {
-        var (session, server, _) = await SettingsTests.Settings(me: me, client: client, profile: profile);
-        server.Json("GET", "/household/offers", Offers);
+        var (session, server, _) = await SettingsTests.Settings(me: me, client: client, profile: profile, time: time, network: network);
+        await Commit(session.SignedIn!.Sync.Replica, db =>
+        {
+            Person(db, Ada, "Ada", "kid");
+            Person(db, Cy, "Sam");
+            Offer(db, OfferId, Ada, Cy, -2, 28);
+            db.Execute("INSERT INTO profile_offer (id, profile_id, from_id, email, created_at, expires_at) VALUES (?1, ?2, ?3, 'robin@example.test', ?4, ?5)", SentId, Kit.KidId(), Admin, Ms(-29), Ms(1));
+        }, ("profile_offer", [SentId]));
         var household = (HouseholdSettingsViewModel)Screens.Create(new HouseholdSettingsRoute(), session);
         await household.AppearAsync();
         return (session, server, household);
@@ -80,7 +83,7 @@ public class HouseholdSettingsTests
     }
 
     [Fact]
-    public async Task OffersEitherWayAreListedAndAnswered()
+    public async Task OffersEitherWayAreListedFromTheReplicaWithoutAskingTheServer()
     {
         var (_, server, household) = await Household();
         Assert.True(household.ShowsOffers);
@@ -90,26 +93,52 @@ public class HouseholdSettingsTests
         Assert.Equal("Offers Sent (1)", household.SentOffersTitle);
         var sent = Assert.Single(household.SentOffers);
         Assert.Equal("robin@example.test", sent.Email);
-        Assert.Equal($"Kit · Sent {Day("2026-12-01T12:00:00Z")} · Expires {Day("2026-12-31T12:00:00Z")}", sent.Dates);
+        Assert.Equal($"Kit · Sent {Day(Now.AddDays(-29))} · Expires {Day(Now.AddDays(1))}", sent.Dates);
+        Assert.Empty(server.Sent("GET", "/household/offers"));
+    }
 
-        server.On("POST", "/household/offers/{id}/accept", _ => FakeServer.Refusal(409, "conflict", "Taken."));
-        await household.AcceptOfferCommand.ExecuteAsync(offer);
+    [Theory]
+    [InlineData(204, null, null)]
+    [InlineData(404, null, null)]
+    [InlineData(409, "Ada can no longer be added.", null)]
+    public async Task AcceptingAsksTheServerAndDropsTheOfferWhateverItSays(int status, string? notice, string? error)
+    {
+        var (_, server, household) = await Household();
+        server.On("POST", "/household/offers/{id}/accept", _ => status == 204 ? FakeServer.Answer(204) : FakeServer.Refusal(status, "refused", "No."));
+
+        await household.AcceptOfferCommand.ExecuteAsync(household.ReceivedOffers[0]);
+
         Assert.Equal($"/household/offers/{OfferId}/accept", Assert.Single(server.Sent("POST", "/household/offers/{id}/accept")).Path);
-        Assert.Equal("Ada can no longer be added.", household.Notice);
-        Assert.Null(household.ActionError);
+        Assert.Equal((notice, error), (household.Notice, household.ActionError));
+        await Kit.Until(() => household.ReceivedOffers.Count == 0);
+    }
 
-        server.On("POST", "/household/offers/{id}/accept", _ => FakeServer.Refusal(404, "not_found", "Gone."));
-        await household.AcceptOfferCommand.ExecuteAsync(offer);
-        Assert.Null(household.ActionError);
+    [Fact]
+    public async Task AnAcceptTheServerFailsToTakeStaysListedWithItsError()
+    {
+        var (_, server, household) = await Household();
+        server.On("POST", "/household/offers/{id}/accept", _ => FakeServer.Refusal(500, "internal", "Broken."));
 
-        server.On("DELETE", "/household/offers/{id}", _ => FakeServer.Answer(204));
-        await household.DeclineOfferCommand.ExecuteAsync(offer);
-        await household.WithdrawOfferCommand.ExecuteAsync(sent);
-        Assert.Equal([$"/household/offers/{OfferId}", $"/household/offers/{SentId}"], server.Sent("DELETE", "/household/offers/{id}").Select(s => s.Path));
+        await household.AcceptOfferCommand.ExecuteAsync(household.ReceivedOffers[0]);
 
-        server.On("DELETE", "/household/offers/{id}", _ => FakeServer.Refusal(500, "internal", "Broken."));
-        await household.DeclineOfferCommand.ExecuteAsync(offer);
         Assert.Equal("Broken.", household.ActionError);
+        Assert.Single(household.ReceivedOffers);
+    }
+
+    [Fact]
+    public async Task DecliningAndWithdrawingAreMadeAtOnceAndQueuedWithoutTheServer()
+    {
+        var (_, server, household) = await Household();
+
+        await household.DeclineOfferCommand.ExecuteAsync(household.ReceivedOffers[0]);
+        await household.WithdrawOfferCommand.ExecuteAsync(household.SentOffers[0]);
+
+        await Kit.Until(() => household is { ReceivedOffers.Count: 0, SentOffers.Count: 0 });
+        Assert.Null(household.ActionError);
+        var actions = await SettingsTests.SentActions(server, 2, time);
+        Assert.Equal([("deleteProfileOffer", $"/household/offers/{OfferId}"), ("deleteProfileOffer", $"/household/offers/{SentId}")],
+            actions.Select(a => (a.GetProperty("operationId").GetString()!, a.GetProperty("path").GetString()!)));
+        Assert.Empty(server.Sent("DELETE", "/household/offers/{id}"));
     }
 
     [Fact]
@@ -123,7 +152,7 @@ public class HouseholdSettingsTests
         Assert.StartsWith("Offer Kit to", share.Help);
         share.Email = "robin@example";
         Assert.False(share.SendCommand.CanExecute(null));
-        share.Email = " robin@example.test ";
+        share.Email = " robin2@example.test ";
 
         server.On("POST", "/household/offers", _ => FakeServer.Refusal(400, "invalid", "Bad."));
         await share.SendCommand.ExecuteAsync(null);
@@ -134,14 +163,46 @@ public class HouseholdSettingsTests
 
         server.On("POST", "/household/offers", _ => FakeServer.Answer(201, "{}"));
         await share.SendCommand.ExecuteAsync(null);
-        Assert.True(share.Done);
+        Assert.True(share.Done, share.Error);
         Assert.Equal(FriendsText.OfferSent, household.Notice);
         var body = server.Sent("POST", "/household/offers")[2].Json;
         Assert.Equal(Kit.KidId(), body.GetProperty("profileId").GetGuid());
-        Assert.Equal("robin@example.test", body.GetProperty("email").GetString());
+        Assert.Equal("robin2@example.test", body.GetProperty("email").GetString());
     }
 
-    private static string Day(string at) =>
-        TimeZoneInfo.ConvertTime(DateTimeOffset.Parse(at, System.Globalization.CultureInfo.InvariantCulture), TimeZoneInfo.Local)
+    [Fact]
+    public async Task AnOfferSentWithTheServerUnreachableIsHeldAndQueued()
+    {
+        var network = new Network();
+        var (session, _, household) = await Household(network: network);
+        network.Drop(Kit.Https);
+        var share = household.CreateShareProfile();
+        share.ProfileId = Kit.KidId();
+        share.Email = "robin2@example.test";
+
+        await share.SendCommand.ExecuteAsync(null);
+
+        Assert.True(share.Done, share.Error);
+        await Kit.Until(() => household.SentOffers.Count == 2);
+        var queued = Assert.Single(SyncKit.Queued(session.SignedIn!.Sync.Replica.Folder));
+        Assert.Equal(("sendProfileOffer", "POST", "/household/offers"), (queued.Operation, queued.Method, queued.Path));
+    }
+
+    [Fact]
+    public async Task AnOfferAlreadyStandingForTheProfileAndEmailIsNotSentAgain()
+    {
+        var (_, server, household) = await Household();
+        var share = household.CreateShareProfile();
+        share.ProfileId = Kit.KidId();
+        share.Email = "robin@example.test";
+
+        await share.SendCommand.ExecuteAsync(null);
+
+        Assert.True(share.Done, share.Error);
+        Assert.Empty(server.Sent("POST", "/household/offers"));
+    }
+
+    private static string Day(DateTimeOffset at) =>
+        TimeZoneInfo.ConvertTime(at, TimeZoneInfo.Local)
             .ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture);
 }

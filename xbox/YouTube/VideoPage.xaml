@@ -150,6 +150,7 @@
                             <Button
                                 x:Name="PlayButton"
                                 Click="OnPlay"
+                                IsEnabled="{x:Bind ViewModel.PlaysNow, Mode=OneWay}"
                                 Style="{StaticResource PrimaryButton}">
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <FontIcon

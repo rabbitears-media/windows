@@ -65,6 +65,7 @@ public class AccountTests
         pin.Confirmation = "1234";
         Assert.Null(pin.ConfirmationError);
 
+        server.Json("GET", "/me", Kit.Me("current", me => me["profiles"]![0]!["hasPin"] = true));
         await pin.SaveCommand.ExecuteAsync(null);
         Assert.True(pin.Done);
         var put = Assert.Single(server.Sent("PUT", "/profiles/{id}/pin"));
@@ -74,6 +75,7 @@ public class AccountTests
 
         var change = settings.CreatePin();
         Assert.Equal("Change admin@example.test’s PIN", change.Title);
+        server.Json("GET", "/me", Kit.Me("current", me => me["profiles"]![0]!["hasPin"] = false));
         await change.RemoveCommand.ExecuteAsync(null);
         Assert.Single(server.Sent("DELETE", "/profiles/{id}/pin"));
         Assert.False(session.SignedIn.Profile.HasPin);

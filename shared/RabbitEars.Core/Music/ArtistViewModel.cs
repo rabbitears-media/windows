@@ -39,7 +39,15 @@ public sealed partial class ArtistViewModel : ScreenViewModel
             if (c.Group == ReplicaGroup.Favorites) _ = StarsMovedAsync();
         }));
         Follow(player.OnSongChanged(() => MusicCards.MarkPlaying(Popular, player.PlayingSongId)));
+        Follow(signedIn.OnReach(() =>
+        {
+            OnPropertyChanged(nameof(PlaysNow));
+            PlayCommand.NotifyCanExecuteChanged();
+        }));
     }
+
+    /// <summary>Play can start now: off while the artist needs a server that doesn't answer.</summary>
+    public bool PlaysNow => signedIn.Plays(id);
 
     /// <summary>What Add to playlist and Add to station add: the artist.</summary>
     public AddTarget Adds { get; }
@@ -70,7 +78,7 @@ public sealed partial class ArtistViewModel : ScreenViewModel
     public ObservableCollection<Card> Albums { get; } = [];
 
     /// <summary>Every song of the artist, album by album, oldest album first.</summary>
-    [RelayCommand(AllowConcurrentExecutions = true)]
+    [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(PlaysNow))]
     private Task PlayAsync() => PlayAllAsync(shuffled: false);
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -131,9 +139,10 @@ public sealed partial class ArtistViewModel : ScreenViewModel
         Albums.Patch(albums.Select(a => MusicCards.Album(a, a.Year?.ToString(CultureInfo.InvariantCulture))).ToList(), c => c.Key);
     }
 
-    /// <summary>The server's Popular, counted over every profile; null once the wait passes or the call fails.</summary>
+    /// <summary>The server's Popular, counted over every profile; null offline, once the wait passes or the call fails.</summary>
     private async Task<List<MusicSong>?> ServedPopularAsync(CancellationToken cancel)
     {
+        if (signedIn.Offline) return null;
         using var call = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         try
         {

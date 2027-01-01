@@ -74,7 +74,7 @@ public static class Cards
     public static Card? Station(Station station) =>
         station.Id is { } id
             ? new Card(id.ToString(), StationText.OnNowName(station), OnNow(station.OnAir), station.ImageUrl,
-                station.Kind == PlaylistKind.Music ? CardShape.Square : CardShape.Landscape, WatchSteps.Watched, new StationPlayerRoute(id))
+                station.Kind == PlaylistKind.Music ? CardShape.Square : CardShape.Landscape, WatchSteps.Watched, StationText.TuneIn(id, station.Kind == PlaylistKind.Music))
             : null;
 
     private static string? OnNow(StationOnAir? onAir) => onAir?.Now is { } now && StationText.Title(now) is { Length: > 0 } title ? $"On now: {title}" : null;

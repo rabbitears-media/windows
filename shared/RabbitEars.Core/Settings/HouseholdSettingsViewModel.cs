@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Settings;
 
@@ -23,7 +24,10 @@ public sealed record SentOfferRow(Guid Id, string Email, string Dates);
 /// Settings' Household for an adult: its name, its adults and kids. On the desktop an adult whose
 /// own household it is also renames it, answers offers of other households' profiles, withdraws
 /// the offers sent of its own, offers one of its profiles, and opens it on the web; an adult only
-/// visiting sees the name and who is in it, as on the Xbox. Follows Me and household events.
+/// visiting sees the name and who is in it, as on the Xbox. Its offers are read from the replica,
+/// which it follows, and its name and members from Me, read again as the replica's household
+/// changes. Accepting an offer and renaming are made on the server; an offer declined or
+/// withdrawn, or sent with no server to take it, is queued and made here at once.
 /// </summary>
 public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
 {
@@ -41,6 +45,11 @@ public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
     private readonly SignedIn signedIn;
     private readonly bool desktop;
 
+    /// <summary>Offers the server said cannot be accepted, or were, until the replica drops them.</summary>
+    private readonly HashSet<Guid> gone = [];
+
+    private bool read;
+
     public HouseholdSettingsViewModel(AppSession session)
     {
         this.session = session;
@@ -48,7 +57,12 @@ public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
         desktop = session.Client.Name == ClientName.Windows;
         Apply();
         signedIn.MeChanged += Apply;
-        if (desktop) FollowLive(signedIn.Live, EventKind.Household, _ => true);
+        if (desktop) FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Household);
+        Follow(signedIn.OnReach(() =>
+        {
+            OnPropertyChanged(nameof(RenameNote));
+            RenameCommand.NotifyCanExecuteChanged();
+        }));
     }
 
     [ObservableProperty]
@@ -106,7 +120,12 @@ public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
     [ObservableProperty]
     public partial Uri? WebUrl { get; private set; }
 
-    private bool CanRename => Manages && !IsRenaming && NewName != Name;
+    private bool CanRename => Manages && !IsRenaming && NewName != Name && !signedIn.Offline;
+
+    /// <summary>"Needs the server" by Rename while offline turns it off; else null.</summary>
+    public string? RenameNote => Manages && signedIn.Offline ? SignedIn.NeedsServer : null;
+
+    partial void OnManagesChanged(bool value) => OnPropertyChanged(nameof(RenameNote));
 
     [RelayCommand(CanExecute = nameof(CanRename))]
     public async Task RenameAsync()
@@ -117,6 +136,7 @@ public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
             var household = await signedIn.Api.Household.PutAsync(new HouseholdNameInput { Name = NewName.Trim() });
             RenameError = null;
             if (household is not null) session.UpdateHousehold(household);
+            await CaughtUpAsync();
         }
         catch (Exception e)
         {
@@ -130,42 +150,55 @@ public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
 
     /// <summary>The profile joins the adult's own household. One no longer listed goes silently; one no longer to be had says so.</summary>
     [RelayCommand]
-    public Task AcceptOfferAsync(OfferRow offer) => AnswerAsync(async () =>
+    public async Task AcceptOfferAsync(OfferRow offer)
     {
         try
         {
             await signedIn.Api.Household.Offers[offer.Id].Accept.PostAsync();
+            ActionError = null;
+            await CaughtUpAsync();
         }
         catch (ApiFailure f) when (f.NotFound)
         {
+            ActionError = null;
         }
         catch (ApiFailure f) when (f.Status == 409)
         {
+            ActionError = null;
             Notice = FriendsText.ProfileNoLongerAdded(offer.Name);
         }
-    });
+        catch (Exception e)
+        {
+            ActionError = Describe(e);
+            return;
+        }
+        gone.Add(offer.Id);
+        Changed();
+    }
 
     [RelayCommand]
-    public Task DeclineOfferAsync(OfferRow offer) => AnswerAsync(() => signedIn.Api.Household.Offers[offer.Id].DeleteAsync());
+    public Task DeclineOfferAsync(OfferRow offer) => QueueAsync(queue => queue.DeclineProfileOfferAsync(offer.Id, signedIn.ProfileId));
 
     [RelayCommand]
-    public Task WithdrawOfferAsync(SentOfferRow offer) => AnswerAsync(() => signedIn.Api.Household.Offers[offer.Id].DeleteAsync());
+    public Task WithdrawOfferAsync(SentOfferRow offer) => QueueAsync(queue => queue.WithdrawProfileOfferAsync(offer.Id, signedIn.ProfileId));
 
     /// <summary>The Share a Profile form, for a dialog the page opens; an offer sent says so here.</summary>
-    public ShareProfileViewModel CreateShareProfile() => new(signedIn, Shareable(), () =>
-    {
-        Notice = FriendsText.OfferSent;
-        Changed();
-    });
+    public ShareProfileViewModel CreateShareProfile() => new(signedIn, Shareable(), () => Notice = FriendsText.OfferSent);
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
+        // Me is read again once the replica's household has changed since it was first read.
+        if (read) _ = session.RereadAsync();
+        read = true;
         if (!Manages)
         {
-            ShowOffers(null);
+            ShowOffers([], []);
             return;
         }
-        ShowOffers(await signedIn.Api.Household.Offers.GetAsync(cancellationToken: cancel));
+        var now = signedIn.Time.GetUtcNow();
+        var me = signedIn.ProfileId;
+        var (received, sent) = await signedIn.Sync.Replica.ReadAsync(db => (FriendRows.OffersReceived(db, me, now), FriendRows.OffersSent(db, now)));
+        if (!cancel.IsCancellationRequested) ShowOffers(received, sent);
     }
 
     public override void Dispose()
@@ -174,18 +207,30 @@ public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
         base.Dispose();
     }
 
-    private async Task AnswerAsync(Func<Task> answer)
+    private async Task QueueAsync(Func<ActionQueue, Task> act)
     {
         try
         {
-            await answer();
+            await act(signedIn.Sync.Queue);
             ActionError = null;
         }
         catch (Exception e)
         {
             ActionError = Describe(e);
         }
-        Changed();
+    }
+
+    /// <summary>A catch-up brings what the server made of an answer; one that fails is the next pass's.</summary>
+    private async Task CaughtUpAsync()
+    {
+        try
+        {
+            await signedIn.Sync.Engine.CatchUpAsync();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // The follow loop catches up again.
+        }
     }
 
     private void Apply()
@@ -208,13 +253,13 @@ public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
         WebUrl = Manages ? Web() : null;
     }
 
-    private void ShowOffers(ProfileOfferList? offers)
+    private void ShowOffers(IReadOnlyList<ReceivedOffer> offers, IReadOnlyList<SentOffer> offered)
     {
-        var received = offers?.Incoming?.Where(o => o.Id is not null && !string.IsNullOrEmpty(o.ProfileName)).Select(o => new OfferRow(
-            o.Id!.Value, o.ProfileName!, $"{o.FromName} offers to share {o.ProfileName} with your household",
-            SessionText.Initial(o.ProfileName!), SessionText.Color(null, o.ProfileId))).ToList() ?? [];
-        var sent = offers?.Outgoing?.Where(o => o.Id is not null).Select(o => new SentOfferRow(
-            o.Id!.Value, o.Email ?? "", $"{o.ProfileName} · {FriendsText.Dates(o.CreatedAt, o.ExpiresAt, signedIn.Time)}")).ToList() ?? [];
+        var received = offers.Where(o => !gone.Contains(o.Id)).Select(o => new OfferRow(
+            o.Id, o.Profile.Name, $"{o.FromName} offers to share {o.Profile.Name} with your household",
+            SessionText.Initial(o.Profile.Name), SessionText.Color(o.Profile.Color, o.Profile.Id))).ToList();
+        var sent = offered.Select(o => new SentOfferRow(
+            o.Id, o.Email, $"{o.ProfileName} · {FriendsText.Dates(o.CreatedAt, o.ExpiresAt, signedIn.Time)}")).ToList();
         ReceivedOffers.Patch(received, o => o.Id);
         SentOffers.Patch(sent, o => o.Id);
         SentOffersTitle = $"Offers Sent ({sent.Count})";
@@ -292,9 +337,12 @@ public sealed partial class ShareProfileViewModel : ObservableObject
     {
         IsBusy = true;
         Error = null;
+        var (profile, email, me) = (ProfileId, Email.Trim(), signedIn.ProfileId);
         try
         {
-            await signedIn.Api.Household.Offers.PostAsync(new ProfileOfferInput { ProfileId = ProfileId, Email = Email.Trim() });
+            await Sending.SendAsync(signedIn, (db, now) => FriendRows.OfferStands(db, profile, email, now),
+                () => signedIn.Api.Household.Offers.PostAsync(new ProfileOfferInput { Id = Guid.CreateVersion7(), ProfileId = profile, Email = email }),
+                queue => queue.SendProfileOfferAsync(Guid.CreateVersion7(), profile, email, me));
             sent();
             Done = true;
         }
