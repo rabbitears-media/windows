@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
@@ -237,7 +238,7 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         }
         catch (Exception e)
         {
-            SaveError = Describe(e);
+            SaveError = Access.Say(e);
         }
     }
 
