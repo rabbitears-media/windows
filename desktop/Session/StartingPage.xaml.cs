@@ -13,9 +13,9 @@ public sealed partial class StartingPage : SessionPage
 
     public AppSession ViewModel => (AppSession)Parameter!;
 
-    public static string LockGlyph(bool encrypted) => encrypted ? "\uE72E" : "\uE785";
+    public string LockGlyph(bool encrypted) => encrypted ? "\uE72E" : "\uE785";
 
-    public static Brush LockBrush(bool encrypted) => SessionLook.Fill(encrypted ? "#5BD47A" : "#FF6B6B");
+    public Brush LockBrush(bool encrypted) => SessionLook.Fill(encrypted ? "#5BD47A" : "#FF6B6B");
 
-    public static string LockName(bool encrypted) => encrypted ? "Encrypted" : "Not encrypted";
+    public string LockName(bool encrypted) => encrypted ? "Encrypted" : "Not encrypted";
 }

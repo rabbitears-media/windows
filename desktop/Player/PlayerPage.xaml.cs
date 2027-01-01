@@ -27,11 +27,7 @@ public sealed partial class PlayerPage : ScreenPage
     public PlayerPage()
     {
         InitializeComponent();
-        scrub = new Scrub(SeekBar, seconds => ViewModel.Seek(seconds), seconds =>
-        {
-            ViewModel.Scrub(seconds);
-            host.Poke();
-        });
+        scrub = new Scrub(SeekBar, seconds => ViewModel.Seek(seconds), Scrubbed);
         host = new PlayerHost(this, PlayerSurface, Controls, FullScreenIcon, PictureIcon, Back, () => scrub.Held);
         SeekBar.AddHandler(PointerMovedEvent, new PointerEventHandler(ShowPreview), true);
         SeekBar.PointerExited += (_, _) => Preview.Visibility = Visibility.Collapsed;
@@ -60,6 +56,12 @@ public sealed partial class PlayerPage : ScreenPage
         if (e.PropertyName is nameof(PlayerViewModel.Position) or nameof(PlayerViewModel.Duration))
             scrub.Follow(ViewModel.Position, ViewModel.Duration);
         if (e.PropertyName == nameof(PlayerViewModel.Duration)) DrawTicks();
+    }
+
+    private void Scrubbed(double? seconds)
+    {
+        ViewModel.Scrub(seconds);
+        host.Poke();
     }
 
     private void OnChapters(object? sender, NotifyCollectionChangedEventArgs e) => DrawTicks();

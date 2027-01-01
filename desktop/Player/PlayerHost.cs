@@ -153,7 +153,7 @@ internal sealed class PlayerHost
             InitializeWithWindow.Initialize(castPicker, Win32Interop.GetWindowFromWindowId(window.AppWindow.Id));
             castPicker.Filter.SupportsVideo = true;
             // Raised off the UI thread.
-            castPicker.CastingDeviceSelected += (_, e) => page.DispatcherQueue.TryEnqueue(() => _ = CastToAsync(e.SelectedCastingDevice));
+            castPicker.CastingDeviceSelected += (picker, e) => page.DispatcherQueue.TryEnqueue(() => _ = CastToAsync(e.SelectedCastingDevice));
         }
         castPicker.Filter.SupportedCastingSources.Clear();
         castPicker.Filter.SupportedCastingSources.Add(adapter.MediaPlayer.GetAsCastingSource());

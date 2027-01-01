@@ -274,7 +274,7 @@ public sealed partial class ShellPage : ScreenPage
 
     private void OnBackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => navigation?.Back();
 
-    public static string ProfileLabel(string name) => $"Profile: {name}";
+    public string ProfileLabel(string name) => $"Profile: {name}";
 
     private void OnSwitchProfile(object sender, RoutedEventArgs e) => App.Session.SwitchProfile();
 
