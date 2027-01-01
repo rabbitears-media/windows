@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Browse;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
@@ -61,6 +62,7 @@ public sealed partial class MusicViewModel : ScreenViewModel
         foreach (var filters in new[] { AlbumFilters, ArtistFilters, SongFilters }) filters.Changed += Changed;
         Tab = Enum.TryParse<MusicTab>(values.Get(TabKey), out var tab) ? tab : MusicTab.Albums;
         heardAlbum = player.AlbumId;
+        Views = new KindViews(signedIn, PlaylistKind.Music, false);
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Favorites, _ => Filters.Favorites);
         Follow(player.OnSongChanged(SongChanged));
@@ -69,6 +71,23 @@ public sealed partial class MusicViewModel : ScreenViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Sort), nameof(Filters))]
     public partial MusicTab Tab { get; set; }
+
+    /// <summary>The Playlists and Stations views beside the tabs.</summary>
+    public KindViews Views { get; }
+
+    public override Task AppearAsync() => Task.WhenAll(base.AppearAsync(), Views.AppearAsync());
+
+    public override void Disappear()
+    {
+        base.Disappear();
+        Views.Disappear();
+    }
+
+    public override void Dispose()
+    {
+        Views.Dispose();
+        base.Dispose();
+    }
 
     /// <summary>Albums and music playlists the profile played last, newest first.</summary>
     public ObservableCollection<Card> Recent { get; } = [];

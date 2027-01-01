@@ -101,6 +101,24 @@ internal static class PlaylistRows
             ? Read(db, profile, Order("e.playlist_id IN (SELECT k.id FROM playlist k WHERE k.kind = ?2)"), $"p.id IN {Listed} AND p.kind = ?2", Name(k))
             : Read(db, profile, Order("TRUE"), $"p.id IN {Listed}");
 
+    /// <summary>Whether <see cref="Listing"/> of the kind finds a playlist, without reading any.</summary>
+    internal static bool Lists(SqliteConnection db, Guid profile, PlaylistKind kind) =>
+        db.Long($"SELECT EXISTS (SELECT 1 FROM playlist p WHERE p.id IN {Listed} AND p.kind = ?2)", profile, Name(kind)) == 1;
+
+    /// <summary>
+    /// What <see cref="Listing"/> finds, by name, with only what a list of names shows: id, name, kind,
+    /// shared and smart.
+    /// </summary>
+    internal static List<Playlist> Names(SqliteConnection db, Guid profile) =>
+        db.Rows($"""
+            SELECT p.id, p.name, p.kind, p.owner_id <> ?1 OR EXISTS (SELECT 1 FROM playlist_share s WHERE s.playlist_id = p.id)
+                    OR EXISTS (SELECT 1 FROM playlist_household_share s WHERE s.playlist_id = p.id) AS shared,
+                EXISTS (SELECT 1 FROM smart_list l WHERE l.playlist_id = p.id) AS smart
+            FROM playlist p WHERE p.id IN {Listed} ORDER BY p.name COLLATE NOCASE, p.id
+            """, r => ReplicaRows.Known<PlaylistKind>(ReplicaRows.Text(r, "kind")) is { } kind
+                ? new Playlist { Id = ReplicaRows.Id(r, "id"), Name = r.GetString(r.GetOrdinal("name")), Kind = kind, Shared = ReplicaRows.Long(r, "shared") == 1, Smart = ReplicaRows.Long(r, "smart") == 1 }
+                : null, profile).OfType<Playlist>().ToList();
+
     /// <summary>One playlist the profile owns or that profile_playlist lists, as getPlaylist answers; null when neither.</summary>
     internal static Playlist? One(SqliteConnection db, Guid profile, Guid id) => Read(db, profile, PlaylistOrder, Reached, id).FirstOrDefault();
 
