@@ -109,6 +109,59 @@ public abstract partial class ScreenViewModel : ObservableObject, IDisposable
             if (c.Group == group && (c.Rows is null || applies?.Invoke(c) != false)) Changed();
         }));
 
+    /// <summary>
+    /// As <see cref="FollowReplica"/> for a group that changes often and whose every change may
+    /// move this screen (a watch mark counted into a total): a reload follows a change at once when
+    /// none did within <paramref name="gap"/>, else one reload waits out the rest of the gap for all
+    /// that came; only those for which <paramref name="applies"/> holds count.
+    /// </summary>
+    protected void FollowReplicaPaced(Replica replica, ReplicaGroup group, TimeSpan gap, TimeProvider time, Func<ReplicaChange, bool>? applies = null)
+    {
+        var gate = new object();
+        DateTimeOffset? last = null;
+        ITimer? waiting = null;
+        var context = SynchronizationContext.Current;
+        Follow(replica.OnChange(c =>
+        {
+            if (c.Group != group || applies?.Invoke(c) == false) return;
+            lock (gate)
+            {
+                if (waiting is not null) return;
+                var wait = last is { } at ? at + gap - time.GetUtcNow() : TimeSpan.Zero;
+                if (wait > TimeSpan.Zero)
+                {
+                    waiting = time.CreateTimer(_ =>
+                    {
+                        lock (gate)
+                        {
+                            waiting?.Dispose();
+                            waiting = null;
+                            last = time.GetUtcNow();
+                        }
+                        if (context is null) Changed();
+                        else context.Post(_ => Changed(), null);
+                    }, null, wait, Timeout.InfiniteTimeSpan);
+                    return;
+                }
+                last = time.GetUtcNow();
+            }
+            Changed();
+        }));
+        Follow(new Waiting(() =>
+        {
+            lock (gate)
+            {
+                waiting?.Dispose();
+                waiting = null;
+            }
+        }));
+    }
+
+    private sealed class Waiting(Action stop) : IDisposable
+    {
+        public void Dispose() => stop();
+    }
+
     protected abstract Task LoadAsync(CancellationToken cancel);
 
     /// <summary>A failure as the screen says it.</summary>

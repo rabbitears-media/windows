@@ -49,7 +49,7 @@ public sealed class ActionQueue(
     public const string ReplayVersion = "0.60.0";
 
     /// <summary>What ReplayVersionTests computes from openapi.yaml for the requests of <see cref="Operations"/>; the spec of <see cref="ReplayVersion"/> gives the same.</summary>
-    internal const string ReplayFingerprint = "0d9fcadd4a38a24c695e0bbdb077e6467d5c703a4f43b4519138dd28f1954ee7";
+    internal const string ReplayFingerprint = "2633d569a8a9771e93a244dbb9bdee07ad858af6b58d59ba914df67d8b8b49d7";
 
     /// <summary>SyncActionBatch's actions maxItems.</summary>
     internal const int BatchLimit = 100;
@@ -79,6 +79,21 @@ public sealed class ActionQueue(
         ["deleteFavorite"] = ("DELETE", "/profiles/{profileId}/favorites/{itemId}"),
         ["setAudience"] = ("PUT", "/items/{itemId}/audience"),
         ["clearAudience"] = ("DELETE", "/items/{itemId}/audience"),
+        ["createPlaylist"] = ("POST", "/profiles/{profileId}/playlists"),
+        ["replacePlaylist"] = ("PUT", "/profiles/{profileId}/playlists/{playlistId}"),
+        ["deletePlaylist"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}"),
+        ["addPlaylistEntry"] = ("POST", "/profiles/{profileId}/playlists/{playlistId}/entries"),
+        ["addPlaylistEntries"] = ("POST", "/profiles/{profileId}/playlists/{playlistId}/entries/batch"),
+        ["replacePlaylistEntry"] = ("PUT", "/profiles/{profileId}/playlists/{playlistId}/entries/{entryId}"),
+        ["removePlaylistEntry"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}/entries/{entryId}"),
+        ["createPlaylistShare"] = ("POST", "/profiles/{profileId}/playlists/{playlistId}/shares"),
+        ["replacePlaylistShare"] = ("PUT", "/profiles/{profileId}/playlists/{playlistId}/shares/{shareProfileId}"),
+        ["deletePlaylistShare"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}/shares/{shareProfileId}"),
+        ["createPlaylistHouseholdShare"] = ("POST", "/profiles/{profileId}/playlists/{playlistId}/household-shares"),
+        ["replacePlaylistHouseholdShare"] = ("PUT", "/profiles/{profileId}/playlists/{playlistId}/household-shares/{householdId}"),
+        ["deletePlaylistHouseholdShare"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}/household-shares/{householdId}"),
+        ["putPlaylistProgress"] = ("PUT", "/profiles/{profileId}/playlists/{playlistId}/progress"),
+        ["deletePlaylistProgress"] = ("DELETE", "/profiles/{profileId}/playlists/{playlistId}/progress"),
     };
 
     /// <summary>putWatchStates' itemIds maxItems: a larger selection is queued as several actions.</summary>
