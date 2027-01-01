@@ -322,9 +322,10 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     {
         try
         {
-            var (title, subtitle, _, runtime) = await DescribeAsync(r, cancel);
+            var (title, subtitle, _, runtime, poster) = await DescribeAsync(r, cancel);
             Title = title;
             Subtitle = subtitle;
+            Poster = poster;
             runtimeMs = runtime;
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -337,7 +338,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     /// under it and "Show · S1 E2 · Title" on the card; a movie's edition when it has several; a
     /// video with its channel. getItem answers 404 for a YouTube video.
     /// </summary>
-    private async Task<(string Title, string? Subtitle, string Card, long? RuntimeMs)> DescribeAsync(PlayRequest r, CancellationToken cancel)
+    private async Task<(string Title, string? Subtitle, string Card, long? RuntimeMs, string? Poster)> DescribeAsync(PlayRequest r, CancellationToken cancel)
     {
         Item? item;
         try
@@ -347,18 +348,18 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         catch (ApiFailure f) when (f.NotFound)
         {
             var video = await SignedIn.Api.Youtube.Videos[r.ItemId].GetAsync(cancellationToken: cancel);
-            return (video?.Title ?? "", video?.ChannelTitle, video?.Title ?? "", video?.DurationMs);
+            return (video?.Title ?? "", video?.ChannelTitle, video?.Title ?? "", video?.DurationMs, video?.PosterUrl);
         }
-        if (item is null) return ("", null, "", null);
+        if (item is null) return ("", null, "", null, null);
         var edition = item.Editions?.FirstOrDefault(e => r.EditionId is { } id ? e.Id == id : e.IsDefault == true);
         var runtime = edition?.RuntimeMs ?? item.Metadata?.RuntimeMinutes * 60_000L;
         if (item.Kind == ItemKind.Episode)
         {
             var line = Words.Join(Titles.EpisodeCode(item), Titles.EpisodeTitle(item));
-            return (item.ShowTitle ?? Titles.Title(item), line, Words.Join(item.ShowTitle, line), runtime);
+            return (item.ShowTitle ?? Titles.Title(item), line, Words.Join(item.ShowTitle, line), runtime, item.PosterUrl);
         }
         var name = item.Editions is { Count: > 1 } && r.EditionId is not null ? Words.Join(Titles.Title(item), edition?.Name) : Titles.Title(item);
-        return (name, null, name, runtime);
+        return (name, null, name, runtime, item.PosterUrl);
     }
 
     /// <summary>
@@ -593,6 +594,12 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
 
     [RelayCommand]
     private void SkipForward() => Seek(Position + SkipForwardSeconds);
+
+    protected override void Skipped(bool forward)
+    {
+        if (forward) SkipForward();
+        else SkipBack();
+    }
 
     [RelayCommand]
     private void PreviousChapter()

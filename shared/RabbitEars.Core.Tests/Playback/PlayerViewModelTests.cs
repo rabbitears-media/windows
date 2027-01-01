@@ -372,6 +372,23 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task TheSystemControlsShowThePosterAndSkipByTheProfilesSeconds()
+    {
+        var player = new FakePlayer();
+        var server = Server().Json("GET", "/items/{id}", $$$"""{"id":"{{{Movie}}}","kind":"movie","posterUrl":"/api/v2/artwork/posters/abc_1.jpg","metadata":{"title":"Lantern"}}""");
+        await Open(server.SignIn(Me(p => (p.SkipBackSeconds, p.SkipForwardSeconds) = (5, 30)), [ServerFeatures.ArtworkWidth]), player);
+        var source = Assert.Single(player.Opened);
+        Assert.Equal("/api/v2/artwork/posters/abc_1.jpg?width=342", source.Artwork);
+        Assert.False(source.StopOnly);
+        player.Move(600_000);
+        player.ControlsSkip(forward: true);
+        Assert.Equal(630_000, player.Seeks[^1]);
+        player.Move(630_000);
+        player.ControlsSkip(forward: false);
+        Assert.Equal(625_000, player.Seeks[^1]);
+    }
+
+    [Fact]
     public async Task TheClockFollowsTheSeekBarWhileItIsHeld()
     {
         var player = new FakePlayer { DurationMs = 5400000 };

@@ -18,7 +18,10 @@ public enum PlayerState
 /// <param name="Bitrate">The negotiated variant's bits per second, the HLS variant to start on.</param>
 /// <param name="Adaptive">The player may move between the HLS variants; false holds it to the one at Bitrate.</param>
 /// <param name="Title">What the system's media controls name.</param>
-public sealed record PlayerSource(Uri Url, bool Hls, long StartMs, bool Live, long Bitrate, bool Adaptive, string Title, string? Subtitle);
+/// <param name="Artwork">The server-relative poster the system's media controls show, fetched with the device's token.</param>
+/// <param name="StopOnly">A station: the system's media controls offer only Stop, as play and pause cannot stop its clock.</param>
+public sealed record PlayerSource(Uri Url, bool Hls, long StartMs, bool Live, long Bitrate, bool Adaptive, string Title, string? Subtitle,
+    string? Artwork, bool StopOnly);
 
 /// <summary>What the player measures for the throughput report; a rung is null until an HLS variant plays.</summary>
 public sealed record PlayerTelemetry(long MeasuredBitrate, long BufferMs, int? RungHeight, long? RungBitrate);
@@ -58,6 +61,12 @@ public interface IVideoPlayer
 
     /// <summary>A sidecar ShowSubtitles named could not be read.</summary>
     event Action<Uri>? SubtitlesFailed;
+
+    /// <summary>The system's media controls asked to skip ahead, or back for false.</summary>
+    event Action<bool>? SkipRequested;
+
+    /// <summary>The system's media controls asked to stop.</summary>
+    event Action? StopRequested;
 
     /// <summary>Which decoders the device has; probed once per launch.</summary>
     Task<DecoderSupport> ProbeDecodersAsync();

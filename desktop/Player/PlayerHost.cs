@@ -62,7 +62,7 @@ internal sealed class PlayerHost
         // A song still opening opens paused, so its session never ends the video's.
         await MusicPlayer.For(App.Session.SignedIn!).PauseAsync();
         if (left) return;
-        adapter = new MediaPlayerAdapter();
+        adapter = new MediaPlayerAdapter(App.Session.SignedIn!.Server.GetBytesAsync);
         surface.SetMediaPlayer(adapter.MediaPlayer);
         vm.Attach(adapter, Display.Facts(App.Window!.AppWindow));
         await vm.AppearAsync();

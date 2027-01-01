@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Artwork;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
@@ -92,6 +93,12 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string Title { get; protected set; } = "";
 
+    /// <summary>The server-relative poster of what plays, for the system's media controls.</summary>
+    protected string? Poster { get; set; }
+
+    /// <summary>A station's: the system's media controls offer only Stop.</summary>
+    protected virtual bool StopOnly => false;
+
     /// <summary>The line under the title: an episode's code and name, a video's channel, what a station has on.</summary>
     [ObservableProperty]
     public partial string? Subtitle { get; protected set; }
@@ -159,7 +166,16 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         player.Ended += () => Run(EndedAsync);
         player.Failed += reason => Run(() => FailAsync(reason));
         player.SubtitlesFailed += SubtitlesFailed;
+        player.SkipRequested += Skipped;
+        player.StopRequested += Stopped;
     }
+
+    /// <summary>The system's media controls asked to skip ahead, or back for false.</summary>
+    protected virtual void Skipped(bool forward)
+    {
+    }
+
+    private void Stopped() => CloseCommand.Execute(null);
 
     partial void OnVolumeChanged(double value)
     {
@@ -206,7 +222,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         if (!subtitlesPicked)
             subtitles = s.Sidecars?.FirstOrDefault(c => c.Forced != true)?.TrackId is { } id ? (false, id) : (false, null);
         Player.Open(new PlayerSource(SignedIn.Server.MediaUri(s.StreamUrl ?? ""), s.StreamKind == PlaybackStream_streamKind.Hls, start, live,
-            s.Negotiated?.Bitrate ?? 0, s.Auto == true, Title, Subtitle));
+            s.Negotiated?.Bitrate ?? 0, s.Auto == true, Title, Subtitle, ArtworkUrl.At(Poster, 342, SignedIn.Features), StopOnly));
         ShowSubtitles();
         Track(s);
         Streamed(s);
@@ -616,6 +632,8 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         player.PositionChanged -= PositionChanged;
         player.StateChanged -= StateChanged;
         player.SubtitlesFailed -= SubtitlesFailed;
+        player.SkipRequested -= Skipped;
+        player.StopRequested -= Stopped;
         player.Close();
         IsPlaying = false;
         IsBuffering = false;

@@ -39,6 +39,10 @@ internal sealed class FakePlayer : IVideoPlayer
 
     public event Action<Uri>? SubtitlesFailed;
 
+    public event Action<bool>? SkipRequested;
+
+    public event Action? StopRequested;
+
     public Task<DecoderSupport> ProbeDecodersAsync() => Task.FromResult(Decoders);
 
     public void Open(PlayerSource source)
@@ -85,6 +89,10 @@ internal sealed class FakePlayer : IVideoPlayer
     public void Fail(string reason) => Failed?.Invoke(reason);
 
     public void SidecarFailed(Uri sidecar) => SubtitlesFailed?.Invoke(sidecar);
+
+    public void ControlsSkip(bool forward) => SkipRequested?.Invoke(forward);
+
+    public void ControlsStop() => StopRequested?.Invoke();
 
     private void Set(PlayerState state)
     {
