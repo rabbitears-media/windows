@@ -93,6 +93,18 @@ public sealed partial class HomeViewModel : ScreenViewModel
 
     public string EmptyText => "Nothing here yet.";
 
+    /// <summary>
+    /// The rows are as a launch shows them, which its splash waits on: the server has answered or
+    /// failed, or kept rows have waited <see cref="LaunchProgress.Fresh"/> for it.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool Ready { get; private set; }
+
+    partial void OnReadyChanged(bool value)
+    {
+        if (value) signedIn.Launching?.HandOff();
+    }
+
     /// <summary>Plays what a tile of Continue watching or Next up plays: its playlist or collection resumes; else the title as it left off.</summary>
     [RelayCommand]
     private void Play(Card card)
@@ -388,16 +400,33 @@ public sealed partial class HomeViewModel : ScreenViewModel
         fulls++;
         var mine = ++loads;
         askedAt = Now;
+        signedIn.Launching?.Begin(signedIn.Sync.Replica.IsEmpty ? LaunchStage.Downloading : LaunchStage.Loading);
         if (rows.Count == 0 && await HomeAnswer.DecodeAsync(await Task.Run(() => signedIn.Sync.Replica.Kept(Key))) is { } kept)
         {
+            signedIn.Launching?.Begin(LaunchStage.Home);
             await ShowAsync(kept, mine);
             if (rows.Count > 0)
             {
+                if (!Ready) _ = OverdueAsync();
                 _ = AskAsync(mine);
                 return;
             }
         }
+        signedIn.Launching?.Begin(LaunchStage.Home);
         await AskAsync(mine);
+    }
+
+    private async Task OverdueAsync()
+    {
+        try
+        {
+            await Task.Delay(LaunchProgress.Fresh, signedIn.Time, lifetime.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        Ready = true;
     }
 
     private async Task AskAsync(int mine)
@@ -413,13 +442,16 @@ public sealed partial class HomeViewModel : ScreenViewModel
             if (mine != loads) return;
             loaded = true;
             Show(rows);
+            Ready = true;
             return;
         }
         var bytes = await HomeAnswer.EncodeAsync(fresh);
         if (mine != loads) return;
         signedIn.Sync.Replica.Keep(Key, bytes);
         loaded = true;
-        if (await ShowAsync(fresh, mine)) whole = false;
+        if (!await ShowAsync(fresh, mine)) return;
+        whole = false;
+        Ready = true;
     }
 
     /// <summary>Shows home laid over the replica, unless a later ask began meanwhile; whether it did.</summary>

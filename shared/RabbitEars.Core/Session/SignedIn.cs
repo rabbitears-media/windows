@@ -52,6 +52,9 @@ public sealed class SignedIn
         set;
     }
 
+    /// <summary>The splash over the start of browsing, which Home says it is ready to; none under test.</summary>
+    public LaunchProgress? Launching { get; init; }
+
     /// <summary>Where a screen reports a field it could not read or a failure nothing expected.</summary>
     public ErrorReporter Reporter { get; init; } = new();
 
