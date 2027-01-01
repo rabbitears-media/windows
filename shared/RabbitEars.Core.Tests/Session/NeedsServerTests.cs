@@ -1,7 +1,10 @@
 using RabbitEars.Core.Browse;
 using RabbitEars.Core.Live;
+using RabbitEars.Core.Music;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Tests.Browse;
+using RabbitEars.Core.Tests.Music;
+using RabbitEars.Core.YouTube;
 
 namespace RabbitEars.Core.Tests.Session;
 
@@ -103,5 +106,57 @@ public class NeedsServerTests
 
         await server.ReachAsync(signedIn, true);
         Assert.True(vm.PlayCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task OfflineMusicDoesNotStartAndAnArtistsPopularIsNotAskedFor()
+    {
+        var rig = new MusicRig();
+        await rig.SeedAsync();
+        var album = new AlbumViewModel(rig.SignedIn, new AlbumRoute(MusicRig.Id(1)), rig.Player);
+        var artist = new ArtistViewModel(rig.SignedIn, new ArtistRoute(MusicRig.Id(500)), rig.Player);
+        await album.AppearAsync();
+        await artist.AppearAsync();
+        Assert.True(album.PlayCommand.CanExecute(null));
+        Assert.True(artist.PlayCommand.CanExecute(null));
+
+        await rig.Server.ReachAsync(rig.SignedIn, false);
+        var asked = rig.Server.Sent("GET", "/music/songs").Count;
+        Assert.False(album.PlayCommand.CanExecute(null));
+        Assert.False(artist.PlayCommand.CanExecute(null));
+        await album.PlaySongCommand.ExecuteAsync(album.Tracks[0]);
+        Assert.Empty(rig.Started);
+        await artist.ReloadAsync();
+        Assert.Equal(asked, rig.Server.Sent("GET", "/music/songs").Count);
+        Assert.Equal(5, artist.Popular.Count);
+
+        await rig.Server.ReachAsync(rig.SignedIn, true);
+        Assert.True(album.PlayCommand.CanExecute(null));
+        await album.PlaySongCommand.ExecuteAsync(album.Tracks[0]);
+        Assert.Single(rig.Started);
+    }
+
+    [Fact]
+    public async Task AChannelsAndAVideosPlayAreOffOffline()
+    {
+        var rig = new MusicRig();
+        await rig.SeedAsync();
+        var channel = new ChannelViewModel(rig.SignedIn, new ChannelRoute(MusicRig.Id(601)));
+        var video = new VideoViewModel(rig.SignedIn, MusicRig.Id(72));
+        await channel.AppearAsync();
+        await video.AppearAsync();
+        Assert.True(channel.PlayCommand.CanExecute(null));
+        Assert.True(video.PlayCommand.CanExecute(null));
+
+        await rig.Server.ReachAsync(rig.SignedIn, false);
+        Assert.False(channel.PlayCommand.CanExecute(null));
+        Assert.False(video.PlaysNow);
+        Assert.False(video.PlayCommand.CanExecute(null));
+        video.PlayCommand.Execute(null);
+        Assert.Empty(rig.Routes);
+
+        await rig.Server.ReachAsync(rig.SignedIn, true);
+        Assert.True(channel.PlayCommand.CanExecute(null));
+        Assert.True(video.PlayCommand.CanExecute(null));
     }
 }
