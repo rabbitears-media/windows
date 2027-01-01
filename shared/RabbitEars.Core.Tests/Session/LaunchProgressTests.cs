@@ -99,6 +99,8 @@ public class LaunchProgressTests
         await launch;
         Assert.Equal(Phase.Who, session.Phase);
         await Kit.Until(() => !session.Launching.Covering);
+        // With the first snapshot still on its way, Home would say it is downloading the library.
+        await session.Sync!.Started;
 
         await session.Who!.ChooseCommand.ExecuteAsync(session.Who.Profiles.First(p => p.Name == "admin@example.test"));
         Assert.True(session.Launching.Covering);
