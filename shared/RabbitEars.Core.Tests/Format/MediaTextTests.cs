@@ -144,6 +144,18 @@ public class MediaTextTests
     }
 
     [Fact]
+    public void PartsOfTheFormatLineEachHaveTheirGlyphAndAtmosEndsTheAudio()
+    {
+        var atmos = Audio("eng", 8, "eac3");
+        atmos.Profile = "Dolby Digital Plus + Dolby Atmos";
+        Assert.Equal(
+            [new("\uE7F4", "4K"), new("\uE706", "HDR10"), new("\uE767", "English · 7.1 · Atmos"), new("\uE7F0", "English, French")],
+            MediaText.FormatParts(File([Video(hdr: HdrFormat.Hdr10), atmos, Sub("en"), Sub("fr"), Sub("eng", "SDH")])));
+        Assert.Equal([new("\uE767", "English · Stereo")], MediaText.FormatParts(File([Video(null, null), Audio("eng", 2)])));
+        Assert.Empty(MediaText.FormatParts(null));
+    }
+
+    [Fact]
     public void LinesPlayabilityAsOnThisDevice()
     {
         Assert.Equal("Direct play on this device", MediaText.Playability(Verdict.Direct_play));

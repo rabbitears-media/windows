@@ -94,11 +94,34 @@ public class ItemViewModelTests
         Assert.Equal("1h 40m · 2001", vm.Line);
         Assert.Equal(["Theatrical", "Director’s Cut"], vm.Editions.Select(e => e.Name));
         Assert.Equal("1h 40m · 1080p", vm.Editions[0].Line);
+        Assert.Equal(["Theatrical · 1h 40m · 1080p", "Director’s Cut · 2h"], vm.Editions.Select(e => e.Label));
         Assert.Equal(Theatrical, vm.SelectedEdition!.Id);
         Assert.True(vm.HasEditions);
         Assert.Equal("Play", vm.PlayLabel);
         Assert.True(vm.CanPlay);
         Assert.Equal(B.Id(10), vm.ItemId);
+    }
+
+    [Fact]
+    public async Task AMovieHeadsItsPageWithItsYearRatingAndFactsEndingInTheTimeLeft()
+    {
+        var vm = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern", 2001, rating: "PG-13");
+            R.Genre(db, 1, "Drama", 10);
+            R.Genre(db, 2, "Crime", 10);
+            Place(db, 10, 600_000);
+        }), 10);
+
+        Assert.Equal("Lantern (2001)", vm.HeadingTitle);
+        Assert.Equal("PG-13", vm.Rating);
+        Assert.Equal("1h 40m · Crime, Drama · 1h 30m left", vm.Facts);
+        Assert.Equal(10, vm.ResumePercent);
+        Assert.True(vm.HasPlay);
+        Assert.Equal("", vm.PlaySpan);
+
+        var unplayed = await Shown(Seeded(db => R.Movie(db, 10, "Lantern")), 10);
+        Assert.Equal(("Lantern", null, "1h 40m", 0d), (unplayed.HeadingTitle, unplayed.Rating, unplayed.Facts, unplayed.ResumePercent));
     }
 
     [Fact]
@@ -429,6 +452,7 @@ public class ItemViewModelTests
         Assert.Equal("See all Saga", shelf.SeeAllLabel);
         Assert.Equal(("Part One", "Part Three"), (vm.Previous!.Title, vm.Next!.Title));
         Assert.Equal("Previous film", vm.PreviousLabel);
+        Assert.Equal([("Next film", "Part Three"), ("Previous film", "Part One")], vm.Neighbors.Select(n => (n.Heading, n.Row.ListTitle)));
     }
 
     [Fact]
@@ -442,6 +466,12 @@ public class ItemViewModelTests
 
         Assert.Equal((B.Id(31).ToString(), B.Id(33).ToString()), (vm.Previous!.Key, vm.Next!.Key));
         Assert.Equal("Previous episode", vm.PreviousLabel);
+        Assert.Equal([("Next episode", "Episode 3", B.Id(33)), ("Previous episode", "Episode 1", B.Id(31))], vm.Neighbors.Select(n => (n.Heading, n.Row.ListTitle, n.Row.Id)));
+        Assert.Equal("5. Episode 5", (await Shown(Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 41, 42, 43, 44, 45);
+        }), 45)).HeadingTitle);
         Assert.Empty(vm.RelatedShelves);
     }
 
@@ -583,6 +613,30 @@ public class ItemViewModelTests
     }
 
     [Fact]
+    public async Task ASeasonsHeadingAndEpisodeListSayWhatPlayStartsAndHowMuchIsLeft()
+    {
+        var vm = await Shown(Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 2, 41, 42, 43);
+            Place(db, 42, 600_000, lastPlayed: 1);
+        }), 21);
+
+        Assert.Equal(("Season 2", "45m · 3 episodes · 20m left"), (vm.HeadingTitle, vm.Facts));
+        Assert.Equal("S2 E2 · Episode 2", vm.PlaySpan);
+        Assert.True(vm.HasPlay);
+        Assert.Equal([("1. Episode 1", false, "30m"), ("2. Episode 2", true, "30m · 20m left"), ("3. Episode 3", false, "30m")],
+            vm.Episodes.Select(e => (e.ListTitle, e.Current, e.Line)));
+
+        var show = await Shown(Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 41, 42);
+        }), 20);
+        Assert.Equal(("Alpha", "45m · 1 season"), (show.HeadingTitle, show.Facts));
+    }
+
+    [Fact]
     public async Task AnEpisodeWithNoFileIsNotSkippedAsWhatSeasonPlayStarts()
     {
         var vm = await Shown(Seeded(db =>
@@ -678,6 +732,7 @@ public class ItemViewModelTests
             [new("Audio", "English · 5.1"), new("Subtitles", "English, French"), new("Video", "4K HDR10 · HEVC · 38 Mb/s"), new("File", "2.85 GB")],
             vm.Details);
         Assert.Equal("4K · HDR10 · English · 5.1 · English, French", vm.FormatLine);
+        Assert.Equal(["4K", "HDR10", "English · 5.1", "English, French"], vm.FormatParts.Select(p => p.Text));
 
         // Audio says the track Play starts.
         vm.SelectedAudio = vm.AudioTracks[1];
@@ -719,7 +774,7 @@ public class ItemViewModelTests
             R.Show(db, 20, "Alpha");
             Season(db, 21, 20, 2, 41, 42);
         }), 42);
-        Assert.Equal<DetailLink>([new("Alpha", new ItemRoute(B.Id(20))), new("Season 2", new ItemRoute(B.Id(21)))], shows.EyebrowLinks);
+        Assert.Equal<DetailLink>([new("Alpha", new ItemRoute(B.Id(20))), new("Season 2", new ItemRoute(B.Id(21))) { Lead = " · " }], shows.EyebrowLinks);
 
         var season = await Shown(Seeded(db =>
         {
@@ -750,6 +805,7 @@ public class ItemViewModelTests
         await Until(() => vm.PlayabilityLine.Length > 0);
 
         Assert.Equal("Remux on this device", vm.PlayabilityLine);
+        Assert.False(vm.PlayabilityDirect);
         Assert.Equal("4K HDR10 · HEVC · 38 Mb/s", vm.Details.Single(d => d.Label == "Video").Value);
         Assert.Equal("4K HDR10 · HEVC · 38 Mb/s · Remux on this device", vm.TvDetails.Single(d => d.Label == "Video").Value);
         await vm.ReloadAsync();

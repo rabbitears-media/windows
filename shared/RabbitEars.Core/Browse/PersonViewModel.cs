@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Server;
@@ -26,6 +27,14 @@ public sealed partial class PersonViewModel : PagedViewModel
 
     [ObservableProperty]
     public partial string? Headshot { get; private set; }
+
+    /// <summary>The name's first letter, which stands for a headshot that has not arrived; "" before the first read.</summary>
+    public string Initial => Name.Length > 0 ? StringInfo.GetNextTextElement(Name).ToUpperInvariant() : "";
+
+    /// <summary>The "#RRGGBB" the initial sits on, which the person's id picks.</summary>
+    public string Color => SessionText.Color(null, personId);
+
+    partial void OnNameChanged(string value) => OnPropertyChanged(nameof(Initial));
 
     /// <summary>"12 titles": how many the profile browses that credit them; empty before the first read.</summary>
     [ObservableProperty]

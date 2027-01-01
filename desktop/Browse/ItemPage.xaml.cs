@@ -1,5 +1,7 @@
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Api.Models;
 using RabbitEars.Core;
@@ -14,6 +16,8 @@ namespace RabbitEars.Desktop;
 
 public sealed partial class ItemPage : ScreenPage
 {
+    private static readonly Brush Green = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0x5B, 0xD4, 0x7A));
+
     public ItemPage()
     {
         InitializeComponent();
@@ -39,65 +43,97 @@ public sealed partial class ItemPage : ScreenPage
         Together.Dispose();
     }
 
+    // A movie's and a show's art is a poster, an episode's its still.
+    public double PosterWidth(DetailKind kind) => kind switch { DetailKind.Episode => 320, DetailKind.Season => 160, _ => 170 };
+
+    public double PosterHeight(DetailKind kind) => kind switch { DetailKind.Episode => 180, DetailKind.Season => 240, _ => 255 };
+
+    public Visibility ShowResume(double percent) => Show.If(percent > 0);
+
+    public string StarGlyph(bool favorite) => favorite ? "\uE735" : "\uE734";
+
+    public Brush StarBrush(bool favorite) => (Brush)Application.Current.Resources[favorite ? "GoldBrush" : "TextBrush"];
+
+    public string PlayabilityGlyph(bool direct) => direct ? "\uEC61" : "\uE945";
+
+    public Brush PlayabilityBrush(bool direct) => direct ? Green : (Brush)Application.Current.Resources["GoldBrush"];
+
+    /// <summary>The episode Play starts reads in gold, the others in the text color.</summary>
+    public static Brush Tint(bool current) => (Brush)Application.Current.Resources[current ? "GoldBrush" : "TextBrush"];
+
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 
-    private void SeeAll(object sender, RoutedEventArgs e)
+    private void OpenLink(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is Route route) Navigator?.Go(route);
     }
-
-    private void OpenLink(object sender, RoutedEventArgs e) => SeeAll(sender, e);
 
     private void OpenEpisode(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is EpisodeRow row) Navigator?.Go(row.Route);
     }
 
-    private void PlayEpisode(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is EpisodeRow row) ViewModel.PlayEpisodeCommand.Execute(row);
-    }
-
-    private void OpenNextUp(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.NextUp is { } row) Navigator?.Go(row.Route);
-    }
-
     private void OpenNeighbor(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is Card card) ViewModel.ReplaceWithCommand.Execute(card);
+        if ((sender as FrameworkElement)?.Tag is EpisodeRow row) ViewModel.ReplaceWithRowCommand.Execute(row);
     }
 
-    private void ChooseFor(object sender, SelectionChangedEventArgs e)
+    // Start over and Dismiss hide while watching together, as Play plays for every member.
+    private void OpenMore(object sender, RoutedEventArgs e) =>
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new ItemRoute(ViewModel.ItemId), Together.CanOpen, ViewModel.CanStartOver && !Together.InSync, Take);
+
+    /// <summary>More's rows this page runs itself: in the edition chosen here, and Watch Together on what Play plays.</summary>
+    private bool Take(MenuEntry entry)
     {
-        if (e.AddedItems.FirstOrDefault() is ForChoice choice && choice.Audience != ViewModel.ForSetting) ViewModel.SetForCommand.Execute(choice);
+        switch (entry.Action)
+        {
+            case MenuAction.StartOver:
+                ViewModel.StartOverCommand.Execute(null);
+                return true;
+            case MenuAction.Dismiss:
+                ViewModel.DismissCommand.Execute(null);
+                return true;
+            case MenuAction.WatchTogether:
+                Together.OpenCommand.Execute(null);
+                return true;
+            case MenuAction.For when entry.Checked is { } choice:
+                ViewModel.SetForCommand.Execute(choice);
+                return true;
+            case MenuAction.Download:
+                DownloadMenu.Choose(this, Keeps);
+                return true;
+            case MenuAction.AddToPlaylist:
+                _ = AddToPlaylist();
+                return true;
+            case MenuAction.AddToStation:
+                _ = AddToStation();
+                return true;
+            default:
+                return false;
+        }
     }
 
-    private void MoreOpening(object sender, object e) => DownloadMenu.Set(DownloadEntry, Keeps);
+    private KeepTarget Keeps => new(KeepScope.Item, ViewModel.ItemId, ViewModel.Title, false, EditionId: PickedEdition);
 
-    private void Download(object sender, RoutedEventArgs e) => DownloadMenu.Choose(this, Keeps);
-
-    private KeepTarget Keeps => new(KeepScope.Item, ViewModel.ItemId, ViewModel.Title, false, EditionId: ViewModel.HasEditions ? ViewModel.SelectedEdition?.Id : null);
-
-    private async void AddToPlaylist(object sender, RoutedEventArgs e)
+    private async Task AddToPlaylist()
     {
-        var kind = ViewModel.Kind == DetailKind.Movie ? PlaylistKind.Movies : PlaylistKind.Tv;
-        var edition = ViewModel.HasEditions ? ViewModel.SelectedEdition?.Id : null;
-        var dialog = new AddToPlaylistDialog(new AddToPlaylistViewModel(App.Session.SignedIn!, kind, ViewModel.ItemId, null, edition))
+        var dialog = new AddToPlaylistDialog(new AddToPlaylistViewModel(App.Session.SignedIn!, AddKind, ViewModel.ItemId, null, PickedEdition))
         {
             XamlRoot = XamlRoot,
         };
         await dialog.ShowAsync();
     }
 
-    private async void AddToStation(object sender, RoutedEventArgs e)
+    private async Task AddToStation()
     {
-        var kind = ViewModel.Kind == DetailKind.Movie ? PlaylistKind.Movies : PlaylistKind.Tv;
-        var edition = ViewModel.HasEditions ? ViewModel.SelectedEdition?.Id : null;
-        var dialog = new AddToStationDialog(new AddToStationViewModel(App.Session.SignedIn!, kind, ViewModel.ItemId, null, edition))
+        var dialog = new AddToStationDialog(new AddToStationViewModel(App.Session.SignedIn!, AddKind, ViewModel.ItemId, null, PickedEdition))
         {
             XamlRoot = XamlRoot,
         };
         await dialog.ShowAsync();
     }
+
+    private PlaylistKind AddKind => ViewModel.Kind == DetailKind.Movie ? PlaylistKind.Movies : PlaylistKind.Tv;
+
+    private Guid? PickedEdition => ViewModel.HasEditions ? ViewModel.SelectedEdition?.Id : null;
 }

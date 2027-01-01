@@ -6,6 +6,9 @@ namespace RabbitEars.Core.Format;
 /// <summary>One labeled line of a details block, such as Audio "English · 5.1".</summary>
 public sealed record DetailRow(string Label, string Value);
 
+/// <summary>One part of a header's format line: a glyph of the icon font and its words.</summary>
+public sealed record FormatPart(string Glyph, string Text);
+
 /// <summary>What the details screens and the player say about a media file and its tracks.</summary>
 public static class MediaText
 {
@@ -69,22 +72,32 @@ public static class MediaText
     };
 
     /// <summary>
-    /// What a file plays as, for the header: "1080p · HDR10 · English · 5.1 · Atmos · English, French" (resolution, HDR,
-    /// the default audio, the subtitle languages); a part the file lacks is left out.
+    /// What a file plays as, for the header: resolution, HDR, the default audio (ending "Atmos" where it is), the subtitle
+    /// languages, each with its glyph; a part the file lacks is left out.
     /// </summary>
-    public static string FormatLine(MediaFile? file)
+    public static IReadOnlyList<FormatPart> FormatParts(MediaFile? file)
     {
         var tracks = file?.Tracks ?? [];
         var video = tracks.FirstOrDefault(t => t.Kind == TrackKind.Video);
         var audio = DefaultAudio(tracks);
         var atmos = audio?.Profile?.Contains("atmos", StringComparison.OrdinalIgnoreCase) == true ? "Atmos" : null;
-        return Words.Join(
-            video is { Height: > 0 } ? Quality(video.Width, video.Height) : null,
-            video?.HdrFormat is { } hdr ? HdrName(hdr) : null,
-            audio is null ? null : TrackLabel(audio),
-            atmos,
-            Words.List(tracks.Where(t => t.Kind == TrackKind.Subtitle).Select(t => Language(t.Language)).Distinct()));
+        var parts = new List<FormatPart>();
+        void Add(string glyph, string? text)
+        {
+            if (!string.IsNullOrEmpty(text)) parts.Add(new(glyph, text));
+        }
+        Add("\uE7F4", video is { Height: > 0 } ? Quality(video.Width, video.Height) : null);
+        Add("\uE706", video?.HdrFormat is { } hdr ? HdrName(hdr) : null);
+        Add("\uE767", audio is null ? null : Words.Join(TrackLabel(audio), atmos));
+        Add("\uE7F0", Words.List(tracks.Where(t => t.Kind == TrackKind.Subtitle).Select(t => Language(t.Language)).Distinct()));
+        return parts;
     }
+
+    /// <summary>
+    /// What a file plays as, as one line: "1080p · HDR10 · English · 5.1 · Atmos · English, French" (the parts of
+    /// <see cref="FormatParts"/>).
+    /// </summary>
+    public static string FormatLine(MediaFile? file) => Words.Join([.. FormatParts(file).Select(p => p.Text)]);
 
     /// <summary>"Direct play on this device", or how the server converts; "" for no verdict.</summary>
     public static string Playability(Verdict? verdict) =>

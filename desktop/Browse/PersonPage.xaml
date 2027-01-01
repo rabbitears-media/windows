@@ -7,7 +7,7 @@
     xmlns:local="using:RabbitEars.Desktop">
     <Grid>
         <GridView
-            Padding="32,24,32,32"
+            Padding="22,18,22,24"
             ui:Paging.Of="{x:Bind ViewModel}"
             IsItemClickEnabled="True"
             ItemClick="OpenCard"
@@ -16,32 +16,38 @@
             ItemsSource="{x:Bind ViewModel.Items}"
             SelectionMode="None">
             <GridView.Header>
-                <StackPanel Margin="0,0,0,16" Spacing="16">
-                    <StackPanel Orientation="Horizontal" Spacing="24">
-                        <Grid
-                            Width="120"
-                            Height="120"
-                            Background="{StaticResource RaisedBrush}"
-                            CornerRadius="60">
-                            <Image ui:Art.Url="{x:Bind ViewModel.Headshot, Mode=OneWay}" Stretch="UniformToFill" />
-                        </Grid>
-                        <StackPanel VerticalAlignment="Center" Spacing="6">
-                            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="{x:Bind ViewModel.Name, Mode=OneWay}" />
-                            <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="{x:Bind ViewModel.CountText, Mode=OneWay}" />
-                        </StackPanel>
+                <StackPanel
+                    Margin="0,0,0,22"
+                    Orientation="Horizontal"
+                    Spacing="18">
+                    <Grid
+                        Width="120"
+                        Height="120"
+                        Background="{x:Bind local:SessionLook.Fill(ViewModel.Color)}"
+                        CornerRadius="60">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="48"
+                            FontWeight="SemiBold"
+                            Foreground="White"
+                            Text="{x:Bind ViewModel.Initial, Mode=OneWay}" />
+                        <Image ui:Art.Url="{x:Bind ViewModel.Headshot, Mode=OneWay}" Stretch="UniformToFill" />
+                    </Grid>
+                    <StackPanel VerticalAlignment="Center" Spacing="6">
+                        <TextBlock
+                            FontSize="26"
+                            FontWeight="Bold"
+                            Text="{x:Bind ViewModel.Name, Mode=OneWay}" />
+                        <TextBlock
+                            FontSize="13"
+                            Foreground="{StaticResource SubtleTextBrush}"
+                            Text="{x:Bind ViewModel.CountText, Mode=OneWay}" />
                     </StackPanel>
-                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.FilmographyTitle}" />
                 </StackPanel>
             </GridView.Header>
         </GridView>
 
-        <TextBlock
-            Margin="0,200,0,0"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Foreground="{StaticResource SubtleTextBrush}"
-            Text="{x:Bind ViewModel.EmptyText}"
-            Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Items.Count), Mode=OneWay}" />
         <TextBlock
             Margin="0,0,0,8"
             HorizontalAlignment="Center"
