@@ -64,6 +64,7 @@ public class PlayerTogetherTests
     [Fact]
     public async Task AMemberLoadsPausedAndPlaysFromTheSharedPositionOnceItCan()
     {
+        await UiThread.Enter();
         var s = await Open(Room.State(1, playing: true, positionMs: 60_000, at: -2000));
         Assert.Equal(60_000, s.Server.Sent("POST", "/playback/sessions")[0].Json.GetProperty("positionMs").GetInt64());
         Assert.Empty(s.Server.Sent("GET", "/playback/sessions"));
@@ -84,6 +85,7 @@ public class PlayerTogetherTests
     [Fact]
     public async Task TheViewersPauseGoesToEveryMember()
     {
+        await UiThread.Enter();
         var s = await Loaded(Room.State(1, playing: true, positionMs: 60_000));
         await Wait.Until(() => s.Player.State == PlayerState.Playing);
         s.Vm.TogglePlayCommand.Execute(null);
@@ -96,6 +98,7 @@ public class PlayerTogetherTests
     [Fact]
     public async Task AutoShowsTheSkipControlAndASkipIsASeekEveryMemberFollows()
     {
+        await UiThread.Enter();
         var s = await Loaded(Room.State(1, playing: true, positionMs: 60_000), db => db.Execute("UPDATE account SET intro_skip = 'auto' WHERE id = ?1", Room.Me));
         await Wait.Until(() => s.Player.State == PlayerState.Playing);
         await Wait.Until(() => s.Server.Requests.Any(r => r.Path.StartsWith("/media-files/", StringComparison.Ordinal)));
@@ -115,6 +118,7 @@ public class PlayerTogetherTests
     [Fact]
     public async Task BackLeavesOnThisDeviceAndEndsThePlaybackSession()
     {
+        await UiThread.Enter();
         var s = await Loaded(Room.State(1, playing: true, positionMs: 60_000));
         await s.Vm.CloseCommand.ExecuteAsync(null);
         await Wait.Until(() => s.Server.Sent("DELETE", "/watch-together/{id}").Count == 1);
@@ -126,6 +130,7 @@ public class PlayerTogetherTests
     [Fact]
     public async Task TheTitlesEndLeavesWithoutUpNext()
     {
+        await UiThread.Enter();
         var s = await Loaded(Room.State(1, playing: true, positionMs: 60_000));
         s.Server.Json("GET", "/profiles/{id}/up-next/{id}", """{"itemId":"01a2cbfa-0000-7000-8000-000000000005","title":"Salt and Ember","kind":"movie"}""");
         var backs = 0;
@@ -140,6 +145,7 @@ public class PlayerTogetherTests
     [Fact]
     public async Task EndedByAnotherClosesThePlayerSayingWho()
     {
+        await UiThread.Enter();
         var s = await Loaded(Room.State(1, playing: true, positionMs: 60_000));
         var backs = 0;
         s.SignedIn.Navigator.BackRequested += () => backs++;
@@ -154,6 +160,7 @@ public class PlayerTogetherTests
     [Fact]
     public async Task WatchTogetherFromPlayingOnOpensOneFromThatSessionAndPlaysInItFromItsPosition()
     {
+        await UiThread.Enter();
         const string theirs = "01a2cbfa-0000-7000-8000-00000000000d";
         var server = Server()
             .Json("GET", "/playback/sessions", $$"""{"items":[{"id":"{{theirs}}","deviceName":"Kitchen iPad","positionMs":125000,"thisDevice":false}]}""")
@@ -179,6 +186,7 @@ public class PlayerTogetherTests
     [Fact]
     public async Task OneAnotherDeviceOpenedFromThisPlayersSessionIsJoinedAndPlaysForBothFromHere()
     {
+        await UiThread.Enter();
         const string other = "01a2cbfa-0000-7000-8000-00000000000e";
         var server = Server().Json("POST", "/watch-together/{id}/join", Room.State(1));
         _ = new SharedState(server, Room.State(2, playing: true, positionMs: 300_000), 2);

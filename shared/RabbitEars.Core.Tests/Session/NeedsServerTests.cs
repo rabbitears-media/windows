@@ -231,6 +231,7 @@ public class NeedsServerTests
     [Fact]
     public async Task OfflineThePlayerAndTheWatchTogetherBannerAskNothing()
     {
+        await UiThread.Enter();
         var server = new FakeServer();
         var signedIn = B.SignIn(server);
         await server.ReachAsync(signedIn, false);
