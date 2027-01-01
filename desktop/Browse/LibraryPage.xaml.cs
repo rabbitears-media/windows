@@ -8,7 +8,7 @@ using RabbitEars.Ui;
 
 namespace RabbitEars.Desktop;
 
-public sealed partial class LibraryPage : ScreenPage
+public sealed partial class LibraryPage : ScreenPage, ISelectsTiles
 {
     private SelectionSync? picks;
 
@@ -34,6 +34,10 @@ public sealed partial class LibraryPage : ScreenPage
     }
 
     public LibraryViewModel ViewModel => (LibraryViewModel)Screen!;
+
+    LibrarySelection ISelectsTiles.Selection => ViewModel.Selection;
+
+    IEnumerable<ListViewBase> ISelectsTiles.Lists => [CardGrid];
 
     // The view each tab shows, in tab order; null is the page's own titles.
     private static readonly ListsView?[] TabViews = [null, ListsView.Collections, ListsView.Playlists, ListsView.Stations];

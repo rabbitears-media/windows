@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The playlist and station tiles the Playlists and Stations pages and the Movies, TV, Music and YouTube views list. -->
+<ResourceDictionary
+    x:Class="RabbitEars.Desktop.TileStyles"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:RabbitEars.Ui"
+    xmlns:local="using:RabbitEars.Desktop"
+    xmlns:playlists="using:RabbitEars.Core.Playlists"
+    xmlns:stations="using:RabbitEars.Core.Stations">
+        <!-- A playlist: its art with its marks, then its name and the two lines under it. -->
+        <DataTemplate x:Key="TileTemplate" x:DataType="playlists:PlaylistTile">
+            <Grid Width="{x:Bind local:PlaylistLook.TileWidth(Card.Shape)}" RowSpacing="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid
+                    Height="{x:Bind local:PlaylistLook.ArtHeight(Card.Shape)}"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="6">
+                    <FontIcon
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontFamily="{StaticResource IconFont}"
+                        FontSize="32"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Glyph="&#xE8FD;" />
+                    <Image ui:Art.Url="{x:Bind Card.Artwork}" Stretch="UniformToFill" />
+                    <ProgressBar
+                        Height="4"
+                        MinHeight="4"
+                        VerticalAlignment="Bottom"
+                        Background="#80000000"
+                        Foreground="{StaticResource GoldBrush}"
+                        Maximum="100"
+                        Value="{x:Bind Card.WatchStep}"
+                        Visibility="{x:Bind ui:CardLook.Partial(Card.WatchStep)}" />
+                    <StackPanel
+                        Margin="6"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Orientation="Horizontal"
+                        Spacing="4">
+                        <Border
+                            Width="22"
+                            Height="22"
+                            Background="#B3000000"
+                            CornerRadius="4"
+                            ToolTipService.ToolTip="Shared"
+                            Visibility="{x:Bind IsShared}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="12"
+                                Glyph="&#xE716;" />
+                        </Border>
+                        <Border
+                            Width="22"
+                            Height="22"
+                            Background="#B3000000"
+                            CornerRadius="4"
+                            ToolTipService.ToolTip="Smart"
+                            Visibility="{x:Bind IsSmart}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="12"
+                                Glyph="&#xE945;" />
+                        </Border>
+                    </StackPanel>
+                    <Border
+                        Width="22"
+                        Height="22"
+                        Margin="6"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Background="{StaticResource GoldBrush}"
+                        CornerRadius="11"
+                        Visibility="{x:Bind ui:CardLook.Watched(Card.WatchStep)}">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="12"
+                            Foreground="{StaticResource GroundBrush}"
+                            Glyph="&#xE73E;" />
+                    </Border>
+                </Grid>
+                <TextBlock
+                    Grid.Row="1"
+                    FontWeight="SemiBold"
+                    MaxLines="2"
+                    Text="{x:Bind Card.Title}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Grid.Row="2"
+                    FontSize="12"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    MaxLines="2"
+                    Text="{x:Bind Card.Subtitle}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="Wrap" />
+            </Grid>
+        </DataTemplate>
+
+        <Style x:Key="TileItem" TargetType="GridViewItem">
+            <Setter Property="Margin" Value="0,0,12,12" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+        </Style>
+
+        <!-- The tiles of one kind, wrapping within the page; the page scrolls them. -->
+        <Style x:Key="TileGrid" TargetType="GridView">
+            <Setter Property="ItemTemplate" Value="{StaticResource TileTemplate}" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource TileItem}" />
+            <Setter Property="IsItemClickEnabled" Value="True" />
+            <Setter Property="SelectionMode" Value="None" />
+            <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <ItemsWrapGrid Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A station's tile: its image, else its name; what is on and next; and Tune in. -->
+        <DataTemplate x:Key="StationTileTemplate" x:DataType="stations:StationTile">
+            <Grid RowSpacing="4">
+                <Grid.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem
+                            Click="TuneIn"
+                            Tag="{x:Bind}"
+                            Text="Tune in" />
+                        <MenuFlyoutItem
+                            Click="OpenFromMenu"
+                            Tag="{x:Bind}"
+                            Text="Open" />
+                    </MenuFlyout>
+                </Grid.ContextFlyout>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid Background="{StaticResource RaisedBrush}" CornerRadius="6">
+                    <TextBlock
+                        Margin="8"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontWeight="Bold"
+                        Foreground="{StaticResource GoldBrush}"
+                        MaxLines="2"
+                        Text="{x:Bind Card.Title}"
+                        TextAlignment="Center"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind local:StationLook.NoArt(Card.Artwork)}" />
+                    <Image ui:Art.Url="{x:Bind Card.Artwork}" Stretch="UniformToFill" />
+                    <Border
+                        Margin="6"
+                        Padding="6,2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Background="{StaticResource GoldBrush}"
+                        CornerRadius="4"
+                        Visibility="{x:Bind IsSmart}">
+                        <TextBlock
+                            FontSize="11"
+                            FontWeight="SemiBold"
+                            Foreground="{StaticResource GroundBrush}"
+                            Text="Smart" />
+                    </Border>
+                </Grid>
+                <TextBlock
+                    Grid.Row="1"
+                    FontWeight="SemiBold"
+                    Foreground="{StaticResource TextBrush}"
+                    MaxLines="1"
+                    Text="{x:Bind Card.Title}"
+                    TextTrimming="CharacterEllipsis" />
+                <TextBlock
+                    Grid.Row="2"
+                    Height="34"
+                    FontSize="12"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    MaxLines="2"
+                    Text="{x:Bind Card.Subtitle}"
+                    TextTrimming="CharacterEllipsis" />
+                <Button
+                    Grid.Row="3"
+                    Click="TuneIn"
+                    Tag="{x:Bind}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="12"
+                            Glyph="&#xE768;" />
+                        <TextBlock Text="Tune in" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </DataTemplate>
+
+        <!-- One horizontal row of station tiles. -->
+        <Style x:Key="StationRow" TargetType="GridView">
+            <Setter Property="ItemTemplate" Value="{StaticResource StationTileTemplate}" />
+            <Setter Property="IsItemClickEnabled" Value="True" />
+            <Setter Property="SelectionMode" Value="None" />
+            <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Enabled" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+            <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <ItemsStackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="LandscapeStation" TargetType="GridViewItem">
+            <Setter Property="Width" Value="260" />
+            <Setter Property="Height" Value="250" />
+            <Setter Property="Margin" Value="0,0,12,12" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        </Style>
+
+        <Style x:Key="SquareStation" TargetType="GridViewItem">
+            <Setter Property="Width" Value="170" />
+            <Setter Property="Height" Value="274" />
+            <Setter Property="Margin" Value="0,0,12,12" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        </Style>
+</ResourceDictionary>

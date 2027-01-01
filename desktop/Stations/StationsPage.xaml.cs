@@ -20,14 +20,4 @@ public sealed partial class StationsPage : ScreenPage
     {
         if (e.ClickedItem is StationTile tile) ViewModel.OpenCommand.Execute(tile);
     }
-
-    private void TuneIn(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is StationTile tile) ViewModel.TuneInCommand.Execute(tile);
-    }
-
-    private void OpenFromMenu(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is StationTile tile) ViewModel.OpenCommand.Execute(tile);
-    }
 }

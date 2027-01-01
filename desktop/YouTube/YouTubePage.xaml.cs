@@ -9,7 +9,7 @@ using RabbitEars.Ui;
 
 namespace RabbitEars.Desktop;
 
-public sealed partial class YouTubePage : ScreenPage
+public sealed partial class YouTubePage : ScreenPage, ISelectsTiles
 {
     private readonly List<SelectionSync> picks = [];
 
@@ -20,6 +20,10 @@ public sealed partial class YouTubePage : ScreenPage
     }
 
     public YouTubeViewModel ViewModel => (YouTubeViewModel)Screen!;
+
+    LibrarySelection ISelectsTiles.Selection => ViewModel.Selection;
+
+    IEnumerable<ListViewBase> ISelectsTiles.Lists => [VideoGrid, ChannelGrid];
 
     private const int BaseTabs = 2;
 

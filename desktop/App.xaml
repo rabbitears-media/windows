@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="using:RabbitEars.Ui"
+    xmlns:local="using:RabbitEars.Desktop"
     RequestedTheme="Dark">
     <Application.Resources>
         <ResourceDictionary>
@@ -12,6 +13,7 @@
                 <ResourceDictionary Source="ms-appx:///Shared/Theme.xaml" />
                 <ResourceDictionary Source="ms-appx:///Session/SessionStyles.xaml" />
                 <ui:Cards />
+                <local:TileStyles />
             </ResourceDictionary.MergedDictionaries>
             <!-- Card sizes per shape: the art fills what the title and subtitle leave. -->
             <Style x:Key="PosterCard" TargetType="GridViewItem">

@@ -36,9 +36,13 @@ internal sealed class SelectionSync : IDisposable
     }
 
     /// <summary>A click of <paramref name="row"/> while Ctrl or Shift is down starts selecting with it picked; false when it is not one.</summary>
-    public static bool Begin(ListViewBase list, LibrarySelection selection, object row)
+    public static bool Begin(ListViewBase list, LibrarySelection selection, object row) =>
+        Held() && Start(list, selection, row);
+
+    /// <summary>Starts selecting with <paramref name="row"/> picked, as Select in its menu does; false when selecting is not offered.</summary>
+    public static bool Start(ListViewBase list, LibrarySelection selection, object row)
     {
-        if (!selection.Offers || !Held()) return false;
+        if (!selection.Offers) return false;
         selection.Begin();
         list.SelectionMode = ListViewSelectionMode.Multiple;
         list.SelectedItems.Add(row);
