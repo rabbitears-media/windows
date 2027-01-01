@@ -66,6 +66,7 @@ public class StationPlayerViewModelTests
     [Fact]
     public async Task TuningInPlaysTheLiveStreamFromItsEdgeAndShowsWhatIsOnFromTheReplica()
     {
+        await UiThread.Enter();
         var time = new ManualTime(Start);
         var server = Server(OnAir(LanternAir, SaltAir));
         var signedIn = server.SignIn(AdultMe(), time: time);
@@ -91,6 +92,7 @@ public class StationPlayerViewModelTests
     [Fact]
     public async Task TheSystemControlsShowWhatIsOnAndOfferOnlyStopWhichLeaves()
     {
+        await UiThread.Enter();
         var server = Server(OnAir(LanternAir, SaltAir));
         var signedIn = server.SignIn(AdultMe(), time: new ManualTime(Start));
         var station = await Seed(signedIn, OnNow, UpNext);
@@ -111,6 +113,7 @@ public class StationPlayerViewModelTests
     [Fact]
     public async Task OffTheAirShowsTheIdentityAndTunesInWhenTheStationResumes()
     {
+        await UiThread.Enter();
         var time = new ManualTime(Start);
         var resumes = Start.AddMinutes(1);
         var server = Server();
@@ -135,6 +138,7 @@ public class StationPlayerViewModelTests
     [Fact]
     public async Task AServerThatFailsIsAskedAgainLaterEachTime()
     {
+        await UiThread.Enter();
         var time = new ManualTime(Start);
         var asks = new List<DateTimeOffset>();
         var server = Server();
@@ -160,6 +164,7 @@ public class StationPlayerViewModelTests
     [Fact]
     public async Task ALiveStreamReadsWhatIsOnAtEachProgramChangeWithoutAskingAgain()
     {
+        await UiThread.Enter();
         var time = new ManualTime(Start);
         var server = Server(OnAir(Ending, SaltAir));
         var signedIn = server.SignIn(AdultMe(), time: time);
@@ -177,6 +182,7 @@ public class StationPlayerViewModelTests
     [Fact]
     public async Task AProgramThatEndsAheadOfItsScheduleWaitsForItsEndThenTunesIn()
     {
+        await UiThread.Enter();
         var time = new ManualTime(Start);
         var server = Server(OnAir(Ending, SaltAir), live: false);
         var signedIn = server.SignIn(AdultMe(), time: time);

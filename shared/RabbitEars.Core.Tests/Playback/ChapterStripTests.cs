@@ -48,6 +48,7 @@ public class ChapterStripTests
     [Fact]
     public async Task EachCardShowsTheFrameAfterItsStartItsLabelAndTimeAndFocusStartsOnThePlayingOne()
     {
+        await UiThread.Enter();
         var strip = await Open();
         player.Move(700_000);
         Assert.Equal(1, strip.Open());
@@ -63,6 +64,7 @@ public class ChapterStripTests
     [Fact]
     public async Task BeforeTheFirstChapterNoneIsPlayingAndFocusStartsOnTheFirst()
     {
+        await UiThread.Enter();
         var strip = await Open();
         player.Move(10_000);
         Assert.Equal(0, strip.Open());
@@ -72,6 +74,7 @@ public class ChapterStripTests
     [Fact]
     public async Task PlayingFollowsThePlayheadWhileTheStripIsOpen()
     {
+        await UiThread.Enter();
         var strip = await Open();
         player.Move(700_000);
         strip.Open();
@@ -87,6 +90,7 @@ public class ChapterStripTests
     [Fact]
     public async Task PickingACardPlaysFromItsChapter()
     {
+        await UiThread.Enter();
         var strip = await Open();
         player.Move(700_000);
         player.Pause();
