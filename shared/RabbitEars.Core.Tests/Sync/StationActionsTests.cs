@@ -29,8 +29,12 @@ public class StationActionsTests
         var (id, playlist, range) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         var input = new StationInput
         {
-            Name = "Frights", Kind = PlaylistKind.Tv, Order = StationOrder.Random, Timing = StationTiming.Half_hour,
-            Days = [Weekday.Saturday, Weekday.Monday, Weekday.Saturday], Times = [new StationTimeRange { Id = range, From = "22:00", To = "02:00" }],
+            Name = "Frights",
+            Kind = PlaylistKind.Tv,
+            Order = StationOrder.Random,
+            Timing = StationTiming.Half_hour,
+            Days = [Weekday.Saturday, Weekday.Monday, Weekday.Saturday],
+            Times = [new StationTimeRange { Id = range, From = "22:00", To = "02:00" }],
         };
 
         await Queue(replica).CreateStationAsync(id, playlist, input, Admin);
@@ -88,7 +92,8 @@ public class StationActionsTests
         var heard = Heard(replica);
         var input = new StationInput
         {
-            Name = "New", Days = [Weekday.Tuesday, Weekday.Monday],
+            Name = "New",
+            Days = [Weekday.Tuesday, Weekday.Monday],
             Times = [new StationTimeRange { Id = kept, From = "09:00", To = "10:00" }, new StationTimeRange { Id = added, From = "12:30", To = "13:00" }],
         };
 
