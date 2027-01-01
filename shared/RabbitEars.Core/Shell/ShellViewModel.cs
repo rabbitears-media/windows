@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Shell;
 
@@ -10,8 +12,9 @@ public sealed record ShellSection(string Title, string Glyph, Route Route);
 
 /// <summary>
 /// The sections the server has something for, in the Apple clients' order: Home, then TV, Movies,
-/// Music and YouTube each when a library of its kind exists. Every section shows while the kinds
-/// are unknown. The Xbox's tabs end with Search, as the TV clients' do.
+/// Music and YouTube each when the replica holds a library of its kind, read again on each library
+/// change. Every section shows while the kinds are unknown, as before the first snapshot. The Xbox's
+/// tabs end with Search, as the TV clients' do.
 /// </summary>
 public sealed partial class ShellViewModel : ScreenViewModel
 {
@@ -42,7 +45,7 @@ public sealed partial class ShellViewModel : ScreenViewModel
         this.signedIn = signedIn;
         Sections = [Home, .. Libraries.Select(l => l.Section)];
         Tabs = [.. Sections, Search];
-        FollowLive(signedIn.Live, EventKind.Library, _ => true);
+        FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
         Profile = Browsing();
         signedIn.MeChanged += OnMeChanged;
     }
@@ -81,16 +84,17 @@ public sealed partial class ShellViewModel : ScreenViewModel
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var kinds = new HashSet<LibraryKind>();
-        int? offset = 0;
-        while (offset is { } at)
+        HashSet<LibraryKind?>? kinds;
+        try
         {
-            var page = await signedIn.Api.Libraries.GetAsync(q => { q.QueryParameters.Offset = at; q.QueryParameters.Limit = 200; }, cancel);
-            foreach (var library in page?.Items ?? [])
-                if (library.Kind is { } kind) kinds.Add(kind);
-            offset = page?.NextOffset;
+            kinds = await signedIn.Sync.Replica.ReadAsync(db =>
+                db.Rows("SELECT DISTINCT kind FROM library", r => ReplicaRows.Known<LibraryKind>(r.IsDBNull(0) ? null : r.GetString(0))).ToHashSet());
         }
-        Sections.Patch([Home, .. Libraries.Where(l => kinds.Contains(l.Kind)).Select(l => l.Section)], s => s.Title);
+        catch (Exception e) when (e is ReplicaException or SqliteException)
+        {
+            kinds = null;
+        }
+        Sections.Patch([Home, .. Libraries.Where(l => kinds?.Contains(l.Kind) != false).Select(l => l.Section)], s => s.Title);
         Tabs.Patch([.. Sections, Search], s => s.Title);
     }
 }

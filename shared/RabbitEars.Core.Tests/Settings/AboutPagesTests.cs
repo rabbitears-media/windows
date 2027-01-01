@@ -39,11 +39,12 @@ public class AboutPagesTests
         await troubleshooting.AppearAsync();
 
         Assert.Equal(
-            ["App", "Server", "Server address", "Server version", "Built for API", "Last sync", "Device", "Household", "Profile", "Network"],
+            ["App", "Server", "Server address", "Server version", "Built for API", "Sync schema", "Last sync", "Device", "Household", "Profile", "Offline changes", "Network"],
             troubleshooting.Rows.Select(r => r.Label));
-        Assert.Matches(@"^\d{1,2}/\d{1,2}/\d{4}, \d{1,2}:\d{2}:\d{2} [AP]M · Sync(ed|ing)$", troubleshooting.Rows[5].Value);
-        Assert.Equal("Laptop · 01a2cbfa-61e9-7215-be1d-4ba0121021c3", troubleshooting.Rows[6].Value);
-        Assert.Equal(["admin@example.test", "admin@example.test", "Away"], troubleshooting.Rows.Skip(7).Select(r => r.Value));
+        Assert.Equal("This app 1 · server 1", troubleshooting.Rows[5].Value);
+        Assert.Matches(@"^\d{1,2}/\d{1,2}/\d{4}, \d{1,2}:\d{2}:\d{2} [AP]M · Sync(ed|ing)$", troubleshooting.Rows[6].Value);
+        Assert.Equal("Laptop · 01a2cbfa-61e9-7215-be1d-4ba0121021c3", troubleshooting.Rows[7].Value);
+        Assert.Equal(["admin@example.test", "admin@example.test", "0", "Away"], troubleshooting.Rows.Skip(8).Select(r => r.Value));
         Assert.Equal(10, troubleshooting.Errors.Count);
         Assert.EndsWith(" home: Failure 12", troubleshooting.Errors[0]);
         Assert.EndsWith(" home: Failure 3", troubleshooting.Errors[9]);
@@ -103,7 +104,7 @@ public class AboutPagesTests
 
         Assert.Equal(
             [("Video", "H.264 up to 3840×2160, HEVC up to 3840×2160"), ("HDR", "hdr10"), ("Display", "3840×2160, 60 Hz, HDR"), ("Audio", "6 channels")],
-            troubleshooting.Rows.Skip(10).Select(r => (r.Label, r.Value)));
+            troubleshooting.Rows.Skip(12).Select(r => (r.Label, r.Value)));
         Assert.DoesNotContain("Capabilities", troubleshooting.Text);
 
         await troubleshooting.SendCommand.ExecuteAsync(null);

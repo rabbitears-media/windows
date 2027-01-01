@@ -1,5 +1,9 @@
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Session;
 using RabbitEars.Core.Shell;
+using RabbitEars.Core.Sync;
+using RabbitEars.Core.Tests.Browse;
+using RabbitEars.Core.Tests.Sync;
 
 namespace RabbitEars.Core.Tests.Shell;
 
@@ -7,38 +11,59 @@ public class ShellViewModelTests
 {
     private static Me Me() => new() { ActiveProfileId = Guid.NewGuid() };
 
-    [Fact]
-    public async Task OnlyTheKindsTheServerHasShowAfterHome()
+    /// <summary>A library of kind in the replica, as a snapshot or a change brings it.</summary>
+    private static Task AddLibrary(SignedIn signedIn, string kind)
     {
-        var server = new FakeServer().Json("GET", "/libraries",
-            """{"items":[{"id":"01a2c383-69be-79d3-b280-94f35c29f1c4","name":"Films","kind":"movies"},{"id":"01a2c383-69be-79d3-b280-94f35c29f1c5","name":"Songs","kind":"music"},{"id":"01a2c383-69be-79d3-b280-94f35c29f1c6","name":"Later","kind":"holograms"}]}""");
-        var shell = new ShellViewModel(server.SignIn(Me()));
+        var id = Guid.CreateVersion7();
+        return R.Write(signedIn, db => db.Execute("INSERT INTO library (id, name, kind) VALUES (?1, ?2, ?2)", Sql.Bytes(id), kind), ("library", [id]));
+    }
+
+    [Fact]
+    public async Task OnlyTheKindsTheReplicaHoldsShowAfterHomeAndTheServerIsNotAsked()
+    {
+        var server = new FakeServer();
+        var signedIn = server.SignIn(Me());
+        await AddLibrary(signedIn, "music");
+        await AddLibrary(signedIn, "holograms");
+        var shell = new ShellViewModel(signedIn);
         await shell.AppearAsync();
-        Assert.Equal(["Home", "Movies", "Music"], shell.Sections.Select(s => s.Title));
-        Assert.Equal(new LibraryRoute(LibraryKind.Movies), shell.Sections[1].Route);
+        Assert.Equal(["Home", "TV", "Movies", "Music"], shell.Sections.Select(s => s.Title));
+        Assert.Equal(new LibraryRoute(LibraryKind.Tv), shell.Sections[1].Route);
+        Assert.Empty(server.Sent("GET", "/libraries"));
     }
 
     [Fact]
     public async Task TheTvTabsEndWithSearchAndTheDesktopSectionsDoNot()
     {
-        var server = new FakeServer().Json("GET", "/libraries",
-            """{"items":[{"id":"01a2c383-69be-79d3-b280-94f35c29f1c4","name":"Films","kind":"movies"}]}""");
-        var shell = new ShellViewModel(server.SignIn(Me()));
+        var shell = new ShellViewModel(new FakeServer().SignIn(Me()));
         Assert.Equal(["Home", "TV", "Movies", "Music", "YouTube", "Search"], shell.Tabs.Select(s => s.Title));
         await shell.AppearAsync();
-        Assert.Equal(["Home", "Movies", "Search"], shell.Tabs.Select(s => s.Title));
+        Assert.Equal(["Home", "TV", "Movies", "Search"], shell.Tabs.Select(s => s.Title));
         Assert.Equal(new SearchRoute(), shell.Tabs[^1].Route);
-        Assert.Equal(["Home", "Movies"], shell.Sections.Select(s => s.Title));
+        Assert.Equal(["Home", "TV", "Movies"], shell.Sections.Select(s => s.Title));
     }
 
     [Fact]
-    public async Task EverySectionShowsWhileTheKindsAreUnknown()
+    public async Task EverySectionShowsBeforeTheFirstSnapshot()
     {
-        var server = new FakeServer().On("GET", "/libraries", _ => FakeServer.Refusal(500, "internal"));
-        var shell = new ShellViewModel(server.SignIn(Me()));
+        var signedIn = new FakeServer().SignIn(Me());
+        signedIn.Sync.Replica.Close();
+        var shell = new ShellViewModel(signedIn);
         await shell.AppearAsync();
         Assert.Equal(["Home", "TV", "Movies", "Music", "YouTube"], shell.Sections.Select(s => s.Title));
-        Assert.NotNull(shell.Error);
+        Assert.Null(shell.Error);
+    }
+
+    [Fact]
+    public async Task ALibraryChangeReadsTheKindsAgain()
+    {
+        var signedIn = new FakeServer().SignIn(Me());
+        var shell = new ShellViewModel(signedIn);
+        await shell.AppearAsync();
+        await AddLibrary(signedIn, "youtube");
+        // The tabs are patched last, off this thread, so only their count is read meanwhile.
+        await SyncKit.Until(() => shell.Tabs.Count == 5);
+        Assert.Equal(["Home", "TV", "Movies", "YouTube"], shell.Sections.Select(s => s.Title));
     }
 
     [Fact]
@@ -66,7 +91,7 @@ public class ShellViewModelTests
     [MemberData(nameof(ContractReadTests.Sets), MemberType = typeof(ContractReadTests))]
     public async Task RecordedLibrariesRead(string set)
     {
-        var shell = new ShellViewModel(Contract.Server(set).SignIn(Me()));
+        var shell = new ShellViewModel(Contract.Server(set).SignIn(Me(), set: set));
         await shell.AppearAsync();
         Assert.Null(shell.Error);
         Assert.Equal("Home", shell.Sections[0].Title);
