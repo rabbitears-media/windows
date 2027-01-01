@@ -58,7 +58,6 @@ public sealed partial class LibraryViewModel : PagedViewModel
         pacer = new WatchPacer(signedIn.Time, Changed);
         tv = route.Kind == LibraryKind.Tv;
         Title = tv ? "TV" : "Movies";
-        EmptyText = tv ? "No shows match." : "No movies match.";
         OffersAudience = signedIn.Profile.Kind == AccountKind.Adult;
         Sort = StoredSort() ?? LibrarySort.RecentlyAdded;
         Reversed = StoredSort() is not null && values.Get(Key(".reversed")) == "true";
@@ -75,13 +74,32 @@ public sealed partial class LibraryViewModel : PagedViewModel
             if (c.Ids is not { } ids) Changed();
             else _ = WatchedAsync(ids);
         }));
+        if (signedIn.Downloads is { } downloads)
+            Follow(downloads.OnFilterChanged(() =>
+            {
+                OnPropertyChanged(nameof(DownloadedOnly));
+                OnPropertyChanged(nameof(EmptyText));
+                FilterChanged();
+            }));
     }
 
     /// <summary>"Movies" or "TV".</summary>
     public string Title { get; }
 
     /// <summary>What to say under the filters while <see cref="Items"/> is empty and the first page has come: "No movies match."</summary>
-    public string EmptyText { get; }
+    public string EmptyText => DownloadedOnly ? "Nothing downloaded here yet." : tv ? "No shows match." : "No movies match.";
+
+    public bool OffersDownloaded => signedIn.Downloads is not null;
+
+    /// <summary>Only what plays from this device; one switch for every list, which going offline turns on.</summary>
+    public bool DownloadedOnly
+    {
+        get => signedIn.Downloads?.DownloadedOnly == true;
+        set
+        {
+            if (signedIn.Downloads is { } downloads && value != DownloadedOnly) downloads.DownloadedOnly = value;
+        }
+    }
 
     /// <summary>Whether a view of the movie collections is offered: collections group movies, not shows.</summary>
     public bool OffersCollections => !tv;
@@ -122,7 +140,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
     public partial string CountText { get; private set; } = "";
 
     /// <summary>How many filters are on, as the Filter button's badge counts them.</summary>
-    public int FilterCount => (Unwatched ? 1 : 0) + (FavoritesOnly ? 1 : 0) + (GenreId is null ? 0 : 1) + (For is null ? 0 : 1);
+    public int FilterCount => (Unwatched ? 1 : 0) + (FavoritesOnly ? 1 : 0) + (GenreId is null ? 0 : 1) + (For is null ? 0 : 1) + (DownloadedOnly ? 1 : 0);
 
     /// <summary>What is on, as a TV's Filter button says it: "Unwatched · Comedy", or "None".</summary>
     public string FilterSummary
@@ -135,6 +153,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
                 FavoritesOnly ? "Favorites" : null,
                 GenreId is { } id ? Genres.FirstOrDefault(g => g.Id == id)?.Name : null,
                 For is { } who ? Audiences.First(a => a.Audience == who).Name : null,
+                DownloadedOnly ? "Downloaded" : null,
             };
             return parts.Any(p => p is not null) ? Words.Join([.. parts]) : "None";
         }
@@ -160,6 +179,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
     private void ClearFilters()
     {
         (Unwatched, FavoritesOnly, GenreId, For) = (false, false, null, null);
+        DownloadedOnly = false;
     }
 
     partial void OnUnwatchedChanged(bool value) => FilterChanged();
@@ -273,8 +293,10 @@ public sealed partial class LibraryViewModel : PagedViewModel
     private List<Item> Arranged()
     {
         var kind = titles.Where(i => For == Audience.Kids || !apart.Contains(i.Id!.Value)).ToList();
+        var downloaded = signedIn.Downloads?.Kept();
         var kept = kind.Where(i =>
-            (!Unwatched || marks.GetValueOrDefault(i.Id!.Value) is { Unwatched: > 0 })
+            (downloaded is null || downloaded.Contains(i.Id!.Value))
+            && (!Unwatched || marks.GetValueOrDefault(i.Id!.Value) is { Unwatched: > 0 })
             && (!FavoritesOnly || favorites.Contains(i.Id!.Value))
             && (GenreId is not { } genre || i.Genres?.Any(g => g.Id == genre) == true)
             && (For is not { } who || i.ShownAudience == who)).ToList();

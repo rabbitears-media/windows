@@ -28,8 +28,15 @@ internal sealed record VideoFilter
     /// <summary>A listing goes by what the profile browses; a video asked for by id, by what it may open.</summary>
     public bool Open { get; init; }
 
-    /// <summary>The arguments every statement here binds: ?1 the profile, then ?2 to ?7 as these.</summary>
-    internal object?[] Args(Guid profile) => [profile, ChannelId, Id, Unwatched, Favorites, Limit + 1, Offset];
+    /// <summary>Only these; null is no constraint.</summary>
+    public IReadOnlyCollection<Guid>? Only { get; init; }
+
+    /// <summary>A title holding this, as search matches; with no sort, a title starting with it first.</summary>
+    public string? Query { get; init; }
+
+    /// <summary>The arguments every statement here binds: ?1 the profile, then ?2 to ?9 as these.</summary>
+    internal object?[] Args(Guid profile) =>
+        [profile, ChannelId, Id, Unwatched, Favorites, Only is null ? null : ReplicaRows.Json(Only), Query, Limit + 1, Offset];
 }
 
 /// <summary>
@@ -44,14 +51,17 @@ internal static class YouTubeRows
     private const string Newest = "m.published_at IS NULL, m.published_at DESC, v.added_at DESC, v.id DESC";
 
     /// <summary>
-    /// Channels with videos, by title or latest (newest video first), either reversed. With an id,
-    /// that one, with videos or none; read through what the profile may open.
+    /// Channels with videos, by title or latest (newest video first), either reversed; with a query
+    /// and no sort, a title starting with the query first. With an id, that one, with videos or
+    /// none; read through what the profile may open. At most limit.
     /// </summary>
     internal static List<YouTubeChannel> Channels(
-        SqliteConnection db, Guid profile, YouTubeChannelSort? sort = null, bool reversed = false, Guid? id = null)
+        SqliteConnection db, Guid profile, YouTubeChannelSort? sort = null, bool reversed = false, Guid? id = null, string? query = null, int limit = -1)
     {
         const string title = "c.parsed_title COLLATE NOCASE, c.id";
-        var by = sort == YouTubeChannelSort.Latest ? $"last IS NULL, last DESC, {title}" : title;
+        var by = sort == YouTubeChannelSort.Latest ? $"last IS NULL, last DESC, {title}"
+            : sort is null && query is not null ? $"instr(lower(c.parsed_title), lower(?3)) != 1, {title}"
+            : title;
         return db.Rows($"""
             SELECT c.id, c.library_id, c.parsed_title, c.added_at, c.audience, c.shown_audience,
                 {ReplicaRows.Art("poster_url", "c.id")} AS poster_url,
@@ -66,7 +76,10 @@ internal static class YouTubeRows
             FROM item c
             WHERE c.kind = 'channel' AND {(id is null ? ReplicaRows.Browsed("c.id") : ReplicaRows.Seen("c.id"))}
                 AND (?2 IS NULL AND EXISTS (SELECT 1 FROM item v WHERE v.parent_id = c.id) OR c.id = ?2)
+                AND {ReplicaSearch.Candidates("fts_item", "item_id", "c.id", query ?? "", "?3")}
+                    (?3 IS NULL OR instr(lower(c.parsed_title), lower(?3)) > 0)
             ORDER BY {(reversed ? OrderBy.Reversed(by) : by)}
+            LIMIT ?4
             """, r =>
         {
             var total = (int)(ReplicaRows.Long(r, "video_count") ?? 0);
@@ -86,7 +99,7 @@ internal static class YouTubeRows
                 AddedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "added_at")),
                 PosterUrl = ReplicaRows.Text(r, "poster_url"),
             };
-        }, profile, id);
+        }, profile, id, query, limit);
     }
 
     /// <summary>One page of videos with the profile's watch state, and where the next starts.</summary>
@@ -99,6 +112,7 @@ internal static class YouTubeRows
             YouTubeVideoSort.Channel => $"c.parsed_title COLLATE NOCASE, c.id, {Newest}",
             YouTubeVideoSort.Length => "dur IS NULL, dur DESC, v.id",
             YouTubeVideoSort.Played => "w.last_played_at IS NULL, w.last_played_at DESC, v.id",
+            null when f.Query is not null => "instr(lower(v.parsed_title), lower(?7)) != 1, v.parsed_title COLLATE NOCASE, v.id",
             _ => Newest,
         };
         var rows = db.Rows($"""
@@ -114,7 +128,7 @@ internal static class YouTubeRows
                 COALESCE(w.watched, 0) AS watched, COALESCE(w.position_ms, 0) AS position_ms, w.last_played_at,
                 {ReplicaRows.Unavailable("v.id")} AS unavailable
             {VideosFrom(f)} ORDER BY {(f.Reversed ? OrderBy.Reversed(by) : by)}
-            LIMIT ?6 OFFSET ?7
+            LIMIT ?8 OFFSET ?9
             """, Video, f.Args(profile));
         return rows.Count > f.Limit ? (rows.GetRange(0, f.Limit), f.Offset + f.Limit) : (rows, null);
     }
@@ -159,6 +173,9 @@ internal static class YouTubeRows
             AND (?2 IS NULL OR v.parent_id = ?2) AND (?3 IS NULL OR v.id = ?3)
             AND (NOT ?4 OR COALESCE(w.watched, 0) = 0)
             AND (NOT ?5 OR v.id IN (SELECT item_id FROM favorite WHERE account_id = ?1))
+            AND (?6 IS NULL OR {ReplicaRows.InIds("v.id", "?6")})
+            AND {ReplicaSearch.Candidates("fts_item", "item_id", "v.id", f.Query ?? "", "?7")}
+                (?7 IS NULL OR instr(lower(v.parsed_title), lower(?7)) > 0)
         """;
 
     private static YouTubeVideo Video(SqliteDataReader r)

@@ -1,5 +1,6 @@
 using RabbitEars.Api;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Sync;
@@ -26,10 +27,10 @@ public sealed class SignedIn
     public bool Answered => Server.Reached == true;
 
     /// <summary>
-    /// Whether Play, Resume or Start over of item can start now: every Play asks this. Nothing plays
-    /// from this device yet, so none can while offline.
+    /// Whether Play, Resume or Start over of item can start now: every Play asks this. Offline, only
+    /// a title kept on this device plays.
     /// </summary>
-    public bool Plays(Guid item) => !Offline;
+    public bool Plays(Guid item) => !Offline || Downloads?.Holds(item) == true;
 
     /// <summary>Calls changed, on the UI context, each time <see cref="Offline"/> or <see cref="Answered"/> changes, until disposed.</summary>
     public IDisposable OnReach(Action changed)
@@ -47,6 +48,9 @@ public sealed class SignedIn
     public required SyncSession Sync { get; init; }
 
     public required ServerFeatures Features { get; init; }
+
+    /// <summary>The device's downloads, attached to this session; null where nothing downloads, as on Xbox.</summary>
+    public DownloadStore? Downloads { get; init; }
 
     /// <summary>The device's Me as last read; replaced when the household or the active profile changes.</summary>
     public required Me Me

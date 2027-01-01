@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Api.Models;
 using RabbitEars.Core;
 using RabbitEars.Core.Browse;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Stations;
 using RabbitEars.Core.Together;
@@ -71,6 +72,12 @@ public sealed partial class ItemPage : ScreenPage
     {
         if (e.AddedItems.FirstOrDefault() is ForChoice choice && choice.Audience != ViewModel.ForSetting) ViewModel.SetForCommand.Execute(choice);
     }
+
+    private void MoreOpening(object sender, object e) => DownloadMenu.Set(DownloadEntry, Keeps);
+
+    private void Download(object sender, RoutedEventArgs e) => DownloadMenu.Choose(this, Keeps);
+
+    private KeepTarget Keeps => new(KeepScope.Item, ViewModel.ItemId, ViewModel.Title, false, EditionId: ViewModel.HasEditions ? ViewModel.SelectedEdition?.Id : null);
 
     private async void AddToPlaylist(object sender, RoutedEventArgs e)
     {

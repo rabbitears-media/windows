@@ -90,18 +90,26 @@ public sealed partial class PlaylistSharesViewModel : ScreenViewModel
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        // The shares show even when the server cannot say who else the playlist can go to.
+        // The shares show even when the server cannot say who else the playlist can go to; why shows beside them.
+        ChangeError = null;
         var profile = signedIn.ProfileId;
         (shares, householdShares) = await signedIn.Sync.Replica.ReadAsync(db => (ReadShares(db, profile), ReadHouseholdShares(db)));
         Render();
         var api = signedIn.Api.Profiles[profile];
-        var list = await api.ShareHouseholds.GetAsync(cancellationToken: cancel);
-        var people = await Access.AllAsync(async offset =>
+        try
         {
-            var page = await api.ShareCandidates.GetAsync(q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
-            return (page?.Items, page?.NextOffset);
-        });
-        (households, candidates) = (list?.Items ?? [], people);
+            var list = await api.ShareHouseholds.GetAsync(cancellationToken: cancel);
+            var people = await Access.AllAsync(async offset =>
+            {
+                var page = await api.ShareCandidates.GetAsync(q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
+                return (page?.Items, page?.NextOffset);
+            });
+            (households, candidates) = (list?.Items ?? [], people);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            ChangeError = Access.Say(e);
+        }
         Render();
     }
 

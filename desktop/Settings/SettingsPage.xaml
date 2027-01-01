@@ -320,6 +320,11 @@
                     Content="Credits"
                     Style="{StaticResource SessionLink}" />
                 <HyperlinkButton
+                    Command="{x:Bind ViewModel.OpenDownloadsCommand}"
+                    Content="Downloads"
+                    Style="{StaticResource SessionLink}"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.OffersDownloads)}" />
+                <HyperlinkButton
                     Command="{x:Bind ViewModel.OpenTroubleshootingCommand}"
                     Content="Troubleshooting"
                     Style="{StaticResource SessionLink}" />

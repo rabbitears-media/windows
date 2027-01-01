@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
@@ -77,7 +78,7 @@ public sealed partial class FakeServer : HttpMessageHandler
     /// which a server of <see cref="Contract"/> answers with the set's diff. The catch-up's requests
     /// are not kept in <see cref="Requests"/>.
     /// </summary>
-    public SignedIn SignIn(Me me, IEnumerable<string>? features = null, TimeProvider? time = null, ServerEndpoint? endpoint = null, IAppStore? store = null, string set = "current")
+    public SignedIn SignIn(Me me, IEnumerable<string>? features = null, TimeProvider? time = null, ServerEndpoint? endpoint = null, IAppStore? store = null, string set = "current", DownloadStore? downloads = null)
     {
         var connection = Connect(endpoint: endpoint);
         var reporter = new ErrorReporter();
@@ -98,6 +99,7 @@ public sealed partial class FakeServer : HttpMessageHandler
             Sync = sync,
             Reporter = reporter,
             Features = new ServerFeatures(features),
+            Downloads = downloads,
             Me = me,
             Live = new LiveEvents(connection.Api, time),
             Navigator = new Navigator(),

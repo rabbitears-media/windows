@@ -1,6 +1,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using RabbitEars.Core;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Session;
 using RabbitEars.Ui;
 using RabbitEars.Windows;
@@ -27,11 +28,16 @@ public partial class App : Application
     public static AppSession Session { get; } = new(
         new ClientInfo(ClientName.Windows, PackageVersion(), new EasClientDeviceInformation().SystemProductName),
         new WindowsStore(),
-        Path.Combine(ApplicationData.Current.LocalFolder.Path, "Replica"));
+        Path.Combine(ApplicationData.Current.LocalFolder.Path, "Replica"))
+    {
+        Downloads = new DownloadStore(Path.Combine(ApplicationData.Current.LocalFolder.Path, "Downloads")),
+    };
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Art.Use(Session);
+        Dim.Use(id => Session.Downloads?.Dims(id) == true);
+        Session.Downloads!.Changed += Dim.Refresh;
         Session.Said += Toasts.Show;
         window = new MainWindow(Session);
         dispatcher = DispatcherQueue.GetForCurrentThread();

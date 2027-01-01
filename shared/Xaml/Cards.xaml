@@ -13,7 +13,10 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid Background="{StaticResource RaisedBrush}" CornerRadius="{x:Bind ui:CardLook.Corner(Shape)}">
+            <Grid
+                ui:Dim.Key="{x:Bind Key}"
+                Background="{StaticResource RaisedBrush}"
+                CornerRadius="{x:Bind ui:CardLook.Corner(Shape)}">
                 <TextBlock
                     Margin="8"
                     HorizontalAlignment="Center"

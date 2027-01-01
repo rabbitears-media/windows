@@ -102,5 +102,8 @@ public sealed record CreditsRoute : Route;
 /// <summary>Settings' Troubleshooting: this device's details, for the server's admin.</summary>
 public sealed record TroubleshootingRoute : Route;
 
+/// <summary>Settings' Downloads: the profile's downloads and how they are kept.</summary>
+public sealed record DownloadsRoute : Route;
+
 /// <summary>Settings' What's new: the app's own changelog.</summary>
 public sealed record WhatsNewRoute : Route;

@@ -9,7 +9,7 @@ namespace RabbitEars.Core.Browse;
 
 /// <summary>
 /// Search as the text is typed: a pause of <see cref="Debounce"/> after the last key searches the
-/// replica's titles and people, and an answer to an older text is dropped. Blank text searches
+/// replica's titles, music, YouTube and people, and an answer to an older text is dropped. Blank text searches
 /// nothing and shows nothing. A watch change naming a title found marks it again. A song found plays
 /// alone (<see cref="SongPlayRequested"/>) rather than opening its album.
 /// </summary>
@@ -29,8 +29,9 @@ public sealed partial class SearchViewModel : ScreenViewModel
     private Found? found;
     private Dictionary<string, MusicSong> songs = [];
 
-    /// <summary>What one text found: the replica's titles and people with their marks, then the server's music and YouTube once it answers or fails.</summary>
-    private sealed record Found(string Query, List<Item> Titles, List<Person> People, Dictionary<Guid, Mark> Marks, SearchResult? Remote = null, bool Answered = false);
+    /// <summary>What one text found: titles with their marks, music, YouTube and people.</summary>
+    private sealed record Found(string Query, List<Item> Titles, List<Person> People, Dictionary<Guid, Mark> Marks,
+        List<MusicSong> Songs, List<MusicAlbum> Albums, List<MusicArtist> Artists, List<YouTubeVideo> Videos, List<YouTubeChannel> Channels);
 
     public SearchViewModel(SignedIn signedIn, SearchRoute route)
     {
@@ -126,36 +127,18 @@ public sealed partial class SearchViewModel : ScreenViewModel
             Show();
             return;
         }
-        var remote = RemoteAsync(q, cancel);
         var profile = signedIn.ProfileId;
         var local = await signedIn.Sync.Replica.ReadAsync(db =>
         {
             var (titles, people) = CatalogRows.Search(db, profile, q, Limit);
-            return new Found(q, titles, people, ReplicaMarks.Read(db, profile, titles));
+            var music = new MusicFilter { Query = q, Limit = Limit };
+            return new Found(q, titles, people, ReplicaMarks.Read(db, profile, titles),
+                MusicRows.Songs(db, profile, music).Rows, MusicRows.Albums(db, profile, music).Rows, MusicRows.Artists(db, profile, music).Rows,
+                YouTubeRows.Videos(db, profile, new VideoFilter { Query = q, Limit = Limit }).Rows, YouTubeRows.Channels(db, profile, query: q, limit: Limit));
         });
         cancel.ThrowIfCancellationRequested();
         found = local;
         Show();
-        var answer = await remote;
-        cancel.ThrowIfCancellationRequested();
-        found = found with { Remote = answer, Answered = true };
-        Show();
-    }
-
-    /// <summary>
-    /// shortcut: songs, albums, artists, videos and channels still come from the server's search, and
-    /// are left out when it cannot answer; search them in the replica once its music and YouTube rows land.
-    /// </summary>
-    private async Task<SearchResult?> RemoteAsync(string q, CancellationToken cancel)
-    {
-        try
-        {
-            return await signedIn.Api.Search.GetAsync(r => r.QueryParameters.Q = q, cancel);
-        }
-        catch (Exception) when (!cancel.IsCancellationRequested)
-        {
-            return null;
-        }
     }
 
     /// <summary>Marks the titles shown again when a watch change names one; hidden, searches again once shown.</summary>
@@ -183,23 +166,22 @@ public sealed partial class SearchViewModel : ScreenViewModel
             NoResultsText = null;
             return;
         }
-        var r = f.Remote;
         var today = DateOnly.FromDateTime(signedIn.Time.GetLocalNow().DateTime);
         var tv = f.Titles.Where(i => i.Kind == ItemKind.Episode).Concat(f.Titles.Where(i => i.Kind == ItemKind.Show));
-        songs = (r?.Songs ?? []).Where(s => s.Id is not null && s.AlbumId is not null).DistinctBy(s => s.Id).ToDictionary(s => s.Id!.Value.ToString());
+        songs = f.Songs.Where(s => s.Id is not null && s.AlbumId is not null).ToDictionary(s => s.Id!.Value.ToString());
         var sections = new[]
         {
             new CardSection("movies", "Movies", f.Titles.Where(i => i.Kind == ItemKind.Movie).Select(i => Cards.Item(i, f.Marks)).OfType<Card>().ToList()),
             new CardSection("tv", "TV", tv.Select(i => Cards.Item(i, f.Marks)).OfType<Card>().ToList()),
-            new CardSection("songs", "Songs", (r?.Songs ?? []).Select(Song).OfType<Card>().ToList()),
-            new CardSection("albums", "Albums", (r?.Albums ?? []).Select(Album).OfType<Card>().ToList()),
-            new CardSection("artists", "Artists", (r?.Artists ?? []).Select(Artist).OfType<Card>().ToList()),
-            new CardSection("videos", "Videos", (r?.Videos ?? []).Select(v => Cards.Video(v, today)).OfType<Card>().ToList()),
-            new CardSection("channels", "Channels", (r?.Channels ?? []).Select(Channel).OfType<Card>().ToList()),
+            new CardSection("songs", "Songs", f.Songs.Select(Song).OfType<Card>().ToList()),
+            new CardSection("albums", "Albums", f.Albums.Select(Album).OfType<Card>().ToList()),
+            new CardSection("artists", "Artists", f.Artists.Select(Artist).OfType<Card>().ToList()),
+            new CardSection("videos", "Videos", f.Videos.Select(v => Cards.Video(v, today)).OfType<Card>().ToList()),
+            new CardSection("channels", "Channels", f.Channels.Select(Channel).OfType<Card>().ToList()),
             new CardSection("people", "People", f.People.Select(p => Cards.Person(p.Id, p.Name, p.HeadshotUrl)).OfType<Card>().ToList()),
         }.Where(s => s.Cards.Count > 0).ToList();
         Sections.Patch(sections, s => s.Key);
-        NoResultsText = sections.Count == 0 && f.Answered ? $"Nothing matches “{f.Query}”." : null;
+        NoResultsText = sections.Count == 0 ? $"Nothing matches “{f.Query}”." : null;
     }
 
     private static Card? Song(MusicSong song) =>

@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Api.Models;
 using RabbitEars.Core;
 using RabbitEars.Core.Browse;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Stations;
 using RabbitEars.Core.Together;
@@ -50,6 +51,10 @@ public sealed partial class CollectionPage : ScreenPage
     {
         if (((FrameworkElement)sender).Tag is CollectionRow row) AddMenu.Open(this, (FrameworkElement)sender, row.Card, e, row.Card.Route);
     }
+
+    private void MoreOpening(object sender, object e) => DownloadMenu.Set(DownloadEntry, KeepTarget.Collection(ViewModel.CollectionId, ViewModel.Name));
+
+    private void Download(object sender, RoutedEventArgs e) => DownloadMenu.Choose(this, KeepTarget.Collection(ViewModel.CollectionId, ViewModel.Name));
 
     private async void AddToPlaylist(object sender, RoutedEventArgs e)
     {

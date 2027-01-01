@@ -203,18 +203,10 @@ internal static class StationRows
         return only.Count == 0 ? [] : MusicRows.Songs(db, profile, new MusicFilter { Only = only, Limit = only.Count }).Rows.ToDictionary(s => s.Id!.Value);
     }
 
-    // shortcut: a station's video holds what a program shows (title, channel, art), not a full listing's
-    // fields; the YouTube domain's row reader replaces it when it takes this over.
-    private static Dictionary<Guid, YouTubeVideo> Videos(SqliteConnection db, Guid profile, IEnumerable<Guid> ids) =>
-        ids.Any() ? db.Rows($"""
-            SELECT v.id, v.parsed_title, c.parsed_title AS channel_title, {ReplicaRows.Art("poster_url", "v.id")} AS poster_url
-            FROM item v JOIN item c ON c.id = v.parent_id
-            WHERE v.kind = 'video' AND {ReplicaRows.InIds("v.id", "?2")}
-            """, r => new YouTubeVideo
-        {
-            Id = ReplicaRows.Id(r, "id"),
-            Title = r.GetString(1),
-            ChannelTitle = ReplicaRows.Text(r, "channel_title"),
-            PosterUrl = ReplicaRows.Text(r, "poster_url"),
-        }, profile, ReplicaRows.Json(ids)).ToDictionary(v => v.Id!.Value) : [];
+    private static Dictionary<Guid, YouTubeVideo> Videos(SqliteConnection db, Guid profile, IEnumerable<Guid> ids)
+    {
+        var only = ids.Distinct().ToList();
+        return only.Count == 0 ? [] : YouTubeRows.Videos(db, profile, new VideoFilter { Only = only, Limit = only.Count, Open = true }).Rows
+            .DistinctBy(v => v.Id).ToDictionary(v => v.Id!.Value);
+    }
 }
