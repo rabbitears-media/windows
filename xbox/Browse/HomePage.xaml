@@ -103,7 +103,11 @@
                             Text="{x:Bind ViewModel.Hero.ContainerLine, Mode=OneWay}"
                             Visibility="{x:Bind ui:Show.Text(ViewModel.Hero.ContainerLine), Mode=OneWay}" />
                         <StackPanel Margin="0,24,0,0" Orientation="Horizontal" Spacing="24" XYFocusKeyboardNavigation="Enabled">
-                            <Button Command="{x:Bind ViewModel.ResumeCommand}" Content="Resume" Style="{StaticResource PrimaryButton}" />
+                            <Button
+                                x:Name="PlayButton"
+                                Command="{x:Bind ViewModel.ResumeCommand}"
+                                Content="Resume"
+                                Style="{StaticResource PrimaryButton}" />
                             <Button Command="{x:Bind ViewModel.ShowDetailsCommand}" Content="Details" Style="{StaticResource TvButton}" />
                         </StackPanel>
                     </StackPanel>

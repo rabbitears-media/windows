@@ -1,5 +1,7 @@
 #if UWP
+using Windows.System;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
@@ -10,6 +12,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 #endif
 using RabbitEars.Core;
+using RabbitEars.Core.Music;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Stations;
@@ -141,6 +144,57 @@ public static partial class AddMenu
         }
         return null;
     }
+
+#if UWP
+    private const VirtualKey MediaNext = (VirtualKey)176, MediaPrevious = (VirtualKey)177, MediaPlayPause = (VirtualKey)179, MediaPlay = (VirtualKey)250;
+
+    /// <summary>
+    /// A remote's play, next or previous key, which it takes: play on a Play button presses it, and on a
+    /// tile or row runs its menu's Play, a station's tuning in; every other goes to the music player.
+    /// </summary>
+    public static bool PlayKey(ScreenPage page, VirtualKey key)
+    {
+        if (key is not (MediaNext or MediaPrevious or MediaPlayPause or MediaPlay) || Browsing() is not { } signedIn) return false;
+        _ = PlayKeyAsync(page, signedIn, key);
+        return true;
+    }
+
+    private static async Task PlayKeyAsync(ScreenPage page, SignedIn signedIn, VirtualKey key)
+    {
+        if (key is MediaPlayPause or MediaPlay)
+        {
+            var focused = FocusManager.GetFocusedElement();
+            if (focused is Button { Name: "PlayButton" or "LobbyPlay" } button)
+            {
+                new ButtonAutomationPeer(button).Invoke();
+                return;
+            }
+            var row = Under(page, focused, r => r is StationTile or Card { Route: StationPlayerRoute } || ItemMenu.Has(r, page.Screen))?.Row;
+            if (row is StationTile tile)
+            {
+                signedIn.Navigator.Go(new StationPlayerRoute(tile.Id));
+                return;
+            }
+            if (row is Card { Route: StationPlayerRoute tune })
+            {
+                signedIn.Navigator.Go(tune);
+                return;
+            }
+            if (row is not null && await ItemMenu.ReadAsync(signedIn, row, page.Screen) is { } menu && MoreMenu.Play(menu.Sections) is { } play)
+            {
+                await TellAsync(menu.RunAsync(play));
+                return;
+            }
+        }
+        var music = MusicPlayer.For(signedIn);
+        await (key switch
+        {
+            MediaNext => music.NextAsync(),
+            MediaPrevious => music.PreviousAsync(),
+            _ => music.ToggleAsync(),
+        });
+    }
+#endif
 
     private static MenuFlyout Adds(FrameworkElement page, object row)
     {
