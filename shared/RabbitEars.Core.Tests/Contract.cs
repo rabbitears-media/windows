@@ -1,5 +1,8 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Web;
 
 namespace RabbitEars.Core.Tests;
 
@@ -20,7 +23,8 @@ public static partial class Contract
 
     /// <summary>
     /// A server answering each recorded operation with the set's answer: the recorded path itself,
-    /// else the same path with other ids, a success before a refusal.
+    /// else the same path with other ids, a success before a refusal. getSyncSnapshot answers the
+    /// set's snapshot, and getSyncChanges its snapshot mode without afterVersion and its diff with.
     /// </summary>
     public static FakeServer Server(string set)
     {
@@ -37,7 +41,14 @@ public static partial class Contract
             server.Json(f.Method, Id().Replace(Under(new Uri("https://x" + f.Path).AbsolutePath), "{id}"), Read(set, f.File), f.Status);
         foreach (var f in files)
             server.Json(f.Method, Under(new Uri("https://x" + f.Path).AbsolutePath), Read(set, f.File), f.Status);
-        return server;
+        var snapshot = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Contract", set, "snapshot.sqlite"));
+        var (fresh, diff) = (Read(set, "getSyncChanges.json"), Read(set, "getSyncChanges-diff.json"));
+        return server
+            .On("GET", "/sync/snapshot", _ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(snapshot) { Headers = { ContentType = new MediaTypeHeaderValue("application/vnd.sqlite3") } },
+            })
+            .On("GET", "/sync/changes", sent => FakeServer.Answer(200, HttpUtility.ParseQueryString(sent.Query)["afterVersion"] is null ? fresh : diff));
     }
 
     [GeneratedRegex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")]
