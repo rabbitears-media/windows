@@ -1,8 +1,10 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.Kiota.Abstractions;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Browse;
 
@@ -24,6 +26,40 @@ internal sealed record Mark(int Step, int Seasons = 0, int Unwatched = 0, DateTi
 
     public static Mark Of(ShowProgress progress) =>
         new(progress.WatchStep ?? WatchSteps.Watched, progress.Seasons ?? 0, progress.Unwatched ?? 0, progress.LastPlayedAt);
+}
+
+/// <summary>The marks of the titles a screen shows, as the profile's watch states in the replica give them.</summary>
+internal static class ReplicaMarks
+{
+    /// <summary>
+    /// The mark of each movie, show, season and episode of items; a title without a state reads as
+    /// unwatched. <paramref name="everything"/> reads every state of the profile in one pass, for a
+    /// list of the whole library, where a lookup per title would cost more.
+    /// </summary>
+    public static Dictionary<Guid, Mark> Read(SqliteConnection db, Guid profile, IReadOnlyCollection<Item> items, bool everything = false)
+    {
+        var marks = new Dictionary<Guid, Mark>();
+        var titles = items.Where(i => i.Kind is ItemKind.Movie or ItemKind.Episode).ToList();
+        if (titles.Count > 0)
+        {
+            var states = ReplicaRows.WatchStates(db, profile, everything ? null : titles.Select(t => t.Id!.Value)).ToDictionary(s => s.ItemId!.Value);
+            foreach (var t in titles) marks[t.Id!.Value] = states.TryGetValue(t.Id!.Value, out var s) ? Mark.Of(s, t) : Mark.None;
+        }
+        var shows = items.Select(i => i.Kind switch { ItemKind.Show => i.Id, ItemKind.Season => i.ShowId, _ => null }).OfType<Guid>().Distinct().ToList();
+        if (shows.Count == 0) return marks;
+        var progress = CatalogRows.ShowProgress(db, profile, everything ? null : shows).ToDictionary(p => p.ShowId!.Value);
+        foreach (var i in items)
+        {
+            if (i.Kind == ItemKind.Show)
+                marks[i.Id!.Value] = progress.TryGetValue(i.Id!.Value, out var p) ? Mark.Of(p) : Mark.Nothing;
+            else if (i.Kind == ItemKind.Season)
+                marks[i.Id!.Value] = i.ShowId is { } show && progress.TryGetValue(show, out var p)
+                    && p.SeasonProgress?.FirstOrDefault(s => s.SeasonId == i.Id) is { } season
+                    ? new Mark(season.WatchStep ?? WatchSteps.Watched, Unwatched: season.Unwatched ?? 0)
+                    : Mark.Nothing;
+        }
+        return marks;
+    }
 }
 
 internal static class Pages
