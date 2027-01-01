@@ -2,6 +2,15 @@
   {
     "date": "2027-01-01",
     "changes": [
+      "Back puts focus and scroll back where they were on the screen you return to.",
+      "Each tab keeps its screens as you left them, and shows once focus rests on it.",
+      "Scrub as on other TVs: press or hold to move, A plays from there, B cancels.",
+      "Settings opens in three levels: sections, then rows, then choices.",
+      "Search is the last tab, Now Playing comes first, and your profile opens a menu.",
+      "Down in the player opens a strip of chapter frames.",
+      "Subtitles and quality sit in the player’s controls, and Up next has Autoplay.",
+      "In the player, Back goes to the seek bar first; controls fade after 3 seconds.",
+      "The triggers scrub and the bumpers skip, as do a media remote’s media keys.",
       "Playlists open and change even when the server is away."
     ]
   },
