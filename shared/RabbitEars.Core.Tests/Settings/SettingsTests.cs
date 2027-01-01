@@ -78,6 +78,26 @@ public class SettingsTests
     }
 
     [Fact]
+    public async Task AChangeBeforeTheFirstSnapshotIsRefusedAndPutBack()
+    {
+        var server = Kit.Server("current").Json("GET", "/me", Kit.Me("current")).On("GET", "/sync/snapshot", _ => FakeServer.Answer(503));
+        var session = Kit.Session(new Network().Serve(Kit.Https, server), Kit.SignedInStore());
+        await session.LaunchAsync(Kit.Cancel);
+        await session.Who!.ChooseCommand.ExecuteAsync(session.Who.Profiles.First(p => p.Name == "admin@example.test"));
+        await session.SignedIn!.Sync.Started;
+        Assert.True(session.SignedIn.Sync.Replica.IsEmpty);
+        var settings = new SettingsViewModel(session);
+        await settings.AppearAsync();
+
+        settings.Autoplay = false;
+
+        await Kit.Until(() => settings.SaveError is not null && settings.Autoplay);
+        Assert.Equal("Something went wrong. Try again.", settings.SaveError);
+        Assert.Empty(server.Sent("PUT", "/profiles/{id}/preferences"));
+        Assert.Empty(SyncKit.Queued(session.SignedIn.Sync.Replica.Folder));
+    }
+
+    [Fact]
     public async Task AChangeTheServerRefusesIsSaidAsProfileSettings()
     {
         var (session, server, settings) = await Settings();
