@@ -4,19 +4,22 @@ using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Stations;
 using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Browse;
 
 /// <summary>
 /// One row of Home: a heading and its tiles. <see cref="SeeAll"/> opens the whole of what the row shows
-/// part of (an occasion's titles), as a last tile labeled <see cref="SeeAllLabel"/>.
+/// part of (an occasion's titles), which <see cref="SeeAllLabel"/> names for a screen reader. On now also
+/// holds its stations' tiles (<see cref="Stations"/>), whose <see cref="Cards"/> are theirs.
 /// </summary>
-public sealed record HomeShelf(string Key, string Title, IReadOnlyList<Card> Cards, Route? SeeAll = null, string? SeeAllLabel = null)
+public sealed record HomeShelf(string Key, string Title, IReadOnlyList<Card> Cards, Route? SeeAll = null, string? SeeAllLabel = null,
+    IReadOnlyList<StationTile>? Stations = null)
 {
     public bool Equals(HomeShelf? other) =>
         other is not null && Key == other.Key && Title == other.Title && SeeAll == other.SeeAll && SeeAllLabel == other.SeeAllLabel
-        && Cards.SequenceEqual(other.Cards);
+        && Cards.SequenceEqual(other.Cards) && (Stations ?? []).SequenceEqual(other.Stations ?? []);
 
     public override int GetHashCode() => HashCode.Combine(Key, Title, Cards.Count);
 }
@@ -486,13 +489,14 @@ public sealed partial class HomeViewModel : ScreenViewModel
             {
                 case HomeRowKind.Continue_watching:
                     hero = entries.Select(HeroOf).FirstOrDefault(h => h is not null);
-                    also.AddRange(entries.Skip(1).Select(e => Wide(e, today, true)).OfType<Card>().Take(3));
+                    also.AddRange(entries.Skip(1).Select(e => InProgress(e, today)).OfType<Card>().Take(3));
                     break;
                 case HomeRowKind.Next_up:
                     Add(shelves, row, "Next up", entries.Select(e => Wide(e, today, true)));
                     break;
                 case HomeRowKind.On_now:
-                    Add(shelves, row, "On now", entries.Select(e => e.Station is { } s ? Cards.Station(s) : null));
+                    var tiles = entries.Select(e => e.Station is { } s ? OnNow(s) : null).OfType<StationTile>().ToList();
+                    Add(shelves, row, "On now", tiles.Select(t => t.Card), stations: tiles);
                     break;
                 case HomeRowKind.Occasion:
                     if (row.Occasion is { Id: { } occasion } o)
@@ -514,11 +518,20 @@ public sealed partial class HomeViewModel : ScreenViewModel
         WakeOnAir();
     }
 
-    private static void Add(List<HomeShelf> shelves, HomeRow row, string title, IEnumerable<Card?> cards, Route? seeAll = null, string? label = null)
+    private static void Add(List<HomeShelf> shelves, HomeRow row, string title, IEnumerable<Card?> cards, Route? seeAll = null, string? label = null,
+        IReadOnlyList<StationTile>? stations = null)
     {
         var list = cards.OfType<Card>().ToList();
-        if (list.Count > 0) shelves.Add(new HomeShelf($"{row.Kind} {row.Occasion?.Id}".Trim(), title, list, seeAll, label));
+        if (list.Count > 0) shelves.Add(new HomeShelf($"{row.Kind} {row.Occasion?.Id}".Trim(), title, list, seeAll, label, stations));
     }
+
+    private StationTile? OnNow(Station station) =>
+        Cards.Station(station, signedIn.Time.LocalTimeZone, Now) is { } card
+            ? new StationTile(station.Id!.Value, card, station.Smart == true, station.Kind == PlaylistKind.Music)
+            {
+                Progress = station.OnAir is { } onAir ? StationText.OnNowFraction(onAir) : null,
+            }
+            : null;
 
     private static Card? Poster(HomeEntry e) =>
         e.Item is { } item
@@ -543,21 +556,37 @@ public sealed partial class HomeViewModel : ScreenViewModel
     private Card? Wide(HomeEntry e, DateOnly today, bool remember)
     {
         Card? card;
-        if (e.Video is { } video)
-        {
-            var left = video.PositionMs is > 0 && video.DurationMs is { } d ? TimeText.Left(Math.Max(0, d - video.PositionMs.Value)) : null;
-            card = Cards.Video(video, today, ContainerLine(e) ?? Words.Join(video.ChannelTitle, left));
-        }
+        if (e.Video is { } video) card = Cards.Video(video, today, ContainerLine(e));
         else if (e.Item is { } item)
-        {
-            var line = item.Kind == ItemKind.Episode
-                ? Titles.EpisodeLine(item, false, Left(item, e.WatchState))
-                : Words.Join(Titles.MovieLine(item), Left(item, e.WatchState));
-            card = Cards.WideItem(item, e.WatchState?.WatchStep ?? WatchSteps.Unwatched, ContainerLine(e) ?? line);
-        }
+            card = Cards.WideItem(item, e.WatchState?.WatchStep ?? WatchSteps.Unwatched,
+                ContainerLine(e) ?? (item.Kind == ItemKind.Episode ? Titles.EpisodeLine(item, false, Left(item, e.WatchState)) : null));
         else card = null;
         if (card is not null && remember && PlayFor(e) is { } request) plays[card.Key] = request;
         return card;
+    }
+
+    /// <summary>A row of "Also in progress": the show's or channel's name over what is left of the title or video.</summary>
+    private Card? InProgress(HomeEntry e, DateOnly today)
+    {
+        Card? card = null;
+        if (e.Video is { } video && Cards.Video(video, today, Words.Join(video.Title, Left(video))) is { } clip)
+            card = clip with { Title = video.ChannelTitle ?? "" };
+        else if (e.Item is { } item && Cards.WideItem(item, e.WatchState?.WatchStep ?? WatchSteps.Unwatched, ResumeLine(item, e.WatchState)) is { } title)
+            card = title with { Title = Titles.Title(e.Show ?? item) };
+        if (card is not null && PlayFor(e) is { } request) plays[card.Key] = request;
+        return card;
+    }
+
+    private static string? Left(YouTubeVideo video) =>
+        video.PositionMs is > 0 && video.DurationMs is { } d ? TimeText.Left(Math.Max(0, d - video.PositionMs.Value)) : null;
+
+    /// <summary>"S1 E4 · Half Loop · 20m left"; a movie's is what is left, else its line.</summary>
+    private static string ResumeLine(Item item, WatchState? state)
+    {
+        var parts = new List<string?>();
+        if (item.Kind == ItemKind.Episode) parts.AddRange([Titles.EpisodeCode(item), Titles.EpisodeTitle(item)]);
+        parts.Add(Left(item, state) ?? (item.Kind == ItemKind.Episode ? null : Titles.MovieLine(item)));
+        return Words.Join([.. parts]);
     }
 
     private HomeHero? HeroOf(HomeEntry e)
@@ -567,14 +596,11 @@ public sealed partial class HomeViewModel : ScreenViewModel
         var state = e.WatchState;
         if (e.Video is { } video)
             return new HomeHero(video.Id!.Value, video.Title ?? "",
-                Words.Join(video.ChannelTitle, video.PositionMs is > 0 && video.DurationMs is { } d ? TimeText.Left(Math.Max(0, d - video.PositionMs.Value)) : null),
+                Words.Join(video.ChannelTitle, Left(video)),
                 ContainerLine(e), Fraction(video.PositionMs, video.DurationMs), video.PosterUrl, new VideoRoute(video.Id!.Value), request);
         if (e.Item is not { Id: { } id } item) return null;
-        var parts = new List<string?>();
-        if (item.Kind == ItemKind.Episode) parts.AddRange([Titles.EpisodeCode(item), Titles.EpisodeTitle(item)]);
-        parts.Add(Left(item, state) ?? (item.Kind == ItemKind.Episode ? null : Titles.MovieLine(item)));
         var duration = item.Metadata?.RuntimeMinutes is { } m ? m * 60_000L : (long?)null;
-        return new HomeHero(id, Titles.Title(e.Show ?? item), Words.Join([.. parts]), ContainerLine(e), Fraction(state?.PositionMs, duration),
+        return new HomeHero(id, Titles.Title(e.Show ?? item), ResumeLine(item, state), ContainerLine(e), Fraction(state?.PositionMs, duration),
             (e.Show ?? item).BackdropUrl ?? (e.Show ?? item).PosterUrl, new ItemRoute(id), request);
     }
 

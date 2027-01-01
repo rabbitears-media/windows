@@ -35,7 +35,7 @@ public class AddTargetTests
     public void APersonStationOrPlaylistCardAddsNothing()
     {
         Assert.Null(AddTarget.Of(Cards.Person(A, "Ada", null)));
-        Assert.Null(AddTarget.Of(Cards.Station(new Station { Id = A })));
+        Assert.Null(AddTarget.Of(Cards.Station(new Station { Id = A }, TimeZoneInfo.Utc, default)));
         Assert.Null(AddTarget.Of(MusicCards.Recent(new MusicRecent { Kind = MusicRecentKind.Playlist, Playlist = new Playlist { Id = A } })));
         Assert.Null(AddTarget.Of("a string"));
         Assert.Null(AddTarget.Of(null));

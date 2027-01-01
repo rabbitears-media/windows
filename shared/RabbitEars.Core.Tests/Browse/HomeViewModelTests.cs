@@ -140,6 +140,50 @@ public class HomeViewModelTests
     }
 
     [Fact]
+    public async Task AlsoInProgressNamesTheShowOrChannelOverWhatIsLeft()
+    {
+        var episode = Entry(B.Episode(21, 22, 23, 4, "Half Loop"), B.State(21, positionMs: 600_000), $"\"show\":{B.Show(23, "Severance")}");
+        var video = Video(50, ",\"durationMs\":600000,\"watched\":false,\"positionMs\":300000");
+        var (_, home) = Screen(Home(Row("continue_watching", Entry(B.Movie(10, "Lantern"), B.State(10, positionMs: 600_000)) + "," + episode + "," + video)), 10, 21, 50);
+        await home.AppearAsync();
+
+        Assert.Equal([("Severance", "S1 E4 · Half Loop · 20m left"), ("Chan", "A video · 5m left")], home.AlsoInProgress.Select(c => (c.Title, c.Subtitle)));
+    }
+
+    [Fact]
+    public async Task NextUpCaptionsAVideoAsItsPageDoesAndNamesItsContainerInstead()
+    {
+        var video = Video(50, ",\"durationMs\":600000");
+        var (_, home) = Screen(Home(Row("next_up", video)), 50);
+        await home.AppearAsync();
+
+        Assert.Equal(Words.Join(TimeText.Duration(600_000), "Chan"), home.Shelves.Single().Cards.Single().Subtitle);
+    }
+
+    [Fact]
+    public async Task OnNowDrawsEachStationAsATileWithItsArtLinesAndProgress()
+    {
+        var now = DateTimeOffset.Parse("2026-12-31T12:00:00Z");
+        string Program(int n, string title, DateTimeOffset starts) =>
+            $$$"""{"startsAt":"{{{starts:O}}}","endsAt":"{{{starts.AddMinutes(20):O}}}","durationMs":1200000,"item":{{{B.Movie(n, title, extra: $"\"backdropUrl\":\"/art/{n}\"")}}}}""";
+        string Station(int n, string name, string kind, string onAir) =>
+            $$$"""{"station":{"id":"{{{B.Id(n)}}}","name":"{{{name}}}","kind":"{{{kind}}}","smart":true,"onAir":{{{onAir}}}}}""";
+        var playing = $$$"""{"status":"on_air","positionMs":300000,"now":{{{Program(60, "Cosmos", now.AddMinutes(-5))}}},"next":{{{Program(61, "Brain", now.AddMinutes(15))}}}}""";
+        var music = """{"status":"on_air","positionMs":0,"now":{"startsAt":"2026-12-31T11:55:00Z","endsAt":"2026-12-31T12:05:00Z","durationMs":600000,"song":{"title":"Song","artistName":"Artist","posterUrl":"/art/song"}}}""";
+        var server = new FakeServer().Json("GET", "/profiles/{id}/home", Home(Row("on_now", Station(800, "Blender Cinema", "movies", playing) + "," + Station(801, "Focus", "music", music))));
+        var home = new HomeViewModel(SignIn(server, new ManualTime(now), 60, 61), new HomeRoute());
+        await home.AppearAsync();
+
+        var tiles = home.Shelves.Single().Stations!;
+        Assert.Equal(["Movies: Blender Cinema", "Music: Focus"], tiles.Select(t => t.Card.Title));
+        Assert.Equal(["On now: Cosmos\nNext: Brain at 12:15 PM", "On now: Song · Artist"], tiles.Select(t => t.Card.Subtitle));
+        Assert.Equal(["/art/60", "/art/song"], tiles.Select(t => t.Card.Artwork));
+        Assert.Equal([CardShape.Landscape, CardShape.Square], tiles.Select(t => t.Card.Shape));
+        Assert.Equal(new double?[] { 0.25, 0 }, tiles.Select(t => t.Progress));
+        Assert.Equal(home.Shelves.Single().Cards, tiles.Select(t => t.Card));
+    }
+
+    [Fact]
     public async Task HomeShowsWhatTheReplicaHasOfTheAnswersTitlesAndNoMore()
     {
         var hologram = B.Movie(12, "Hologram").Replace("\"kind\":\"movie\"", "\"kind\":\"hologram\"");

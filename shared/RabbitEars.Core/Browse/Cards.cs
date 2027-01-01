@@ -72,12 +72,11 @@ public static class Cards
             { IsTitle = true }
             : null;
 
-    /// <summary>A station on air, as Home's On now draws it: "Movies: Marvel", and what is on.</summary>
-    public static Card? Station(Station station) =>
+    /// <summary>A station on air, as Home's On now draws it: "Movies: Marvel", what is on and next, and the art <see cref="StationTile"/> draws.</summary>
+    public static Card? Station(Station station, TimeZoneInfo zone, DateTimeOffset now) =>
         station.Id is { } id
-            ? new Card(id.ToString(), StationText.OnNowName(station), OnNow(station.OnAir), station.ImageUrl,
+            ? new Card(id.ToString(), StationText.OnNowName(station),
+                station.OnAir is { } onAir ? string.Join('\n', StationText.Lines(onAir, station.Kind, zone, now)) : null, StationTile.Artwork(station),
                 station.Kind == PlaylistKind.Music ? CardShape.Square : CardShape.Landscape, WatchSteps.Watched, StationText.TuneIn(id, station.Kind == PlaylistKind.Music))
             : null;
-
-    private static string? OnNow(StationOnAir? onAir) => onAir?.Now is { } now && StationText.Title(now) is { Length: > 0 } title ? $"On now: {title}" : null;
 }

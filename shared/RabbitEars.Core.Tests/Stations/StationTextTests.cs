@@ -76,8 +76,8 @@ public class StationTextTests
     public void HomesOnNowTileTunesAMusicStationIntoNowPlayingAndAnyOtherIntoThePlayer()
     {
         var id = Guid.NewGuid();
-        Assert.Equal(new NowPlayingRoute(id), Cards.Station(new Station { Id = id, Kind = PlaylistKind.Music })!.Route);
-        Assert.Equal(new StationPlayerRoute(id), Cards.Station(new Station { Id = id, Kind = PlaylistKind.Tv })!.Route);
+        Assert.Equal(new NowPlayingRoute(id), Cards.Station(new Station { Id = id, Kind = PlaylistKind.Music }, Utc, Now)!.Route);
+        Assert.Equal(new StationPlayerRoute(id), Cards.Station(new Station { Id = id, Kind = PlaylistKind.Tv }, Utc, Now)!.Route);
     }
 
     [Fact]
