@@ -12,7 +12,7 @@ public class HomeOfflineTests
     [Fact]
     public async Task OfflinePlayOnAHomeTileOfATitleNotOnTheDeviceOpensItsDetails()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         await kit.KeptAsync(KeepTarget.Title(Movie, ItemKind.Movie, "Lantern"), Movie);
         var home = new HomeViewModel(kit.SignedIn, new HomeRoute());
         var went = new List<Route>();

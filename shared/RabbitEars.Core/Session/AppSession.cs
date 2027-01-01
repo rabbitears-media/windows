@@ -435,7 +435,7 @@ public sealed partial class AppSession : ObservableObject
     public async Task ClearCachedAsync(bool downloads = false)
     {
         if (Phase != Phase.Ready || connection is not { } signedIn) return;
-        if (downloads) Downloads?.Wipe();
+        if (downloads) EndDownloads(wipe: true);
         Launching.Start(LaunchStage.Updating);
         Launching.Begin(LaunchStage.Updating);
         Phase = Phase.Starting;
@@ -1061,14 +1061,36 @@ public sealed partial class AppSession : ObservableObject
     }
 
     /// <summary>
+    /// Stops the downloads' work in flight and, with wipe, deletes every download, as part of what
+    /// is ending, which a session opening next waits out.
+    /// </summary>
+    private void EndDownloads(bool wipe)
+    {
+        if (Downloads is not { } downloads) return;
+        var ended = wipe ? downloads.WipeAsync() : downloads.DetachAsync();
+        var before = ending;
+        ending = Task.Run(async () =>
+        {
+            await before.ConfigureAwait(false);
+            try
+            {
+                await ended.ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                Reporter.Report("downloads.end", e.Message, e.ToString());
+            }
+        });
+    }
+
+    /// <summary>
     /// Drops the signed-in state here; the stored server and token stay unless forgotten. wipe, for
     /// a sign-out, deletes the replica, giving unsent actions their last flush unless not to flush
     /// through a connection the caller took away first.
     /// </summary>
     private void EndSession(bool wipe = false, bool flush = true)
     {
-        if (wipe) Downloads?.Wipe();
-        else Downloads?.Detach();
+        EndDownloads(wipe);
         EndSync(wipe, flush);
         live?.Reset();
         live = null;

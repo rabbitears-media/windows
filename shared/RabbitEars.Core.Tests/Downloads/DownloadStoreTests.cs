@@ -13,7 +13,7 @@ public class DownloadStoreTests
     [Fact]
     public async Task AKeptMovieIsResolvedClaimedFetchedAndReleased()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
 
         var title = await kit.KeptAsync(KeepTarget.Title(Movie, ItemKind.Movie, "Lantern", LanternEdition), Movie);
 
@@ -30,7 +30,7 @@ public class DownloadStoreTests
         Assert.Equal("On this device", kit.Store.StateText(request));
 
         // The next launch reads what this one kept.
-        kit.Store.Detach();
+        await kit.Store.DetachAsync();
         var again = new DownloadStore(kit.Folder);
         Assert.Equal(TitleState.OnDevice, again.OnDevice(Movie, Admin)?.State);
         Assert.Equal(request.Target, Assert.Single(again.Requests(Admin)).Target);
@@ -39,7 +39,7 @@ public class DownloadStoreTests
     [Fact]
     public async Task AShowStandsForItsEpisodesLessTheWatchedWhereItsLibraryLetsThemGo()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         kit.Store.Attach(kit.SignedIn);
         var show = KeepTarget.Title(Show, ItemKind.Show, "Alpha");
 
@@ -60,7 +60,7 @@ public class DownloadStoreTests
     [Fact]
     public async Task WhatATileAddsIsPlannedAsTheReplicaNamesIt()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         kit.Store.Attach(kit.SignedIn);
 
         var show = await kit.PlanAsync(KeepTarget.Of(new AddTarget(PlaylistKind.Tv, Show))!);
@@ -73,7 +73,7 @@ public class DownloadStoreTests
     [Fact]
     public async Task RemovingARequestDeletesWhatOnlyItHeld()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         var movie = KeepTarget.Title(Movie, ItemKind.Movie, "Lantern");
         var title = await kit.KeptAsync(movie, Movie);
         var episode = KeepTarget.Title(Second, ItemKind.Episode, "Second");
@@ -91,10 +91,10 @@ public class DownloadStoreTests
     [Fact]
     public async Task AWipeTakesEveryDownloadAndAnotherServersGoOnAttach()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         var title = await kit.KeptAsync(KeepTarget.Title(Movie, ItemKind.Movie, "Lantern"), Movie);
 
-        kit.Store.Wipe();
+        await kit.Store.WipeAsync();
 
         Assert.False(File.Exists(kit.Store.FileOf(title.File!)));
         Assert.Empty(kit.Store.Requests(Admin));
@@ -102,9 +102,26 @@ public class DownloadStoreTests
     }
 
     [Fact]
+    public async Task AWipeWaitsOutTheWorkInFlightAndLeavesNothingBehind()
+    {
+        await using var kit = new DownloadKit();
+        var released = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        kit.Server.OnAsync("DELETE", "/profiles/{id}/downloads/{id}", _ => released.Task);
+        await kit.KeptAsync(KeepTarget.Title(Movie, ItemKind.Movie, "Lantern"), Movie);
+        await Until(() => kit.Server.Sent("DELETE", $"/profiles/{Admin}/downloads/{{id}}").Count == 1);
+
+        var wiping = kit.Store.WipeAsync();
+
+        Assert.False(wiping.IsCompleted);
+        released.SetResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+        await wiping;
+        Assert.False(Directory.Exists(kit.Folder));
+    }
+
+    [Fact]
     public async Task ABigRequestAsksFirstUntilTheProfileSaysNotTo()
     {
-        using var kit = new DownloadKit(free: 10_000);
+        await using var kit = new DownloadKit(free: 10_000);
         kit.Store.Attach(kit.SignedIn);
         var show = KeepTarget.Title(Show, ItemKind.Show, "Alpha");
 
@@ -122,7 +139,7 @@ public class DownloadStoreTests
     [Fact]
     public async Task ATitleThatWouldLeaveTooLittleSpaceWaitsUnclaimedWhileASmallerOneGoes()
     {
-        using var kit = new DownloadKit(free: DownloadStore.ReserveBytes + 2600);
+        await using var kit = new DownloadKit(free: DownloadStore.ReserveBytes + 2600);
         kit.Store.Attach(kit.SignedIn);
 
         kit.Store.Keep(await kit.PlanAsync(KeepTarget.Title(Movie, ItemKind.Movie, "Lantern")));
@@ -142,7 +159,7 @@ public class DownloadStoreTests
     [Fact]
     public async Task ATransferCutShortResumesFromWhatArrivedAgainstItsETag()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         var file = kit.Catalog[Movie].File;
         var ranges = new List<string?>();
         kit.Serve = (_, request, whole) =>
@@ -170,7 +187,7 @@ public class DownloadStoreTests
     [Fact]
     public async Task RemovingATitleInFlightStopsItsTransferAndReleasesItsClaim()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         var asked = new TaskCompletionSource();
         var removed = new TaskCompletionSource();
         kit.Serve = async (_, _, whole) =>
@@ -197,7 +214,7 @@ public class DownloadStoreTests
     [Fact]
     public async Task ARefusedTitleFailsAloneAndTryAgainAsksAgain()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         kit.Server.On("POST", "/profiles/{id}/downloads/batch", sent => FakeServer.Answer(200, $$$"""
             {"results":[{"itemId":"{{{Movie}}}","error":{"code":"conflict","message":"No file."}}]}
             """));
@@ -221,7 +238,7 @@ public class DownloadStoreTests
     [Fact]
     public async Task AClaimTheServerLostIsMadeAgainOnce()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         var first = true;
         kit.Serve = (_, _, whole) =>
         {
@@ -238,7 +255,7 @@ public class DownloadStoreTests
     [Fact]
     public async Task SyncDropsWhatTheServerNoLongerLetsTheProfileKeep()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         var title = await kit.KeptAsync(KeepTarget.Title(Movie, ItemKind.Movie, "Lantern"), Movie);
         kit.Server.On("POST", "/profiles/{id}/downloads/sync", _ => FakeServer.Answer(200, $$"""{"keep":[],"remove":["{{Movie}}"]}"""));
 

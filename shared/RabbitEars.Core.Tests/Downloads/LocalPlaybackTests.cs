@@ -34,7 +34,7 @@ public class LocalPlaybackTests
     [Fact]
     public async Task UnreachedAKeptTitlePlaysFromItsFileAndItsProgressIsQueued()
     {
-        using var kit = await KeptAsync();
+        await using var kit = await KeptAsync();
         kit.Store.SetSettings(Admin, new DownloadSettings { PreferLocal = false });
         kit.Server.OnAsync("POST", "/playback/sessions", _ => throw new HttpRequestException("unreachable"));
         var api = kit.SignedIn.Api;
@@ -69,7 +69,7 @@ public class LocalPlaybackTests
     [Fact]
     public async Task OnlineAPreferredKeptCopyPlaysWithoutTheServerOnlyAtItsOwnEdition()
     {
-        using var kit = await KeptAsync();
+        await using var kit = await KeptAsync();
         kit.Server.Json("POST", "/playback/sessions", """{"sessionId":"01a2cbfa-621e-7000-8000-000000000002","streamUrl":"/hls/a.m3u8","streamKind":"hls"}""", 201);
         var api = kit.SignedIn.Api;
 
@@ -89,7 +89,7 @@ public class LocalPlaybackTests
     [Fact]
     public async Task TilesOfTitlesNotKeptStayGrayUntilTheServerAnswersAndGoingOfflineFiltersToDownloads()
     {
-        using var kit = await KeptAsync();
+        await using var kit = await KeptAsync();
         // A launch whose first request has yet to end.
         var server = kit.Server.Connect();
         var launch = new SignedIn

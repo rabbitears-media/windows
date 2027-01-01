@@ -88,7 +88,7 @@ public sealed partial class DownloadStore
     /// its library's quality in one call; null when the profile may no longer see the target, here
     /// or on the server.
     /// </summary>
-    private async Task<List<DownloadTitle>?> ResolveAsync(KeepTarget target, Guid profile, SignedIn signedIn)
+    private async Task<List<DownloadTitle>?> ResolveAsync(KeepTarget target, Guid profile, SignedIn signedIn, CancellationToken cancel = default)
     {
         var titles = await signedIn.Sync.Replica.ReadAsync(db => DownloadRows.Titles(db, target, profile)).ConfigureAwait(false);
         if (titles is null) return null;
@@ -105,7 +105,7 @@ public sealed partial class DownloadStore
                     Quality = settings.Quality(t.LibraryId, DownloadSettings.LibraryOf(t.Kind)),
                 }).ToList(),
                 Snapshot = await Snapshot().ConfigureAwait(false),
-            }).ConfigureAwait(false);
+            }, cancellationToken: cancel).ConfigureAwait(false);
             return resolved?.Titles ?? [];
         }
         catch (ApiFailure f) when (f.NotFound)
@@ -122,11 +122,17 @@ public sealed partial class DownloadStore
     /// </summary>
     public async Task SyncAsync(Guid profile)
     {
-        if (link is not { } signedIn) return;
+        SignedIn signedIn;
+        CancellationToken cancel;
+        lock (gate)
+        {
+            if (link is null) return;
+            (signedIn, cancel) = (link, attached.Token);
+        }
         ForgetProfilesGone(signedIn.Me);
         try
         {
-            await RefreshAsync(profile, signedIn).ConfigureAwait(false);
+            await RefreshAsync(profile, signedIn, cancel).ConfigureAwait(false);
         }
         catch (ApiFailure f) when (f.NotFound)
         {
@@ -149,17 +155,17 @@ public sealed partial class DownloadStore
         foreach (var profile in gone) Wipe(profile);
     }
 
-    private async Task RefreshAsync(Guid profile, SignedIn signedIn)
+    private async Task RefreshAsync(Guid profile, SignedIn signedIn, CancellationToken cancel)
     {
         var held = Requests(profile).SelectMany(r => r.Titles).Distinct().Order().ToList();
         foreach (var chunk in held.Chunk(5000))
         {
-            var answer = await signedIn.Api.Profiles[profile].Downloads.Sync.PostAsync(new DownloadSyncInput { ItemIds = [.. chunk.Select(id => (Guid?)id)] }).ConfigureAwait(false);
+            var answer = await signedIn.Api.Profiles[profile].Downloads.Sync.PostAsync(new DownloadSyncInput { ItemIds = [.. chunk.Select(id => (Guid?)id)] }, cancellationToken: cancel).ConfigureAwait(false);
             lock (gate) Drop((answer?.Remove ?? []).OfType<Guid>().ToHashSet(), profile);
         }
         foreach (var request in Requests(profile).Where(r => r.Target.Standing))
         {
-            var titles = await ResolveAsync(request.Target, profile, signedIn).ConfigureAwait(false);
+            var titles = await ResolveAsync(request.Target, profile, signedIn, cancel).ConfigureAwait(false);
             lock (gate)
             {
                 if (titles is null)
@@ -187,6 +193,8 @@ public sealed partial class DownloadStore
         var settings = Settings(profile);
         lock (gate)
         {
+            // Detached meanwhile: the folder may be going.
+            if (link != signedIn) return;
             for (var i = 0; i < ledger.Requests.Count; i++)
             {
                 var request = ledger.Requests[i];

@@ -15,7 +15,7 @@ public class DownloadMenuTests
     [Fact]
     public async Task DownloadFollowsWatchTogetherReadsRemoveOnceAskedAndOnlyDownloadNeedsTheServer()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         kit.Store.Attach(kit.SignedIn);
 
         var movie = await ItemMenu.ReadAsync(kit.SignedIn, new ItemRoute(Movie), tile: false, watchTogether: true);
@@ -36,7 +36,7 @@ public class DownloadMenuTests
     [Fact]
     public async Task WhereNothingDownloadsThereIsNoDownloadRow()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         var without = new SignedIn
         {
             Server = kit.SignedIn.Server,

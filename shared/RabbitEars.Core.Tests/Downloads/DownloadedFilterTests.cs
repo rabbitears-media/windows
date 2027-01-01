@@ -19,7 +19,7 @@ public class DownloadedFilterTests
     [Fact]
     public async Task TheDownloadedFilterKeepsWhatPlaysFromTheDeviceAndSaysSoWhenNothingDoes()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         await kit.KeptAsync(KeepTarget.Title(Second, ItemKind.Episode, "Second"), Second);
         var movies = new LibraryViewModel(kit.SignedIn, new LibraryRoute(LibraryKind.Movies));
         var shows = new LibraryViewModel(kit.SignedIn, new LibraryRoute(LibraryKind.Tv));
@@ -47,7 +47,7 @@ public class DownloadedFilterTests
     [Fact]
     public async Task GoingOfflineSwitchesTheFilterOn()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         await kit.KeptAsync(KeepTarget.Title(Movie, ItemKind.Movie, "Lantern"), Movie);
         var shows = new LibraryViewModel(kit.SignedIn, new LibraryRoute(LibraryKind.Tv));
         await shows.AppearAsync();

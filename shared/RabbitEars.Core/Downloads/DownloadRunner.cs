@@ -35,10 +35,12 @@ public sealed partial class DownloadStore
     {
         SignedIn signedIn;
         List<Guid> next;
+        CancellationToken cancel;
         lock (gate)
         {
             if (link is null) return;
             signedIn = link;
+            cancel = attached.Token;
             if (pumping)
             {
                 pumpAgain = true;
@@ -51,18 +53,18 @@ public sealed partial class DownloadStore
         bool stopped;
         try
         {
-            stopped = !await ClaimAsync(next, signedIn).ConfigureAwait(false);
+            stopped = !await ClaimAsync(next, signedIn, cancel).ConfigureAwait(false);
             lock (gate)
             {
                 foreach (var id in next)
                 {
                     if (ledger.Titles.GetValueOrDefault(id)?.Claim is null || transfers.ContainsKey(id) || link != signedIn) continue;
-                    var cancel = CancellationTokenSource.CreateLinkedTokenSource(attached.Token);
-                    transfers[id] = cancel;
-                    started.Add(Task.Run(() => TransferAsync(id, signedIn, cancel)));
+                    var transfer = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                    transfers[id] = transfer;
+                    started.Add(Task.Run(() => TransferAsync(id, signedIn, transfer)));
                 }
             }
-            await ReleaseFetchedAsync(signedIn).ConfigureAwait(false);
+            await ReleaseFetchedAsync(signedIn, cancel).ConfigureAwait(false);
         }
         finally
         {
@@ -73,7 +75,7 @@ public sealed partial class DownloadStore
                 again = pumpAgain;
                 pumpAgain = false;
             }
-            if (again) _ = PumpAsync();
+            if (again) Start(PumpAsync);
         }
         foreach (var going in await Task.WhenAll(started).ConfigureAwait(false))
             if (!going) stopped = true;
@@ -92,7 +94,7 @@ public sealed partial class DownloadStore
         var wait = TimeSpan.FromTicks(Math.Min(pollInterval.Ticks << Math.Min(stops, 10), TimeSpan.FromMinutes(5).Ticks));
         stops++;
         var cancel = attached.Token;
-        _ = Task.Run(async () =>
+        Start(async () =>
         {
             try
             {
@@ -139,7 +141,7 @@ public sealed partial class DownloadStore
     /// its own quality, in order. A title the server refuses fails alone. False when the server is
     /// gone or refuses the device for now.
     /// </summary>
-    private async Task<bool> ClaimAsync(IReadOnlyList<Guid> items, SignedIn signedIn)
+    private async Task<bool> ClaimAsync(IReadOnlyList<Guid> items, SignedIn signedIn, CancellationToken cancel)
     {
         List<(Guid Profile, List<StoredTitle> Titles)> batches = [];
         lock (gate)
@@ -159,7 +161,7 @@ public sealed partial class DownloadStore
                 {
                     Titles = titles.Select(t => new DownloadBatchTitle { ItemId = t.ItemId, EditionId = t.EditionId, Quality = t.Quality }).ToList(),
                     Snapshot = await Snapshot().ConfigureAwait(false),
-                }, cancellationToken: attached.Token).ConfigureAwait(false);
+                }, cancellationToken: cancel).ConfigureAwait(false);
             }
             catch (ApiFailure f)
             {
@@ -268,7 +270,7 @@ public sealed partial class DownloadStore
                 Save();
             }
             Tell();
-            if (await ReleaseAsync(claim, signedIn).ConfigureAwait(false))
+            if (await ReleaseAsync(claim, signedIn, cancel).ConfigureAwait(false))
                 lock (gate)
                 {
                     Update(id, t => t with { Claim = null });
@@ -286,7 +288,7 @@ public sealed partial class DownloadStore
         }
         catch (Exception e)
         {
-            return await StoppedAsync(id, e, signedIn, again).ConfigureAwait(false);
+            return await StoppedAsync(id, e, signedIn, again, transfer).ConfigureAwait(false);
         }
         finally
         {
@@ -354,9 +356,9 @@ public sealed partial class DownloadStore
     }
 
     /// <summary>Where a title stands after its transfer threw; false stops the pump.</summary>
-    private async Task<bool> StoppedAsync(Guid id, Exception e, SignedIn signedIn, bool again)
+    private async Task<bool> StoppedAsync(Guid id, Exception e, SignedIn signedIn, bool again, CancellationTokenSource transfer)
     {
-        if (e is ApiFailure { NotFound: true }) return await ReclaimAsync(id, signedIn, again).ConfigureAwait(false);
+        if (e is ApiFailure { NotFound: true }) return await ReclaimAsync(id, signedIn, again, transfer).ConfigureAwait(false);
         lock (gate)
         {
             if (e is ApiFailure f)
@@ -373,7 +375,7 @@ public sealed partial class DownloadStore
     }
 
     /// <summary>The claim expired or went: claimed again once, then the title fails.</summary>
-    private async Task<bool> ReclaimAsync(Guid id, SignedIn signedIn, bool again)
+    private async Task<bool> ReclaimAsync(Guid id, SignedIn signedIn, bool again, CancellationTokenSource transfer)
     {
         lock (gate)
         {
@@ -389,20 +391,18 @@ public sealed partial class DownloadStore
             Save();
             if (again) return true;
         }
-        if (!await ClaimAsync([id], signedIn).ConfigureAwait(false)) return false;
-        CancellationTokenSource transfer;
-        lock (gate) transfer = transfers.GetValueOrDefault(id) ?? CancellationTokenSource.CreateLinkedTokenSource(attached.Token);
+        if (!await ClaimAsync([id], signedIn, transfer.Token).ConfigureAwait(false)) return false;
         return await TransferAsync(id, signedIn, transfer, again: true).ConfigureAwait(false);
     }
 
     /// <summary>Lets the server forget the claims of titles already on the device.</summary>
-    private async Task ReleaseFetchedAsync(SignedIn signedIn)
+    private async Task ReleaseFetchedAsync(SignedIn signedIn, CancellationToken cancel)
     {
         List<(Guid Id, DownloadClaim Claim)> fetched;
         lock (gate) fetched = ledger.Titles.Values.Where(t => t is { State: TitleState.OnDevice, Claim: not null }).Select(t => (t.ItemId, t.Claim!)).ToList();
         foreach (var (id, claim) in fetched)
         {
-            if (!await ReleaseAsync(claim, signedIn).ConfigureAwait(false)) continue;
+            if (!await ReleaseAsync(claim, signedIn, cancel).ConfigureAwait(false)) continue;
             lock (gate)
             {
                 Update(id, t => t with { Claim = null });
@@ -412,12 +412,12 @@ public sealed partial class DownloadStore
     }
 
     /// <summary>Whether the server no longer holds the claim, released now or gone before.</summary>
-    private async Task<bool> ReleaseAsync(DownloadClaim claim, SignedIn signedIn)
+    private async Task<bool> ReleaseAsync(DownloadClaim claim, SignedIn signedIn, CancellationToken cancel)
     {
         if (!Answers(claim.ProfileId, signedIn.Me)) return false;
         try
         {
-            await signedIn.Api.Profiles[claim.ProfileId].Downloads[claim.Id].DeleteAsync().ConfigureAwait(false);
+            await signedIn.Api.Profiles[claim.ProfileId].Downloads[claim.Id].DeleteAsync(cancellationToken: cancel).ConfigureAwait(false);
             return true;
         }
         catch (ApiFailure f)

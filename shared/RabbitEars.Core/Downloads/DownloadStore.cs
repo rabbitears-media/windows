@@ -32,6 +32,9 @@ public sealed partial class DownloadStore
     private readonly Dictionary<Guid, HashSet<Guid>> playableSets = [];
     private SignedIn? link;
 
+    /// <summary>Stand-ins for the work the store runs in the background, each done once its work ends; detaching waits them out.</summary>
+    private readonly HashSet<Task> working = [];
+
     /// <param name="folder">Where the ledger and media live; made as needed.</param>
     /// <param name="freeBytes">The free storage now; by default the drive's that holds folder.</param>
     /// <param name="pollInterval">The first wait before a pump the server stopped goes again.</param>
@@ -68,7 +71,7 @@ public sealed partial class DownloadStore
     public void Attach(SignedIn signedIn)
     {
         context ??= SynchronizationContext.Current;
-        Detach();
+        Unlink();
         lock (gate)
         {
             if (ledger.Server is { } server && server != signedIn.ServerIdentity) WipeFiles();
@@ -85,8 +88,25 @@ public sealed partial class DownloadStore
         if (signedIn.Server.Reached == true) SyncActive();
     }
 
-    /// <summary>Signed out, or between servers: transfers stop, and what is kept stays.</summary>
-    public void Detach()
+    /// <summary>
+    /// Signed out, or between servers: transfers and syncs stop, and what is kept stays. Completes
+    /// once no work the store started still runs, so nothing touches its folder after.
+    /// </summary>
+    public Task DetachAsync()
+    {
+        Unlink();
+        return DrainAsync();
+    }
+
+    /// <summary>Signed out or revoked: once the work in flight has stopped, every download and what describes it goes.</summary>
+    public async Task WipeAsync()
+    {
+        await DetachAsync().ConfigureAwait(false);
+        lock (gate) WipeFiles();
+        Tell();
+    }
+
+    private void Unlink()
     {
         SignedIn? was;
         lock (gate)
@@ -101,18 +121,6 @@ public sealed partial class DownloadStore
         was.Server.ReachedChanged -= Reached;
         was.MeChanged -= ProfileMaybeChanged;
         was.Sync.Foregrounded -= SyncActive;
-        Tell();
-    }
-
-    /// <summary>Signed out or revoked: every download and what describes it goes.</summary>
-    public void Wipe()
-    {
-        Detach();
-        lock (gate)
-        {
-            WipeFiles();
-            Save();
-        }
         Tell();
     }
 
@@ -139,7 +147,40 @@ public sealed partial class DownloadStore
 
     private void SyncActive()
     {
-        if (link?.Me.ActiveProfileId is { } active && !link.Offline) _ = SyncAsync(active);
+        if (link?.Me.ActiveProfileId is { } active && !link.Offline) Start(() => SyncAsync(active));
+    }
+
+    /// <summary>Runs work in the background, tracked from before it starts until it ends, so detaching waits it out.</summary>
+    private void Start(Func<Task> work)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (gate) working.Add(done.Task);
+        Task task;
+        try
+        {
+            task = work();
+        }
+        catch (Exception e)
+        {
+            task = Task.FromException(e);
+        }
+        task.ContinueWith(_ =>
+        {
+            lock (gate) working.Remove(done.Task);
+            done.SetResult();
+        }, TaskScheduler.Default);
+    }
+
+    /// <summary>Waits until no work the store started still runs, whatever each came to.</summary>
+    private async Task DrainAsync()
+    {
+        while (true)
+        {
+            Task[] running;
+            lock (gate) running = [.. working];
+            if (running.Length == 0) return;
+            await Task.WhenAll(running).ConfigureAwait(false);
+        }
     }
 
     private void WipeFiles()
@@ -253,7 +294,7 @@ public sealed partial class DownloadStore
             Save();
         }
         Tell();
-        if (keepMoved) _ = ApplyKeepPolicyAsync(profile);
+        if (keepMoved) Start(() => ApplyKeepPolicyAsync(profile));
     }
 
     // Requests
@@ -270,7 +311,7 @@ public sealed partial class DownloadStore
             if (dontAskAgain) ledger.Settings[plan.ProfileId] = (ledger.Settings.GetValueOrDefault(plan.ProfileId) ?? new()) with { ConfirmBig = false };
             Apply(plan.Titles, plan.Target, plan.ProfileId, plan.Quality);
         }
-        _ = PumpAsync();
+        Start(PumpAsync);
     }
 
     /// <summary>Takes a request away; titles no other request holds leave the device.</summary>
@@ -294,7 +335,7 @@ public sealed partial class DownloadStore
             Save();
         }
         Tell();
-        _ = PumpAsync();
+        Start(PumpAsync);
     }
 
     /// <summary>
@@ -358,7 +399,7 @@ public sealed partial class DownloadStore
         foreach (var (id, title) in ledger.Titles.Where(t => !held.Contains(t.Key)).ToList())
         {
             if (transfers.Remove(id, out var transfer)) transfer.Cancel();
-            if (title.Claim is { } claim && link is { } signedIn) _ = ReleaseAsync(claim, signedIn);
+            if (title.Claim is { } claim && link is { } signedIn) Start(() => ReleaseAsync(claim, signedIn, attached.Token));
             ledger.Titles.Remove(id);
         }
         // Each media file's name starts with its title's id, so one whose title is gone is stale.
