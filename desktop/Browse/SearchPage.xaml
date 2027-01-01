@@ -27,14 +27,32 @@
             </Setter>
         </Style>
 
-        <!-- A heading over its row of cards. -->
+        <!-- A heading over its cards: Movies and TV wrap to fill the width, the rest are one row. -->
         <DataTemplate x:Key="SectionTemplate" x:DataType="browse:CardSection">
-            <StackPanel Spacing="8">
-                <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind Title}" />
+            <StackPanel Spacing="10">
+                <TextBlock
+                    FontSize="15"
+                    FontWeight="Bold"
+                    Text="{x:Bind Title}" />
+                <GridView
+                    Margin="0,0,-14,0"
+                    local:PosterFill.On="True"
+                    IsItemClickEnabled="True"
+                    ItemClick="OpenCard"
+                    ItemContainerStyleSelector="{StaticResource CardSizes}"
+                    ItemTemplate="{StaticResource CardTemplate}"
+                    ItemsSource="{x:Bind Cards}"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.HorizontalScrollMode="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollMode="Disabled"
+                    SelectionMode="None"
+                    Visibility="{x:Bind local:BrowseLook.Wraps(Key)}" />
                 <GridView
                     ItemClick="OpenCard"
                     ItemsSource="{x:Bind Cards}"
-                    Style="{StaticResource CardRow}" />
+                    Style="{StaticResource CardRow}"
+                    Visibility="{x:Bind local:BrowseLook.InRow(Key)}" />
             </StackPanel>
         </DataTemplate>
     </ui:ScreenPage.Resources>
@@ -55,7 +73,7 @@
                 MaxWidth="640"
                 HorizontalAlignment="Left"
                 AutomationProperties.Name="Search"
-                PlaceholderText="Search movies, shows, music, videos and people"
+                PlaceholderText="Search"
                 Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <ProgressRing
                 Grid.Column="1"
@@ -66,7 +84,7 @@
         </Grid>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="32,16,32,32" Spacing="28">
+            <StackPanel Margin="32,16,32,32" Spacing="22">
                 <TextBlock
                     Foreground="{StaticResource DangerBrush}"
                     Text="{x:Bind ViewModel.SearchError, Mode=OneWay}"
@@ -79,7 +97,7 @@
                 <ItemsControl ItemTemplate="{StaticResource SectionTemplate}" ItemsSource="{x:Bind ViewModel.Sections}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <StackPanel Spacing="28" />
+                            <StackPanel Spacing="22" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>

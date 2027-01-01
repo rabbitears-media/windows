@@ -33,31 +33,23 @@ public static class BrowseLook
     public static bool PlaysOnClick(string? shelfKey) =>
         shelfKey?.StartsWith(HomeRowKind.Next_up.ToString(), StringComparison.Ordinal) == true;
 
-    public static string SortLabel(LibrarySort sort, bool reversed) => $"{SortName(sort)}, {SortDirection(sort, reversed)}";
+    /// <summary>A check tag's box, ticked while its filter is on.</summary>
+    public static string Box(bool on) => on ? "\uE73A" : "\uE739";
 
-    private static string SortName(LibrarySort sort) => sort switch
+    /// <summary>A search section of titles wraps across the width; every other is one row.</summary>
+    public static Visibility Wraps(string key) => Show.If(key is "movies" or "tv");
+
+    public static Visibility InRow(string key) => Show.If(key is not ("movies" or "tv"));
+
+    /// <summary>A tag whose pick is set shows ticked: the Genre and For tags.</summary>
+    public static string Ticked(object? pick) => Box(pick is not null);
+
+    /// <summary>The faint gold band behind a collection's current row.</summary>
+    public static Brush Band(bool current)
     {
-        LibrarySort.Title => "Title",
-        LibrarySort.Released => "Released",
-        LibrarySort.LastWatched => "Last watched",
-        _ => "Recently added",
-    };
-
-    private static string SortDirection(LibrarySort sort, bool reversed) => sort switch
-    {
-        LibrarySort.Title => reversed ? "Z to A" : "A to Z",
-        LibrarySort.LastWatched => reversed ? "longest ago first" : "most recent first",
-        _ => reversed ? "oldest first" : "newest first",
-    };
-
-    public static string FilterLabel(int count) => count == 0 ? "Filter" : $"Filter ({count})";
-
-    /// <summary>The Genre pick's current choice; null shows its placeholder, "Any genre".</summary>
-    public static GenreChoice? Genre(IReadOnlyList<GenreChoice> genres, Guid? id) =>
-        id is { } wanted ? genres.FirstOrDefault(g => g.Id == wanted) : null;
-
-    public static AudienceChoice? AudienceOf(IReadOnlyList<AudienceChoice> choices, Audience? who) =>
-        choices.FirstOrDefault(c => c.Audience == who);
+        var gold = (global::Windows.UI.Color)Application.Current.Resources["GoldColor"];
+        return new SolidColorBrush(current ? ColorHelper.FromArgb(0x14, gold.R, gold.G, gold.B) : Colors.Transparent);
+    }
 
     public static ForChoice? ForOf(IReadOnlyList<ForChoice> choices, Audience? setting) =>
         choices.FirstOrDefault(c => c.Audience == setting);

@@ -62,6 +62,10 @@ public sealed partial class CollectionViewModel : PagedViewModel
     [ObservableProperty]
     public partial string Line { get; private set; } = "";
 
+    /// <summary>"3 movies", as the header's line says it.</summary>
+    [ObservableProperty]
+    public partial string Summary { get; private set; } = "";
+
     [ObservableProperty]
     public partial int WatchStep { get; private set; }
 
@@ -75,6 +79,18 @@ public sealed partial class CollectionViewModel : PagedViewModel
     /// <summary>"Resume" while the current movie has a saved place, else "Play".</summary>
     [ObservableProperty]
     public partial string PlayLabel { get; private set; } = "Play";
+
+    /// <summary>"Resume" while the profile has a place that is not finished, else "Play".</summary>
+    [ObservableProperty]
+    public partial string StartLabel { get; private set; } = "Play";
+
+    /// <summary>The movie Play starts, beside it: "2 of 3 · The Two Towers"; "" with no movies.</summary>
+    [ObservableProperty]
+    public partial string Span { get; private set; } = "";
+
+    /// <summary>Shuffle is offered: some movie has a file.</summary>
+    [ObservableProperty]
+    public partial bool OffersShuffle { get; private set; }
 
     /// <summary>Where the profile is: "2 of 3 · The Two Towers"; "" with no place (or a finished run).</summary>
     [ObservableProperty]
@@ -112,7 +128,7 @@ public sealed partial class CollectionViewModel : PagedViewModel
     [ObservableProperty]
     public partial string? Notice { get; private set; }
 
-    public string EmptyText => "No movies you can see.";
+    public string EmptyText => "No movies in this collection yet.";
 
     partial void OnWatchStepChanged(int value) => OnPropertyChanged(nameof(WatchedLabel));
 
@@ -138,7 +154,8 @@ public sealed partial class CollectionViewModel : PagedViewModel
         Overview = collection.Overview;
         Poster = collection.PosterUrl;
         Backdrop = collection.BackdropUrl;
-        Line = Words.Join(Words.Count(collection.MovieCount ?? 0, "movie"), collection.UnwatchedCount is > 0 and var n ? $"{n} unwatched" : null);
+        Summary = Words.Count(collection.MovieCount ?? 0, "movie");
+        Line = Words.Join(Summary, collection.UnwatchedCount is > 0 and var n ? $"{n} unwatched" : null);
         WatchStep = collection.WatchStep ?? WatchSteps.Unwatched;
         IsFavorite = starred;
         CurrentKey = current?.ToString();
@@ -149,6 +166,10 @@ public sealed partial class CollectionViewModel : PagedViewModel
         CanPlay = play is not null;
         PlayItemId = target;
         PlayLabel = resumes ? "Resume" : "Play";
+        StartLabel = current is null ? "Play" : "Resume";
+        var at = Math.Max(0, ids.IndexOf(current ?? Guid.Empty));
+        Span = ids.Count > 0 ? $"{at + 1} of {ids.Count} · {Titles.Title(read[at])}" : "";
+        OffersShuffle = read.Any(m => m.Unavailable != true);
         PlayLine = current is not null && read.FirstOrDefault(m => m.Id == current) is { } currentMovie
             ? Words.Join($"{(place!.Index ?? 0) + 1} of {place.Count ?? ids.Count}", Titles.Title(currentMovie))
             : "";

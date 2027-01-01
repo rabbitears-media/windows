@@ -25,7 +25,8 @@
 
         <GridView
             Grid.Row="1"
-            Padding="32,8,32,32"
+            Padding="32,8,18,32"
+            local:PosterFill.On="True"
             ui:Paging.Of="{x:Bind ViewModel}"
             IsItemClickEnabled="True"
             ItemClick="OpenCard"
@@ -36,8 +37,9 @@
 
         <TextBlock
             Grid.Row="1"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
+            Margin="32,16,32,0"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
             Foreground="{StaticResource SubtleTextBrush}"
             Text="{x:Bind ViewModel.EmptyText}"
             Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Items.Count), Mode=OneWay}" />

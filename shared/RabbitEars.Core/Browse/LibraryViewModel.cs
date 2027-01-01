@@ -128,12 +128,21 @@ public sealed partial class LibraryViewModel : PagedViewModel
 
     public IReadOnlyList<AudienceChoice> AudienceChoices => Audiences;
 
+    /// <summary>The Sort picker's label: "Sort: Recently added".</summary>
+    public string SortLabel => $"Sort: {SortTitle(Sort)}";
+
     public IReadOnlyList<SortChoice> Sorts => Offering.Select(s => new SortChoice(s, SortTitle(s), s == Sort)).ToList();
 
     /// <summary>The genres of these titles, by name, for the Genre pick (its "Any genre" is GenreId null).</summary>
     public ObservableCollection<GenreChoice> Genres { get; } = [];
 
     public string AnyGenre => "Any genre";
+
+    /// <summary>The Genre tag: "Genre", or "Genre: Comedy" once one is picked.</summary>
+    public string GenreLabel => Genres.FirstOrDefault(g => g.Id == GenreId) is { } genre ? $"Genre: {genre.Name}" : "Genre";
+
+    /// <summary>The For tag: "For", or "For: Kids" once one is picked.</summary>
+    public string ForLabel => For is { } who ? $"For: {Audiences.First(a => a.Audience == who).Name}" : "For";
 
     [ObservableProperty]
     public partial LibrarySort Sort { get; private set; }
@@ -202,6 +211,13 @@ public sealed partial class LibraryViewModel : PagedViewModel
     [RelayCommand]
     private void ChooseSort(LibrarySort sort) => Arrange(sort, sort == Sort && !Reversed);
 
+    /// <summary>The Sort picker: another sort starts in its default direction; the current one stays as it is.</summary>
+    [RelayCommand]
+    private void SetSort(LibrarySort sort)
+    {
+        if (sort != Sort) Arrange(sort, false);
+    }
+
     /// <summary>The Reverse order toggle: the current sort against its default direction, or back.</summary>
     [RelayCommand]
     private void SetReversed(bool reversed)
@@ -230,6 +246,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
         values.Set(Key(""), char.ToLowerInvariant(sort.ToString()[0]) + sort.ToString()[1..]);
         values.Set(Key(".reversed"), reversed ? "true" : null);
         OnPropertyChanged(nameof(Sorts));
+        OnPropertyChanged(nameof(SortLabel));
         Rearrange();
     }
 
@@ -237,6 +254,8 @@ public sealed partial class LibraryViewModel : PagedViewModel
     {
         OnPropertyChanged(nameof(FilterCount));
         OnPropertyChanged(nameof(FilterSummary));
+        OnPropertyChanged(nameof(GenreLabel));
+        OnPropertyChanged(nameof(ForLabel));
         if (!ready) return;
         Kept.GetOrCreateValue(signedIn)[tv] = new LibraryFilters(Unwatched, FavoritesOnly, GenreId, For);
         Rearrange();
@@ -281,6 +300,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
             .OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), g => g.Id);
         if (GenreId is { } genre && Genres.All(g => g.Id != genre)) GenreId = null;
         OnPropertyChanged(nameof(FilterSummary));
+        OnPropertyChanged(nameof(GenreLabel));
         arranged = Arranged();
         await base.LoadAsync(cancel);
     }

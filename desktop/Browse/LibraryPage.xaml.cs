@@ -27,7 +27,7 @@ public sealed partial class LibraryPage : ScreenPage, ISelectsTiles
             accelerator.Invoked += (sender, args) =>
             {
                 args.Handled = true;
-                if (index < ViewModel.Sorts.Count) ViewModel.ChooseSortCommand.Execute(ViewModel.Sorts[index].Sort);
+                if (index < ViewModel.Sorts.Count) ViewModel.SetSortCommand.Execute(ViewModel.Sorts[index].Sort);
             };
             KeyboardAccelerators.Add(accelerator);
         }
@@ -88,20 +88,50 @@ public sealed partial class LibraryPage : ScreenPage, ISelectsTiles
         OpenCard(sender, e);
     }
 
-    private void ChooseSort(object sender, ItemClickEventArgs e)
+    // Each order with the current one checked, then Reverse Order, as macOS's Sort By menu lists them.
+    private void FillSort(object sender, object e)
     {
-        SortFlyout.Hide();
-        if (e.ClickedItem is SortChoice choice) ViewModel.ChooseSortCommand.Execute(choice.Sort);
+        var menu = (MenuFlyout)sender;
+        menu.Items.Clear();
+        foreach (var choice in ViewModel.Sorts)
+            menu.Items.Add(new ToggleMenuFlyoutItem
+            {
+                Text = choice.Title,
+                IsChecked = choice.Selected,
+                Command = ViewModel.SetSortCommand,
+                CommandParameter = choice.Sort,
+            });
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(new ToggleMenuFlyoutItem
+        {
+            Text = "Reverse Order",
+            IsChecked = ViewModel.Reversed,
+            Command = ViewModel.SetReversedCommand,
+            CommandParameter = !ViewModel.Reversed,
+        });
     }
 
-    private void ToggleReversed(object sender, RoutedEventArgs e) =>
-        ViewModel.SetReversedCommand.Execute(((CheckBox)sender).IsChecked == true);
-
-    private void ChooseGenre(object sender, SelectionChangedEventArgs e) =>
-        ViewModel.GenreId = (e.AddedItems.FirstOrDefault() as GenreChoice)?.Id;
-
-    private void ChooseAudience(object sender, SelectionChangedEventArgs e)
+    private void FillGenres(object sender, object e)
     {
-        if (e.AddedItems.FirstOrDefault() is AudienceChoice choice) ViewModel.For = choice.Audience;
+        var menu = (MenuFlyout)sender;
+        menu.Items.Clear();
+        AddPick(menu, ViewModel.AnyGenre, ViewModel.GenreId is null, () => ViewModel.GenreId = null);
+        foreach (var genre in ViewModel.Genres)
+            AddPick(menu, genre.Name, ViewModel.GenreId == genre.Id, () => ViewModel.GenreId = genre.Id);
+    }
+
+    private void FillAudiences(object sender, object e)
+    {
+        var menu = (MenuFlyout)sender;
+        menu.Items.Clear();
+        foreach (var choice in ViewModel.AudienceChoices)
+            AddPick(menu, choice.Name, ViewModel.For == choice.Audience, () => ViewModel.For = choice.Audience);
+    }
+
+    private static void AddPick(MenuFlyout menu, string text, bool chosen, Action choose)
+    {
+        var item = new RadioMenuFlyoutItem { Text = text, IsChecked = chosen, GroupName = "pick" };
+        item.Click += (_, _) => choose();
+        menu.Items.Add(item);
     }
 }

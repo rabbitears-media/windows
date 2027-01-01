@@ -8,7 +8,7 @@
     xmlns:local="using:RabbitEars.Desktop">
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{x:Bind local:ListLook.Shows(ViewModel.Current, 'Collections'), Mode=OneWay}">
-            <StackPanel Margin="32,8,32,32" Spacing="16">
+            <StackPanel Margin="32,8,18,32" Spacing="16">
                 <TextBlock
                     Foreground="{StaticResource DangerBrush}"
                     Text="{x:Bind ViewModel.Collections.Error, Mode=OneWay}"
@@ -17,6 +17,7 @@
                 <GridView
                     IsItemClickEnabled="True"
                     ItemClick="OpenCollection"
+                    local:PosterFill.On="True"
                     ItemContainerStyleSelector="{StaticResource CardSizes}"
                     ItemTemplate="{StaticResource CardTemplate}"
                     ItemsSource="{x:Bind ViewModel.Collections.Items}"
@@ -26,8 +27,7 @@
                     ScrollViewer.VerticalScrollMode="Disabled"
                     SelectionMode="None" />
                 <TextBlock
-                    Margin="0,40,0,0"
-                    HorizontalAlignment="Center"
+                    HorizontalAlignment="Left"
                     Foreground="{StaticResource SubtleTextBrush}"
                     Text="{x:Bind ViewModel.Collections.EmptyText}"
                     Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.Collections.IsLoading, ViewModel.Collections.Error, ViewModel.Collections.Items.Count), Mode=OneWay}" />
@@ -37,9 +37,8 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{x:Bind local:ListLook.Shows(ViewModel.Current, 'Playlists'), Mode=OneWay}">
             <StackPanel Margin="32,8,32,32" Spacing="16">
                 <Button
-                    HorizontalAlignment="Right"
+                    HorizontalAlignment="Left"
                     Click="NewPlaylist"
-                    Style="{StaticResource AccentButtonStyle}"
                     Visibility="{x:Bind ViewModel.Playlists.CanCreate}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon
@@ -60,8 +59,7 @@
                     ItemsSource="{x:Bind ViewModel.Playlists.Tiles}"
                     Style="{StaticResource TileGrid}" />
                 <TextBlock
-                    Margin="0,40,0,0"
-                    HorizontalAlignment="Center"
+                    HorizontalAlignment="Left"
                     Foreground="{StaticResource SubtleTextBrush}"
                     Text="No playlists yet."
                     Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.Playlists.IsLoading, ViewModel.Playlists.Error, ViewModel.Playlists.Tiles.Count), Mode=OneWay}" />
@@ -71,7 +69,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{x:Bind local:ListLook.Shows(ViewModel.Current, 'Stations'), Mode=OneWay}">
             <StackPanel Margin="32,8,32,32" Spacing="16">
                 <Button
-                    HorizontalAlignment="Right"
+                    HorizontalAlignment="Left"
                     Command="{x:Bind ViewModel.Stations.CreateCommand}"
                     Visibility="{x:Bind ViewModel.Stations.CanCreate}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -94,8 +92,7 @@
                     ItemsSource="{x:Bind ViewModel.Stations.Tiles}"
                     Style="{StaticResource TileGrid}" />
                 <TextBlock
-                    Margin="0,40,0,0"
-                    HorizontalAlignment="Center"
+                    HorizontalAlignment="Left"
                     Foreground="{StaticResource SubtleTextBrush}"
                     Text="No stations yet."
                     Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.Stations.IsLoading, ViewModel.Stations.Error, ViewModel.Stations.Tiles.Count), Mode=OneWay}" />

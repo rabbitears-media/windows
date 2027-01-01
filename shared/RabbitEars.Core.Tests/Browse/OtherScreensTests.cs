@@ -39,6 +39,8 @@ public class OtherScreensTests
         await person.AppearAsync();
 
         Assert.Equal("Ada Lovelace", person.Name);
+        Assert.Equal("A", person.Initial);
+        Assert.Equal(RabbitEars.Core.Session.SessionText.Color(null, B.Id(80)), person.Color);
         Assert.Equal("/artwork/people/a.jpg", person.Headshot);
         // The kid opens no adults' title.
         Assert.Equal(["Bravo"], person.Items.Select(c => c.Title));
@@ -158,6 +160,7 @@ public class OtherScreensTests
         Assert.Equal(Core.Format.WatchSteps.Watched, collection.Items[0].WatchStep);
         Assert.Equal("Resume", collection.PlayLabel);
         Assert.Equal("2 of 3 · Two", collection.PlayLine);
+        Assert.Equal(("3 movies", "Resume", "2 of 3 · Two", true), (collection.Summary, collection.StartLabel, collection.Span, collection.OffersShuffle));
         Assert.Equal(B.Id(11).ToString(), collection.CurrentKey);
         Assert.True(collection.HasProgress);
         Assert.Equal(B.Id(11), collection.PlayItemId);
@@ -215,6 +218,7 @@ public class OtherScreensTests
         await collection.AppearAsync();
         Assert.Equal("Play", collection.PlayLabel);
         Assert.Equal("", collection.PlayLine);
+        Assert.Equal(("Play", "1 of 3 · One"), (collection.StartLabel, collection.Span));
         Assert.Null(collection.CurrentKey);
         Assert.False(collection.HasProgress);
         Assert.Equal(B.Id(10), collection.PlayItemId);

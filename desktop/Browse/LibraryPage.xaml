@@ -10,147 +10,131 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Margin="32,24,32,8" ColumnSpacing="8">
+        <StackPanel
+            Margin="32,24,32,0"
+            Orientation="Horizontal"
+            Spacing="12">
+            <TextBlock
+                VerticalAlignment="Center"
+                Style="{StaticResource TitleTextBlockStyle}"
+                Text="{x:Bind ViewModel.Title}" />
+            <TextBlock
+                VerticalAlignment="Center"
+                Foreground="{StaticResource SubtleTextBrush}"
+                Text="{x:Bind ViewModel.CountText, Mode=OneWay}"
+                Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" Margin="32,8,32,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <SelectorBar
+                x:Name="Tabs"
+                HorizontalAlignment="Left"
+                SelectionChanged="ChooseView">
+                <SelectorBarItem Text="{x:Bind ViewModel.TitlesTab}" />
+                <SelectorBarItem Text="Collections" Visibility="{x:Bind ui:Show.Some(ViewModel.Views.Collections)}" />
+                <SelectorBarItem Text="Playlists" Visibility="{x:Bind ViewModel.Views.OffersPlaylists, Mode=OneWay}" />
+                <SelectorBarItem Text="Stations" />
+            </SelectorBar>
+            <Button
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Click="BeginSelecting"
+                Content="Select"
+                Style="{StaticResource TextBlockButtonStyle}"
+                Visibility="{x:Bind local:BrowseLook.Selects(ViewModel.Selection.Offers, ViewModel.Views.Current), Mode=OneWay}" />
+        </Grid>
+
+        <!-- The check tags, the Genre and For tags, Clear while any is on, then Sort at the end. -->
+        <Grid
+            Grid.Row="2"
+            Margin="32,12,32,0"
+            ColumnSpacing="8"
+            Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock
-                    VerticalAlignment="Center"
-                    Style="{StaticResource TitleTextBlockStyle}"
-                    Text="{x:Bind ViewModel.Title}" />
-                <SelectorBar
-                    x:Name="Tabs"
-                    VerticalAlignment="Center"
-                    SelectionChanged="ChooseView">
-                    <SelectorBarItem Text="{x:Bind ViewModel.TitlesTab}" />
-                    <SelectorBarItem Text="Collections" Visibility="{x:Bind ui:Show.Some(ViewModel.Views.Collections)}" />
-                    <SelectorBarItem Text="Playlists" Visibility="{x:Bind ViewModel.Views.OffersPlaylists, Mode=OneWay}" />
-                    <SelectorBarItem Text="Stations" />
-                </SelectorBar>
-                <TextBlock
-                    VerticalAlignment="Center"
-                    Foreground="{StaticResource SubtleTextBrush}"
-                    Text="{x:Bind ViewModel.CountText, Mode=OneWay}"
-                    Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <ToggleButton IsChecked="{x:Bind ViewModel.Unwatched, Mode=TwoWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="13"
+                            Glyph="{x:Bind local:BrowseLook.Box(ViewModel.Unwatched), Mode=OneWay}" />
+                        <TextBlock Text="Unwatched" />
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton IsChecked="{x:Bind ViewModel.FavoritesOnly, Mode=TwoWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="13"
+                            Glyph="{x:Bind local:BrowseLook.Box(ViewModel.FavoritesOnly), Mode=OneWay}" />
+                        <TextBlock Text="Favorites" />
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton IsChecked="{x:Bind ViewModel.DownloadedOnly, Mode=TwoWay}" Visibility="{x:Bind ui:Show.If(ViewModel.OffersDownloaded)}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="13"
+                            Glyph="{x:Bind local:BrowseLook.Box(ViewModel.DownloadedOnly), Mode=OneWay}" />
+                        <TextBlock Text="Downloaded" />
+                    </StackPanel>
+                </ToggleButton>
+                <DropDownButton Visibility="{x:Bind ui:Show.Any(ViewModel.Genres.Count), Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="13"
+                            Glyph="{x:Bind local:BrowseLook.Ticked(ViewModel.GenreId), Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind ViewModel.GenreLabel, Mode=OneWay}" />
+                    </StackPanel>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Opening="FillGenres" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <DropDownButton Visibility="{x:Bind ui:Show.If(ViewModel.OffersAudience)}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="13"
+                            Glyph="{x:Bind local:BrowseLook.Ticked(ViewModel.For), Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind ViewModel.ForLabel, Mode=OneWay}" />
+                    </StackPanel>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Opening="FillAudiences" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <Button
+                    Command="{x:Bind ViewModel.ClearFiltersCommand}"
+                    Content="Clear"
+                    Visibility="{x:Bind ui:Show.Any(ViewModel.FilterCount), Mode=OneWay}" />
             </StackPanel>
 
             <DropDownButton
                 Grid.Column="1"
                 AutomationProperties.Name="Sort"
-                Content="{x:Bind local:BrowseLook.SortLabel(ViewModel.Sort, ViewModel.Reversed), Mode=OneWay}"
-                Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}">
+                Content="{x:Bind ViewModel.SortLabel, Mode=OneWay}">
                 <DropDownButton.Flyout>
-                    <Flyout x:Name="SortFlyout" Placement="BottomEdgeAlignedRight">
-                        <StackPanel>
-                            <ListView
-                                MinWidth="240"
-                                IsItemClickEnabled="True"
-                                ItemClick="ChooseSort"
-                                ItemsSource="{x:Bind ViewModel.Sorts, Mode=OneWay}"
-                                SelectionMode="None">
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="browse:SortChoice">
-                                        <Grid ColumnSpacing="10">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <FontIcon
-                                                FontFamily="{StaticResource IconFont}"
-                                                FontSize="14"
-                                                Glyph="&#xE73E;"
-                                                Visibility="{x:Bind Selected}" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind Title}" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
-                            <CheckBox
-                                Margin="12,4,12,0"
-                                Click="ToggleReversed"
-                                Content="Reverse order"
-                                IsChecked="{x:Bind ViewModel.Reversed, Mode=OneWay}" />
-                        </StackPanel>
-                    </Flyout>
+                    <MenuFlyout Opening="FillSort" Placement="BottomEdgeAlignedRight" />
                 </DropDownButton.Flyout>
             </DropDownButton>
-
-            <DropDownButton
-                Grid.Column="2"
-                AutomationProperties.Name="Filter"
-                Content="{x:Bind local:BrowseLook.FilterLabel(ViewModel.FilterCount), Mode=OneWay}"
-                Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}">
-                <DropDownButton.Flyout>
-                    <Flyout Placement="BottomEdgeAlignedRight">
-                        <StackPanel Width="260" Spacing="12">
-                            <CheckBox
-                                Content="Unwatched"
-                                IsChecked="{x:Bind ViewModel.Unwatched, Mode=TwoWay}" />
-                            <CheckBox Content="Favorites only" IsChecked="{x:Bind ViewModel.FavoritesOnly, Mode=TwoWay}" />
-                            <CheckBox
-                                Content="Downloaded"
-                                IsChecked="{x:Bind ViewModel.DownloadedOnly, Mode=TwoWay}"
-                                Visibility="{x:Bind ui:Show.If(ViewModel.OffersDownloaded)}" />
-                            <ComboBox
-                                HorizontalAlignment="Stretch"
-                                DisplayMemberPath="Name"
-                                Header="Genre"
-                                ItemsSource="{x:Bind ViewModel.Genres}"
-                                PlaceholderText="{x:Bind ViewModel.AnyGenre}"
-                                SelectedItem="{x:Bind local:BrowseLook.Genre(ViewModel.Genres, ViewModel.GenreId), Mode=OneWay}"
-                                SelectionChanged="ChooseGenre" />
-                            <ComboBox
-                                HorizontalAlignment="Stretch"
-                                DisplayMemberPath="Name"
-                                Header="For"
-                                ItemsSource="{x:Bind ViewModel.AudienceChoices}"
-                                SelectedItem="{x:Bind local:BrowseLook.AudienceOf(ViewModel.AudienceChoices, ViewModel.For), Mode=OneWay}"
-                                SelectionChanged="ChooseAudience"
-                                Visibility="{x:Bind ViewModel.OffersAudience}" />
-                            <Button Command="{x:Bind ViewModel.ClearFiltersCommand}" Content="Clear filters" />
-                        </StackPanel>
-                    </Flyout>
-                </DropDownButton.Flyout>
-            </DropDownButton>
-
-            <Button
-                Grid.Column="3"
-                Click="BeginSelecting"
-                Content="Select"
-                Visibility="{x:Bind local:BrowseLook.Selects(ViewModel.Selection.Offers, ViewModel.Views.Current), Mode=OneWay}" />
         </Grid>
-
-        <StackPanel
-            Grid.Row="1"
-            Margin="32,0,32,8"
-            Orientation="Horizontal"
-            Spacing="8"
-            Visibility="{x:Bind local:ListLook.Filters(ViewModel.Views.Current, ViewModel.FilterCount), Mode=OneWay}">
-            <TextBlock
-                VerticalAlignment="Center"
-                Foreground="{StaticResource SubtleTextBrush}"
-                Text="Filters:" />
-            <TextBlock
-                VerticalAlignment="Center"
-                Foreground="{StaticResource GoldBrush}"
-                Text="{x:Bind ViewModel.FilterSummary, Mode=OneWay}" />
-            <Button
-                Command="{x:Bind ViewModel.ClearFiltersCommand}"
-                Content="Clear"
-                Style="{StaticResource TextBlockButtonStyle}" />
-        </StackPanel>
 
         <GridView
             x:Name="CardGrid"
-            Grid.Row="2"
-            Padding="32,8,32,88"
+            Grid.Row="3"
+            Padding="32,8,18,88"
+            local:PosterFill.On="True"
             ui:Paging.Of="{x:Bind ViewModel}"
             IsItemClickEnabled="True"
             ItemClick="OpenOrPick"
@@ -161,19 +145,20 @@
             Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}" />
 
         <local:SelectionBar
-            Grid.Row="2"
+            Grid.Row="3"
             Selection="{x:Bind ViewModel.Selection}"
             Visibility="{x:Bind ui:Show.If(ViewModel.Selection.Active), Mode=OneWay}" />
 
         <TextBlock
-            Grid.Row="2"
+            Grid.Row="3"
+            Margin="32,40,32,0"
             HorizontalAlignment="Center"
-            VerticalAlignment="Center"
+            VerticalAlignment="Top"
             Foreground="{StaticResource SubtleTextBrush}"
             Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}"
             Visibility="{x:Bind local:ListLook.Empty(ViewModel.Views.Current, ViewModel.IsLoading, ViewModel.Error, ViewModel.Items.Count), Mode=OneWay}" />
         <TextBlock
-            Grid.Row="2"
+            Grid.Row="3"
             Margin="0,0,0,8"
             HorizontalAlignment="Center"
             VerticalAlignment="Bottom"
@@ -182,7 +167,7 @@
             Visibility="{x:Bind local:ListLook.Text(ViewModel.Views.Current, ViewModel.MoreError), Mode=OneWay}" />
 
         <ProgressRing
-            Grid.Row="2"
+            Grid.Row="3"
             Width="48"
             Height="48"
             HorizontalAlignment="Center"
@@ -190,25 +175,30 @@
             IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
             Visibility="{x:Bind local:ListLook.Busy(ViewModel.Views.Current, ViewModel.IsLoading), Mode=OneWay}" />
         <StackPanel
-            Grid.Row="2"
+            Grid.Row="3"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Spacing="12"
             Visibility="{x:Bind local:ListLook.Text(ViewModel.Views.Current, ViewModel.Error), Mode=OneWay}">
             <TextBlock
+                HorizontalAlignment="Center"
+                FontWeight="SemiBold"
+                Text="Can’t load the library" />
+            <TextBlock
                 MaxWidth="480"
+                Foreground="{StaticResource SubtleTextBrush}"
                 Text="{x:Bind ViewModel.Error, Mode=OneWay}"
                 TextAlignment="Center"
                 TextWrapping="Wrap" />
             <Button
                 HorizontalAlignment="Center"
                 Click="Retry"
-                Content="Retry" />
+                Content="Try again" />
         </StackPanel>
 
         <local:KindListsView
             x:Name="Lists"
-            Grid.Row="2"
+            Grid.Row="3"
             Visibility="{x:Bind local:ListLook.Lists(ViewModel.Views.Current), Mode=OneWay}" />
     </Grid>
 </ui:ScreenPage>

@@ -34,7 +34,7 @@ public sealed partial class OccasionViewModel : PagedViewModel
     [ObservableProperty]
     public partial OccasionLook? Look { get; private set; }
 
-    public string EmptyText => "Nothing here yet.";
+    public string EmptyText => "Nothing in this occasion yet.";
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {

@@ -28,7 +28,7 @@ public sealed class CollectionsViewModel : PagedViewModel
 
     public string Title => "Collections";
 
-    public string EmptyText => "No collections.";
+    public string EmptyText => "No collections yet.";
 
     protected override async Task<(IReadOnlyList<Card> Cards, int? Next)> FetchAsync(int offset, CancellationToken cancel)
     {

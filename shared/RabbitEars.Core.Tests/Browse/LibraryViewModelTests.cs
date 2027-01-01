@@ -95,6 +95,21 @@ public class LibraryViewModelTests
     }
 
     [Fact]
+    public async Task TheSortPickerKeepsTheCurrentSortAsItIsAndStartsAnotherInItsDefaultDirection()
+    {
+        var library = await Shown(Seeded(db => R.Movie(db, 11, "Alpha")));
+
+        Assert.Equal("Sort: Recently added", library.SortLabel);
+        library.SetSortCommand.Execute(LibrarySort.Title);
+        Assert.Equal("Sort: Title", library.SortLabel);
+        library.SetReversedCommand.Execute(true);
+        library.SetSortCommand.Execute(LibrarySort.Title);
+        Assert.Equal((LibrarySort.Title, true), (library.Sort, library.Reversed));
+        library.SetSortCommand.Execute(LibrarySort.Released);
+        Assert.Equal((LibrarySort.Released, false), (library.Sort, library.Reversed));
+    }
+
+    [Fact]
     public async Task ReleasedSortsNewestYearFirstWithUndatedLastEitherWay()
     {
         var library = new LibraryViewModel(Seeded(db =>
@@ -216,10 +231,12 @@ public class LibraryViewModelTests
         library.GenreId = B.Id(7);
         await B.Until(() => Titles(library).SequenceEqual(["Kidflick"]));
         Assert.Equal("Drama · Kids", library.FilterSummary);
+        Assert.Equal(("Genre: Drama", "For: Kids"), (library.GenreLabel, library.ForLabel));
         Assert.Equal((2, "1 of 3 movies"), (library.FilterCount, library.CountText));
 
         library.ClearFiltersCommand.Execute(null);
         Assert.Equal((0, "None"), (library.FilterCount, library.FilterSummary));
+        Assert.Equal(("Genre", "For"), (library.GenreLabel, library.ForLabel));
     }
 
     [Fact]
