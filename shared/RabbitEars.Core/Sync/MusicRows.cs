@@ -32,13 +32,16 @@ internal sealed record MusicFilter
 
     public bool Reversed { get; init; }
 
+    /// <summary>A title holding this, as search matches; a title starting with it first unless a sort is asked for.</summary>
+    public string? Query { get; init; }
+
     public int Limit { get; init; } = 100;
 
     public int Offset { get; init; }
 
-    /// <summary>The arguments every statement here binds: ?1 the profile, then ?2 to ?9 as these.</summary>
+    /// <summary>The arguments every statement here binds: ?1 the profile, then ?2 to ?10 as these.</summary>
     internal object?[] Args(Guid profile) =>
-        [profile, ArtistId, AlbumId, GenreId, Favorites, Limit + 1, Offset, Id, Only is null ? null : ReplicaRows.Json(Only)];
+        [profile, ArtistId, AlbumId, GenreId, Favorites, Limit + 1, Offset, Id, Only is null ? null : ReplicaRows.Json(Only), Query];
 }
 
 /// <summary>
@@ -132,7 +135,7 @@ internal static class MusicRows
                 {ReplicaRows.Art("poster_url", "a.id")} AS poster_url,
                 CASE WHEN k.mode THEN m.clean_album_count ELSE m.album_count END AS album_count,
                 CASE WHEN k.mode THEN m.clean_song_count ELSE m.song_count END AS song_count
-            {ArtistsFrom()} ORDER BY {Order(f, ArtistOrder)}
+            {ArtistsFrom(f)} ORDER BY {Order(f, "a", ArtistOrder)}
             """, Artist);
         var extras = Extras(db, rows.Select(a => a.Id!.Value));
         foreach (var artist in rows)
@@ -140,7 +143,7 @@ internal static class MusicRows
         return (rows, next);
     }
 
-    internal static int CountArtists(SqliteConnection db, Guid profile, MusicFilter f) => Count(db, profile, f, ArtistsFrom());
+    internal static int CountArtists(SqliteConnection db, Guid profile, MusicFilter f) => Count(db, profile, f, ArtistsFrom(f));
 
     internal static (List<MusicAlbum> Rows, int? Next) Albums(SqliteConnection db, Guid profile, MusicFilter f)
     {
@@ -149,7 +152,7 @@ internal static class MusicRows
                 {ReplicaRows.Art("poster_url", "al.id")} AS poster_url,
                 CASE WHEN k.mode THEN m.clean_song_count ELSE m.song_count END AS song_count,
                 CASE WHEN k.mode THEN m.clean_duration_ms ELSE m.duration_ms END AS duration_ms, m.lossless
-            {AlbumsFrom()} ORDER BY {Order(f, AlbumOrder(f))}
+            {AlbumsFrom(f)} ORDER BY {Order(f, "al", AlbumOrder(f))}
             """, Album);
         var extras = Extras(db, rows.Select(a => a.Id!.Value));
         foreach (var album in rows)
@@ -157,7 +160,7 @@ internal static class MusicRows
         return (rows, next);
     }
 
-    internal static int CountAlbums(SqliteConnection db, Guid profile, MusicFilter f) => Count(db, profile, f, AlbumsFrom());
+    internal static int CountAlbums(SqliteConnection db, Guid profile, MusicFilter f) => Count(db, profile, f, AlbumsFrom(f));
 
     /// <summary>
     /// With an album and no sort, in disc then track order. "popular" counts the plays of the
@@ -177,14 +180,14 @@ internal static class MusicRows
             MusicSongSort.Popular => $"(SELECT COALESCE(SUM(w.play_count), 0) FROM watch_state w WHERE w.item_id = s.id) DESC, {SortKey("s")}, s.id",
             _ => f.AlbumId is not null ? track : $"{SortKey("s")}, s.id",
         };
-        return Page(db, profile, f, $"SELECT {SongColumns} {SongsFrom()} ORDER BY {Order(f, by)}", Song);
+        return Page(db, profile, f, $"SELECT {SongColumns} {SongsFrom(f)} ORDER BY {Order(f, "s", by)}", Song);
     }
 
-    internal static int CountSongs(SqliteConnection db, Guid profile, MusicFilter f) => Count(db, profile, f, SongsFrom());
+    internal static int CountSongs(SqliteConnection db, Guid profile, MusicFilter f) => Count(db, profile, f, SongsFrom(f));
 
     /// <summary>The ids `Songs` lists for f, in no order and without building their rows.</summary>
     internal static List<Guid> SongIds(SqliteConnection db, Guid profile, MusicFilter f) =>
-        db.Rows($"SELECT s.id {SongsFrom()}", r => ReplicaRows.Id(r, "id")!.Value, f.Args(profile));
+        db.Rows($"SELECT s.id {SongsFrom(f)}", r => ReplicaRows.Id(r, "id")!.Value, f.Args(profile));
 
     /// <summary>The profile's plays of songs, summed.</summary>
     internal static long Plays(SqliteConnection db, Guid profile, IEnumerable<Guid> songs) =>
@@ -314,27 +317,29 @@ internal static class MusicRows
         _ => $"{SortKey("al")}, al.id",
     };
 
-    private static string ArtistsFrom() => $"""
+    private static string ArtistsFrom(MusicFilter f) => $"""
         FROM item a JOIN {ArtistTable} m ON m.item_id = a.id JOIN profile_audience k ON k.account_id = ?1
-        WHERE a.kind = 'artist' AND {Common("a", "a")}
+        WHERE a.kind = 'artist' AND {Common("a", "a", f)}
         """;
 
-    private static string AlbumsFrom() => $"""
+    private static string AlbumsFrom(MusicFilter f) => $"""
         FROM item al JOIN {AlbumTable} m ON m.item_id = al.id JOIN item ar ON ar.id = al.parent_id
             JOIN profile_audience k ON k.account_id = ?1
-        WHERE al.kind = 'album' AND (?2 IS NULL OR al.parent_id = ?2) AND {Common("al", "al")}
+        WHERE al.kind = 'album' AND (?2 IS NULL OR al.parent_id = ?2) AND {Common("al", "al", f)}
         """;
 
-    private static string SongsFrom() => $"""
+    private static string SongsFrom(MusicFilter f) => $"""
         FROM item s JOIN {SongTable} m ON m.item_id = s.id JOIN item al ON al.id = s.parent_id
             JOIN item ar ON ar.id = al.parent_id LEFT JOIN item pa ON pa.id = s.artist_id
         WHERE s.kind = 'song' AND (?2 IS NULL OR al.parent_id = ?2 OR s.artist_id = ?2)
-            AND (?3 IS NULL OR s.parent_id = ?3) AND {Common("s", "al")}
+            AND (?3 IS NULL OR s.parent_id = ?3) AND {Common("s", "al", f)}
         """;
 
-    /// <summary>The server's common over `alias`: genre on it or on `album`; id; favorites; and what the profile hears.</summary>
-    private static string Common(string alias, string album) => $"""
+    /// <summary>The server's common over `alias`: genre on it or on `album`; query; id; favorites; and what the profile hears.</summary>
+    private static string Common(string alias, string album, MusicFilter f) => $"""
         {ReplicaRows.Browsed($"{alias}.id")}
+            AND {ReplicaSearch.Candidates("fts_item", "item_id", $"{alias}.id", f.Query ?? "", "?10")}
+                (?10 IS NULL OR instr(lower({alias}.parsed_title), lower(?10)) > 0)
             AND (?4 IS NULL OR EXISTS (SELECT 1 FROM shown_genre ig
                 WHERE ig.item_id IN ({alias}.id, {album}.id) AND ig.genre_id = ?4))
             AND (?8 IS NULL OR {alias}.id = ?8)
@@ -351,7 +356,11 @@ internal static class MusicRows
 
     private static string SortKey(string alias) => $"COALESCE({alias}.sort_title, {alias}.parsed_title) COLLATE NOCASE";
 
-    private static string Order(MusicFilter f, string by) => f.Reversed ? OrderBy.Reversed(by) : by;
+    private static string Order(MusicFilter f, string alias, string by)
+    {
+        var order = f.Reversed ? OrderBy.Reversed(by) : by;
+        return f.Query is not null && f.AlbumSort is null && f.SongSort is null ? $"instr(lower({alias}.parsed_title), lower(?10)) != 1, {order}" : order;
+    }
 
     /// <summary>One page, and where the next starts when there is more.</summary>
     private static (List<T> Rows, int? Next) Page<T>(SqliteConnection db, Guid profile, MusicFilter f, string sql, Func<SqliteDataReader, T> read)
