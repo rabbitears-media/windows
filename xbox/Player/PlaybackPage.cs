@@ -5,6 +5,7 @@ using RabbitEars.Ui;
 using RabbitEars.Windows.Media;
 using Windows.ApplicationModel;
 using Windows.Graphics.Display.Core;
+using Windows.Media.Playback;
 using Windows.System;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
@@ -72,8 +73,14 @@ public abstract class PlaybackPage : ScreenPage
         if (left) return;
         adapter = new MediaPlayerAdapter();
         Surface.SetMediaPlayer(adapter.MediaPlayer);
+        Attached(adapter.MediaPlayer);
         Playback.Attach(adapter, Facts());
         await Playback.AppearAsync();
+    }
+
+    /// <summary>The platform player, before the session starts on it.</summary>
+    protected virtual void Attached(MediaPlayer player)
+    {
     }
 
     private static DeviceFacts Facts()

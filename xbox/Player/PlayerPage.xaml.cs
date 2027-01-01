@@ -3,7 +3,9 @@ using RabbitEars.Core;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Playback;
 using RabbitEars.Ui;
+using Windows.Media.Playback;
 using Windows.System;
+using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -15,7 +17,8 @@ namespace RabbitEars.Xbox;
 /// <summary>
 /// A movie, episode or YouTube video, full screen: the seek bar holds focus and A plays or pauses.
 /// Left and Right scrub as the TV clients do, paused, with the preview frame over the target: A
-/// plays from there, B goes back. Down opens the Audio, Subtitles, Quality and Chapters panel.
+/// plays from there, B goes back. The triggers scrub as Rewind and Fast forward, the bumpers skip.
+/// Down opens the Audio, Subtitles, Quality and Chapters panel.
 /// </summary>
 public sealed partial class PlayerPage : PlaybackPage
 {
@@ -24,6 +27,8 @@ public sealed partial class PlayerPage : PlaybackPage
     public PlayerPage()
     {
         InitializeComponent();
+        PreviewKeyDown += OnMediaKeyDown;
+        PreviewKeyUp += OnMediaKeyUp;
     }
 
     public PlayerViewModel ViewModel => (PlayerViewModel)Screen!;
@@ -45,7 +50,27 @@ public sealed partial class PlayerPage : PlaybackPage
 
     protected override void ClosePanel() => Panel.Visibility = Visibility.Collapsed;
 
-    protected override bool ActsWhileFaded(VirtualKey key) => IsSelect(key) || IsLeft(key) || IsRight(key);
+    protected override bool ActsWhileFaded(VirtualKey key) =>
+        IsSelect(key) || IsLeft(key) || IsRight(key) || Trigger(key) is not null || Bumper(key) is not null;
+
+    /// <summary>The triggers are the TV remotes' Rewind and Fast forward.</summary>
+    private static ScrubDirection? Trigger(VirtualKey key) => key switch
+    {
+        VirtualKey.GamepadLeftTrigger => ScrubDirection.Back,
+        VirtualKey.GamepadRightTrigger => ScrubDirection.Forward,
+        _ => null,
+    };
+
+    /// <summary>The bumpers skip by the profile's seconds, as Roku's Replay does back.</summary>
+    private static ScrubDirection? Bumper(VirtualKey key) => key switch
+    {
+        VirtualKey.GamepadLeftShoulder => ScrubDirection.Back,
+        VirtualKey.GamepadRightShoulder => ScrubDirection.Forward,
+        _ => null,
+    };
+
+    // As the TV clients' media keys: from the controls or Skip, not from a panel, a prompt or Up next.
+    private bool TakesMediaKeys => ControlsLayer.Visibility == Visibility.Visible && !PanelOpen && !asking;
 
     protected override void Appear(ScreenViewModel screen)
     {
@@ -147,6 +172,70 @@ public sealed partial class PlayerPage : PlaybackPage
     private void OnSeekKeyUp(object sender, KeyRoutedEventArgs e)
     {
         if (IsLeft(e.Key) || IsRight(e.Key)) Scrub.Release();
+    }
+
+    private void OnMediaKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Handled || !TakesMediaKeys) return;
+        if (Trigger(e.Key) is { } scrub)
+        {
+            e.Handled = true;
+            if (!e.KeyStatus.WasKeyDown) Scrub.Press(scrub, media: true);
+        }
+        else if (Bumper(e.Key) is { } skip)
+        {
+            e.Handled = true;
+            Skip(skip);
+        }
+    }
+
+    private void OnMediaKeyUp(object sender, KeyRoutedEventArgs e)
+    {
+        if (Trigger(e.Key) is not null) Scrub.Release();
+    }
+
+    // A skip while scrubbing would move the paused player under the target; the scrub owns the position then.
+    private void Skip(ScrubDirection direction)
+    {
+        if (Scrub.IsScrubbing) return;
+        if (direction == ScrubDirection.Back) ViewModel.SkipBackCommand.Execute(null);
+        else ViewModel.SkipForwardCommand.Execute(null);
+    }
+
+    /// <summary>
+    /// The media remote's keys come through the system's media commands, as presses without a
+    /// release: Rewind and Fast forward scrub, Previous (Replay) skips back, and Play or Pause while
+    /// scrubbing plays from the target or holds there.
+    /// </summary>
+    protected override void Attached(MediaPlayer player)
+    {
+        var commands = player.CommandManager;
+        commands.RewindBehavior.EnablingRule = MediaCommandEnablingRule.Always;
+        commands.FastForwardBehavior.EnablingRule = MediaCommandEnablingRule.Always;
+        commands.PreviousBehavior.EnablingRule = MediaCommandEnablingRule.Always;
+        commands.RewindReceived += (_, e) => e.Handled = OnRemote(() => Tap(ScrubDirection.Back));
+        commands.FastForwardReceived += (_, e) => e.Handled = OnRemote(() => Tap(ScrubDirection.Forward));
+        commands.PreviousReceived += (_, e) => e.Handled = OnRemote(() => Skip(ScrubDirection.Back));
+        commands.PlayReceived += (_, e) => e.Handled = Scrub.IsScrubbing && OnRemote(() => Scrub.Confirm());
+        commands.PauseReceived += (_, e) => e.Handled = Scrub.IsScrubbing && OnRemote(() => Scrub.Confirm(paused: true));
+    }
+
+    private void Tap(ScrubDirection direction)
+    {
+        Scrub.Press(direction, media: true);
+        Scrub.Release();
+    }
+
+    // The commands arrive off the UI thread.
+    private bool OnRemote(Action press)
+    {
+        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+        {
+            if (!TakesMediaKeys) return;
+            ShowControls();
+            press();
+        });
+        return true;
     }
 
     private void Scrubbed(object? sender, PropertyChangedEventArgs e)
