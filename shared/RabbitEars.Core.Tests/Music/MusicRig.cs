@@ -1,14 +1,15 @@
-using System.Globalization;
+using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Tests.Music;
 
 /// <summary>
 /// A signed-in profile over a fake server that starts every song it is asked to, its music player
-/// on a fake output, and the routes its screens go to. Models are hand-written to the spec, as no
-/// recorded music fixtures exist.
+/// on a fake output, and the routes its screens go to. The snapshot holds no music or YouTube rows,
+/// so <see cref="SeedAsync"/> writes them.
 /// </summary>
 internal sealed class MusicRig
 {
@@ -25,8 +26,6 @@ internal sealed class MusicRig
             FakeServer.Answer(201, MusicPlayerTests.Stream(MusicPlayerTests.Session(s.Json.GetProperty("itemId").GetGuid()), s.Json.GetProperty("positionMs").GetInt64())));
         Server.On("DELETE", "/playback/sessions/{id}", _ => FakeServer.Answer(204));
         Server.On("PUT", "/playback/sessions/{id}/position", _ => FakeServer.Answer(204));
-        Server.Json("GET", "/genres", Page());
-        Server.Json("GET", $"/profiles/{Profile}/music/recently-played", Page());
         SignedIn = Server.SignIn(new Me { ActiveProfileId = Profile }, features, time);
         Player = new MusicPlayer(SignedIn, Audio, _ => Task.FromResult(new CapabilitySnapshot()));
         SignedIn.Navigator.Requested += Routes.Add;
@@ -45,25 +44,21 @@ internal sealed class MusicRig
     /// <summary>The item ids of the songs started, in order.</summary>
     public IEnumerable<Guid> Started => Server.Sent("POST", "/playback/sessions").Select(s => s.Json.GetProperty("itemId").GetGuid());
 
-    public static Guid Id(int n) => Guid.Parse($"00000000-0000-0000-0000-{n:D12}");
+    public static Guid Id(int n) => Guid.Parse($"00000000-0000-7000-8000-{n:D12}");
 
-    public static string Page(params string[] items) => Page(items, null, items.Length);
+    /// <summary>
+    /// Writes to the replica as a sync would, naming the row of `table` it changes so the screens
+    /// following that group hear it.
+    /// </summary>
+    public Task Write(Action<SqliteConnection> body, string table = "item", params object[] key) =>
+        SignedIn.Sync.Replica.WriteAsync(db =>
+        {
+            body(db);
+            var changes = new ReplicaChanges();
+            changes.Add(table, new RowKey(key));
+            return (0, changes);
+        });
 
-    public static string Page(string[] items, int? next, int? total) =>
-        $$"""{"items":[{{string.Join(",", items)}}],"nextOffset":{{Json(next)}},"total":{{Json(total)}},"newField":true}""";
-
-    public static string Album(int n, string title, int? year = 2007, int artist = 500, string artistName = "Radiohead") =>
-        $$"""{"id":"{{Id(n)}}","libraryId":"{{Id(900)}}","artistId":"{{Id(artist)}}","artistName":"{{artistName}}","title":"{{title}}","year":{{Json(year)}},"songCount":10,"durationMs":2537000,"lossless":true,"genres":[],"posterUrl":"/api/v2/artwork/poster/{{n}}","addedAt":"2026-01-01T00:00:00Z"}""";
-
-    public static string Artist(int n, string name, int albums = 2, int songs = 21) =>
-        $$"""{"id":"{{Id(n)}}","libraryId":"{{Id(900)}}","name":"{{name}}","sortName":"{{name}}","albumCount":{{albums}},"songCount":{{songs}},"genres":[{"id":"{{Id(800)}}","name":"Rock"},{"id":"{{Id(801)}}","name":"Electronic"}],"posterUrl":"/api/v2/artwork/poster/{{n}}"}""";
-
-    public static string Song(int n, string title, int album = 1, int? disc = null, int? track = null, long durationMs = 245_000) =>
-        $$"""{"id":"{{Id(n)}}","libraryId":"{{Id(900)}}","albumId":"{{Id(album)}}","albumTitle":"In Rainbows","albumArtistId":"{{Id(500)}}","artistId":"{{Id(500)}}","artistName":"Radiohead","title":"{{title}}","discNumber":{{Json(disc)}},"trackNumber":{{Json(track)}},"durationMs":{{durationMs}},"lossless":true,"posterUrl":"/api/v2/artwork/poster/{{album}}"}""";
-
-    public static string Genre(int n, string name) => $$"""{"id":"{{Id(n)}}","name":"{{name}}"}""";
-
-    public static string Query(Sent sent) => Uri.UnescapeDataString(sent.Query);
-
-    private static string Json(int? n) => n?.ToString(CultureInfo.InvariantCulture) ?? "null";
+    /// <summary>The music and YouTube rows of <see cref="MusicKit"/>, in the replica.</summary>
+    public Task SeedAsync() => Write(MusicKit.Seed, "library", Id(900));
 }

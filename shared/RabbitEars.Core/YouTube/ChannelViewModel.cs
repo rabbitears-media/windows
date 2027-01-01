@@ -3,25 +3,29 @@ using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Music;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
-using VideoOrder = RabbitEars.Api.Youtube.Videos.GetOrderQueryParameterType;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.YouTube;
 
 /// <summary>
 /// A channel: its counts, Play (Resume) of the video in progress else the newest, Shuffle of every
-/// video, the watched toggle for every video, and the videos in the order picked here.
+/// video, the watched toggle for every video, and the videos in the order picked here, all read
+/// from the replica. A library change reloads; a watch change names a video of the channel, or
+/// under the Recently played order reloads at most once a minute.
 /// </summary>
 public sealed partial class ChannelViewModel : ScreenViewModel
 {
     private readonly SignedIn signedIn;
     private readonly Guid id;
 
-    /// <summary>The videos the list has read, for Shuffle and for the watch changes that move them.</summary>
+    /// <summary>The videos the list has read, for Shuffle.</summary>
     private readonly Dictionary<Guid, YouTubeVideo> videos = [];
 
+    private readonly Pace pace;
     private YouTubeVideo? play;
-    private Guid? libraryId;
+    private IReadOnlySet<Guid> channelVideos = new HashSet<Guid>();
     private string? listed;
 
     public ChannelViewModel(SignedIn signedIn, ChannelRoute route)
@@ -29,16 +33,16 @@ public sealed partial class ChannelViewModel : ScreenViewModel
         this.signedIn = signedIn;
         id = route.ChannelId;
         Adds = AddTarget.ByRoute(route)!;
+        pace = new(signedIn.Time, Changed);
         VideoSort = new(signedIn, null,
         [
-            new("Newest", YouTubeVideoSort.Newest, false), new("Oldest", YouTubeVideoSort.Oldest, true),
-            new("Title", YouTubeVideoSort.Title, true), new("Length", YouTubeVideoSort.Length, false),
-            new("Recently played", YouTubeVideoSort.Played, false),
+            new("Newest", YouTubeVideoSort.Newest), new("Oldest", YouTubeVideoSort.Oldest),
+            new("Title", YouTubeVideoSort.Title), new("Length", YouTubeVideoSort.Length),
+            new("Recently played", YouTubeVideoSort.Played),
         ]);
         VideoSort.Changed += Changed;
-        FollowLive(signedIn.Live, EventKind.Library, e => e.LibraryId is null || e.LibraryId == libraryId);
-        FollowLive(signedIn.Live, EventKind.Watch_state, e =>
-            (YouTubeVideoSort)VideoSort.Chosen.Value == YouTubeVideoSort.Played || (e.ItemId is { } item && (videos.ContainsKey(item) || item == play?.Id)));
+        FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
+        Follow(signedIn.Sync.Replica.OnChange(Watched));
     }
 
     [ObservableProperty]
@@ -109,13 +113,13 @@ public sealed partial class ChannelViewModel : ScreenViewModel
         if (ids.Length > 0) signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(ids[0]) { PositionMs = 0, Queue = ids[1..] }));
     }
 
+    /// <summary>Queues the mark: the replica takes it at once, which reloads the page.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ToggleWatchedAsync()
     {
-        var watched = WatchSteps.Toggled(WatchStep);
         try
         {
-            await signedIn.Api.Profiles[signedIn.ProfileId].Youtube.Channels[id].WatchState.PutAsync(new YouTubeChannelWatchInput { Watched = watched });
+            await signedIn.Sync.Queue.PutChannelWatchStateAsync(WatchSteps.Toggled(WatchStep), id, signedIn.ProfileId);
         }
         catch (Exception e)
         {
@@ -123,10 +127,6 @@ public sealed partial class ChannelViewModel : ScreenViewModel
             return;
         }
         Alert = null;
-        // Each video's mark comes back as its own event: the reload below shows them all at once.
-        var shown = play?.Id is { } next ? videos.Keys.Append(next) : videos.Keys;
-        foreach (var video in shown.Distinct()) signedIn.Live.Hold(EventKind.Watch_state, video);
-        await ReloadAsync();
     }
 
     [RelayCommand]
@@ -134,45 +134,51 @@ public sealed partial class ChannelViewModel : ScreenViewModel
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var api = signedIn.Api.Youtube;
-        var channel = api.Channels[id].GetAsync(cancellationToken: cancel);
-        var resume = api.Videos.GetAsync(q =>
+        var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
+        var (shown, ids, target) = await replica.ReadAsync(db =>
         {
-            (q.QueryParameters.ChannelId, q.QueryParameters.InProgress) = (id, true);
-            (q.QueryParameters.Sort, q.QueryParameters.Limit) = (YouTubeVideoSort.Newest, 1);
-        }, cancel);
-        var newest = api.Videos.GetAsync(q => (q.QueryParameters.ChannelId, q.QueryParameters.Sort, q.QueryParameters.Limit) = (id, YouTubeVideoSort.Newest, 1), cancel);
+            var found = YouTubeRows.Channels(db, profile, id: id).FirstOrDefault();
+            var next = YouTubeRows.Play(db, profile, id) is { } video ? YouTubeRows.Videos(db, profile, new() { Id = video }).Rows.FirstOrDefault() : null;
+            return (found, YouTubeRows.VideoIds(db, id).ToHashSet(), next);
+        });
+        if (shown is null) throw new ApiFailure(404, "not_found", "This channel isn’t in the library.");
         var query = VideoSort.Identity;
-        var list = query == listed ? Videos.RefreshAsync(cancel) : Videos.StartAsync(VideoListing(), cancel);
-        await Task.WhenAll(channel, resume, newest, list);
+        await (query == listed ? Videos.RefreshAsync(cancel) : Videos.StartAsync(VideoListing(), cancel));
         listed = query;
-        var shown = await channel ?? throw new InvalidOperationException("The server sent no channel.");
-        libraryId = shown.LibraryId;
+        channelVideos = ids;
         Title = shown.Title ?? "";
         Line = YouTubeCards.ChannelLine(shown, YouTubeCards.Today(signedIn.Time));
         Overview = shown.Overview;
         Artwork = shown.PosterUrl;
         WatchStep = YouTubeCards.Step(shown);
-        play = (await resume)?.Items?.FirstOrDefault() ?? (await newest)?.Items?.FirstOrDefault();
+        play = target;
         PlayLabel = play?.PositionMs > 0 ? "Resume" : "Play";
         CanPlay = play is not null;
         PlayItemId = play?.Id;
+        pace.Read();
     }
 
-    private Func<int, CancellationToken, Task<ListPage<Card>>> VideoListing()
-    {
-        var (sort, order) = ((YouTubeVideoSort)VideoSort.Chosen.Value, VideoSort.Order(VideoOrder.Asc, VideoOrder.Desc));
-        var today = YouTubeCards.Today(signedIn.Time);
-        return async (offset, cancel) =>
+    private Func<int, CancellationToken, Task<ListPage<Card>>> VideoListing() =>
+        YouTubeCards.VideoListing(signedIn, new VideoFilter
         {
-            var page = await signedIn.Api.Youtube.Videos.GetAsync(q =>
-            {
-                (q.QueryParameters.ChannelId, q.QueryParameters.Limit, q.QueryParameters.Offset) = (id, MusicViewModel.PageSize, offset);
-                (q.QueryParameters.Sort, q.QueryParameters.Order) = (sort, order);
-            }, cancel);
-            var items = page?.Items ?? [];
-            foreach (var video in items) videos[video.Id!.Value] = video;
-            return new([.. items.Select(v => YouTubeCards.Video(v, inChannel: true, today))], page?.NextOffset);
-        };
+            ChannelId = id,
+            Sort = (YouTubeVideoSort)VideoSort.Chosen.Value,
+            Reversed = VideoSort.Reversed,
+            Limit = MusicViewModel.PageSize,
+        }, inChannel: true, seen: page =>
+        {
+            foreach (var video in page) videos[video.Id!.Value] = video;
+        });
+
+    /// <summary>A watch change to a video of the channel reloads, or under the Recently played order at most once a minute while shown.</summary>
+    private void Watched(ReplicaChange c)
+    {
+        if (c.Group != ReplicaGroup.Watched) return;
+        if ((YouTubeVideoSort)VideoSort.Chosen.Value == YouTubeVideoSort.Played)
+        {
+            if (IsShown && c.Ids is not null) _ = pace.CallAsync();
+            else Changed();
+        }
+        else if (c.Ids is not { } ids || channelVideos.Overlaps(ids)) Changed();
     }
 }

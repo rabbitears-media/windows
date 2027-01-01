@@ -4,7 +4,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Music;
 
@@ -13,11 +15,15 @@ public sealed partial class ArtistViewModel : ScreenViewModel
 {
     private const int PopularCount = 5;
 
+    /// <summary>How long the page waits on the server's Popular before ranking by the plays held here.</summary>
+    internal static readonly TimeSpan PopularWait = TimeSpan.FromSeconds(2);
+
     private readonly SignedIn signedIn;
     private readonly MusicPlayer player;
     private readonly Guid id;
     private List<MusicSong> popular = [];
-    private Guid? libraryId;
+    private IReadOnlySet<Guid> songIds = new HashSet<Guid>();
+    private long plays;
 
     public ArtistViewModel(SignedIn signedIn, ArtistRoute route, MusicPlayer player)
     {
@@ -25,7 +31,12 @@ public sealed partial class ArtistViewModel : ScreenViewModel
         this.player = player;
         id = route.ArtistId;
         Adds = AddTarget.ByRoute(route)!;
-        FollowLive(signedIn.Live, EventKind.Library, e => e.LibraryId is null || e.LibraryId == libraryId);
+        var replica = signedIn.Sync.Replica;
+        FollowReplica(replica, ReplicaGroup.Library);
+        Follow(replica.OnChange(c =>
+        {
+            if (c.Group == ReplicaGroup.Watched && (c.Ids is not { } ids || songIds.Overlaps(ids))) _ = PlaysMovedAsync();
+        }));
         Follow(player.OnSongChanged(() => MusicCards.MarkPlaying(Popular, player.PlayingSongId)));
     }
 
@@ -68,32 +79,60 @@ public sealed partial class ArtistViewModel : ScreenViewModel
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var api = signedIn.Api.Music;
-        var artist = api.Artists[id].GetAsync(cancellationToken: cancel);
-        var albums = Pages.AllAsync(async offset =>
+        var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
+        var served = ServedPopularAsync(cancel);
+        var (shown, albums, ids, held, count) = await replica.ReadAsync(db =>
         {
-            var page = await api.Albums.GetAsync(q =>
-            {
-                (q.QueryParameters.ArtistId, q.QueryParameters.Sort) = (id, MusicAlbumSort.Year);
-                (q.QueryParameters.Limit, q.QueryParameters.Offset) = (MusicViewModel.PageSize, offset);
-            }, cancel);
-            return (page?.Items, page?.NextOffset);
+            var songs = MusicRows.SongIds(db, profile, new() { ArtistId = id });
+            return (
+                MusicRows.Artists(db, profile, new() { Id = id }).Rows.FirstOrDefault(),
+                MusicRows.Albums(db, profile, new() { ArtistId = id, AlbumSort = MusicAlbumSort.Year, Limit = MusicFilter.All }).Rows,
+                songs.ToHashSet(),
+                MusicRows.Songs(db, profile, new() { ArtistId = id, SongSort = MusicSongSort.Popular, Limit = PopularCount }).Rows,
+                MusicRows.Plays(db, profile, songs));
         });
-        var top = api.Songs.GetAsync(q =>
-        {
-            (q.QueryParameters.ArtistId, q.QueryParameters.Sort, q.QueryParameters.Limit) = (id, MusicSongSort.Popular, PopularCount);
-        }, cancel);
-        await Task.WhenAll(artist, albums, top);
-        var shown = await artist ?? throw new InvalidOperationException("The server sent no artist.");
-        libraryId = shown.LibraryId;
+        if (shown is null) throw new ApiFailure(404, "not_found", "This artist isn’t in the library.");
+        (songIds, plays) = (ids, count);
         Name = shown.Name ?? "";
         Line = Words.Join(Words.Count(shown.AlbumCount ?? 0, "album"), Words.Count(shown.SongCount ?? 0, "song"), shown.Genres?.FirstOrDefault()?.Name);
         Overview = shown.Overview;
         Artwork = shown.PosterUrl;
-        popular = (await top)?.Items ?? [];
+        popular = await served ?? held;
         var playing = player.PlayingSongId;
         Popular.Patch(popular.Select((s, i) => MusicCards.Song(s, MusicCards.Number(i + 1), null, playing)).ToList(), r => r.Key);
-        Albums.Patch((await albums).Select(a => MusicCards.Album(a, a.Year?.ToString(CultureInfo.InvariantCulture))).ToList(), c => c.Key);
+        Albums.Patch(albums.Select(a => MusicCards.Album(a, a.Year?.ToString(CultureInfo.InvariantCulture))).ToList(), c => c.Key);
+    }
+
+    /// <summary>The server's Popular, counted over every profile; null once the wait passes or the call fails.</summary>
+    private async Task<List<MusicSong>?> ServedPopularAsync(CancellationToken cancel)
+    {
+        using var call = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        try
+        {
+            var top = signedIn.Api.Music.Songs.GetAsync(q =>
+            {
+                (q.QueryParameters.ArtistId, q.QueryParameters.Sort, q.QueryParameters.Limit) = (id, MusicSongSort.Popular, PopularCount);
+            }, call.Token);
+            var wait = Task.Delay(PopularWait, signedIn.Time, cancel);
+            if (await Task.WhenAny(top, wait) != top) return null;
+            return (await top)?.Items;
+        }
+        catch (Exception) when (!cancel.IsCancellationRequested)
+        {
+            return null;
+        }
+        finally
+        {
+            await call.CancelAsync();
+        }
+    }
+
+    /// <summary>A watch change to the artist's songs moves Popular only once their plays sum differently.</summary>
+    private async Task PlaysMovedAsync()
+    {
+        var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
+        var ids = songIds;
+        if (await replica.ReadAsync(db => MusicRows.Plays(db, profile, ids)) != plays) Changed();
     }
 
     private async Task PlayAllAsync(bool shuffled)
@@ -101,15 +140,8 @@ public sealed partial class ArtistViewModel : ScreenViewModel
         List<MusicSong> songs;
         try
         {
-            songs = await Pages.AllAsync(async offset =>
-            {
-                var page = await signedIn.Api.Music.Songs.GetAsync(q =>
-                {
-                    (q.QueryParameters.ArtistId, q.QueryParameters.Sort) = (id, MusicSongSort.Released);
-                    (q.QueryParameters.Limit, q.QueryParameters.Offset) = (MusicViewModel.PageSize, offset);
-                });
-                return (page?.Items, page?.NextOffset);
-            });
+            var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
+            songs = await replica.ReadAsync(db => MusicRows.Songs(db, profile, new() { ArtistId = id, AlbumsOldestFirst = true, Limit = MusicFilter.All }).Rows);
         }
         catch (Exception e)
         {
