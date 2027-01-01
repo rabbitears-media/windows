@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
 using RabbitEars.Core.Music;
+using RabbitEars.Core.Session;
 using RabbitEars.Core.Shell;
 using RabbitEars.Core.Together;
 using RabbitEars.Ui;
@@ -70,16 +71,20 @@ public sealed partial class ShellPage : ScreenPage
         Banner.PropertyChanged += OnBannerChanged;
         _ = Banner.RefreshAsync();
         navigation.Show(new HomeRoute());
+        App.Session.PropertyChanged += OnSessionChanged;
+        _ = FollowLinkAsync();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
+        App.Session.PropertyChanged -= OnSessionChanged;
         Toasts.Shown -= ShowToast;
         Banner.PropertyChanged -= OnBannerChanged;
         Banner.Dispose();
         if (Music is not null) Music.PropertyChanged -= OnMusicChanged;
         toastTimer.Stop();
         navigation?.Close();
+        navigation = null;
         base.OnNavigatedFrom(e);
     }
 
@@ -90,6 +95,35 @@ public sealed partial class ShellPage : ScreenPage
         Navigation.IsPaneVisible = !player;
         Dock.Visibility = player ? Visibility.Collapsed : Visibility.Visible;
         BannerHost.Visibility = player ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppSession.PendingLink)) _ = FollowLinkAsync();
+    }
+
+    // A link's details or player replace a player covering the window; what the profile can't see leaves the screen as it is.
+    private async Task FollowLinkAsync()
+    {
+        if (navigation is null || App.Session.TakeLink() is not { } link) return;
+        Route? route;
+        try
+        {
+            route = await link.RouteAsync(ViewModel.SignedIn, CancellationToken.None);
+        }
+        catch (Exception failure)
+        {
+            ShowToast(ScreenViewModel.Describe(failure));
+            return;
+        }
+        if (navigation is null) return;
+        if (route is null)
+        {
+            ShowToast("Not available");
+            return;
+        }
+        if (navigation.History.PlayerShown) navigation.Back();
+        navigation.Go(route);
     }
 
     // Why the banner's Join failed shows as the pages' messages do.
