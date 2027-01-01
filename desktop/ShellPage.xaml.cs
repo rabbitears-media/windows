@@ -56,6 +56,18 @@ public sealed partial class ShellPage : ScreenPage
 
     public ShellViewModel ViewModel => (ShellViewModel)Screen!;
 
+    /// <summary>
+    /// The sidebar's fixed entries under the lists. They are data, as the rows above are: the sidebar's template
+    /// selector also gets the footer's items, and WinUI fails on one it returns no template for.
+    /// </summary>
+    public System.Collections.ObjectModel.ObservableCollection<object> Footer { get; } =
+    [
+        new ShellSection("Stations", "\uE774", new StationsRoute()),
+        new ShellSection("Playlists", "\uE8FD", new PlaylistsRoute()),
+        new ShellSection("Favorites", "\uE734", new FavoritesRoute()),
+        new ShellSection("Collections", "\uE8F1", new CollectionsRoute()),
+    ];
+
     /// <summary>The profile's music player, which the mini player shows; set before the page loads.</summary>
     public MusicPlayer? Music { get; private set; }
 
@@ -220,7 +232,6 @@ public sealed partial class ShellPage : ScreenPage
         if (args.IsSettingsInvoked) navigation?.Show(new SettingsRoute());
         else if (args.InvokedItemContainer?.Tag is ShellSection section) navigation?.Show(section.Route);
         else if (args.InvokedItemContainer?.Tag is SidebarList list) navigation?.Show(list.Route);
-        else if (Destination(args.InvokedItemContainer?.Tag) is { } route) navigation?.Show(route);
     }
 
     // The back button and the sidebar follow the history, whichever way it moved.
@@ -234,7 +245,7 @@ public sealed partial class ShellPage : ScreenPage
             ? Navigation.SettingsItem
             : (object?)ViewModel.Sections.FirstOrDefault(s => s.Route == section)
                 ?? (object?)ViewModel.Sidebar.OfType<SidebarList>().FirstOrDefault(l => l.Route == section)
-                ?? Navigation.FooterMenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Destination(i.Tag) == section);
+                ?? Footer.OfType<ShellSection>().FirstOrDefault(s => s.Route == section);
         GoHomeIfGone();
     }
 
@@ -264,15 +275,6 @@ public sealed partial class ShellPage : ScreenPage
 
     /// <summary>Whether the window takes navigation, which a player covering it does not.</summary>
     private bool Browsing => navigation is { History.PlayerShown: false };
-
-    private static Route? Destination(object? tag) => tag switch
-    {
-        "stations" => new StationsRoute(),
-        "playlists" => new PlaylistsRoute(),
-        "favorites" => new FavoritesRoute(),
-        "collections" => new CollectionsRoute(),
-        _ => null,
-    };
 
     private void OnFind(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {

@@ -70,32 +70,11 @@
         IsBackButtonVisible="Auto"
         IsBackEnabled="False"
         MenuItemsSource="{x:Bind ViewModel.Sidebar}"
+        FooterMenuItemsSource="{x:Bind Footer}"
         MenuItemTemplateSelector="{StaticResource SidebarItems}"
         ContextRequested="OnSidebarMenu"
         ItemInvoked="OnItemInvoked"
         BackRequested="OnBackRequested">
-        <NavigationView.FooterMenuItems>
-            <NavigationViewItem Content="Stations" Tag="stations">
-                <NavigationViewItem.Icon>
-                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE774;" />
-                </NavigationViewItem.Icon>
-            </NavigationViewItem>
-            <NavigationViewItem Content="Playlists" Tag="playlists">
-                <NavigationViewItem.Icon>
-                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE8FD;" />
-                </NavigationViewItem.Icon>
-            </NavigationViewItem>
-            <NavigationViewItem Content="Favorites" Tag="favorites">
-                <NavigationViewItem.Icon>
-                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE734;" />
-                </NavigationViewItem.Icon>
-            </NavigationViewItem>
-            <NavigationViewItem Content="Collections" Tag="collections">
-                <NavigationViewItem.Icon>
-                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE8F1;" />
-                </NavigationViewItem.Icon>
-            </NavigationViewItem>
-        </NavigationView.FooterMenuItems>
         <!-- Who is browsing, and what anyone may do from anywhere: switch profile, settings, requests, sign out. -->
         <NavigationView.PaneFooter>
             <Button
