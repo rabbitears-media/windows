@@ -43,6 +43,27 @@ public class CatalogActionsTests
     }
 
     [Fact]
+    public async Task MarkingAChannelInABatchMarksEachOfItsVideos()
+    {
+        using var scratch = new Scratch();
+        using var replica = Adopted(scratch.Folder);
+        replica.Viewer = Admin;
+        var (channel, first, second) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        await Seed(replica, db =>
+        {
+            db.Execute("INSERT INTO item (id, library_id, kind, parsed_title) SELECT ?1, library_id, 'channel', 'Channel' FROM item WHERE id = ?2", channel, Started);
+            foreach (var video in new[] { first, second })
+                db.Execute("INSERT INTO item (id, library_id, parent_id, kind, parsed_title) SELECT ?1, library_id, ?3, 'video', 'Video' FROM item WHERE id = ?2", video, Started, channel);
+        });
+
+        Assert.Equal(new[] { first, second }.Order(), (await Queue(replica).PutWatchStatesAsync(true, [channel], Admin)).Order());
+
+        var (_, _, _, body) = Assert.Single(Queued(scratch.Folder));
+        using var json = JsonDocument.Parse(body!);
+        Assert.Equal(new[] { first, second }.Order(), json.RootElement.GetProperty("itemIds").EnumerateArray().Select(e => e.GetGuid()).Order());
+    }
+
+    [Fact]
     public async Task AMarkThatWouldBeRefusedQueuesNothing()
     {
         using var scratch = new Scratch();

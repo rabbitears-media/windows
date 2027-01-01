@@ -20,6 +20,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock
                 VerticalAlignment="Center"
@@ -98,29 +99,41 @@
                     </Flyout>
                 </DropDownButton.Flyout>
             </DropDownButton>
+            <Button
+                Grid.Column="5"
+                Click="BeginSelecting"
+                Content="Select"
+                Visibility="{x:Bind local:BrowseLook.Selects(ViewModel.Selection.Offers, ViewModel.Views.Current), Mode=OneWay}" />
         </Grid>
 
         <GridView
+            x:Name="VideoGrid"
             Grid.Row="1"
-            Padding="32,8,32,32"
+            Padding="32,8,32,88"
             ui:Paging.Of="{x:Bind ViewModel.Videos}"
             IsItemClickEnabled="True"
-            ItemClick="OpenCard"
+            ItemClick="OpenOrPick"
             ItemContainerStyleSelector="{StaticResource CardSizes}"
             ItemTemplate="{StaticResource CardTemplate}"
             ItemsSource="{x:Bind ViewModel.Videos.Items}"
-            SelectionMode="None"
+            SelectionMode="{x:Bind local:BrowseLook.Choosing(ViewModel.Selection.Active), Mode=OneWay}"
             Visibility="{x:Bind local:ListLook.TabOn(ViewModel.Tab, 'Videos', ViewModel.Views.Current), Mode=OneWay}" />
         <GridView
+            x:Name="ChannelGrid"
             Grid.Row="1"
-            Padding="32,8,32,32"
+            Padding="32,8,32,88"
             IsItemClickEnabled="True"
-            ItemClick="OpenCard"
+            ItemClick="OpenOrPick"
             ItemContainerStyleSelector="{StaticResource CardSizes}"
             ItemTemplate="{StaticResource CardTemplate}"
             ItemsSource="{x:Bind ViewModel.Channels}"
-            SelectionMode="None"
+            SelectionMode="{x:Bind local:BrowseLook.Choosing(ViewModel.Selection.Active), Mode=OneWay}"
             Visibility="{x:Bind local:ListLook.TabOn(ViewModel.Tab, 'Channels', ViewModel.Views.Current), Mode=OneWay}" />
+
+        <local:SelectionBar
+            Grid.Row="1"
+            Selection="{x:Bind ViewModel.Selection}"
+            Visibility="{x:Bind ui:Show.If(ViewModel.Selection.Active), Mode=OneWay}" />
 
         <ProgressRing
             Grid.Row="1"

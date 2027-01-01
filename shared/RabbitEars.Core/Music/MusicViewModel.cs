@@ -45,6 +45,7 @@ public sealed partial class MusicViewModel : ScreenViewModel
         this.signedIn = signedIn;
         values = new ProfileValues(signedIn);
         this.player = player;
+        Selection = new(signedIn);
         AlbumSort = new(signedIn, "albums",
         [
             new("Recently added", MusicAlbumSort.Added), new("Title", MusicAlbumSort.Title),
@@ -67,8 +68,13 @@ public sealed partial class MusicViewModel : ScreenViewModel
         foreach (var sort in new[] { AlbumSort, SongSort }) sort.Changed += Changed;
         foreach (var filters in new[] { AlbumFilters, ArtistFilters, SongFilters }) filters.Changed += Changed;
         Tab = Enum.TryParse<MusicTab>(values.Get(TabKey), out var tab) ? tab : MusicTab.Albums;
+        UseSelection();
         heardAlbum = player.AlbumId;
         Views = new KindViews(signedIn, PlaylistKind.Music, false);
+        Views.PropertyChanged += (sender, e) =>
+        {
+            if (e.PropertyName == nameof(KindViews.Current) && Views.Current is not null) Selection.End();
+        };
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Favorites, _ => Filters.Favorites);
         Follow(signedIn.Sync.Replica.OnChange(c =>
@@ -89,6 +95,7 @@ public sealed partial class MusicViewModel : ScreenViewModel
 
     public override void Disappear()
     {
+        Selection.End();
         base.Disappear();
         Views.Disappear();
     }
@@ -108,6 +115,9 @@ public sealed partial class MusicViewModel : ScreenViewModel
 
     /// <summary>Each row's Detail is "Artist · Album".</summary>
     public PagedList<SongRow> Songs { get; } = new(r => r.Key);
+
+    /// <summary>The picks of the tab's list; each tab selects its own kind.</summary>
+    public LibrarySelection Selection { get; }
 
     public ListSort AlbumSort { get; }
 
@@ -173,9 +183,19 @@ public sealed partial class MusicViewModel : ScreenViewModel
     partial void OnTabChanged(MusicTab value)
     {
         values.Set(TabKey, value.ToString());
+        UseSelection();
         Caption = CaptionOf(value);
         Changed();
     }
+
+    private void UseSelection() => Selection.Use(
+        Tab switch { MusicTab.Albums => SelectKind.Album, MusicTab.Artists => SelectKind.Artist, _ => SelectKind.Song },
+        Tab switch
+        {
+            MusicTab.Albums => SelectionSource.Of(Albums, SelectionSource.Id),
+            MusicTab.Artists => SelectionSource.Of(Artists, SelectionSource.Id),
+            _ => SelectionSource.Of(Songs, row => row.Id),
+        });
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {

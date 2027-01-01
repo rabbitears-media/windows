@@ -15,7 +15,7 @@ public abstract partial class PagedViewModel : ScreenViewModel, IPaged
 
     private readonly CancellationTokenSource disposed = new();
     private int epoch;
-    private bool loadingMore;
+    private Task? loadingMore;
     private bool restart;
     private int? next;
 
@@ -63,10 +63,22 @@ public abstract partial class PagedViewModel : ScreenViewModel, IPaged
         MoreError = null;
     }
 
-    public async Task LoadMoreAsync()
+    /// <summary>Reads the next page; while one is being read, the same call waits for it.</summary>
+    public Task LoadMoreAsync() => loadingMore is { IsCompleted: false } reading ? reading : loadingMore = ReadMoreAsync();
+
+    /// <summary>Reads every page not read yet; a page that fails throws its <see cref="MoreError"/>.</summary>
+    public async Task LoadAllAsync(CancellationToken cancel)
     {
-        if (next is not { } offset || loadingMore) return;
-        loadingMore = true;
+        while (HasMore && !cancel.IsCancellationRequested && !disposed.IsCancellationRequested)
+        {
+            await LoadMoreAsync();
+            if (MoreError is { } why) throw new Session.Shown(why);
+        }
+    }
+
+    private async Task ReadMoreAsync()
+    {
+        if (next is not { } offset) return;
         var mine = epoch;
         MoreError = null;
         try
@@ -84,10 +96,6 @@ public abstract partial class PagedViewModel : ScreenViewModel, IPaged
         catch (Exception e)
         {
             if (mine == epoch) MoreError = Describe(e);
-        }
-        finally
-        {
-            loadingMore = false;
         }
     }
 

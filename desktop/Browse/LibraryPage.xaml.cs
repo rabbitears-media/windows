@@ -10,6 +10,8 @@ namespace RabbitEars.Desktop;
 
 public sealed partial class LibraryPage : ScreenPage
 {
+    private SelectionSync? picks;
+
     public LibraryPage()
     {
         InitializeComponent();
@@ -42,10 +44,12 @@ public sealed partial class LibraryPage : ScreenPage
         Lists.ViewModel = ViewModel.Views;
         ViewModel.Views.PropertyChanged += OnViewsChanged;
         ShowTab();
+        picks = new SelectionSync(CardGrid, ViewModel.Selection);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
+        picks?.Dispose();
         ViewModel.Views.PropertyChanged -= OnViewsChanged;
         base.OnNavigatedFrom(e);
     }
@@ -70,6 +74,15 @@ public sealed partial class LibraryPage : ScreenPage
     }
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
+
+    private void BeginSelecting(object sender, RoutedEventArgs e) => ViewModel.Selection.Begin();
+
+    /// <summary>A click opens a card, except while selecting, when the list toggles it, and with Ctrl or Shift down, which starts selecting with it.</summary>
+    private void OpenOrPick(object sender, ItemClickEventArgs e)
+    {
+        if (ViewModel.Selection.Active || (e.ClickedItem is { } row && SelectionSync.Begin(CardGrid, ViewModel.Selection, row))) return;
+        OpenCard(sender, e);
+    }
 
     private void ChooseSort(object sender, ItemClickEventArgs e)
     {
