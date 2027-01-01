@@ -51,6 +51,8 @@ public sealed partial class StationPlayerPage : ScreenPage
 
     private void TogglePictureInPicture(object sender, RoutedEventArgs e) => host.TogglePictureInPicture();
 
+    private void Cast(object sender, RoutedEventArgs e) => host.Cast((FrameworkElement)sender);
+
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 
     private void SelectQuality(object sender, ItemClickEventArgs e)

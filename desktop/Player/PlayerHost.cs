@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,7 +10,10 @@ using RabbitEars.Core.Playback;
 using RabbitEars.Ui;
 using RabbitEars.Windows.Media;
 using Windows.Foundation;
+using Windows.Media.Casting;
 using Windows.System;
+using Windows.UI.Popups;
+using WinRT.Interop;
 
 namespace RabbitEars.Desktop;
 
@@ -19,7 +23,7 @@ namespace RabbitEars.Desktop;
 /// session and releases the player; F and Esc work the window's full screen, Esc also ends picture
 /// in picture, M mutes, Up and Down step the volume and C steps the subtitles; and while the picture
 /// plays, the controls and the pointer hide after 3 s without pointer movement. Minimizing the window
-/// does not pause the picture.
+/// does not pause the picture. Cast hands the platform player to a device Windows' cast picker offers.
 /// </summary>
 internal sealed class PlayerHost
 {
@@ -35,6 +39,8 @@ internal sealed class PlayerHost
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer idle;
     private PlaybackViewModel? player;
     private MediaPlayerAdapter? adapter;
+    private CastingDevicePicker? castPicker;
+    private CastingConnection? casting;
     private Point? pointer;
     private bool left;
 
@@ -84,6 +90,8 @@ internal sealed class PlayerHost
         if (player is not { } vm) return;
         if (vm.Notice is { Length: > 0 } notice) Toasts.Show(notice);
         await vm.LeaveAsync();
+        casting?.Dispose();
+        casting = null;
         adapter?.Dispose();
         adapter = null;
     }
@@ -134,6 +142,33 @@ internal sealed class PlayerHost
     public void ToggleFullScreen() => Present(window => window.FullScreen = !window.FullScreen);
 
     public void TogglePictureInPicture() => Present(window => window.PictureInPicture = !window.PictureInPicture);
+
+    /// <summary>Opens Windows' cast picker above button; the device picked plays what the player plays.</summary>
+    public void Cast(FrameworkElement button)
+    {
+        if (adapter is null || App.Window is not { } window) return;
+        if (castPicker is null)
+        {
+            castPicker = new CastingDevicePicker();
+            InitializeWithWindow.Initialize(castPicker, Win32Interop.GetWindowFromWindowId(window.AppWindow.Id));
+            castPicker.Filter.SupportsVideo = true;
+            // Raised off the UI thread.
+            castPicker.CastingDeviceSelected += (_, e) => page.DispatcherQueue.TryEnqueue(() => _ = CastToAsync(e.SelectedCastingDevice));
+        }
+        castPicker.Filter.SupportedCastingSources.Clear();
+        castPicker.Filter.SupportedCastingSources.Add(adapter.MediaPlayer.GetAsCastingSource());
+        var at = button.TransformToVisual(null).TransformPoint(new Point(0, 0));
+        castPicker.Show(new Rect(at.X, at.Y, button.ActualWidth, button.ActualHeight), Placement.Above);
+    }
+
+    private async Task CastToAsync(CastingDevice device)
+    {
+        if (left || adapter is null) return;
+        casting?.Dispose();
+        casting = device.CreateCastingConnection();
+        var status = await casting.RequestStartCastingAsync(adapter.MediaPlayer.GetAsCastingSource());
+        if (status != CastingConnectionErrorStatus.Succeeded) Toasts.Show($"Couldn’t cast to {device.FriendlyName}.");
+    }
 
     /// <summary>Shows the controls, which hide again once the pointer rests 3 s while the picture plays.</summary>
     public void Poke()

@@ -160,6 +160,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button
                     AutomationProperties.Name="Back"
@@ -191,6 +192,14 @@
                         x:Name="PictureIcon"
                         FontFamily="{StaticResource IconFont}"
                         Glyph="&#xE93A;" />
+                </Button>
+                <Button
+                    Grid.Column="3"
+                    AutomationProperties.Name="Cast to a device"
+                    Click="Cast"
+                    Style="{StaticResource PlayerButton}"
+                    ToolTipService.ToolTip="Cast to a device">
+                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xEBC6;" />
                 </Button>
             </Grid>
 

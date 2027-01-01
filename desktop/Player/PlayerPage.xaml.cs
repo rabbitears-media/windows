@@ -123,6 +123,8 @@ public sealed partial class PlayerPage : ScreenPage
 
     private void TogglePictureInPicture(object sender, RoutedEventArgs e) => host.TogglePictureInPicture();
 
+    private void Cast(object sender, RoutedEventArgs e) => host.Cast((FrameworkElement)sender);
+
     private void OnBack(object sender, RoutedEventArgs e) => Back();
 
     /// <summary>Back, Esc and the failure's Back: while others still watch together, it asks first, Keep Watching by default.</summary>
