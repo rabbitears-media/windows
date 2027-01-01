@@ -106,7 +106,7 @@ internal static class YouTubeRows
                 {ReplicaRows.Art("poster_url", "v.id")} AS poster_url,
                 {ReplicaRows.Art("poster_url", "c.id")} AS channel_poster_url,
                 (SELECT ms.overview FROM shown_metadata ms WHERE ms.item_id = v.id) AS overview,
-                m.published_at,
+                m.published_at, m.external_id,
                 (SELECT f.duration_ms FROM {ReplicaRows.ItemFile} x JOIN media_file f ON f.id = x.media_file_id
                     WHERE x.item_id = v.id ORDER BY f.id LIMIT 1) AS dur,
                 (SELECT t.height FROM {ReplicaRows.ItemFile} x JOIN track t ON t.media_file_id = x.media_file_id
@@ -176,6 +176,7 @@ internal static class YouTubeRows
             Overview = ReplicaRows.Text(r, "overview"),
             DurationMs = duration,
             PublishedOn = Day(ReplicaRows.Long(r, "published_at")),
+            SourceUrl = ReplicaRows.Text(r, "external_id") is { } external ? "https://www.youtube.com/watch?v=" + Uri.EscapeDataString(external) : null,
             Height = (int?)ReplicaRows.Long(r, "height"),
             Watched = watched,
             PositionMs = position,
