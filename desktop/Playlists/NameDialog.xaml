@@ -18,8 +18,6 @@
             HorizontalAlignment="Stretch"
             DisplayMemberPath="Label"
             Header="Kind"
-            ItemsSource="{x:Bind Kinds}"
-            SelectedIndex="0"
             Visibility="{x:Bind IsNew}" />
         <StackPanel Spacing="4" Visibility="{x:Bind IsNew}">
             <CheckBox

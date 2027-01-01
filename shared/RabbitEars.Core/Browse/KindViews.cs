@@ -31,6 +31,9 @@ public sealed partial class KindViews : ObservableObject, IDisposable
         Collections = collections ? new CollectionsViewModel(signedIn, new CollectionsRoute()) : null;
     }
 
+    /// <summary>The kind whose playlists and stations these are.</summary>
+    public PlaylistKind Kind => kind;
+
     public PlaylistsViewModel Playlists { get; }
 
     public StationsViewModel Stations { get; }
@@ -55,6 +58,9 @@ public sealed partial class KindViews : ObservableObject, IDisposable
         left?.Disappear();
         if (shown) _ = Screen(view)?.AppearAsync();
     }
+
+    /// <summary>Opens a collection's card.</summary>
+    public void Open(Card card) => signedIn.Navigator.Go(card.Route);
 
     public async Task AppearAsync()
     {
