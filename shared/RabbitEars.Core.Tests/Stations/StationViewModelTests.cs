@@ -1,38 +1,44 @@
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Session;
+using RabbitEars.Core.Tests.Sync;
 using RabbitEars.Core.Stations;
+using RabbitEars.Core.Sync;
 using static RabbitEars.Core.Tests.Stations.Fixtures;
+using static RabbitEars.Core.Tests.Stations.StationKit;
 
 namespace RabbitEars.Core.Tests.Stations;
 
 public class StationViewModelTests
 {
-    private static readonly StillClock Clock = new(DateTimeOffset.Parse("2026-12-31T15:20:00Z"));
+    private const string Noon = "2026-12-31T15:20:00Z";
 
-    private static readonly string OnAir =
-        $$"""{"status":"on_air","positionMs":1200000,"now":{{Program(1, "Iron Man", "2026-12-31T15:00:00Z", "2026-12-31T16:00:00Z")}},"next":{{Program(2, "Alien", "2026-12-31T16:00:00Z", "2026-12-31T17:30:00Z", 5_400_000)}},"upNext":[]}""";
+    private static string H(int hour, int minute = 0) => $"2026-12-31T{hour:00}:{minute:00}:00Z";
 
-    private static FakeServer Server(string station)
+    /// <summary>Marvel: Earlier 14:00 to 15:00, Iron Man 15:00 to 16:00, Alien 16:00 to 17:30.</summary>
+    private static async Task<(SignedIn SignedIn, Guid Station, FakeServer Server)> Marvel(Me? me = null, StillClock? clock = null, Guid? owner = null, string visibility = "private", string? rating = null)
     {
-        var server = new FakeServer().Json("GET", "/stations/{id}", station);
-        server.Json("GET", "/stations/{id}/schedule", Page(
-            Program(0, "Earlier", "2026-12-31T14:00:00Z", "2026-12-31T15:00:00Z"),
-            Program(1, "Iron Man", "2026-12-31T15:00:00Z", "2026-12-31T16:00:00Z"),
-            Program(2, "Alien", "2026-12-31T16:00:00Z", "2026-12-31T17:30:00Z", 5_400_000)));
-        return server;
+        var server = new FakeServer();
+        var signedIn = server.SignIn(me ?? AdultMe(), time: clock ?? At(Noon));
+        Guid station = default;
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            station = Station(db, changes, "Marvel", owner: owner, visibility: visibility, rating: rating);
+            Program(db, changes, station, Movie(db, "Earlier"), H(14), H(15));
+            Program(db, changes, station, Movie(db, "Iron Man"), H(15), H(16));
+            Program(db, changes, station, Movie(db, "Alien"), H(16), H(17, 30));
+        });
+        return (signedIn, station, server);
     }
-
-    private static StationViewModel Open(FakeServer server, Me? me = null, StillClock? clock = null) =>
-        new(server.SignIn(me ?? Adult(), time: clock ?? Clock), new StationRoute(Guid.Parse(Id(7))));
 
     [Fact]
     public async Task ItShowsWhatIsOnTodaysProgramsAndTheStationsFacts()
     {
-        var vm = Open(Server(Station(7, "Marvel", onAir: OnAir, extra: ",\"rating\":\"PG-13\"")));
+        var (signedIn, station, _) = await Marvel(rating: "PG-13");
+        var vm = new StationViewModel(signedIn, new StationRoute(station));
+
         await vm.AppearAsync();
-        Assert.Equal("Marvel", vm.Name);
-        Assert.Equal("Movies station", vm.KindLabel);
-        Assert.Equal("PG-13", vm.RatingLabel);
-        Assert.Equal("Private", vm.VisibilityLabel);
+
+        Assert.Equal(("Marvel", "Movies station", "PG-13", "Private"), (vm.Name, vm.KindLabel, vm.RatingLabel, vm.VisibilityLabel));
         Assert.Equal("On now: Iron Man, 40m left.\nNext: Alien at 4:00 PM.", vm.Summary);
         Assert.Equal(
             [("2:00 PM", "Earlier", "1h", false, true), ("3:00 PM", "Iron Man", "1h", true, false), ("4:00 PM", "Alien", "1h 30m", false, false)],
@@ -41,15 +47,17 @@ public class StationViewModelTests
     }
 
     [Fact]
-    public async Task TickMovesTheOnNowMarkWithoutAskingTheServer()
+    public async Task TickMovesTheOnNowMarkWithoutAskingAnyone()
     {
-        var clock = new StillClock(DateTimeOffset.Parse("2026-12-31T15:20:00Z"));
-        var server = Server(Station(7, "Marvel", onAir: OnAir));
-        var vm = Open(server, clock: clock);
+        var clock = At(Noon);
+        var (signedIn, station, server) = await Marvel(clock: clock);
+        var vm = new StationViewModel(signedIn, new StationRoute(station));
         await vm.AppearAsync();
         var requests = server.Requests.Count;
+
         clock.Now = DateTimeOffset.Parse("2026-12-31T16:10:00Z");
         vm.Tick();
+
         Assert.Equal([true, true, false], vm.Programs.Select(p => p.IsPast));
         Assert.Equal([false, false, true], vm.Programs.Select(p => p.IsOnNow));
         Assert.Equal(requests, server.Requests.Count);
@@ -58,90 +66,141 @@ public class StationViewModelTests
     [Fact]
     public async Task OnlyTheOwnerAdultEditsAndAnEmptyDayIsSaid()
     {
-        var mine = Open(new FakeServer().Json("GET", "/stations/{id}", Station(7, "Marvel")).Json("GET", "/stations/{id}/schedule", Page()));
-        await mine.AppearAsync();
-        Assert.True(mine.CanEdit);
-        Assert.Equal("Nothing scheduled today.", mine.ScheduleNote);
-        Assert.NotNull(mine.CreateRulesEditor());
+        var server = new FakeServer();
+        var signedIn = server.SignIn(AdultMe(), time: At(Noon));
+        Guid mine = default, theirs = default;
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            mine = Station(db, changes, "Mine");
+            theirs = Station(db, changes, "Theirs", owner: SyncKit.Kid, visibility: "server");
+        });
 
-        var shared = Open(new FakeServer().Json("GET", "/stations/{id}", Station(7, "Marvel", mine: false)).Json("GET", "/stations/{id}/schedule", Page()));
+        var owner = new StationViewModel(signedIn, new StationRoute(mine));
+        await owner.AppearAsync();
+        Assert.True(owner.CanEdit);
+        Assert.Equal("Nothing scheduled today.", owner.ScheduleNote);
+        Assert.NotNull(owner.CreateRulesEditor());
+
+        var shared = new StationViewModel(signedIn, new StationRoute(theirs));
         await shared.AppearAsync();
         Assert.False(shared.CanEdit);
         Assert.False(shared.EditCommand.CanExecute(null));
         Assert.Null(shared.CreateRulesEditor());
+    }
 
-        var kid = Open(new FakeServer().Json("GET", "/stations/{id}", Station(7, "Marvel")).Json("GET", "/stations/{id}/schedule", Page()), Kid());
-        await kid.AppearAsync();
-        Assert.False(kid.CanEdit);
+    [Fact]
+    public async Task AKidSeesAStationItMayButNeverEditsIt()
+    {
+        var (signedIn, station, _) = await Marvel(KidMe(), owner: SyncKit.Kid, visibility: "server");
+        var vm = new StationViewModel(signedIn, new StationRoute(station));
+
+        await vm.AppearAsync();
+
+        Assert.Equal(("Marvel", false), (vm.Name, vm.CanEdit));
+    }
+
+    [Fact]
+    public async Task AStationTheProfileMayNotSeeIsNotAvailable()
+    {
+        var (signedIn, station, _) = await Marvel(KidMe());
+        var vm = new StationViewModel(signedIn, new StationRoute(station));
+
+        await vm.AppearAsync();
+
+        Assert.Equal(("Not available.", ""), (vm.Error, vm.Name));
     }
 
     [Fact]
     public async Task TuningInAndEditingGoToTheirRoutes()
     {
-        var signedIn = Server(Station(7, "Marvel", onAir: OnAir)).SignIn(Adult(), time: Clock);
+        var (signedIn, station, _) = await Marvel();
         var trail = new Trail(signedIn);
-        var vm = new StationViewModel(signedIn, new StationRoute(Guid.Parse(Id(7))));
+        var vm = new StationViewModel(signedIn, new StationRoute(station));
         await vm.AppearAsync();
+
         vm.TuneInCommand.Execute(null);
         vm.EditCommand.Execute(null);
-        Route[] expected = [new StationPlayerRoute(Guid.Parse(Id(7))), new StationEditRoute(Guid.Parse(Id(7)))];
+
+        Route[] expected = [new StationPlayerRoute(station), new StationEditRoute(station)];
         Assert.Equal(expected, trail.Routes);
     }
 
     [Fact]
-    public async Task ARefusedStationShowsTheServersWords()
+    public async Task AChangeToAStationReadsItAgainAndAHiddenScreenWaitsUntilShown()
     {
-        var vm = Open(new FakeServer().On("GET", "/stations/{id}", _ => FakeServer.Refusal(404, "not_found", "No such station.")));
+        var (signedIn, station, _) = await Marvel();
+        var vm = new StationViewModel(signedIn, new StationRoute(station));
         await vm.AppearAsync();
-        Assert.Equal("No such station.", vm.Error);
+
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            db.Execute("UPDATE station SET name = 'Renamed' WHERE id = ?1", station);
+            changes.Add("station", new RowKey(station));
+        });
+        await Until(() => vm.Name == "Renamed");
+
+        vm.Disappear();
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            db.Execute("UPDATE station SET name = 'Hidden change' WHERE id = ?1", station);
+            changes.Add("station", new RowKey(station));
+        });
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal("Renamed", vm.Name);
+        await vm.AppearAsync();
+        Assert.Equal("Hidden change", vm.Name);
     }
 
     [Fact]
-    public async Task OnlyThisStationsEventsReloadIt()
+    public async Task ACoverThatArrivesBySyncShowsAsTheImage()
     {
-        var server = Server(Station(7, "Marvel"));
-        var signedIn = server.SignIn(Adult(), time: Clock);
-        var vm = new StationViewModel(signedIn, new StationRoute(Guid.Parse(Id(7))));
+        var (signedIn, station, server) = await Marvel();
+        server.Json("PUT", "/stations/{id}/image", Fixtures.Station(7, "Marvel"));
+        var vm = new StationViewModel(signedIn, new StationRoute(station));
         await vm.AppearAsync();
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Station, StationId = Guid.Parse(Id(8)) });
-        Assert.Single(server.Sent("GET", "/stations/{id}"));
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Station, StationId = Guid.Parse(Id(7)) });
-        await Until(() => server.Sent("GET", "/stations/{id}").Count == 2);
-    }
-
-    [Fact]
-    public async Task AnImageFromALinkATitleOrAFileIsSentAsTheServerTakesItAndShownAfterAReload()
-    {
-        var server = Server(Station(7, "Marvel"));
-        server.Json("PUT", "/stations/{id}/image", Station(7, "Marvel"));
-        var vm = Open(server);
-        await vm.AppearAsync();
+        Assert.Null(vm.ImageUrl);
 
         await vm.SetImageFromLinkAsync(" https://example.com/a.png ");
         Assert.Equal("""{"url":"https://example.com/a.png"}""", Assert.Single(server.Sent("PUT", "/stations/{id}/image")).Body);
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            db.Execute("INSERT INTO cover (id, station_id, playlist_id, item_id, backdrop, created_at) VALUES (?1, ?2, ?3, NULL, 0, 1)", Guid.CreateVersion7(), station, PlaylistOf(db, station));
+            changes.Add("cover", new RowKey(station));
+        });
+
+        await Until(() => vm.ImageUrl is not null);
+        Assert.StartsWith($"/api/v2/stations/{station}/image?v=", vm.ImageUrl);
+    }
+
+    [Fact]
+    public async Task AnImageFromALinkATitleOrAFileIsSentAsTheServerTakesIt()
+    {
+        var (signedIn, station, server) = await Marvel();
+        server.Json("PUT", "/stations/{id}/image", Fixtures.Station(7, "Marvel"));
+        var vm = new StationViewModel(signedIn, new StationRoute(station));
+        await vm.AppearAsync();
 
         await vm.SetImageFromChoiceAsync(new ArtChoice(Guid.Parse(Id(3)), ArtworkKind.Backdrop, "Dune, backdrop", null));
-        Assert.Equal($$"""{"itemId":"{{Id(3)}}","kind":"backdrop"}""", server.Sent("PUT", "/stations/{id}/image")[1].Body);
+        Assert.Equal($$"""{"itemId":"{{Id(3)}}","kind":"backdrop"}""", Assert.Single(server.Sent("PUT", "/stations/{id}/image")).Body);
 
         await vm.SetImageFromFileAsync("JPEGDATA"u8.ToArray(), "image/jpeg");
-        var upload = server.Sent("PUT", "/stations/{id}/image")[2];
+        var upload = server.Sent("PUT", "/stations/{id}/image")[1];
         Assert.Equal("JPEGDATA", upload.Body);
         Assert.Equal("image/jpeg", upload.Request.Content!.Headers.ContentType!.MediaType);
         Assert.Null(vm.ImageError);
-        Assert.Equal(4, server.Sent("GET", "/stations/{id}").Count);
 
         await vm.SetImageFromFileAsync(null, "image/jpeg");
-        Assert.Equal(("That file is not an image.", 3), (vm.ImageError, server.Sent("PUT", "/stations/{id}/image").Count));
+        Assert.Equal(("That file is not an image.", 2), (vm.ImageError, server.Sent("PUT", "/stations/{id}/image").Count));
     }
 
     [Fact]
     public async Task RemovingTheImageDeletesItAndARefusalIsSaid()
     {
-        var server = Server(Station(7, "Marvel", extra: ",\"imageUrl\":\"/api/v2/stations/a/image?v=1\""));
+        var (signedIn, station, server) = await Marvel();
         server.Json("DELETE", "/stations/{id}/image", "", 204);
-        var vm = Open(server);
+        var vm = new StationViewModel(signedIn, new StationRoute(station));
         await vm.AppearAsync();
-        Assert.Equal("/api/v2/stations/a/image?v=1", vm.ImageUrl);
+
         await vm.RemoveImageCommand.ExecuteAsync(null);
         Assert.Single(server.Sent("DELETE", "/stations/{id}/image"));
 
@@ -151,48 +210,22 @@ public class StationViewModelTests
     }
 
     [Fact]
-    public async Task ItsOwnImageEchoIsHeldButAnotherDevicesChangeIsNot()
-    {
-        var server = Server(Station(7, "Marvel"));
-        server.Json("PUT", "/stations/{id}/image", Station(7, "Marvel"));
-        var signedIn = server.SignIn(Adult(), time: Clock);
-        var vm = new StationViewModel(signedIn, new StationRoute(Guid.Parse(Id(7))));
-        await vm.AppearAsync();
-        await vm.SetImageFromLinkAsync("https://example.com/a.png");
-        var reads = server.Sent("GET", "/stations/{id}").Count;
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Station, StationId = Guid.Parse(Id(7)) });
-        Assert.Equal(reads, server.Sent("GET", "/stations/{id}").Count);
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Station });
-        await Until(() => server.Sent("GET", "/stations/{id}").Count == reads + 1);
-    }
-
-    [Fact]
     public async Task ArtChoicesAreAPosterPerTitleAndABackdropForMoviesAndTv()
     {
-        var server = Server(Station(7, "Marvel"));
-        server.Json("GET", $"/profiles/{Profile}/playlists/{Id(507)}/entries", Page(
-            $$"""{"id":"{{Id(60)}}","playlistId":"{{Id(507)}}","position":0,"kind":"movie","itemId":"{{Id(1)}}","item":{{Item(1, "Iron Man")}}}""",
-            $$"""{"id":"{{Id(61)}}","playlistId":"{{Id(507)}}","position":1,"kind":"movie","itemId":"{{Id(1)}}","item":{{Item(1, "Iron Man")}}}""",
-            "{\"id\":\"" + Id(62) + "\",\"playlistId\":\"" + Id(507) + "\",\"position\":2,\"kind\":\"album\",\"itemId\":\"" + Id(2) + "\",\"album\":{\"id\":\"" + Id(2) + "\",\"title\":\"Salt\",\"posterUrl\":\"/p\"}}",
-            $$"""{"id":"{{Id(63)}}","playlistId":"{{Id(507)}}","position":3,"kind":"collection","collectionId":"{{Id(3)}}"}"""));
-        var vm = Open(server);
+        var (signedIn, station, server) = await Marvel();
+        var playlist = await ReadAsync(signedIn, db => PlaylistOf(db, station));
+        server.Json("GET", $"/profiles/{SyncKit.Admin}/playlists/{playlist}/entries", Page(
+            $$"""{"id":"{{Id(60)}}","playlistId":"{{playlist}}","position":0,"kind":"movie","itemId":"{{Id(1)}}","item":{{Item(1, "Iron Man")}}}""",
+            $$"""{"id":"{{Id(61)}}","playlistId":"{{playlist}}","position":1,"kind":"movie","itemId":"{{Id(1)}}","item":{{Item(1, "Iron Man")}}}""",
+            "{\"id\":\"" + Id(62) + "\",\"playlistId\":\"" + playlist + "\",\"position\":2,\"kind\":\"album\",\"itemId\":\"" + Id(2) + "\",\"album\":{\"id\":\"" + Id(2) + "\",\"title\":\"Salt\",\"posterUrl\":\"/p\"}}",
+            $$"""{"id":"{{Id(63)}}","playlistId":"{{playlist}}","position":3,"kind":"collection","collectionId":"{{Id(3)}}"}"""));
+        var vm = new StationViewModel(signedIn, new StationRoute(station));
         await vm.AppearAsync();
+
         await vm.LoadArtChoicesAsync();
+
         Assert.Equal(
             [("Iron Man, poster", ArtworkKind.Poster, "/api/v2/artwork/poster/1"), ("Iron Man, backdrop", ArtworkKind.Backdrop, "/api/v2/artwork/backdrop/1"), ("Salt, poster", ArtworkKind.Poster, "/p")],
             vm.ArtChoices.Select(c => (c.Label, c.Kind, c.Artwork!)));
-    }
-
-    [Fact]
-    public async Task AYouTubeStationsArtChoicesAreItsVideosAndChannelsArt()
-    {
-        var server = Server(Station(7, "Clips", "youtube"));
-        server.Json("GET", $"/profiles/{Profile}/playlists/{Id(507)}/entries", Page(
-            $$"""{"id":"{{Id(60)}}","playlistId":"{{Id(507)}}","position":0,"kind":"video","itemId":"{{Id(1)}}","video":{"id":"{{Id(1)}}","title":"Launch","posterUrl":"/v"} }""",
-            $$"""{"id":"{{Id(61)}}","playlistId":"{{Id(507)}}","position":1,"kind":"channel","itemId":"{{Id(2)}}","channel":{"id":"{{Id(2)}}","title":"Space","posterUrl":"/c"} }"""));
-        var vm = Open(server);
-        await vm.AppearAsync();
-        await vm.LoadArtChoicesAsync();
-        Assert.Equal([("Launch, poster", "/v"), ("Space, poster", "/c")], vm.ArtChoices.Select(c => (c.Label, c.Artwork)));
     }
 }

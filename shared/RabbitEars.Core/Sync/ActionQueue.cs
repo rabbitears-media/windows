@@ -390,7 +390,7 @@ public sealed class ActionQueue(
             using var copy = new MemoryStream();
             content.CopyTo(copy);
             content.Position = 0;
-            body = copy.ToArray();
+            body = copy.Length == 0 ? null : copy.ToArray();
         }
         return (method, path, body);
     }

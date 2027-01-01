@@ -139,4 +139,28 @@ public class StationActionsTests
         var (operation, method, path, _) = Assert.Single(Queued(scratch.Folder));
         Assert.Equal(("rescheduleStation", "POST", $"/stations/{id}/reschedule"), (operation, method, path));
     }
+
+    [Fact]
+    public async Task TheFourOperationsGoToTheServerInOneBatchAsItReplaysThem()
+    {
+        using var scratch = new Scratch();
+        using var replica = Adopted(scratch.Folder);
+        replica.Viewer = Admin;
+        var server = new FakeServer();
+        var queue = new ActionQueue(replica, server.Connect(), null, null, () => Task.Delay(Timeout.Infinite), Time);
+        var (id, playlist) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var input = new StationInput { Name = "A", Kind = PlaylistKind.Movies, Days = [], Times = [] };
+
+        await queue.CreateStationAsync(id, playlist, input, Admin);
+        await queue.ReplaceStationAsync(id, new StationInput { Name = "B", Days = [], Times = [] }, null, Admin);
+        await queue.RescheduleStationAsync(id, Admin);
+        await queue.DeleteStationAsync(id, Admin);
+        var result = await queue.FlushAsync();
+
+        Assert.Equal(FlushResult.Done, result);
+        var sent = Assert.Single(server.Sent("POST", "/sync/actions"));
+        Assert.Equal(["createStation", "replaceStation", "rescheduleStation", "deleteStation"],
+            sent.Json.GetProperty("actions").EnumerateArray().Select(a => a.GetProperty("operationId").GetString()));
+        Assert.Empty(Queued(scratch.Folder));
+    }
 }
