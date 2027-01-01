@@ -17,7 +17,7 @@ public sealed partial class StationPlayerPage : ScreenPage
     public StationPlayerPage()
     {
         InitializeComponent();
-        host = new PlayerHost(this, PlayerSurface, Controls, FullScreenIcon);
+        host = new PlayerHost(this, PlayerSurface, Controls, FullScreenIcon, PictureIcon);
     }
 
     public StationPlayerViewModel ViewModel => (StationPlayerViewModel)Screen!;
@@ -48,6 +48,8 @@ public sealed partial class StationPlayerPage : ScreenPage
     }
 
     private void ToggleFullScreen(object sender, RoutedEventArgs e) => host.ToggleFullScreen();
+
+    private void TogglePictureInPicture(object sender, RoutedEventArgs e) => host.TogglePictureInPicture();
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 

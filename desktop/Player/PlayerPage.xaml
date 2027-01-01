@@ -141,6 +141,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button
                     AutomationProperties.Name="Back"
@@ -196,6 +197,17 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
+                <Button
+                    Grid.Column="3"
+                    AutomationProperties.Name="Picture in picture"
+                    Click="TogglePictureInPicture"
+                    Style="{StaticResource PlayerButton}"
+                    ToolTipService.ToolTip="Picture in picture">
+                    <FontIcon
+                        x:Name="PictureIcon"
+                        FontFamily="{StaticResource IconFont}"
+                        Glyph="&#xE93A;" />
+                </Button>
             </Grid>
 
             <StackPanel

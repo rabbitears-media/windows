@@ -32,7 +32,7 @@ public sealed partial class PlayerPage : ScreenPage
             ViewModel.Scrub(seconds);
             host.Poke();
         });
-        host = new PlayerHost(this, PlayerSurface, Controls, FullScreenIcon, Back, () => scrub.Held);
+        host = new PlayerHost(this, PlayerSurface, Controls, FullScreenIcon, PictureIcon, Back, () => scrub.Held);
         SeekBar.AddHandler(PointerMovedEvent, new PointerEventHandler(ShowPreview), true);
         SeekBar.PointerExited += (_, _) => Preview.Visibility = Visibility.Collapsed;
         SeekBar.SizeChanged += (_, _) => DrawTicks();
@@ -120,6 +120,8 @@ public sealed partial class PlayerPage : ScreenPage
     private void NextChapter(object sender, RoutedEventArgs e) => ViewModel.NextChapterCommand.Execute(null);
 
     private void ToggleFullScreen(object sender, RoutedEventArgs e) => host.ToggleFullScreen();
+
+    private void TogglePictureInPicture(object sender, RoutedEventArgs e) => host.TogglePictureInPicture();
 
     private void OnBack(object sender, RoutedEventArgs e) => Back();
 
