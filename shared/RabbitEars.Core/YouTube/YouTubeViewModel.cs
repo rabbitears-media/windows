@@ -3,20 +3,20 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Music;
-using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
-using ChannelOrder = RabbitEars.Api.Youtube.Channels.GetOrderQueryParameterType;
-using VideoOrder = RabbitEars.Api.Youtube.Videos.GetOrderQueryParameterType;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.YouTube;
 
 public enum YouTubeTab { Videos, Channels }
 
 /// <summary>
-/// YouTube: the Videos tab pages in every video, with its sort and filters; the Channels tab lists
-/// every channel, which the Channel pick and the count read whichever tab shows. The tab and each
-/// sort are kept on this device.
+/// YouTube, read from the replica: the Videos tab pages in every video, with its sort and filters;
+/// the Channels tab lists every channel, which the Channel pick reads whichever tab shows. The tab
+/// and each sort are kept on this device. A library change reloads; a watch change reloads a list
+/// that watching orders, filters or counts at most once a minute, else only when it names a video
+/// listed.
 /// </summary>
 public sealed partial class YouTubeViewModel : ScreenViewModel
 {
@@ -25,7 +25,9 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
 
     private readonly SignedIn signedIn;
     private readonly ProfileValues values;
+    private readonly Pace pace;
     private List<YouTubeChannel> channels = [];
+    private int videoTotal;
     private string? listedVideos;
 
     public YouTubeViewModel(SignedIn signedIn, YouTubeRoute route)
@@ -33,15 +35,16 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
         _ = route;
         this.signedIn = signedIn;
         values = new ProfileValues(signedIn);
+        pace = new(signedIn.Time, Changed);
         VideoSort = new(signedIn, "videos",
         [
-            new("Newest", YouTubeVideoSort.Newest, false), new("Title", YouTubeVideoSort.Title, true),
-            new("Channel", YouTubeVideoSort.Channel, true), new("Length", YouTubeVideoSort.Length, false),
-            new("Recently played", YouTubeVideoSort.Played, false),
+            new("Newest", YouTubeVideoSort.Newest), new("Title", YouTubeVideoSort.Title),
+            new("Channel", YouTubeVideoSort.Channel), new("Length", YouTubeVideoSort.Length),
+            new("Recently played", YouTubeVideoSort.Played),
         ]);
-        ChannelSort = new(signedIn, "channels", [new("Title", YouTubeChannelSort.Title, true), new("Latest video", YouTubeChannelSort.Latest, false)]);
-        VideoFilters = new(true, signedIn.Features.Has(ServerFeatures.FavoritesFilter), "Channel");
-        ChannelFilters = new(true, false, null);
+        ChannelSort = new(signedIn, "channels", [new("Title", YouTubeChannelSort.Title), new("Latest video", YouTubeChannelSort.Latest)]);
+        VideoFilters = new(signedIn, "videos", true, true, "Channel");
+        ChannelFilters = new(signedIn, "channels", true, false, null);
         VideoSort.Changed += Changed;
         ChannelSort.Changed += Changed;
         VideoFilters.Changed += Changed;
@@ -49,8 +52,8 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
         ChannelFilters.Changed += ShowChannels;
         Videos.PropertyChanged += (_, _) => ShowCaption();
         Tab = Enum.TryParse<YouTubeTab>(values.Get(TabKey), out var tab) ? tab : YouTubeTab.Videos;
-        FollowLive(signedIn.Live, EventKind.Library, _ => true);
-        FollowLive(signedIn.Live, EventKind.Watch_state, Shows);
+        FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
+        Follow(signedIn.Sync.Replica.OnChange(Watched));
     }
 
     [ObservableProperty]
@@ -89,16 +92,9 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var (sort, order) = ((YouTubeChannelSort)ChannelSort.Chosen.Value, ChannelSort.Order(ChannelOrder.Asc, ChannelOrder.Desc));
-        channels = await Pages.AllAsync(async offset =>
-        {
-            var page = await signedIn.Api.Youtube.Channels.GetAsync(q =>
-            {
-                (q.QueryParameters.Limit, q.QueryParameters.Offset) = (PageSize, offset);
-                (q.QueryParameters.Sort, q.QueryParameters.Order) = (sort, order);
-            }, cancel);
-            return (page?.Items, page?.NextOffset);
-        });
+        var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
+        var (sort, reversed) = ((YouTubeChannelSort)ChannelSort.Chosen.Value, ChannelSort.Reversed);
+        (channels, videoTotal) = await replica.ReadAsync(db => (YouTubeRows.Channels(db, profile, sort, reversed), YouTubeRows.CountVideos(db, profile, new())));
         VideoFilters.Offer(channels.OrderBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase).Select(c => new ListChoice(c.Id, c.Title ?? "")));
         if (Tab == YouTubeTab.Videos)
         {
@@ -107,24 +103,19 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
             listedVideos = query;
         }
         ShowChannels();
+        pace.Read();
     }
 
-    private Func<int, CancellationToken, Task<ListPage<Card>>> VideoListing()
-    {
-        var (sort, order) = ((YouTubeVideoSort)VideoSort.Chosen.Value, VideoSort.Order(VideoOrder.Asc, VideoOrder.Desc));
-        var (unwatched, favorite, channel) = (VideoFilters.Unwatched ? true : (bool?)null, VideoFilters.Favorites ? true : (bool?)null, VideoFilters.Picked.Id);
-        var today = YouTubeCards.Today(signedIn.Time);
-        return async (offset, cancel) =>
+    private Func<int, CancellationToken, Task<ListPage<Card>>> VideoListing() =>
+        YouTubeCards.VideoListing(signedIn, new VideoFilter
         {
-            var page = await signedIn.Api.Youtube.Videos.GetAsync(q =>
-            {
-                (q.QueryParameters.Limit, q.QueryParameters.Offset) = (PageSize, offset);
-                (q.QueryParameters.Sort, q.QueryParameters.Order) = (sort, order);
-                (q.QueryParameters.Unwatched, q.QueryParameters.Favorite, q.QueryParameters.ChannelId) = (unwatched, favorite, channel);
-            }, cancel);
-            return new([.. (page?.Items ?? []).Select(v => YouTubeCards.Video(v, inChannel: false, today))], page?.NextOffset);
-        };
-    }
+            Sort = (YouTubeVideoSort)VideoSort.Chosen.Value,
+            Reversed = VideoSort.Reversed,
+            Unwatched = VideoFilters.Unwatched,
+            Favorites = VideoFilters.Favorites,
+            ChannelId = VideoFilters.Picked.Id,
+            Limit = PageSize,
+        }, inChannel: false);
 
     private void ShowChannels()
     {
@@ -133,15 +124,24 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
         ShowCaption();
     }
 
-    /// <summary>Every video is the sum of the channels' counts, as no video page counts the whole listing.</summary>
     private void ShowCaption() => Caption = Tab == YouTubeTab.Channels
         ? MusicText.Count(Channels.Count, channels.Count, "channel", ChannelFilters.IsOn)
-        : listedVideos is null ? "" : MusicText.Count(Videos.Count, channels.Sum(c => c.VideoCount ?? 0), "video", VideoFilters.IsOn, Videos.HasMore);
+        : listedVideos is null ? "" : MusicText.Count(Videos.Count, videoTotal, "video", VideoFilters.IsOn);
 
-    /// <summary>Whether a watch change moves what shows: a channel's counts, a video listed, or a list ordered or filtered by watching.</summary>
-    private bool Shows(Event e) =>
-        Tab == YouTubeTab.Channels
-        || VideoFilters.Unwatched
-        || (YouTubeVideoSort)VideoSort.Chosen.Value == YouTubeVideoSort.Played
-        || Videos.Items.Any(c => c.Key == e.ItemId?.ToString());
+    /// <summary>
+    /// A watch change moves a list that watching orders, filters or counts (the Channels tab, the
+    /// Unwatched filter, the Recently played sort) at most once a minute while shown, else when it
+    /// is next shown; any other list moves only for a video it lists.
+    /// </summary>
+    private void Watched(ReplicaChange c)
+    {
+        if (c.Group != ReplicaGroup.Watched) return;
+        var aggregate = Tab == YouTubeTab.Channels || VideoFilters.Unwatched || (YouTubeVideoSort)VideoSort.Chosen.Value == YouTubeVideoSort.Played;
+        if (aggregate)
+        {
+            if (IsShown && c.Ids is not null) _ = pace.CallAsync();
+            else Changed();
+        }
+        else if (c.Ids is not { } ids || Videos.Items.Any(v => ids.Contains(Guid.Parse(v.Key)))) Changed();
+    }
 }

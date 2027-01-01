@@ -1,5 +1,8 @@
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
+using RabbitEars.Core.Music;
+using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.YouTube;
 
@@ -28,6 +31,29 @@ public static class YouTubeCards
     /// <summary>A channel's step as the server sends it, else from its counts.</summary>
     public static int Step(YouTubeChannel channel) =>
         channel.WatchStep ?? WatchSteps.Container(channel.VideoCount ?? 0, (channel.VideoCount ?? 0) - (channel.UnwatchedCount ?? 0), started: false);
+
+    /// <summary>
+    /// A listing of videos read from the replica a page at a time, its size counted with the first
+    /// page; seen gets each page's videos.
+    /// </summary>
+    internal static Func<int, CancellationToken, Task<ListPage<Card>>> VideoListing(
+        SignedIn signedIn, VideoFilter filter, bool inChannel, Action<List<YouTubeVideo>>? seen = null)
+    {
+        var (replica, profile, today) = (signedIn.Sync.Replica, signedIn.ProfileId, Today(signedIn.Time));
+        int? total = null;
+        return async (offset, _) =>
+        {
+            var (rows, next, counted) = await replica.ReadAsync(db =>
+            {
+                var page = filter with { Offset = offset };
+                var (found, following) = YouTubeRows.Videos(db, profile, page);
+                return (found, following, offset == 0 ? YouTubeRows.CountVideos(db, profile, page) : (int?)null);
+            });
+            seen?.Invoke(rows);
+            total = counted ?? total;
+            return new([.. rows.Select(v => Video(v, inChannel, today))], next, total);
+        };
+    }
 
     /// <summary>The viewer's calendar day, which "how long ago" counts from.</summary>
     internal static DateOnly Today(TimeProvider time) => DateOnly.FromDateTime(time.GetLocalNow().DateTime);

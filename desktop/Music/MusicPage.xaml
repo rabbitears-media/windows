@@ -122,7 +122,7 @@
             <DropDownButton
                 Grid.Column="4"
                 AutomationProperties.Name="Filter"
-                Content="Filter">
+                Content="{x:Bind ViewModel.Filters.Label, Mode=OneWay}">
                 <DropDownButton.Flyout>
                     <Flyout Placement="BottomEdgeAlignedRight">
                         <StackPanel Width="260" Spacing="12">
@@ -147,6 +147,10 @@
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
+                            <Button
+                                Command="{x:Bind ViewModel.Filters.ClearCommand}"
+                                Content="Clear"
+                                Visibility="{x:Bind ViewModel.Filters.IsOn, Mode=OneWay}" />
                         </StackPanel>
                     </Flyout>
                 </DropDownButton.Flyout>

@@ -13,12 +13,6 @@ public sealed class ServerFeatures(IEnumerable<string>? names)
     /// <summary>0.63.0: GET /events?exact=true.</summary>
     public const string EventsExactKinds = "events-exact-kinds";
 
-    /// <summary>0.63.0: listMusicAlbums, listMusicSongs and listYouTubeVideos favorite.</summary>
-    public const string FavoritesFilter = "favorites-filter";
-
-    /// <summary>0.63.0: listMusicAlbums, listMusicSongs, listYouTubeChannels and listYouTubeVideos order.</summary>
-    public const string ListOrder = "list-order";
-
     /// <summary>0.63.0: listWatchStates itemIds and kind, listShowProgress showIds.</summary>
     public const string WatchStateFilters = "watch-state-filters";
 

@@ -11,6 +11,7 @@ public sealed partial class MusicPage : ScreenPage
     public MusicPage()
     {
         InitializeComponent();
+        ListLook.Accelerate(this, () => ViewModel.Sort);
     }
 
     public MusicViewModel ViewModel => (MusicViewModel)Screen!;

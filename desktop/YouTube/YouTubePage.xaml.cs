@@ -12,6 +12,7 @@ public sealed partial class YouTubePage : ScreenPage
     public YouTubePage()
     {
         InitializeComponent();
+        ListLook.Accelerate(this, () => ViewModel.Sort);
     }
 
     public YouTubeViewModel ViewModel => (YouTubeViewModel)Screen!;
