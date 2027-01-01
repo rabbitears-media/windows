@@ -18,6 +18,9 @@ public sealed partial class ChapterCard(ChapterRow row, Uri? frame) : Observable
     public partial bool Playing { get; internal set; }
 
     public string Time => TimeText.Clock(row.Start) + (Playing ? " · Playing" : "");
+
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Label, Time]);
 }
 
 /// <summary>

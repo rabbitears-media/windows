@@ -1,5 +1,6 @@
 using System.Text.Json;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Format;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
@@ -413,7 +414,7 @@ public class PlaylistViewModelTests
     }
 
     [Fact]
-    public async Task ARowsBarIsItsSavedPlaceInItsOwnEditionOrAContainersWatchStep()
+    public async Task ARowsBarIsItsSavedPlaceInItsOwnEditionAndAContainerRowHasNone()
     {
         var rig = await Open(titles: 3, seed: (db, list, items) =>
         {
@@ -433,8 +434,24 @@ public class PlaylistViewModelTests
         });
         await rig.Vm.AppearAsync();
 
-        Assert.Equal([25.0, 0, 50, 40], rig.Vm.Entries.Select(r => r.Progress));
-        Assert.Equal([true, false, true, true], rig.Vm.Entries.Select(r => r.HasProgress));
+        Assert.Equal([25.0, 0, 50, 0], rig.Vm.Entries.Select(r => r.Progress));
+        Assert.Equal([true, false, true, false], rig.Vm.Entries.Select(r => r.HasProgress));
+        Assert.Equal(40, rig.Vm.Entries[3].WatchStep);
+    }
+
+    [Fact]
+    public async Task ASongOrCollectionRowCarriesNoWatchMark()
+    {
+        var songs = await Open("music", titles: 0, seed: Songs(1));
+        await songs.Vm.AppearAsync();
+        var movies = await Open(titles: 1, seed: (db, list, _) =>
+        {
+            db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Set')", P(4));
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, collection_id, rank, added_at) VALUES (?1, ?2, ?3, 'a9', 1)", Guid.CreateVersion7(), list, P(4));
+        });
+        await movies.Vm.AppearAsync();
+        Assert.Equal(WatchSteps.Watched, songs.Vm.Entries.Single().WatchStep);
+        Assert.Equal([WatchSteps.Unwatched, WatchSteps.Watched], movies.Vm.Entries.Select(r => r.WatchStep));
     }
 
     [Fact]

@@ -3,7 +3,11 @@ using RabbitEars.Api.Models;
 namespace RabbitEars.Core.Playback;
 
 /// <summary>A chapter as the seek bar and the chapter list show it: "3 · Lighthouse Keeper", "Chapter 3".</summary>
-public sealed record ChapterRow(string Key, string Label, long StartMs, double Start);
+public sealed record ChapterRow(string Key, string Label, long StartMs, double Start)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Label;
+}
 
 /// <summary>
 /// A file's chapters by the rules every Rabbit Ears client shares: in start order, and none for a

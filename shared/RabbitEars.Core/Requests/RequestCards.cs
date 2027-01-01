@@ -31,7 +31,7 @@ internal static class RequestCards
     {
         if (title is not { Kind: { } kind, TmdbId: { } tmdbId, Title: { } name }) return null;
         var state = RequestsText.StateOf(title.ItemId, title.Request?.Status);
-        return new Card($"{kind}-{tmdbId}", name, RequestsText.Caption(kind, title.ReleaseDate), title.PosterUrl, CardShape.Poster, WatchSteps.Unwatched,
+        return new Card($"{kind}-{tmdbId}", name, RequestsText.Caption(kind, title.ReleaseDate), title.PosterUrl, CardShape.Poster, WatchSteps.Watched,
             RouteOf(kind, tmdbId, title.ItemId, openable))
         {
             Badge = RequestsText.StatusLabel(state) is { } label ? new CardBadge(label, RequestsText.StatusColor(state)) : null,

@@ -49,21 +49,7 @@
                             Maximum="100"
                             Value="{x:Bind Progress}"
                             Visibility="{x:Bind ui:Show.If(HasProgress)}" />
-                        <Border
-                            Width="24"
-                            Height="24"
-                            Margin="4"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Top"
-                            Background="{StaticResource GoldBrush}"
-                            CornerRadius="12"
-                            Visibility="{x:Bind ui:CardLook.Watched(WatchStep)}">
-                            <FontIcon
-                                FontFamily="{StaticResource IconFont}"
-                                FontSize="12"
-                                Foreground="{StaticResource GroundBrush}"
-                                Glyph="&#xE73E;" />
-                        </Border>
+                        <ui:WatchMark Step="{x:Bind WatchStep}" />
                     </Grid>
                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4">
                         <TextBlock
@@ -225,10 +211,15 @@
                                 Style="{StaticResource TvButton}"
                                 Visibility="{x:Bind ui:Show.If(ViewModel.CanPlay), Mode=OneWay}" />
                             <Button
+                                AutomationProperties.Name="{x:Bind ViewModel.WatchedLabel, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.ToggleWatchedCommand}"
-                                Content="{x:Bind ViewModel.WatchedLabel, Mode=OneWay}"
                                 Style="{StaticResource TvButton}"
-                                Visibility="{x:Bind ui:Show.If(ViewModel.CanMarkWatched), Mode=OneWay}" />
+                                Visibility="{x:Bind ui:Show.If(ViewModel.CanMarkWatched), Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <ui:WatchMark IsToggle="True" Step="{x:Bind ViewModel.WatchStep, Mode=OneWay}" />
+                                    <TextBlock Text="{x:Bind ViewModel.WatchedLabel, Mode=OneWay}" />
+                                </StackPanel>
+                            </Button>
                             <Button
                                 Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
                                 Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}"

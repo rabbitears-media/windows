@@ -32,6 +32,7 @@ public static class Cards
             new ItemRoute(id))
         {
             Add = new(kind == ItemKind.Movie ? PlaylistKind.Movies : PlaylistKind.Tv, id),
+            IsTitle = kind is ItemKind.Movie or ItemKind.Episode,
         };
     }
 
@@ -68,6 +69,7 @@ public static class Cards
             ? new Card(id.ToString(), video.Title ?? "", subtitle ?? Titles.VideoLine(video, false, today), video.PosterUrl, CardShape.Landscape,
                 video.WatchStep ?? WatchSteps.Title(video.Watched == true, video.PositionMs ?? 0, video.DurationMs),
                 new VideoRoute(id))
+            { IsTitle = true }
             : null;
 
     /// <summary>A station on air, as Home's On now draws it: "Movies: Marvel", and what is on.</summary>

@@ -31,7 +31,7 @@ public class MusicViewModelTests
 
         Assert.Equal(["Homogenic", "A Moon Shaped Pool", "Demos", "In Rainbows"], vm.Albums.Items.Select(c => c.Title));
         var album = vm.Albums.Items[3];
-        Assert.Equal(new Card(Id(1).ToString(), "In Rainbows", "Radiohead", "/api/v2/artwork/local/1.jpg", CardShape.Square, 0, new AlbumRoute(Id(1))), album);
+        Assert.Equal(new Card(Id(1).ToString(), "In Rainbows", "Radiohead", "/api/v2/artwork/local/1.jpg", CardShape.Square, Core.Format.WatchSteps.Watched, new AlbumRoute(Id(1))), album);
         Assert.Equal("4 albums", vm.Caption);
         Assert.False(vm.Albums.HasMore);
         Assert.Equal(["A Moon Shaped Pool", "Road Trip", "Homogenic"], vm.Recent.Select(c => c.Title));
@@ -121,7 +121,7 @@ public class MusicViewModelTests
         var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player) { Tab = MusicTab.Artists };
         await vm.AppearAsync();
         Assert.Null(vm.Sort);
-        Assert.Equal(new Card(Id(500).ToString(), "Radiohead", "3 albums", "/api/v2/artwork/local/2.jpg", CardShape.Circle, 0, new ArtistRoute(Id(500))), vm.Artists.Items[1]);
+        Assert.Equal(new Card(Id(500).ToString(), "Radiohead", "3 albums", "/api/v2/artwork/local/2.jpg", CardShape.Circle, Core.Format.WatchSteps.Watched, new ArtistRoute(Id(500))), vm.Artists.Items[1]);
         Assert.Equal(["Björk", "Radiohead"], vm.Artists.Items.Select(c => c.Title));
         Assert.Equal("1 album", vm.Artists.Items[0].Subtitle);
         Assert.Equal("2 artists", vm.Caption);

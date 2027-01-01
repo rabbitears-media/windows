@@ -161,9 +161,14 @@
                                 </StackPanel>
                             </Button>
                             <Button
+                                AutomationProperties.Name="{x:Bind ViewModel.WatchLabel, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.ToggleWatchedCommand}"
-                                Content="{x:Bind ViewModel.WatchLabel, Mode=OneWay}"
-                                Style="{StaticResource TvButton}" />
+                                Style="{StaticResource TvButton}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <ui:WatchMark IsToggle="True" Step="{x:Bind ViewModel.WatchStep, Mode=OneWay}" />
+                                    <TextBlock Text="{x:Bind ViewModel.WatchLabel, Mode=OneWay}" />
+                                </StackPanel>
+                            </Button>
                             <Button
                                 Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
                                 Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}"

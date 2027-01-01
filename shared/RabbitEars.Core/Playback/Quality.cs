@@ -7,7 +7,11 @@ namespace RabbitEars.Core.Playback;
 /// One row of the quality menu: "Original  1080p · 38 Mb/s  Direct play". A blocked rung is shown
 /// disabled, its trailing label "Wi-Fi only"; a divider follows Auto.
 /// </summary>
-public sealed record QualityOption(string Key, QualityChoice Choice, string Name, string Detail, string Trailing, bool Selected, bool Blocked, bool DividerAfter);
+public sealed record QualityOption(string Key, QualityChoice Choice, string Name, string Detail, string Trailing, bool Selected, bool Blocked, bool DividerAfter)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Name, Detail, Trailing]);
+}
 
 /// <summary>The quality menu and pill, as the Apple players word them.</summary>
 internal static class Quality

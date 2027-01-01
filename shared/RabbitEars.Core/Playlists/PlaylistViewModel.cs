@@ -12,9 +12,9 @@ namespace RabbitEars.Core.Playlists;
 
 /// <summary>
 /// One entry of a playlist. Number is its place from 1; Detail what it stands for; Route the page
-/// choosing it opens, null for a song or video, which plays; WatchStep 0 to 100 (see WatchSteps).
-/// Progress, 0 to 100, fills its bar: a movie's or episode's saved place in the edition the entry
-/// plays, a video's place, else a container's partial watch step; 0 draws none.
+/// choosing it opens, null for a song or video, which plays; WatchStep 0 to 100 (see WatchSteps), 100,
+/// no mark, for a song, album, artist or collection. Progress, 0 to 100, fills its bar: a movie's or
+/// episode's saved place in the edition the entry plays, or a video's place; 0 draws none.
 /// </summary>
 public sealed record EntryRow(Guid Id, string Number, string Title, string Detail, string? Artwork, CardShape Shape, int WatchStep, double Progress, bool IsCurrent, Route? Route)
 {
@@ -308,7 +308,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         };
         var entryId = e.Id ?? Guid.Empty;
         return new EntryRow(entryId, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), PlaylistText.EntryTitle(e), PlaylistText.EntryDetail(e),
-            string.IsNullOrEmpty(art) ? null : art, shape, e.WatchStep ?? 0, Progress(e), place?.EntryId is { } current && current == entryId, route)
+            string.IsNullOrEmpty(art) ? null : art, shape,
+            e.Kind is PlaylistEntryKind.Song or PlaylistEntryKind.Album or PlaylistEntryKind.Artist or PlaylistEntryKind.Collection ? WatchSteps.Watched : e.WatchStep ?? 0, Progress(e), place?.EntryId is { } current && current == entryId, route)
         {
             Add = AddOf(e),
             Song = e.Kind == PlaylistEntryKind.Song ? e.ItemId : null,
@@ -338,7 +339,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
                 ? Math.Min(100, at * 100.0 / length)
                 : 0;
         }
-        return WatchSteps.IsPartial(e.WatchStep ?? 0) ? e.WatchStep!.Value : 0;
+        return 0;
     }
 
     private static string RowTitle(PlaylistPlayOrderItem row) => row.Item is { } item ? Titles.Title(item) : row.Video?.Title ?? row.Song?.Title ?? "";

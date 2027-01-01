@@ -28,15 +28,6 @@
                         Foreground="{StaticResource SubtleTextBrush}"
                         Glyph="&#xE8FD;" />
                     <Image ui:Art.Url="{x:Bind Card.Artwork}" Stretch="UniformToFill" />
-                    <ProgressBar
-                        Height="4"
-                        MinHeight="4"
-                        VerticalAlignment="Bottom"
-                        Background="#80000000"
-                        Foreground="{StaticResource GoldBrush}"
-                        Maximum="100"
-                        Value="{x:Bind Card.WatchStep}"
-                        Visibility="{x:Bind ui:CardLook.Partial(Card.WatchStep)}" />
                     <StackPanel
                         Margin="6"
                         HorizontalAlignment="Left"
@@ -71,21 +62,7 @@
                                 Glyph="&#xE945;" />
                         </Border>
                     </StackPanel>
-                    <Border
-                        Width="22"
-                        Height="22"
-                        Margin="6"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Top"
-                        Background="{StaticResource GoldBrush}"
-                        CornerRadius="11"
-                        Visibility="{x:Bind ui:CardLook.Watched(Card.WatchStep)}">
-                        <FontIcon
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="12"
-                            Foreground="{StaticResource GroundBrush}"
-                            Glyph="&#xE73E;" />
-                    </Border>
+                    <ui:WatchMark Step="{x:Bind Card.WatchStep}" />
                 </Grid>
                 <TextBlock
                     Grid.Row="1"

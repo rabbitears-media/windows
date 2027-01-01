@@ -14,7 +14,11 @@ using RabbitEars.Core.Sync;
 namespace RabbitEars.Core.Playback;
 
 /// <summary>One row of a track menu; TrackId is null for Off and for "Only for non-English".</summary>
-public sealed record TrackOption(string Key, Guid? TrackId, string Title, string? Detail, bool Selected);
+public sealed record TrackOption(string Key, Guid? TrackId, string Title, string? Detail, bool Selected)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Title, Detail]);
+}
 
 /// <summary>
 /// What the video player and the station player share: the platform player, one playback session

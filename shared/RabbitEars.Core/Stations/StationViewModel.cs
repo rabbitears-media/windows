@@ -11,10 +11,18 @@ using RabbitEars.Core.Sync;
 namespace RabbitEars.Core.Stations;
 
 /// <summary>One program of today's schedule. Time is the device's local "4:00 PM"; Length "1h 54m".</summary>
-public sealed record ProgramRow(string Key, string Time, string Title, string Length, bool IsOnNow, bool IsPast);
+public sealed record ProgramRow(string Key, string Time, string Title, string Length, bool IsOnNow, bool IsPast)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Time, Title, Length]);
+}
 
 /// <summary>One title's artwork the owner may pick as the station's image.</summary>
-public sealed record ArtChoice(Guid ItemId, ArtworkKind Kind, string Label, string? Artwork);
+public sealed record ArtChoice(Guid ItemId, ArtworkKind Kind, string Label, string? Artwork)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Label;
+}
 
 /// <summary>
 /// A station: what is on, today's schedule, tuning in, and for its owner editing, rules and its

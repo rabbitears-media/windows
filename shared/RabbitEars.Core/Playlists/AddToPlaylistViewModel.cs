@@ -2,16 +2,25 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Format;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Playlists;
 
 /// <summary>A playlist the title may be added to; Summary is "3 movies · 6h 10m".</summary>
-public sealed record PlaylistChoice(Guid Id, string Name, string Summary);
+public sealed record PlaylistChoice(Guid Id, string Name, string Summary)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Name, Summary]);
+}
 
 /// <summary>One edition of a title; Label is "Extended · 3h 48m · 4K, 1080p".</summary>
-public sealed record EditionChoice(Guid Id, string Label);
+public sealed record EditionChoice(Guid Id, string Label)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Label;
+}
 
 /// <summary>
 /// The dialog of Add to playlist: the profile's playlists of one kind that it may add to, and a new

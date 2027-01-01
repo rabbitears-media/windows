@@ -24,8 +24,6 @@ public static class CardLook
 
     public static Visibility Partial(int watchStep) => WatchSteps.IsPartial(watchStep) ? Visibility.Visible : Visibility.Collapsed;
 
-    public static Visibility Watched(int watchStep) => WatchSteps.IsWatched(watchStep) ? Visibility.Visible : Visibility.Collapsed;
-
     public static Visibility Shown(string? text) => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
 
     public static Visibility Badged(CardBadge? badge) => badge is null ? Visibility.Collapsed : Visibility.Visible;

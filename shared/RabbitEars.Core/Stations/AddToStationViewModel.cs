@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Format;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
@@ -9,7 +10,11 @@ using RabbitEars.Core.Sync;
 namespace RabbitEars.Core.Stations;
 
 /// <summary>One of the profile's own stations a title may be added to; VisibilityLabel is "Private", "Household" or "Server".</summary>
-public sealed record StationChoice(Guid Id, Guid PlaylistId, string Name, string VisibilityLabel);
+public sealed record StationChoice(Guid Id, Guid PlaylistId, string Name, string VisibilityLabel)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Name, VisibilityLabel]);
+}
 
 /// <summary>
 /// The dialog of Add to station: the profile's own stations of one kind whose rules do not choose what

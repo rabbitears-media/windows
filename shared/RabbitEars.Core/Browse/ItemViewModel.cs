@@ -17,10 +17,18 @@ public enum DetailKind { Movie, Show, Season, Episode }
 public sealed record DetailLink(string Text, Route Route);
 
 /// <summary>One edition of a movie to pick from; <see cref="Line"/> is its length and best quality.</summary>
-public sealed record EditionChoice(Guid Id, string Name, string? Line);
+public sealed record EditionChoice(Guid Id, string Name, string? Line)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Name, Line]);
+}
 
 /// <summary>One audio track of the file Play starts; <see cref="Label"/> is "English · 5.1".</summary>
-public sealed record AudioChoice(Guid Id, string Label);
+public sealed record AudioChoice(Guid Id, string Label)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Label;
+}
 
 /// <summary>One episode of a season, as its list draws it; <see cref="Play"/> is what choosing Play on it starts.</summary>
 public sealed record EpisodeRow(
@@ -33,7 +41,11 @@ public sealed record EpisodeRow(
     int WatchStep,
     bool Unavailable,
     Route Route,
-    PlayRequest Play);
+    PlayRequest Play)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Title, Line]);
+}
 
 /// <summary>Who a title is for, as the For menu offers it; null is By rating (the mark cleared).</summary>
 public sealed record ForChoice(Audience? Audience, string Name)

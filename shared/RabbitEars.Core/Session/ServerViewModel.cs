@@ -1,12 +1,17 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 
 namespace RabbitEars.Core.Session;
 
 /// <summary>A server found on the local network, as the Server page lists it under the field.</summary>
-public sealed record FoundServerRow(string Id, string Name, string Address);
+public sealed record FoundServerRow(string Id, string Name, string Address)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Name, Address]);
+}
 
 /// <summary>
 /// The Server page: the address typed, pasted or picked from those found on this network, checked

@@ -181,6 +181,7 @@
                                                 Maximum="100"
                                                 Value="{x:Bind WatchStep}"
                                                 Visibility="{x:Bind ui:CardLook.Partial(WatchStep)}" />
+                                            <ui:WatchMark Step="{x:Bind WatchStep}" />
                                         </Grid>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <TextBlock

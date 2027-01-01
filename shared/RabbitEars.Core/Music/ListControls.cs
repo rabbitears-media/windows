@@ -11,7 +11,11 @@ namespace RabbitEars.Core.Music;
 public sealed record SortOption(string Title, Enum Value);
 
 /// <summary>One value of a Genre or Channel pick; a null Id is the "Any genre" entry.</summary>
-public sealed record ListChoice(Guid? Id, string Name);
+public sealed record ListChoice(Guid? Id, string Name)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Name;
+}
 
 /// <summary>
 /// A list's sort and its direction. Choosing the current sort again reverses it, as does the

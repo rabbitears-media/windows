@@ -9,17 +9,21 @@ namespace RabbitEars.Core.Music;
 /// number or rank ("" for none); Detail is a second line, null for none; Playing marks the song
 /// playing now; Disc heads the first track of each disc on an album of more than one.
 /// </summary>
-public sealed record SongRow(string Key, Guid Id, string Number, string Title, string? Detail, string Length, string? Artwork, bool Playing, string? Disc = null, bool Favorite = false);
+public sealed record SongRow(string Key, Guid Id, string Number, string Title, string? Detail, string Length, string? Artwork, bool Playing, string? Disc = null, bool Favorite = false)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Title, Detail]);
+}
 
 /// <summary>The cards and rows the music screens show, from the server's models.</summary>
 public static class MusicCards
 {
     /// <summary>An album's tile: its artist under the title, or caption in its place (an artist's page puts the year there).</summary>
     public static Card Album(MusicAlbum album, string? caption = null) =>
-        new(Key(album.Id), album.Title ?? "", caption ?? album.ArtistName, album.PosterUrl, CardShape.Square, WatchSteps.Unwatched, new AlbumRoute(album.Id!.Value));
+        new(Key(album.Id), album.Title ?? "", caption ?? album.ArtistName, album.PosterUrl, CardShape.Square, WatchSteps.Watched, new AlbumRoute(album.Id!.Value));
 
     public static Card Artist(MusicArtist artist) =>
-        new(Key(artist.Id), artist.Name ?? "", Words.Count(artist.AlbumCount ?? 0, "album"), artist.PosterUrl, CardShape.Circle, WatchSteps.Unwatched, new ArtistRoute(artist.Id!.Value));
+        new(Key(artist.Id), artist.Name ?? "", Words.Count(artist.AlbumCount ?? 0, "album"), artist.PosterUrl, CardShape.Circle, WatchSteps.Watched, new ArtistRoute(artist.Id!.Value));
 
     /// <summary>A Recently played tile: an album, an artist or a music playlist; null for a kind this app does not know.</summary>
     public static Card? Recent(MusicRecent recent) => recent switch
@@ -28,7 +32,7 @@ public static class MusicCards
         { Kind: MusicRecentKind.Artist, Artist: { } artist } => Artist(artist),
         { Kind: MusicRecentKind.Playlist, Playlist: { } playlist } => new(
             Key(playlist.Id), playlist.Name ?? "", Words.Count(playlist.ItemCount ?? 0, "song"), playlist.ImageUrl ?? playlist.PosterUrl,
-            CardShape.Square, WatchSteps.Unwatched, new PlaylistRoute(playlist.Id!.Value)),
+            CardShape.Square, WatchSteps.Watched, new PlaylistRoute(playlist.Id!.Value)),
         _ => null,
     };
 

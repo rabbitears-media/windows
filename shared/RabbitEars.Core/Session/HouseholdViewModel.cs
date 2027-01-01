@@ -2,11 +2,16 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Format;
 
 namespace RabbitEars.Core.Session;
 
 /// <summary>A household this device can be in; Detail is `Yours` for the adult's own, `Visiting` for the rest.</summary>
-public sealed record HouseholdRow(Guid Id, string Name, string Detail);
+public sealed record HouseholdRow(Guid Id, string Name, string Detail)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Name, Detail]);
+}
 
 /// <summary>After an adult in several households signs in: which one this device is in, before Who's watching.</summary>
 public sealed partial class HouseholdViewModel : ObservableObject

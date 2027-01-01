@@ -12,7 +12,8 @@ public static class YouTubeCards
     /// <summary>A video's tile: its length, how long ago it came out and, outside its channel, the channel.</summary>
     public static Card Video(YouTubeVideo video, bool inChannel, DateOnly today) =>
         new(video.Id!.Value.ToString(), video.Title ?? "", Titles.VideoLine(video, inChannel, today), video.PosterUrl, CardShape.Landscape,
-            Step(video), new VideoRoute(video.Id.Value));
+            Step(video), new VideoRoute(video.Id.Value))
+        { IsTitle = true };
 
     public static Card Channel(YouTubeChannel channel) =>
         new(channel.Id!.Value.ToString(), channel.Title ?? "", Words.Count(channel.VideoCount ?? 0, "video"), channel.PosterUrl, CardShape.Circle,

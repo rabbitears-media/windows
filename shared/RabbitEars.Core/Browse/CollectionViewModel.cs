@@ -10,7 +10,11 @@ using RabbitEars.Core.Sync;
 namespace RabbitEars.Core.Browse;
 
 /// <summary>One movie of a collection as its page lists it: numbered, the current one marked; choosing it plays the collection from it.</summary>
-public sealed record CollectionRow(Card Card, int Number, bool Current, bool Unavailable, PlayRequest Play);
+public sealed record CollectionRow(Card Card, int Number, bool Current, bool Unavailable, PlayRequest Play)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Card.ToString();
+}
 
 /// <summary>
 /// A movie collection read from the replica: its header and the profile's place in it, then every

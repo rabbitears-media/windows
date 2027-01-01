@@ -13,7 +13,11 @@ using RabbitEars.Core.Stations;
 namespace RabbitEars.Core.Music;
 
 /// <summary>A song of Up next, as Now playing lists it. Id is the queue entry's, for Jump and Remove; a station's songs are not removable.</summary>
-public sealed record QueueRow(int Id, string Number, string Title, string Artist, string Length, string? Artwork, bool Removable = true);
+public sealed record QueueRow(int Id, string Number, string Title, string Artist, string Length, string? Artwork, bool Removable = true)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Words.List([Title, Artist]);
+}
 
 /// <summary>The system's transport buttons: the media keys, the Xbox overlay, Windows' media flyout.</summary>
 public enum RemoteButton { Play, Pause, Toggle, Next, Previous, Stop }

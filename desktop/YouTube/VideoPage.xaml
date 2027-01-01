@@ -147,7 +147,12 @@
                                 Content="Play Together"
                                 Style="{StaticResource AccentButtonStyle}"
                                 Visibility="{x:Bind Together.InSync, Mode=OneWay}" />
-                            <Button Command="{x:Bind ViewModel.ToggleWatchedCommand}" Content="{x:Bind ViewModel.WatchLabel, Mode=OneWay}" />
+                            <Button AutomationProperties.Name="{x:Bind ViewModel.WatchLabel, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleWatchedCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ui:WatchMark IsToggle="True" Step="{x:Bind ViewModel.WatchStep, Mode=OneWay}" />
+                                    <TextBlock Text="{x:Bind ViewModel.WatchLabel, Mode=OneWay}" />
+                                </StackPanel>
+                            </Button>
                             <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
                             <Button AutomationProperties.Name="More actions" Click="OpenMore">
                                 <FontIcon

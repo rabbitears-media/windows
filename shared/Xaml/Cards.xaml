@@ -34,7 +34,7 @@
                     Foreground="{StaticResource GoldBrush}"
                     Maximum="100"
                     Value="{x:Bind WatchStep}"
-                    Visibility="{x:Bind ui:CardLook.Partial(WatchStep)}" />
+                    Visibility="{x:Bind ui:Show.If(HasBar)}" />
                 <Border
                     Margin="6,6,6,10"
                     Padding="6,2"
@@ -49,21 +49,7 @@
                         Foreground="{x:Bind ui:CardLook.BadgeBrush(Badge)}"
                         Text="{x:Bind Badge.Label}" />
                 </Border>
-                <Border
-                    Width="22"
-                    Height="22"
-                    Margin="6"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
-                    Background="{StaticResource GoldBrush}"
-                    CornerRadius="11"
-                    Visibility="{x:Bind ui:CardLook.Watched(WatchStep)}">
-                    <FontIcon
-                        FontFamily="{StaticResource IconFont}"
-                        FontSize="12"
-                        Foreground="{StaticResource GroundBrush}"
-                        Glyph="&#xE73E;" />
-                </Border>
+                <ui:WatchMark Step="{x:Bind WatchStep}" />
                 <Border
                     Margin="6"
                     HorizontalAlignment="Left"
