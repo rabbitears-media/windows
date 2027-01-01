@@ -24,11 +24,30 @@
                 Visibility="{x:Bind ui:Show.Text(ViewModel.SaveError), Mode=OneWay}" />
 
             <TextBlock Style="{StaticResource SettingsHeading}" Text="Profile" />
-            <TextBlock
-                FontSize="16"
-                Foreground="{StaticResource TextBrush}"
-                Text="{x:Bind ViewModel.ProfileName, Mode=OneWay}" />
-            <Grid ColumnSpacing="16">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+                <Grid
+                    Width="64"
+                    Height="64"
+                    AutomationProperties.AccessibilityView="Raw"
+                    Background="{x:Bind local:SessionLook.Fill(ViewModel.Color), Mode=OneWay}"
+                    CornerRadius="32">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontSize="26"
+                        FontWeight="SemiBold"
+                        Foreground="White"
+                        Text="{x:Bind ViewModel.Initial, Mode=OneWay}" />
+                    <Image ui:Art.Url="{x:Bind ViewModel.AvatarUrl, Mode=OneWay}" Stretch="UniformToFill" />
+                </Grid>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontSize="17"
+                    FontWeight="SemiBold"
+                    Foreground="{StaticResource TextBrush}"
+                    Text="{x:Bind ViewModel.ProfileName, Mode=OneWay}" />
+            </StackPanel>
+            <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.IsAdult), Mode=OneWay}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -214,35 +233,40 @@
                 </ListView.ItemTemplate>
             </ListView>
 
-            <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind ViewModel.DeviceTitle}" />
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Foreground="{StaticResource TextBrush}" Text="Remember profile" />
-                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.RememberDetail}" />
-                </StackPanel>
-                <ToggleSwitch
-                    Grid.Column="1"
-                    AutomationProperties.Name="Remember profile"
-                    IsOn="{x:Bind ViewModel.RememberProfile, Mode=TwoWay}" />
-            </Grid>
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Foreground="{StaticResource TextBrush}" Text="Skip PIN" />
-                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind SkipPinDetail}" />
-                </StackPanel>
-                <ToggleSwitch
-                    Grid.Column="1"
-                    AutomationProperties.Name="Skip PIN"
-                    IsOn="{x:Bind ViewModel.SkipPin, Mode=TwoWay}" />
-            </Grid>
+            <StackPanel Spacing="12" Visibility="{x:Bind ui:Show.If(ViewModel.IsAdult), Mode=OneWay}">
+                <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind ViewModel.DeviceTitle}" />
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Foreground="{StaticResource TextBrush}" Text="Remember profile" />
+                        <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.RememberDetail}" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        AutomationProperties.Name="Remember profile"
+                        IsOn="{x:Bind ViewModel.RememberProfile, Mode=TwoWay}" />
+                </Grid>
+                <Grid
+                    Margin="20,0,0,0"
+                    ColumnSpacing="16"
+                    Visibility="{x:Bind ui:Show.If(ViewModel.RememberProfile), Mode=OneWay}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Foreground="{StaticResource TextBrush}" Text="Skip PIN" />
+                        <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind SkipPinDetail}" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        AutomationProperties.Name="Skip PIN"
+                        IsOn="{x:Bind ViewModel.SkipPin, Mode=TwoWay}" />
+                </Grid>
+            </StackPanel>
 
             <StackPanel Margin="0,24,0,0" Spacing="4">
                 <StackPanel

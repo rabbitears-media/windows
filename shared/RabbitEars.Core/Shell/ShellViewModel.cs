@@ -8,9 +8,6 @@ namespace RabbitEars.Core.Shell;
 /// <summary>A top-level section: a sidebar row on the desktop, a tab on the Xbox. Glyph is a Segoe icon font code point.</summary>
 public sealed record ShellSection(string Title, string Glyph, Route Route);
 
-/// <summary>The profile browsing, as the Xbox's profile button shows it: the picture, else the initial on the color.</summary>
-public sealed record ProfileBadge(string Name, string Initial, string Color, string? AvatarUrl, string AccessibleName);
-
 /// <summary>
 /// The sections the server has something for, in the Apple clients' order: Home, then TV, Movies,
 /// Music and YouTube each when a library of its kind exists. Every section shows while the kinds
@@ -19,16 +16,24 @@ public sealed record ProfileBadge(string Name, string Initial, string Color, str
 public sealed partial class ShellViewModel : ScreenViewModel
 {
     private static readonly ShellSection Home = new("Home", "\uE80F", new HomeRoute());
+    private static readonly ShellSection Tv = new("TV", "\uE7F4", new LibraryRoute(LibraryKind.Tv));
+    private static readonly ShellSection Movies = new("Movies", "\uE8B2", new LibraryRoute(LibraryKind.Movies));
+    private static readonly ShellSection Music = new("Music", "\uEC4F", new MusicRoute());
+    private static readonly ShellSection YouTube = new("YouTube", "\uE714", new YouTubeRoute());
+    private static readonly ShellSection Stations = new("Stations", "\uE774", new StationsRoute());
 
     private static readonly ShellSection Search = new("Search", "\uE721", new SearchRoute());
 
     private static readonly (LibraryKind Kind, ShellSection Section)[] Libraries =
     [
-        (LibraryKind.Tv, new("TV", "\uE7F4", new LibraryRoute(LibraryKind.Tv))),
-        (LibraryKind.Movies, new("Movies", "\uE8B2", new LibraryRoute(LibraryKind.Movies))),
-        (LibraryKind.Music, new("Music", "\uEC4F", new MusicRoute())),
-        (LibraryKind.Youtube, new("YouTube", "\uE714", new YouTubeRoute())),
+        (LibraryKind.Tv, Tv),
+        (LibraryKind.Movies, Movies),
+        (LibraryKind.Music, Music),
+        (LibraryKind.Youtube, YouTube),
     ];
+
+    /// <summary>The sections Ctrl+1 to Ctrl+6 show, in the macOS order.</summary>
+    public static IReadOnlyList<ShellSection> NumberedSections { get; } = [Home, Movies, Tv, Music, YouTube, Stations];
 
     private readonly SignedIn signedIn;
 
@@ -38,20 +43,41 @@ public sealed partial class ShellViewModel : ScreenViewModel
         Sections = [Home, .. Libraries.Select(l => l.Section)];
         Tabs = [.. Sections, Search];
         FollowLive(signedIn.Live, EventKind.Library, _ => true);
-        ShowProfile();
-        signedIn.MeChanged += ShowProfile;
+        Profile = Browsing();
+        signedIn.MeChanged += OnMeChanged;
     }
+
+    /// <summary>The profile browsing, as the desktop's account menu and the Xbox's profile button show it, with a name or picture saved since.</summary>
+    [ObservableProperty]
+    public partial ProfileRow Profile { get; private set; }
 
     public ObservableCollection<ShellSection> Sections { get; }
 
     /// <summary>The sections, then Search.</summary>
     public ObservableCollection<ShellSection> Tabs { get; }
 
-    /// <summary>Null while Me lists no profile browsing.</summary>
-    [ObservableProperty]
-    public partial ProfileBadge? Profile { get; private set; }
-
     public SignedIn SignedIn => signedIn;
+
+    /// <summary>The section Ctrl+number shows; null for a library the server has none of, or no such number.</summary>
+    public Route? Numbered(int number)
+    {
+        if (number < 1 || number > NumberedSections.Count) return null;
+        var section = NumberedSections[number - 1];
+        return section == Stations || Sections.Contains(section) ? section.Route : null;
+    }
+
+    private void OnMeChanged() => Profile = Browsing();
+
+    private ProfileRow Browsing() =>
+        signedIn.Me.Profiles?.FirstOrDefault(p => p.Id == signedIn.Me.ActiveProfileId && !string.IsNullOrEmpty(p.Name)) is { } profile
+            ? WhoViewModel.Row(profile)
+            : new ProfileRow(Guid.Empty, "", "", SessionText.Color(null, null), null, false, "");
+
+    public override void Dispose()
+    {
+        signedIn.MeChanged -= OnMeChanged;
+        base.Dispose();
+    }
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
@@ -66,19 +92,5 @@ public sealed partial class ShellViewModel : ScreenViewModel
         }
         Sections.Patch([Home, .. Libraries.Where(l => kinds.Contains(l.Kind)).Select(l => l.Section)], s => s.Title);
         Tabs.Patch([.. Sections, Search], s => s.Title);
-    }
-
-    public override void Dispose()
-    {
-        signedIn.MeChanged -= ShowProfile;
-        base.Dispose();
-    }
-
-    private void ShowProfile()
-    {
-        var me = signedIn.Me;
-        Profile = me.Profiles?.FirstOrDefault(p => p.Id == me.ActiveProfileId) is { } p
-            ? new ProfileBadge(p.Name ?? "", SessionText.Initial(p.Name ?? ""), SessionText.Color(p), p.AvatarUrl, $"Profile: {p.Name}")
-            : null;
     }
 }

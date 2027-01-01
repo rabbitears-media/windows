@@ -13,6 +13,8 @@ internal sealed class FakePlayer : IVideoPlayer
 
     public double Volume { get; set; } = 1;
 
+    public bool Muted { get; set; }
+
     public DecoderSupport Decoders { get; set; } = new(false, false, false, false, false);
 
     public PlayerTelemetry Measured { get; set; } = new(5_000_000, 20_000, null, null);
@@ -36,6 +38,10 @@ internal sealed class FakePlayer : IVideoPlayer
     public event Action<string>? Failed;
 
     public event Action<Uri>? SubtitlesFailed;
+
+    public event Action<bool>? SkipRequested;
+
+    public event Action? StopRequested;
 
     public Task<DecoderSupport> ProbeDecodersAsync() => Task.FromResult(Decoders);
 
@@ -83,6 +89,10 @@ internal sealed class FakePlayer : IVideoPlayer
     public void Fail(string reason) => Failed?.Invoke(reason);
 
     public void SidecarFailed(Uri sidecar) => SubtitlesFailed?.Invoke(sidecar);
+
+    public void ControlsSkip(bool forward) => SkipRequested?.Invoke(forward);
+
+    public void ControlsStop() => StopRequested?.Invoke();
 
     private void Set(PlayerState state)
     {

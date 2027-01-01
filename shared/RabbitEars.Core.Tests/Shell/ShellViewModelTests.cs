@@ -32,18 +32,6 @@ public class ShellViewModelTests
     }
 
     [Fact]
-    public void TheProfileButtonFollowsTheProfileBrowsing()
-    {
-        var id = Guid.Parse("01a2cbfa-61b6-774f-9e0a-6dc75db45d6d");
-        var me = new Me { ActiveProfileId = id, Profiles = [new Account { Id = id, Name = "ada", Color = "#2E6B5B" }] };
-        var signedIn = new FakeServer().SignIn(me);
-        var shell = new ShellViewModel(signedIn);
-        Assert.Equal(new ProfileBadge("ada", "A", "#2E6B5B", null, "Profile: ada"), shell.Profile);
-        signedIn.Me = new Me { ActiveProfileId = id, Profiles = [new Account { Id = id, Name = "Bea", Color = "#2E6B5B", AvatarUrl = "/api/v2/avatars/1" }] };
-        Assert.Equal(new ProfileBadge("Bea", "B", "#2E6B5B", "/api/v2/avatars/1", "Profile: Bea"), shell.Profile);
-    }
-
-    [Fact]
     public async Task EverySectionShowsWhileTheKindsAreUnknown()
     {
         var server = new FakeServer().On("GET", "/libraries", _ => FakeServer.Refusal(500, "internal"));
@@ -51,6 +39,27 @@ public class ShellViewModelTests
         await shell.AppearAsync();
         Assert.Equal(["Home", "TV", "Movies", "Music", "YouTube"], shell.Sections.Select(s => s.Title));
         Assert.NotNull(shell.Error);
+    }
+
+    [Fact]
+    public void TheAccountMenuShowsTheProfileBrowsingAsItIsSaved()
+    {
+        var id = Guid.NewGuid();
+        var signedIn = new FakeServer().SignIn(new Me { ActiveProfileId = id, Profiles = [new Account { Id = id, Name = "ada", Color = "#112233" }] });
+        var shell = new ShellViewModel(signedIn);
+        Assert.Equal(("ada", "A", "#112233"), (shell.Profile.Name, shell.Profile.Initial, shell.Profile.Color));
+        signedIn.Me = new Me { ActiveProfileId = id, Profiles = [new Account { Id = id, Name = "Grace", AvatarUrl = "/avatars/g" }] };
+        Assert.Equal(("Grace", "/avatars/g"), (shell.Profile.Name, shell.Profile.AvatarUrl));
+        shell.Dispose();
+        signedIn.Me = new Me { ActiveProfileId = id, Profiles = [new Account { Id = id, Name = "Later" }] };
+        Assert.Equal("Grace", shell.Profile.Name);
+    }
+
+    [Fact]
+    public void AMeWithoutTheProfileShowsNoName()
+    {
+        var shell = new ShellViewModel(new FakeServer().SignIn(Me()));
+        Assert.Equal("", shell.Profile.Name);
     }
 
     [Theory]

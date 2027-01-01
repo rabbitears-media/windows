@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Session;
 
@@ -73,17 +74,24 @@ public sealed partial class AppSession : ObservableObject
     private readonly HttpMessageHandler? transport;
     private ServerConnection? connection;
     private LiveEvents? live;
+    private SyncSession? sync;
+
+    /// <summary>The last sync session's end, a sign-out's last flush and wipe among them, which the next open waits on.</summary>
+    private Task ending = Task.CompletedTask;
+
     private Me? me;
     private ServerFeatures features = ServerFeatures.None;
     private Guid? browsing;
     private Task locking = Task.CompletedTask;
     private bool foreground = true;
 
+    /// <param name="replicaFolder">Where the signed-in server's replica and unsent actions are kept, in the app's own data.</param>
     /// <param name="transport">The network, which tests replace; by default each connection's own.</param>
-    public AppSession(ClientInfo client, IAppStore store, HttpMessageHandler? transport = null, TimeProvider? time = null)
+    public AppSession(ClientInfo client, IAppStore store, string replicaFolder, HttpMessageHandler? transport = null, TimeProvider? time = null)
     {
         Client = client;
         Store = store;
+        ReplicaFolder = replicaFolder;
         this.transport = transport;
         Time = time ?? TimeProvider.System;
         Reporter = new ErrorReporter(client.AppVersion, Time);
@@ -97,6 +105,8 @@ public sealed partial class AppSession : ObservableObject
     public ClientInfo Client { get; }
 
     public IAppStore Store { get; }
+
+    public string ReplicaFolder { get; }
 
     public TimeProvider Time { get; }
 
@@ -141,10 +151,30 @@ public sealed partial class AppSession : ObservableObject
 
     /// <summary>The name of the server signed in at or being signed in at, as it last said; "Rabbit Ears" until one has.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LaunchServer))]
     public partial string ServerName { get; private set; } = SessionText.ProductName;
+
+    /// <summary>The stored server's address, as the launch and Can't reach show it; empty before one is chosen.</summary>
+    public string ServerAddress => StoredEndpoint()?.Display ?? "";
+
+    /// <summary>Whether the stored server is reached over TLS, as the launch's lock shows.</summary>
+    public bool ServerEncrypted => StoredEndpoint()?.Encrypted != false;
+
+    /// <summary>The address, marked when it is plain http.</summary>
+    public string ServerAddressLine => ServerEncrypted ? ServerAddress : $"{ServerAddress} (not encrypted)";
+
+    /// <summary>The launch's server: the name it last said, else its address.</summary>
+    public string LaunchServer => ServerName == SessionText.ProductName ? ServerAddress : ServerName;
+
+    /// <summary>A link from outside the app, held until a profile is browsing; a later one replaces it.</summary>
+    [ObservableProperty]
+    public partial DeepLink? PendingLink { get; private set; }
 
     /// <summary>The device's server connection while signed in, as for avatars at Who's watching.</summary>
     public ServerConnection? Connection => connection;
+
+    /// <summary>The signed-in server's replica, from launch or sign-in to sign-out, at Who's watching too.</summary>
+    internal SyncSession? Sync => sync;
 
     /// <summary>
     /// The signed-in adult's Remember profile and Skip PIN on this device; on by default on the
@@ -200,6 +230,7 @@ public sealed partial class AppSession : ObservableObject
             return;
         }
         var signedIn = Connect(Hinted(endpoint), token);
+        if (!await OpenSyncAsync(signedIn, fresh: false)) return;
         var health = LearnAsync(signedIn.Endpoint, cancel);
         Me? fresh;
         try
@@ -210,7 +241,7 @@ public sealed partial class AppSession : ObservableObject
         catch (ApiFailure f) when (f.SignedOut)
         {
             ForgetToken();
-            EndSession();
+            EndSession(wipe: true, flush: false);
             ShowSignIn(endpoint);
             return;
         }
@@ -233,29 +264,34 @@ public sealed partial class AppSession : ObservableObject
         if (shown) _ = RecheckPublicAsync();
     }
 
-    /// <summary>Signs out here at once; telling the server waits on a server that may not answer. Keeps the server.</summary>
+    /// <summary>
+    /// Signs out here at once; the replica goes once unsent actions have had their last flush, and
+    /// telling the server waits on a server that may not answer. Keeps the server.
+    /// </summary>
     [RelayCommand]
     public async Task SignOutAsync()
     {
         var signedIn = connection;
         var endpoint = SignedInAt();
         connection = null;
-        EndSession();
+        EndSession(wipe: true);
         ForgetToken();
         if (endpoint is not null && Secure(endpoint)) ShowSignIn(endpoint);
         else ShowServer();
+        // The last flush needs the token the server is about to forget.
+        await ending;
         await TellSignedOutAsync(signedIn);
     }
 
     /// <summary>
-    /// Troubleshooting's Reset: everything this device keeps goes, preferences included, and it
-    /// signs out to its first run, asking for a server.
+    /// Troubleshooting's Reset: everything this device keeps goes, preferences and unsent actions
+    /// included, and it signs out to its first run, asking for a server.
     /// </summary>
     public async Task ResetAsync()
     {
         var signedIn = connection;
         connection = null;
-        EndSession();
+        EndSession(wipe: true, flush: false);
         Store.Clear();
         Reporter.Forget();
         ServerName = SessionText.ProductName;
@@ -277,6 +313,41 @@ public sealed partial class AppSession : ObservableObject
         finally
         {
             signedIn.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Holds a rabbit-ears:// link until a profile is browsing. At Who's watching the profile it names is picked when it
+    /// has no PIN. Anything not one of ours is ignored.
+    /// </summary>
+    public async Task OpenAsync(string? uri)
+    {
+        if (DeepLink.Parse(uri) is not { } link) return;
+        PendingLink = link;
+        if (Phase == Phase.Who) await ChooseLinkedAsync(default);
+    }
+
+    /// <summary>The held link, spent, once a profile is browsing; a link for another profile goes under this one.</summary>
+    public DeepLink? TakeLink()
+    {
+        if (Phase != Phase.Ready || PendingLink is not { } link) return null;
+        PendingLink = null;
+        return link;
+    }
+
+    /// <summary>Browses as the profile a held link names, when it is here and has no PIN; false leaves Who's watching to show.</summary>
+    private async Task<bool> ChooseLinkedAsync(CancellationToken cancel)
+    {
+        if (PendingLink?.Profile(Profiles) is not { } profile) return false;
+        try
+        {
+            await ChooseAsync(profile, null, cancel);
+            return Phase == Phase.Ready;
+        }
+        catch (Exception e) when (!cancel.IsCancellationRequested)
+        {
+            if (e is not (ApiFailure or HttpRequestException or TimeoutException)) Reporter.Report("link", e);
+            return false;
         }
     }
 
@@ -360,7 +431,10 @@ public sealed partial class AppSession : ObservableObject
             if (signedIn != connection) return;
             if (Readable(fresh) is null) throw new Shown("The server’s answer couldn’t be read. Try again.");
             me = fresh;
+            // The replica was the household left's; unsent actions stay, to be sent as ever.
+            _ = sync?.Engine.ResetAsync();
         }
+        if (await ChooseLinkedAsync(cancel)) return;
         ShowWho(null);
     }
 
@@ -386,6 +460,7 @@ public sealed partial class AppSession : ObservableObject
             Phase = Phase.Household;
             return;
         }
+        if (await ChooseLinkedAsync(cancel)) return;
         if (launching && await ResumeAsync(cancel)) return;
         ShowWho(pinPrompt);
     }
@@ -480,6 +555,8 @@ public sealed partial class AppSession : ObservableObject
     {
         pinPrompt = null;
         SignedIn = null;
+        // People show as to the profile the server has active until one is picked.
+        if (sync is not null) sync.Replica.Viewer = me?.ActiveProfileId;
         Who = new WhoViewModel(this, prompt);
         Phase = Phase.Who;
         if (me?.Locked != true) locking = LockAsync();
@@ -505,9 +582,11 @@ public sealed partial class AppSession : ObservableObject
         var id = me!.ActiveProfileId;
         if (browsing != id) live!.Reset();
         browsing = id;
+        sync!.Replica.Viewer = id;
         SignedIn = new SignedIn
         {
             Server = connection!,
+            Sync = sync,
             Features = features,
             Me = me,
             Live = live!,
@@ -541,7 +620,7 @@ public sealed partial class AppSession : ObservableObject
         if (failure.SignedOut)
         {
             ForgetToken();
-            EndSession();
+            EndSession(wipe: true, flush: false);
             ShowSignIn(SignedInAt() ?? from.Endpoint);
         }
         else if (failure.ClientTooOld)
@@ -586,8 +665,16 @@ public sealed partial class AppSession : ObservableObject
 
     private void UpdateLifecycle()
     {
-        if (Phase == Phase.Ready && foreground) live?.Start();
-        else live?.Stop();
+        if (Phase == Phase.Ready && foreground)
+        {
+            live?.Start();
+            sync?.Start();
+        }
+        else
+        {
+            live?.Stop();
+            sync?.Stop();
+        }
         if (Phase == Phase.Link && foreground) Link?.Start();
         else Link?.Stop();
         if (Phase == Phase.Server && foreground) Server.StartBrowsing();
@@ -599,9 +686,59 @@ public sealed partial class AppSession : ObservableObject
 
     partial void OnPhaseChanged(Phase value) => UpdateLifecycle();
 
-    /// <summary>Drops the signed-in state here; the stored server and token stay unless forgotten.</summary>
-    private void EndSession()
+    /// <summary>
+    /// Opens the replica for signedIn, once the last session has ended, off the UI's thread: its
+    /// check and first catch-up run behind. fresh, for a sign-in, starts from no replica. False when
+    /// signedIn stopped being this device's session meanwhile. The server's refusal of the token
+    /// signs out through <see cref="Refused"/>, so the engine's own sign-out does nothing.
+    /// </summary>
+    private async Task<bool> OpenSyncAsync(ServerConnection signedIn, bool fresh)
     {
+        if (fresh) EndSync(wipe: true, flush: false);
+        await ending;
+        var opened = await SyncSession.OpenAsync(ReplicaFolder, signedIn, Reporter, signOut: () => Task.CompletedTask, Time);
+        if (signedIn != connection)
+        {
+            await opened.EndAsync(wipe: false);
+            return false;
+        }
+        sync = opened;
+        return true;
+    }
+
+    /// <summary>
+    /// Ends the sync session in the background, as <see cref="SyncSession.EndAsync"/>; a wipe with
+    /// none open deletes what the last one kept.
+    /// </summary>
+    private void EndSync(bool wipe, bool flush = true)
+    {
+        var ended = sync;
+        sync = null;
+        if (ended is null && !wipe) return;
+        var before = ending;
+        ending = Task.Run(async () =>
+        {
+            await before.ConfigureAwait(false);
+            try
+            {
+                if (ended is not null) await ended.EndAsync(wipe, flush).ConfigureAwait(false);
+                else new Replica(ReplicaFolder, Time).Wipe();
+            }
+            catch (Exception e)
+            {
+                Reporter.Report("sync.end", e.Message, e.ToString());
+            }
+        });
+    }
+
+    /// <summary>
+    /// Drops the signed-in state here; the stored server and token stay unless forgotten. wipe, for
+    /// a sign-out, deletes the replica, giving unsent actions their last flush unless not to flush
+    /// through a connection the caller took away first.
+    /// </summary>
+    private void EndSession(bool wipe = false, bool flush = true)
+    {
+        EndSync(wipe, flush);
         live?.Reset();
         live = null;
         connection?.Dispose();

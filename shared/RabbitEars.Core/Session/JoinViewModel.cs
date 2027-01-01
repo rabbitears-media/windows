@@ -73,7 +73,15 @@ public sealed partial class JoinViewModel(AppSession session, ServerEndpoint end
     public async Task LookUpAsync()
     {
         Error = null;
-        if ((JoinCode.ParseLink(Code)?.Code ?? JoinCode.Normalize(Code)) is not { } normal)
+        var link = JoinCode.ParseLink(Code);
+        // An invite to another server is that server's to check, as the Server page checks a link pasted there.
+        if (link is { } elsewhere && !string.Equals(elsewhere.Server.Display, endpoint.Display, StringComparison.OrdinalIgnoreCase))
+        {
+            session.ShowServer(Code.Trim());
+            await session.Server.CheckAsync();
+            return;
+        }
+        if ((link?.Code ?? JoinCode.Normalize(Code)) is not { } normal)
         {
             Error = "Enter all eight characters.";
             return;

@@ -14,18 +14,17 @@ namespace RabbitEars.Xbox;
 
 /// <summary>
 /// The signed-in screen: Now Playing, the tabs and the profile along the top, the screen below; B
-/// goes back. Each tab keeps a frame of its own, screens and history as they were left; a tab shows
-/// once focus rests on it, and A on the tab shown starts it over.
+/// goes back. Each tab's screens are kept in the shell's history as they were left, scroll and
+/// focus with them; a tab shows once focus rests on it, and A on the tab shown goes back to its
+/// first screen.
 /// </summary>
 public sealed partial class ShellPage : ScreenPage
 {
     private readonly DispatcherTimer toast = new() { Interval = TimeSpan.FromSeconds(4) };
     // Focus passing along the bar shows no tab before it rests on one, as on Roku.
     private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromSeconds(0.3) };
-    private readonly Dictionary<Route, Frame> frames = [];
     private ShellNavigation? navigation;
     private ShellSection? tab;
-    private Frame? shown;
     // A tab just shown from the bar: its screen's own first focus waits for the viewer to move down.
     private bool quiet;
 
@@ -34,7 +33,9 @@ public sealed partial class ShellPage : ScreenPage
         InitializeComponent();
         toast.Tick += (_, _) => HideToast();
         settle.Tick += (_, _) => Settled();
-        Frames.GettingFocus += OnContentGettingFocus;
+        ContentFrame.Navigating += OnContentNavigating;
+        ContentFrame.Navigated += OnContentNavigated;
+        ContentFrame.GettingFocus += OnContentGettingFocus;
     }
 
     public ShellViewModel ViewModel => (ShellViewModel)Screen!;
@@ -49,8 +50,7 @@ public sealed partial class ShellPage : ScreenPage
     {
         base.OnNavigatedTo(e);
         tab = ViewModel.Tabs[0];
-        shown = Add(tab);
-        navigation = new ShellNavigation(shown, App.Session, Pages.For);
+        navigation = new ShellNavigation(ContentFrame, App.Session, Pages.For);
         navigation.Start(tab.Route);
         SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
         Toasts.Shown += ShowToast;
@@ -73,7 +73,7 @@ public sealed partial class ShellPage : ScreenPage
     private void OnBackRequested(object? sender, BackRequestedEventArgs e)
     {
         // A player handles its own Back, ending its session first.
-        if (shown is not { CanGoBack: true } || shown.Content is PlaybackPage) return;
+        if (navigation?.CanGoBack != true || ContentFrame.Content is PlaybackPage) return;
         e.Handled = true;
         navigation?.Back();
     }
@@ -97,50 +97,20 @@ public sealed partial class ShellPage : ScreenPage
         else Tabs.SelectedItem = tab;
     }
 
+    // A on a tab shows it at once; on the tab shown, back to its first screen, as the history has a section chosen again.
     private void OnTabClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not ShellSection section) return;
-        if (section != tab) Show(section);
-        else
-        {
-            navigation?.Start(section.Route);
-            quiet = true;
-        }
+        if (e.ClickedItem is ShellSection section) Show(section);
     }
 
-    // The screen hidden stops following what it shows until its tab shows again.
     private void Show(ShellSection section)
     {
         settle.Stop();
-        if (navigation is null || section == tab) return;
-        (shown?.Content as ScreenPage)?.Screen?.Disappear();
-        shown!.Visibility = Visibility.Collapsed;
+        if (navigation is null) return;
         tab = section;
         Tabs.SelectedItem = section;
-        if (frames.TryGetValue(section.Route, out var kept))
-        {
-            shown = kept;
-            kept.Visibility = Visibility.Visible;
-            navigation.Show(kept);
-            if (kept.Content is ScreenPage page) _ = page.Screen?.AppearAsync();
-        }
-        else
-        {
-            shown = Add(section);
-            navigation.Show(shown);
-            navigation.Start(section.Route);
-        }
+        navigation.Show(section.Route);
         quiet = true;
-    }
-
-    private Frame Add(ShellSection section)
-    {
-        var frame = new Frame();
-        frame.Navigating += OnContentNavigating;
-        frame.Navigated += OnContentNavigated;
-        Frames.Children.Add(frame);
-        frames[section.Route] = frame;
-        return frame;
     }
 
     private void OnContentGettingFocus(UIElement sender, GettingFocusEventArgs e)
@@ -148,6 +118,9 @@ public sealed partial class ShellPage : ScreenPage
         if (e.FocusState != FocusState.Programmatic) quiet = false;
         else if (quiet) e.Cancel = true;
     }
+
+    /// <summary>The profile button as a screen reader names it.</summary>
+    public string ProfileLabel(string name) => $"Profile: {name}";
 
     private void OnSwitchProfile(object sender, RoutedEventArgs e) => App.Session.SwitchProfileCommand.Execute(null);
 
@@ -157,17 +130,17 @@ public sealed partial class ShellPage : ScreenPage
 
     private void OnNowPlaying(object sender, RoutedEventArgs e) => navigation?.Go(new NowPlayingRoute());
 
-    // A screen left for another keeps where focus stood, for Back to put it there again.
+    // The history shows every screen anew, so a screen left, for another or another tab, keeps where scroll and focus stood.
     private void OnContentNavigating(object sender, NavigatingCancelEventArgs e)
     {
-        if (e.NavigationMode == NavigationMode.New && ((Frame)sender).Content is ScreenPage page) ReturnFocus.Remember(page);
+        if (ContentFrame.Content is ScreenPage page) ReturnFocus.Remember(page);
     }
 
-    // A player covers the whole screen.
+    // A screen shown again takes them back; a player covers the whole screen.
     private void OnContentNavigated(object sender, NavigationEventArgs e)
     {
         quiet = false;
-        if (e.NavigationMode == NavigationMode.Back && e.Content is Page page && e.Parameter is ScreenViewModel screen) ReturnFocus.Restore(page, screen);
+        if (e.Content is Page page && e.Parameter is ScreenViewModel screen) ReturnFocus.Restore(page, screen);
         var bar = e.Content is PlaybackPage ? Visibility.Collapsed : Visibility.Visible;
         TopBar.Visibility = bar;
         BannerHost.Visibility = bar;

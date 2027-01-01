@@ -20,6 +20,13 @@
             <Setter Property="MinWidth" Value="44" />
             <Setter Property="MinHeight" Value="44" />
         </Style>
+        <Style x:Key="ChapterStep" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
         <Style x:Key="MenuRow" TargetType="ListViewItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
@@ -134,6 +141,8 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button
                     AutomationProperties.Name="Back"
@@ -189,6 +198,25 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
+                <Button
+                    Grid.Column="3"
+                    AutomationProperties.Name="Picture in picture"
+                    Click="TogglePictureInPicture"
+                    Style="{StaticResource PlayerButton}"
+                    ToolTipService.ToolTip="Picture in picture">
+                    <FontIcon
+                        x:Name="PictureIcon"
+                        FontFamily="{StaticResource IconFont}"
+                        Glyph="&#xE93A;" />
+                </Button>
+                <Button
+                    Grid.Column="4"
+                    AutomationProperties.Name="Cast to a device"
+                    Click="Cast"
+                    Style="{StaticResource PlayerButton}"
+                    ToolTipService.ToolTip="Cast to a device">
+                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xEBC6;" />
+                </Button>
             </Grid>
 
             <StackPanel
@@ -252,27 +280,58 @@
                 Grid.Row="2"
                 Margin="20,0,20,16"
                 Spacing="6">
-                <Button
-                    Padding="8,4"
-                    AutomationProperties.Name="Chapters"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Content="{x:Bind ViewModel.ChapterLine, Mode=OneWay}"
+                <!-- The chapter at the playhead between steps to the one before and after; the name opens the list. -->
+                <Border
+                    HorizontalAlignment="Left"
+                    Background="#80000000"
+                    CornerRadius="15"
                     Visibility="{x:Bind ui:Show.Any(ViewModel.ChapterRows.Count), Mode=OneWay}">
-                    <Button.Flyout>
-                        <Flyout x:Name="ChapterFlyout" Placement="TopEdgeAlignedLeft">
-                            <ListView
-                                MinWidth="260"
-                                MaxHeight="420"
-                                IsItemClickEnabled="True"
-                                ItemClick="SeekToChapter"
-                                ItemContainerStyle="{StaticResource MenuRow}"
-                                ItemTemplate="{StaticResource ChapterRow}"
-                                ItemsSource="{x:Bind ViewModel.ChapterRows}"
-                                SelectionMode="None" />
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
+                    <StackPanel Orientation="Horizontal">
+                        <Button
+                            AutomationProperties.Name="Previous chapter"
+                            Click="PreviousChapter"
+                            IsEnabled="{x:Bind ViewModel.HasPreviousChapter, Mode=OneWay}"
+                            Style="{StaticResource ChapterStep}"
+                            ToolTipService.ToolTip="Previous chapter (Shift+Left)">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="12"
+                                Glyph="&#xE76B;" />
+                        </Button>
+                        <Button
+                            Padding="4"
+                            AutomationProperties.Name="Chapters"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Content="{x:Bind ViewModel.ChapterLine, Mode=OneWay}"
+                            FontWeight="SemiBold">
+                            <Button.Flyout>
+                                <Flyout x:Name="ChapterFlyout" Placement="TopEdgeAlignedLeft">
+                                    <ListView
+                                        MinWidth="260"
+                                        MaxHeight="420"
+                                        IsItemClickEnabled="True"
+                                        ItemClick="SeekToChapter"
+                                        ItemContainerStyle="{StaticResource MenuRow}"
+                                        ItemTemplate="{StaticResource ChapterRow}"
+                                        ItemsSource="{x:Bind ViewModel.ChapterRows}"
+                                        SelectionMode="None" />
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button
+                            AutomationProperties.Name="Next chapter"
+                            Click="NextChapter"
+                            IsEnabled="{x:Bind ViewModel.HasNextChapter, Mode=OneWay}"
+                            Style="{StaticResource ChapterStep}"
+                            ToolTipService.ToolTip="Next chapter (Shift+Right)">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="12"
+                                Glyph="&#xE76C;" />
+                        </Button>
+                    </StackPanel>
+                </Border>
 
                 <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
@@ -292,6 +351,11 @@
                             IsThumbToolTipEnabled="False"
                             Maximum="0"
                             StepFrequency="1" />
+                        <Canvas
+                            x:Name="ChapterTicks"
+                            Height="6"
+                            VerticalAlignment="Center"
+                            IsHitTestVisible="False" />
                         <!-- The frame and chapter under the pointer, above the bar. -->
                         <Canvas IsHitTestVisible="False">
                             <StackPanel
@@ -331,11 +395,16 @@
                         HorizontalAlignment="Left"
                         Orientation="Horizontal"
                         Spacing="6">
-                        <FontIcon
-                            VerticalAlignment="Center"
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="16"
-                            Glyph="&#xE767;" />
+                        <Button
+                            AutomationProperties.Name="{x:Bind local:PlayerLook.MuteName(ViewModel.Muted), Mode=OneWay}"
+                            Command="{x:Bind ViewModel.ToggleMuteCommand}"
+                            Style="{StaticResource PlayerButton}"
+                            ToolTipService.ToolTip="Mute (M)">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="16"
+                                Glyph="{x:Bind local:PlayerLook.VolumeGlyph(ViewModel.Muted), Mode=OneWay}" />
+                        </Button>
                         <Slider
                             Width="110"
                             VerticalAlignment="Center"
@@ -419,10 +488,10 @@
                             </Button.Flyout>
                         </Button>
                         <Button
-                            AutomationProperties.Name="Next"
+                            AutomationProperties.Name="{x:Bind ViewModel.NextLabel, Mode=OneWay}"
                             Command="{x:Bind ViewModel.NextCommand}"
                             Style="{StaticResource PlayerButton}"
-                            ToolTipService.ToolTip="Next"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.NextLabel, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.HasNext, Mode=OneWay}">
                             <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE893;" />
                         </Button>

@@ -10,10 +10,12 @@
   <ItemGroup>
     <ProjectReference Include="../RabbitEars.Core/RabbitEars.Core.csproj" />
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="YamlDotNet" />
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="Contract/**/*.json;Resources/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Contract/**/*.json;Contract/**/*.sqlite;Resources/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../RabbitEars.Core/**/*.cs" Exclude="../RabbitEars.Core/bin/**;../RabbitEars.Core/obj/**" Link="Repository/Core/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../openapi.yaml;../../changelog-*.json;../../Directory.Packages.props" Link="Repository/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

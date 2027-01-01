@@ -57,9 +57,13 @@
                 Text="{x:Bind ViewModel.DoneTitle, Mode=OneWay}" />
             <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.DoneDetail, Mode=OneWay}" />
         </StackPanel>
-        <TextBlock
-            Style="{StaticResource SessionNote}"
-            Text="{x:Bind NeedsAdultText}"
-            Visibility="{x:Bind OnNeedsAdult(ViewModel.Step), Mode=OneWay}" />
+        <StackPanel Spacing="12" Visibility="{x:Bind OnNeedsAdult(ViewModel.Step), Mode=OneWay}">
+            <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind NeedsAdultText}" />
+            <Button
+                HorizontalAlignment="Stretch"
+                Click="OnSwitchProfile"
+                Content="Switch profile"
+                Style="{StaticResource AccentButtonStyle}" />
+        </StackPanel>
     </StackPanel>
 </ContentDialog>

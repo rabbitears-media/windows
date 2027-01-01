@@ -7,6 +7,7 @@ using RabbitEars.Windows;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Security.ExchangeActiveSyncProvisioning;
+using Windows.Storage;
 using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
@@ -22,6 +23,9 @@ public sealed partial class App : Application
 
     public App()
     {
+        // SQLite's own temporary files go where an app container may write, before any connection opens.
+        SQLitePCL.Batteries_V2.Init();
+        SQLitePCL.raw.sqlite3_win32_set_directory(2, ApplicationData.Current.TemporaryFolder.Path);
         InitializeComponent();
         // The controller drives focus; there is no cursor.
         RequiresPointerMode = ApplicationRequiresPointerMode.WhenRequested;
@@ -32,9 +36,11 @@ public sealed partial class App : Application
         Resuming += (_, _) => Session.SetForeground(true);
     }
 
+    // The replica is rebuilt from the server whenever it is missing, so it lives with caches, as on the Apple TV.
     public static AppSession Session { get; } = new(
         new ClientInfo(ClientName.Xbox, PackageVersion(), new EasClientDeviceInformation().SystemProductName),
-        new WindowsStore());
+        new WindowsStore(),
+        Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "Replica"));
 
     protected override void OnLaunched(LaunchActivatedEventArgs e)
     {

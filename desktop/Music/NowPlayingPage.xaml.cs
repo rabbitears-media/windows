@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core.Music;
 using RabbitEars.Ui;
@@ -39,6 +40,8 @@ public sealed partial class NowPlayingPage : ScreenPage
         if (e.PropertyName is nameof(MusicPlayer.Position) or nameof(MusicPlayer.Duration))
             scrub.Follow(ViewModel.Player.Position, ViewModel.Player.Duration);
     }
+
+    private void FlipArt(object sender, TappedRoutedEventArgs e) => ViewModel.ToggleDetailsCommand.Execute(null);
 
     private void Jump(object sender, ItemClickEventArgs e) => ViewModel.Player.JumpCommand.Execute(((QueueRow)e.ClickedItem).Id);
 

@@ -44,6 +44,12 @@ public sealed class WindowsAudioPlayer : IAudioPlayer, IDisposable
 
     public long PositionMs => (long)media.PlaybackSession.Position.TotalMilliseconds;
 
+    public double Volume
+    {
+        get => media.Volume;
+        set => media.Volume = value;
+    }
+
     public void Load(Uri stream, long positionMs) =>
         media.Source = new MediaPlaybackItem(MediaSource.CreateFromUri(stream), TimeSpan.FromMilliseconds(positionMs));
 

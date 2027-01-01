@@ -9,9 +9,10 @@ using Windows.UI.Xaml.Media;
 namespace RabbitEars.Xbox;
 
 /// <summary>
-/// Remembers where focus and scroll stood on a screen left for another, and puts them back once
-/// Back has returned to it and it has laid out, as the page is made anew on every visit: the item
-/// of a list by its key, else a control by its place among the screen's controls outside lists.
+/// Remembers where focus and scroll stood on a screen left, and puts them back once it shows again
+/// and has laid out, as the page is made anew on every visit: the item of a list by its key, else a
+/// control by its place among the screen's controls outside lists. Focus away from the screen, as
+/// on the tab bar, keeps only the scroll.
 /// </summary>
 internal static class ReturnFocus
 {
@@ -21,15 +22,15 @@ internal static class ReturnFocus
 
     public static void Remember(ScreenPage page)
     {
-        if (page.Screen is not { } screen || FocusManager.GetFocusedElement() is not DependencyObject focused) return;
+        if (page.Screen is not { } screen) return;
         var offsets = Descendants(page, true).OfType<ScrollViewer>().Select(s => (s.HorizontalOffset, s.VerticalOffset)).ToList();
-        if (ContainerOf(focused, page) is { } item && ItemsControl.ItemsControlFromItemContainer(item) is ListViewBase list)
+        var focused = FocusManager.GetFocusedElement() as DependencyObject;
+        if (focused is not null && ContainerOf(focused, page) is { } item && ItemsControl.ItemsControlFromItemContainer(item) is ListViewBase list)
         {
             var at = Descendants(page, true).OfType<ListViewBase>().ToList().IndexOf(list);
             Memory.Remember(screen, new FocusPlace(at, BackFocus.KeyOf(list.ItemFromContainer(item)), list.IndexFromContainer(item), offsets));
         }
-        else if (focused is Control control && Controls(page).IndexOf(control) is var index and >= 0)
-            Memory.Remember(screen, new FocusPlace(null, null, index, offsets));
+        else Memory.Remember(screen, new FocusPlace(null, null, focused is Control control ? Controls(page).IndexOf(control) : -1, offsets));
     }
 
     public static void Restore(Page page, ScreenViewModel screen)
@@ -105,7 +106,7 @@ internal static class ReturnFocus
         private bool Focus()
         {
             if (place.List is not { } at)
-                return Controls(page) is var controls && place.Index < controls.Count && controls[place.Index].Focus(FocusState.Programmatic);
+                return place.Index < 0 || (Controls(page) is var controls && place.Index < controls.Count && controls[place.Index].Focus(FocusState.Programmatic));
             if (Descendants(page, true).OfType<ListViewBase>().ElementAtOrDefault(at) is not { } list || BackFocus.IndexIn([.. list.Items], place) is not { } index)
                 return false;
             if (list.ContainerFromIndex(index) is Control item) return item.Focus(FocusState.Programmatic);

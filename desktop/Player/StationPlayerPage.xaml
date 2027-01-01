@@ -159,6 +159,8 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button
                     AutomationProperties.Name="Back"
@@ -180,6 +182,25 @@
                         TextTrimming="CharacterEllipsis"
                         Visibility="{x:Bind ui:Show.Text(ViewModel.Subtitle), Mode=OneWay}" />
                 </StackPanel>
+                <Button
+                    Grid.Column="2"
+                    AutomationProperties.Name="Picture in picture"
+                    Click="TogglePictureInPicture"
+                    Style="{StaticResource PlayerButton}"
+                    ToolTipService.ToolTip="Picture in picture">
+                    <FontIcon
+                        x:Name="PictureIcon"
+                        FontFamily="{StaticResource IconFont}"
+                        Glyph="&#xE93A;" />
+                </Button>
+                <Button
+                    Grid.Column="3"
+                    AutomationProperties.Name="Cast to a device"
+                    Click="Cast"
+                    Style="{StaticResource PlayerButton}"
+                    ToolTipService.ToolTip="Cast to a device">
+                    <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xEBC6;" />
+                </Button>
             </Grid>
 
             <StackPanel
@@ -215,11 +236,16 @@
                         HorizontalAlignment="Left"
                         Orientation="Horizontal"
                         Spacing="6">
-                        <FontIcon
-                            VerticalAlignment="Center"
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="16"
-                            Glyph="&#xE767;" />
+                        <Button
+                            AutomationProperties.Name="{x:Bind local:PlayerLook.MuteName(ViewModel.Muted), Mode=OneWay}"
+                            Command="{x:Bind ViewModel.ToggleMuteCommand}"
+                            Style="{StaticResource PlayerButton}"
+                            ToolTipService.ToolTip="Mute (M)">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="16"
+                                Glyph="{x:Bind local:PlayerLook.VolumeGlyph(ViewModel.Muted), Mode=OneWay}" />
+                        </Button>
                         <Slider
                             Width="110"
                             VerticalAlignment="Center"

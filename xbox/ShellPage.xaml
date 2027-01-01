@@ -67,9 +67,9 @@
                 Height="72"
                 Padding="0"
                 VerticalAlignment="Center"
-                AutomationProperties.Name="{x:Bind ViewModel.Profile.AccessibleName, Mode=OneWay}"
+                AutomationProperties.Name="{x:Bind ProfileLabel(ViewModel.Profile.Name), Mode=OneWay}"
                 CornerRadius="36"
-                Visibility="{x:Bind ui:Show.Some(ViewModel.Profile), Mode=OneWay}">
+                Visibility="{x:Bind ui:Show.Text(ViewModel.Profile.Name), Mode=OneWay}">
                 <Grid
                     Width="64"
                     Height="64"
@@ -164,8 +164,7 @@
                         Style="{StaticResource TvButton}" />
                 </Grid>
             </Border>
-            <!-- A frame per tab, the shown one visible. -->
-            <Grid x:Name="Frames" Grid.Row="1" />
+            <Frame x:Name="ContentFrame" Grid.Row="1" />
         </Grid>
         <!-- A page's message, as a player's "Moved to Kitchen iPad": shown a few seconds, never focused. -->
         <Border

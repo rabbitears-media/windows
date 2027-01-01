@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core;
 
@@ -96,6 +97,17 @@ public abstract partial class ScreenViewModel : ObservableObject, IDisposable
         }));
         Follow(live.OnResync(Changed));
     }
+
+    /// <summary>
+    /// Reloads this screen (as <see cref="Changed"/>) for each commit to the replica in group that
+    /// applies to what it shows: a change names every row of the group, or the rows it changed
+    /// (<see cref="ReplicaChange.Rows"/>), so a screen can pass over one that names none of its own.
+    /// </summary>
+    protected void FollowReplica(Replica replica, ReplicaGroup group, Func<ReplicaChange, bool>? applies = null) =>
+        Follow(replica.OnChange(c =>
+        {
+            if (c.Group == group && (c.Rows is null || applies?.Invoke(c) != false)) Changed();
+        }));
 
     protected abstract Task LoadAsync(CancellationToken cancel);
 

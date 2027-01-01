@@ -14,9 +14,9 @@ using RabbitEars.Core;
 namespace RabbitEars.Ui;
 
 /// <summary>
-/// A page showing one screen view model, which the frame hands it as the navigation parameter and
-/// keeps in its back stack: the page is made anew on every visit, the view model is not. It is
-/// shown while the page is, and disposed once the page is left by going back.
+/// A page showing one screen view model, which the frame hands it as the navigation parameter: the
+/// page is made anew on every visit, the view model is not. It is shown while the page is; whoever
+/// navigates disposes it once no page reaches it.
 /// </summary>
 public abstract class ScreenPage : Page
 {
@@ -54,6 +54,5 @@ public abstract class ScreenPage : Page
     {
         base.OnNavigatedFrom(e);
         Screen?.Disappear();
-        if (e.NavigationMode == NavigationMode.Back) Screen?.Dispose();
     }
 }

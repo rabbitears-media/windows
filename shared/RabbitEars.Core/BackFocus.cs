@@ -5,7 +5,8 @@ namespace RabbitEars.Core;
 /// <summary>
 /// Where focus was on a screen left for another. List is the place among the screen's lists of the
 /// one whose item, Key at Index, had focus; null when a control outside every list had it, Index
-/// being its place among those controls. Offsets are the screen's scroll offsets, in its order.
+/// being its place among those controls, or -1 while focus was off the screen. Offsets are the
+/// screen's scroll offsets, in its order.
 /// </summary>
 public sealed record FocusPlace(int? List, object? Key, int Index, IReadOnlyList<(double X, double Y)> Offsets);
 

@@ -11,8 +11,8 @@ using RabbitEars.Core.Together;
 
 namespace RabbitEars.Core.Playback;
 
-/// <summary>What plays after the title in play: the request that plays it, the card's title, and its place in a playlist or collection.</summary>
-internal sealed record Following(PlayRequest Request, string Title, string? Line);
+/// <summary>What plays after the title in play: the request that plays it, the card's title, its place in a playlist or collection, and whether it is an episode.</summary>
+internal sealed record Following(PlayRequest Request, string Title, string? Line, bool Episode = false);
 
 /// <summary>
 /// The video player of a movie, episode or YouTube video: resume or start over, a session on
@@ -47,6 +47,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     private DateTimeOffset? pausedAt;
     // Played to its end, or past it to the next title: the session has ended at its length.
     private bool over;
+    private double? scrubbing;
 
     public PlayerViewModel(SignedIn signedIn, PlayerRoute route) : base(signedIn)
     {
@@ -87,6 +88,13 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     [ObservableProperty]
     public partial string? ChapterLine { get; private set; }
 
+    /// <summary>A chapter step back goes somewhere from where the clock stands: the previous chapter's chevron is enabled.</summary>
+    [ObservableProperty]
+    public partial bool HasPreviousChapter { get; private set; }
+
+    [ObservableProperty]
+    public partial bool HasNextChapter { get; private set; }
+
     /// <summary>"Skip Intro" or "Skip Credits" while the playhead is in one; null hides the control.</summary>
     [ObservableProperty]
     public partial string? SkipLabel { get; private set; }
@@ -98,6 +106,10 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     /// <summary>Something follows the title in play: Next shows.</summary>
     [ObservableProperty]
     public partial bool HasNext { get; private set; }
+
+    /// <summary>"Next episode" when an episode follows, else "Next".</summary>
+    [ObservableProperty]
+    public partial string NextLabel { get; private set; } = "Next";
 
     /// <summary>The title has played to its end and something follows: the Up next card shows over the last frame.</summary>
     [ObservableProperty]
@@ -306,6 +318,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         if (session != Session || over) return;
         following = next;
         HasNext = next is not null;
+        NextLabel = next?.Episode == true ? "Next episode" : "Next";
     }
 
     /// <summary>The title, the line under it and its runtime; a failure leaves them empty, as playback goes on without.</summary>
@@ -313,9 +326,10 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     {
         try
         {
-            var (title, subtitle, _, runtime) = await DescribeAsync(r, cancel);
+            var (title, subtitle, _, runtime, poster) = await DescribeAsync(r, cancel);
             Title = title;
             Subtitle = subtitle;
+            Poster = poster;
             runtimeMs = runtime;
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -328,7 +342,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     /// under it and "Show · S1 E2 · Title" on the card; a movie's edition when it has several; a
     /// video with its channel. getItem answers 404 for a YouTube video.
     /// </summary>
-    private async Task<(string Title, string? Subtitle, string Card, long? RuntimeMs)> DescribeAsync(PlayRequest r, CancellationToken cancel)
+    private async Task<(string Title, string? Subtitle, string Card, long? RuntimeMs, string? Poster)> DescribeAsync(PlayRequest r, CancellationToken cancel)
     {
         Item? item;
         try
@@ -338,18 +352,18 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         catch (ApiFailure f) when (f.NotFound)
         {
             var video = await SignedIn.Api.Youtube.Videos[r.ItemId].GetAsync(cancellationToken: cancel);
-            return (video?.Title ?? "", video?.ChannelTitle, video?.Title ?? "", video?.DurationMs);
+            return (video?.Title ?? "", video?.ChannelTitle, video?.Title ?? "", video?.DurationMs, video?.PosterUrl);
         }
-        if (item is null) return ("", null, "", null);
+        if (item is null) return ("", null, "", null, null);
         var edition = item.Editions?.FirstOrDefault(e => r.EditionId is { } id ? e.Id == id : e.IsDefault == true);
         var runtime = edition?.RuntimeMs ?? item.Metadata?.RuntimeMinutes * 60_000L;
         if (item.Kind == ItemKind.Episode)
         {
             var line = Words.Join(Titles.EpisodeCode(item), Titles.EpisodeTitle(item));
-            return (item.ShowTitle ?? Titles.Title(item), line, Words.Join(item.ShowTitle, line), runtime);
+            return (item.ShowTitle ?? Titles.Title(item), line, Words.Join(item.ShowTitle, line), runtime, item.PosterUrl);
         }
         var name = item.Editions is { Count: > 1 } && r.EditionId is not null ? Words.Join(Titles.Title(item), edition?.Name) : Titles.Title(item);
-        return (name, null, name, runtime);
+        return (name, null, name, runtime, item.PosterUrl);
     }
 
     /// <summary>
@@ -381,7 +395,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
                 Index = up.Index,
                 CollectionId = up.CollectionId ?? cur.CollectionId,
             };
-            return new Following(next, up.Title ?? "", await LineAsync(cur, next, cancel));
+            return new Following(next, up.Title ?? "", await LineAsync(cur, next, cancel), up.Kind == VideoTitleKind.Episode);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -490,14 +504,30 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         var duration = DurationMs;
         Position = ms / 1000.0;
         Duration = (duration ?? 0) / 1000.0;
-        PositionText = TimeText.Clock(Position);
-        RemainingText = duration is { } d ? "-" + TimeText.Clock((d - ms) / 1000.0) : "";
-        ChapterLine = chapters.Line(ms);
+        ShowClock();
         if (skips is null || over) return;
         var (show, skip) = skips.Check(ms, duration);
         segment = show;
         SkipLabel = show is null ? null : SegmentSkips.Label(show);
         if (skip is not null) SkipTo(skip);
+    }
+
+    /// <summary>The seek bar is held at seconds, which the clock and the chapter show in place of the playhead; null once let go.</summary>
+    public void Scrub(double? seconds)
+    {
+        scrubbing = seconds;
+        ShowClock();
+    }
+
+    private void ShowClock()
+    {
+        var at = scrubbing ?? Position;
+        var ms = (long)(at * 1000);
+        PositionText = TimeText.Clock(at);
+        RemainingText = DurationMs is { } d ? "-" + TimeText.Clock((d - ms) / 1000.0) : "";
+        ChapterLine = chapters.Line(ms);
+        HasPreviousChapter = chapters.Step(ms, forward: false) is not null;
+        HasNextChapter = chapters.Step(ms, forward: true) is not null;
     }
 
     protected override void StateMoved(PlayerState state)
@@ -569,16 +599,22 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     [RelayCommand]
     private void SkipForward() => Seek(Position + SkipForwardSeconds);
 
+    protected override void Skipped(bool forward)
+    {
+        if (forward) SkipForward();
+        else SkipBack();
+    }
+
     [RelayCommand]
     private void PreviousChapter()
     {
-        if (chapters.Previous((long)(Position * 1000)) is { } ms) Seek(ms / 1000.0);
+        if (chapters.Step((long)(Position * 1000), forward: false) is { } ms) Seek(ms / 1000.0);
     }
 
     [RelayCommand]
     private void NextChapter()
     {
-        if (chapters.Next((long)(Position * 1000)) is { } ms) Seek(ms / 1000.0);
+        if (chapters.Step((long)(Position * 1000), forward: true) is { } ms) Seek(ms / 1000.0);
     }
 
     [RelayCommand]
@@ -638,7 +674,10 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         await PlayAsync(next.Request);
     }
 
-    /// <summary>Played to its end: the session ends at its length, as that moves a playlist or collection on, and the server says what follows.</summary>
+    /// <summary>
+    /// Played to its end: the session ends at its length, as that moves a playlist or collection on,
+    /// and the server says what follows; in a Watch together nothing follows.
+    /// </summary>
     protected override async Task EndedAsync()
     {
         if (IsClosed || over || Session is not { } session) return;
@@ -653,7 +692,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         {
             // The server ends a session nobody reports on after 30 minutes.
         }
-        var next = await FollowingAsync(request, Closing);
+        var next = Together is null ? await FollowingAsync(request, Closing) : null;
         if (IsClosed || session != Session) return;
         if (next is null)
         {

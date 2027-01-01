@@ -75,6 +75,22 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// The window shrinks to a small picture kept above every other window, Windows' compact overlay,
+    /// as the player's picture in picture asks; false puts it back as it was.
+    /// </summary>
+    public bool PictureInPicture
+    {
+        get => AppWindow.Presenter.Kind == AppWindowPresenterKind.CompactOverlay;
+        set
+        {
+            if (value == PictureInPicture) return;
+            FullScreen = false;
+            if (value) AppWindow.SetPresenter(AppWindowPresenterKind.CompactOverlay);
+            else AppWindow.SetPresenter(presenter);
+        }
+    }
+
     private double ApplyMinimumSize()
     {
         var scale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
@@ -103,7 +119,12 @@ public sealed partial class MainWindow : Window
     }
 
     // The phase moves first or last among the properties a phase shows, so any change re-picks the page.
-    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e) => Show();
+    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // The window is named for the server, as on macOS.
+        if (e.PropertyName == nameof(AppSession.ServerName)) Title = AppTitle.Text = session.ServerName;
+        Show();
+    }
 
     private void Show()
     {

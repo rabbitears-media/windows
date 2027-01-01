@@ -2,6 +2,7 @@ using RabbitEars.Api;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Session;
 
@@ -11,6 +12,9 @@ public sealed class SignedIn
     public required ServerConnection Server { get; init; }
 
     public RabbitEarsApiClient Api => Server.Api;
+
+    /// <summary>The server's replica, its queue and engine: screens read and write through it, as the active profile, its <see cref="Replica.Viewer"/>.</summary>
+    public required SyncSession Sync { get; init; }
 
     public required ServerFeatures Features { get; init; }
 

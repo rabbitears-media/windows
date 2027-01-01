@@ -71,6 +71,25 @@ public class StationPlayerViewModelTests
     }
 
     [Fact]
+    public async Task TheSystemControlsShowWhatIsOnAndOfferOnlyStopWhichLeaves()
+    {
+        var onNow = $$$"""{"item":{"kind":"movie","posterUrl":"/api/v2/artwork/posters/lantern.jpg","metadata":{"title":"Lantern"}},"startsAt":"{{{At(Start.AddMinutes(-30))}}}","endsAt":"{{{At(Start.AddMinutes(60))}}}"}""";
+        var server = Server(OnAir("on_air", onNow, Salt));
+        var signedIn = server.SignIn(Me(), time: new ManualTime(Start));
+        var backs = 0;
+        signedIn.Navigator.BackRequested += () => backs++;
+        var player = new FakePlayer();
+        await Tune(signedIn, player);
+        var source = Assert.Single(player.Opened);
+        Assert.True(source.StopOnly);
+        Assert.Equal("/api/v2/artwork/posters/lantern.jpg", source.Artwork);
+        player.ControlsStop();
+        await Wait.Until(() => backs == 1);
+        Assert.Single(server.Sent("DELETE", "/playback/sessions/{id}"));
+        Assert.True(player.Closed);
+    }
+
+    [Fact]
     public async Task OffTheAirShowsTheIdentityAndTunesInWhenTheStationResumes()
     {
         var time = new ManualTime(Start);

@@ -1,8 +1,10 @@
+using System.Runtime.InteropServices.WindowsRuntime;
 using RabbitEars.Core.Playback;
 using Windows.Media;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Media.Streaming.Adaptive;
+using Windows.Storage.Streams;
 
 namespace RabbitEars.Windows.Media;
 
@@ -10,7 +12,9 @@ namespace RabbitEars.Windows.Media;
 /// The platform player behind both players: a Windows.Media.Playback.MediaPlayer, which a page shows
 /// with MediaPlayerElement.SetMediaPlayer(adapter.MediaPlayer). HLS plays through
 /// AdaptiveMediaSource, a whole file through MediaSource; WebVTT and SRT sidecars are
-/// TimedTextSources the platform draws. Create it on the UI thread: every event is raised there.
+/// TimedTextSources the platform draws. The system's media controls are the player's command
+/// manager's, except a station's, which offers Stop alone and is driven here. Create it on the UI
+/// thread: every event is raised there.
 /// </summary>
 public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
 {
@@ -19,6 +23,7 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
     private static Task<DecoderSupport>? decoders;
 
     private readonly SynchronizationContext ui;
+    private readonly Func<string, CancellationToken, Task<byte[]>>? artwork;
     private readonly Timer ticker;
     private readonly Dictionary<Uri, TimedTextSource> sidecars = [];
     private readonly HashSet<TimedMetadataTrack> shown = [];
@@ -28,16 +33,33 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
     private AdaptiveMediaSource? adaptive;
     private Uri? sidecarShown;
     private (int Index, int Count)? audio;
+    private bool stopOnly;
 
-    public MediaPlayerAdapter()
+    /// <param name="artwork">Fetches a server-relative poster's bytes with the device's token, as ServerConnection.GetBytesAsync does.</param>
+    public MediaPlayerAdapter(Func<string, CancellationToken, Task<byte[]>>? artwork = null)
     {
         ui = SynchronizationContext.Current ?? throw new InvalidOperationException("Create the adapter on the UI thread.");
+        this.artwork = artwork;
         ticker = new Timer(_ => Post(() => PositionChanged?.Invoke(PositionMs)));
         MediaPlayer = new MediaPlayer { AutoPlay = false, AudioCategory = MediaPlayerAudioCategory.Movie };
         MediaPlayer.PlaybackSession.PlaybackStateChanged += (session, _) => Post(() => Moved(Map(session.PlaybackState)));
         MediaPlayer.PlaybackSession.PositionChanged += (_, _) => Post(() => PositionChanged?.Invoke(PositionMs));
         MediaPlayer.MediaEnded += (_, _) => Current(() => Ended?.Invoke());
         MediaPlayer.MediaFailed += (_, e) => Current(() => Failed?.Invoke($"{e.Error}: {e.ErrorMessage} (0x{e.ExtendedErrorCode?.HResult:X8})"));
+        MediaPlayer.CommandManager.FastForwardReceived += (_, e) =>
+        {
+            e.Handled = true;
+            Post(() => SkipRequested?.Invoke(true));
+        };
+        MediaPlayer.CommandManager.RewindReceived += (_, e) =>
+        {
+            e.Handled = true;
+            Post(() => SkipRequested?.Invoke(false));
+        };
+        MediaPlayer.SystemMediaTransportControls.ButtonPressed += (_, e) =>
+        {
+            if (stopOnly && e.Button == SystemMediaTransportControlsButton.Stop) Post(() => StopRequested?.Invoke());
+        };
     }
 
     /// <summary>What the page's MediaPlayerElement shows, through SetMediaPlayer.</summary>
@@ -55,6 +77,12 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
         set => MediaPlayer.Volume = value;
     }
 
+    public bool Muted
+    {
+        get => MediaPlayer.IsMuted;
+        set => MediaPlayer.IsMuted = value;
+    }
+
     public event Action<long>? PositionChanged;
 
     public event Action<PlayerState>? StateChanged;
@@ -64,6 +92,10 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
     public event Action<string>? Failed;
 
     public event Action<Uri>? SubtitlesFailed;
+
+    public event Action<bool>? SkipRequested;
+
+    public event Action? StopRequested;
 
     /// <summary>The decoders this device has, asked once for the app's life.</summary>
     public Task<DecoderSupport> ProbeDecodersAsync() => decoders ??= ProbeAsync();
@@ -114,12 +146,57 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
         item.ApplyDisplayProperties(display);
         item.AudioTracksChanged += (_, _) => Post(PickAudio);
         item.TimedMetadataTracksChanged += (_, _) => Post(PresentSubtitles);
+        var commands = MediaPlayer.CommandManager;
         var rule = source.Live ? MediaCommandEnablingRule.Never : MediaCommandEnablingRule.Auto;
-        MediaPlayer.CommandManager.PauseBehavior.EnablingRule = rule;
-        MediaPlayer.CommandManager.PositionBehavior.EnablingRule = rule;
+        commands.PauseBehavior.EnablingRule = rule;
+        commands.PositionBehavior.EnablingRule = rule;
+        commands.FastForwardBehavior.EnablingRule = commands.RewindBehavior.EnablingRule =
+            source.Live ? MediaCommandEnablingRule.Never : MediaCommandEnablingRule.Always;
+        stopOnly = source.StopOnly;
+        commands.IsEnabled = !stopOnly;
+        if (stopOnly) ShowStopOnly(source);
+        if (source.Artwork is { } url && artwork is not null) _ = ShowArtworkAsync(artwork, url, mine);
         if (sidecarShown is { } sidecar) AddSidecar(sidecar);
         MediaPlayer.Source = item;
         if (playWanted) MediaPlayer.Play();
+    }
+
+    /// <summary>A station's media controls, which the command manager cannot give: Stop alone, beside what plays.</summary>
+    private void ShowStopOnly(PlayerSource source)
+    {
+        var controls = MediaPlayer.SystemMediaTransportControls;
+        controls.IsEnabled = controls.IsStopEnabled = true;
+        controls.IsPlayEnabled = controls.IsPauseEnabled = controls.IsNextEnabled = controls.IsPreviousEnabled = false;
+        var display = controls.DisplayUpdater;
+        display.Type = MediaPlaybackType.Video;
+        display.VideoProperties.Title = source.Title;
+        display.VideoProperties.Subtitle = source.Subtitle ?? "";
+        display.Update();
+        controls.PlaybackStatus = Status(State);
+    }
+
+    private async Task ShowArtworkAsync(Func<string, CancellationToken, Task<byte[]>> fetch, string url, int mine)
+    {
+        try
+        {
+            var bytes = await fetch(url, CancellationToken.None);
+            var stream = new InMemoryRandomAccessStream();
+            await stream.WriteAsync(bytes.AsBuffer());
+            stream.Seek(0);
+            if (mine != generation || item is null) return;
+            var thumbnail = RandomAccessStreamReference.CreateFromStream(stream);
+            var display = item.GetDisplayProperties();
+            display.Thumbnail = thumbnail;
+            item.ApplyDisplayProperties(display);
+            if (!stopOnly) return;
+            var updater = MediaPlayer.SystemMediaTransportControls.DisplayUpdater;
+            updater.Thumbnail = thumbnail;
+            updater.Update();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // Without art the controls still show the title.
+        }
     }
 
     /// <summary>
@@ -240,8 +317,17 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
         else ticker.Change(Timeout.Infinite, Timeout.Infinite);
         if (state == State) return;
         State = state;
+        if (stopOnly) MediaPlayer.SystemMediaTransportControls.PlaybackStatus = Status(state);
         StateChanged?.Invoke(state);
     }
+
+    private static MediaPlaybackStatus Status(PlayerState state) => state switch
+    {
+        PlayerState.Playing => MediaPlaybackStatus.Playing,
+        PlayerState.Paused => MediaPlaybackStatus.Paused,
+        PlayerState.Idle => MediaPlaybackStatus.Stopped,
+        _ => MediaPlaybackStatus.Changing,
+    };
 
     private static PlayerState Map(MediaPlaybackState state) => state switch
     {
