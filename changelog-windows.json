@@ -1,5 +1,12 @@
 [
   {
+    "date": "2027-01-01",
+    "changes": [
+      "Stations open and update without waiting on the server.",
+      "Making, editing and deleting a station works offline."
+    ]
+  },
+  {
     "date": "2026-12-31",
     "changes": [
       "Settings shows the server’s last known version when it doesn’t answer.",

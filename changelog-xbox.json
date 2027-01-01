@@ -10,7 +10,10 @@
       "Down in the player opens a strip of chapter frames.",
       "Subtitles and quality sit in the player’s controls, and Up next has Autoplay.",
       "In the player, Back goes to the seek bar first; controls fade after 3 seconds.",
-      "The triggers scrub and the bumpers skip, as do a media remote’s media keys."
+      "The triggers scrub and the bumpers skip, as do a media remote’s media keys.",
+      "Stations open and update without waiting on the server.",
+      "A on a station tunes it in.",
+      "Making, editing and deleting a station works offline."
     ]
   },
   {
