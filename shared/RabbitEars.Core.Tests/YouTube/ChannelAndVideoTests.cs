@@ -133,5 +133,28 @@ public class ChannelAndVideoTests
         Assert.DoesNotContain(rig.Server.Requests, r => r.Path.StartsWith("/youtube", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task AChannelAndAVideoStarThroughTheQueueAndTheReplicaFlipsTheirLabels()
+    {
+        var (rig, _) = await ChannelRig();
+        var channel = new ChannelViewModel(rig.SignedIn, new ChannelRoute(ChannelId));
+        var video = new VideoViewModel(rig.SignedIn, Id(72));
+        await channel.AppearAsync();
+        await video.AppearAsync();
+        Assert.Equal((false, "Favorite"), (channel.IsFavorite, channel.FavoriteLabel));
+
+        await channel.ToggleFavoriteCommand.ExecuteAsync(null);
+        await video.ToggleFavoriteCommand.ExecuteAsync(null);
+        await Until(() => channel.IsFavorite && video.IsFavorite);
+        Assert.Equal("Unfavorite", video.FavoriteLabel);
+        await video.ToggleFavoriteCommand.ExecuteAsync(null);
+        await Until(() => !video.IsFavorite);
+
+        Assert.True(channel.IsFavorite);
+        Assert.Null(video.Alert);
+        Assert.Equal([$"/profiles/{Profile}/favorites/{ChannelId}", $"/profiles/{Profile}/favorites/{Id(72)}", $"/profiles/{Profile}/favorites/{Id(72)}"],
+            Queued(rig.SignedIn.Sync.Replica.Folder).Select(q => q.Path.Split('?')[0]));
+    }
+
     private static Task Until(Func<bool> done) => MusicPlayerTests.Until(done);
 }

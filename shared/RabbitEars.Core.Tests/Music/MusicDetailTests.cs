@@ -151,6 +151,29 @@ public class MusicDetailTests
     }
 
     [Fact]
+    public async Task AnAlbumAndAnArtistStarThroughTheQueueAndTheReplicaFlipsTheirLabels()
+    {
+        var rig = await Seeded();
+        rig.Server.Json("GET", "/music/songs", Popular());
+        var album = new AlbumViewModel(rig.SignedIn, new AlbumRoute(Id(1)), rig.Player);
+        var artist = new ArtistViewModel(rig.SignedIn, new ArtistRoute(Id(500)), rig.Player);
+        await album.AppearAsync();
+        await artist.AppearAsync();
+        Assert.Equal((false, "Favorite"), (album.IsFavorite, album.FavoriteLabel));
+
+        await album.ToggleFavoriteCommand.ExecuteAsync(null);
+        await MusicPlayerTests.Until(() => album.IsFavorite);
+        Assert.Equal("Unfavorite", album.FavoriteLabel);
+        Assert.False(artist.IsFavorite);
+
+        await artist.ToggleFavoriteCommand.ExecuteAsync(null);
+        await MusicPlayerTests.Until(() => artist.IsFavorite);
+        await album.ToggleFavoriteCommand.ExecuteAsync(null);
+        await MusicPlayerTests.Until(() => !album.IsFavorite);
+        Assert.Equal(["putFavorite", "putFavorite", "deleteFavorite"], Sync.SyncKit.Queued(rig.SignedIn.Sync.Replica.Folder).Select(q => q.Operation));
+    }
+
+    [Fact]
     public async Task OneDiscGoesUnheadedAndATrackWithoutANumberTakesItsPlace()
     {
         var rig = await Seeded();

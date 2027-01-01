@@ -27,6 +27,7 @@ public sealed partial class AlbumViewModel : ScreenViewModel
         id = route.AlbumId;
         Adds = AddTarget.ByRoute(route)!;
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
+        FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Favorites, c => c.Ids?.Contains(id) != false);
         Follow(player.OnSongChanged(() => MusicCards.MarkPlaying(Tracks, player.PlayingSongId)));
     }
 
@@ -58,6 +59,12 @@ public sealed partial class AlbumViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string? Artwork { get; private set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FavoriteLabel))]
+    public partial bool IsFavorite { get; private set; }
+
+    public string FavoriteLabel => IsFavorite ? "Unfavorite" : "Favorite";
+
     /// <summary>"More by Radiohead".</summary>
     [ObservableProperty]
     public partial string MoreTitle { get; private set; } = "";
@@ -77,6 +84,20 @@ public sealed partial class AlbumViewModel : ScreenViewModel
     private Task PlaySongAsync(SongRow row) =>
         player.PlayAsync(songs, Math.Max(0, songs.FindIndex(s => s.Id == row.Id)), Title);
 
+    /// <summary>Queues the star: the replica takes it at once, which reloads the page.</summary>
+    [RelayCommand]
+    private async Task ToggleFavoriteAsync()
+    {
+        try
+        {
+            await (IsFavorite ? signedIn.Sync.Queue.DeleteFavoriteAsync(id, signedIn.ProfileId) : signedIn.Sync.Queue.PutFavoriteAsync(id, signedIn.ProfileId));
+        }
+        catch (Exception e)
+        {
+            player.Tell(Describe(e));
+        }
+    }
+
     [RelayCommand]
     private void OpenArtist()
     {
@@ -89,7 +110,7 @@ public sealed partial class AlbumViewModel : ScreenViewModel
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
-        var (album, tracks, more) = await replica.ReadAsync(db =>
+        var (album, tracks, more, starred) = await replica.ReadAsync(db =>
         {
             var found = MusicRows.Albums(db, profile, new() { Id = id }).Rows.FirstOrDefault();
             return (
@@ -98,9 +119,11 @@ public sealed partial class AlbumViewModel : ScreenViewModel
                 MusicRows.Songs(db, profile, new() { AlbumId = id, Limit = MusicFilter.All }).Rows,
                 found?.ArtistId is { } artist
                     ? MusicRows.Albums(db, profile, new() { ArtistId = artist, AlbumSort = MusicAlbumSort.Year, Limit = MoreCount + 1 }).Rows
-                    : []);
+                    : [],
+                CatalogRows.IsFavorite(db, profile, id));
         });
         if (album is null) throw new ApiFailure(404, "not_found", "This album isn’t in the library.");
+        IsFavorite = starred;
         songs = tracks;
         artistId = album.ArtistId;
         Title = album.Title ?? "";

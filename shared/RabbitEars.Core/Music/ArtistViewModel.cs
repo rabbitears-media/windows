@@ -33,6 +33,7 @@ public sealed partial class ArtistViewModel : ScreenViewModel
         Adds = AddTarget.ByRoute(route)!;
         var replica = signedIn.Sync.Replica;
         FollowReplica(replica, ReplicaGroup.Library);
+        FollowReplica(replica, ReplicaGroup.Favorites, c => c.Ids?.Contains(id) != false);
         Follow(replica.OnChange(c =>
         {
             if (c.Group == ReplicaGroup.Watched && (c.Ids is not { } ids || songIds.Overlaps(ids))) _ = PlaysMovedAsync();
@@ -56,6 +57,12 @@ public sealed partial class ArtistViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string? Artwork { get; private set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FavoriteLabel))]
+    public partial bool IsFavorite { get; private set; }
+
+    public string FavoriteLabel => IsFavorite ? "Unfavorite" : "Favorite";
+
     /// <summary>The songs most played across the server's profiles, numbered by rank.</summary>
     public ObservableCollection<SongRow> Popular { get; } = [];
 
@@ -74,6 +81,20 @@ public sealed partial class ArtistViewModel : ScreenViewModel
     private Task PlaySongAsync(SongRow row) =>
         player.PlayAsync(popular, Math.Max(0, popular.FindIndex(s => s.Id == row.Id)), Name);
 
+    /// <summary>Queues the star: the replica takes it at once, which reloads the page.</summary>
+    [RelayCommand]
+    private async Task ToggleFavoriteAsync()
+    {
+        try
+        {
+            await (IsFavorite ? signedIn.Sync.Queue.DeleteFavoriteAsync(id, signedIn.ProfileId) : signedIn.Sync.Queue.PutFavoriteAsync(id, signedIn.ProfileId));
+        }
+        catch (Exception e)
+        {
+            player.Tell(Describe(e));
+        }
+    }
+
     [RelayCommand]
     private void Open(Card card) => signedIn.Navigator.Go(card.Route);
 
@@ -81,7 +102,7 @@ public sealed partial class ArtistViewModel : ScreenViewModel
     {
         var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
         var served = ServedPopularAsync(cancel);
-        var (shown, albums, ids, held, count) = await replica.ReadAsync(db =>
+        var (shown, albums, ids, held, count, starred) = await replica.ReadAsync(db =>
         {
             var songs = MusicRows.SongIds(db, profile, new() { ArtistId = id });
             return (
@@ -89,9 +110,11 @@ public sealed partial class ArtistViewModel : ScreenViewModel
                 MusicRows.Albums(db, profile, new() { ArtistId = id, AlbumSort = MusicAlbumSort.Year, Limit = MusicFilter.All }).Rows,
                 songs.ToHashSet(),
                 MusicRows.Songs(db, profile, new() { ArtistId = id, SongSort = MusicSongSort.Popular, Limit = PopularCount }).Rows,
-                MusicRows.Plays(db, profile, songs));
+                MusicRows.Plays(db, profile, songs),
+                CatalogRows.IsFavorite(db, profile, id));
         });
         if (shown is null) throw new ApiFailure(404, "not_found", "This artist isn’t in the library.");
+        IsFavorite = starred;
         (songIds, plays) = (ids, count);
         Name = shown.Name ?? "";
         Line = Words.Join(Words.Count(shown.AlbumCount ?? 0, "album"), Words.Count(shown.SongCount ?? 0, "song"), shown.Genres?.FirstOrDefault()?.Name);
