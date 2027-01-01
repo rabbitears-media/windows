@@ -185,11 +185,10 @@
                 <Button
                     Grid.Column="2"
                     AutomationProperties.Name="Picture in picture"
-                    Click="TogglePictureInPicture"
+                    Click="SetAside"
                     Style="{StaticResource PlayerButton}"
                     ToolTipService.ToolTip="Picture in picture">
                     <FontIcon
-                        x:Name="PictureIcon"
                         FontFamily="{StaticResource IconFont}"
                         Glyph="&#xE93A;" />
                 </Button>

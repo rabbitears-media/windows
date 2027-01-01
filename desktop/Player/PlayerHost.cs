@@ -17,13 +17,29 @@ using WinRT.Interop;
 
 namespace RabbitEars.Desktop;
 
+/// <summary>The platform player a player view model plays on, and the device it is cast to: they move and end together.</summary>
+internal sealed class PlayerOutput(MediaPlayerAdapter adapter) : IDisposable
+{
+    public MediaPlayerAdapter Adapter { get; } = adapter;
+
+    public CastingConnection? Casting { get; set; }
+
+    public void Dispose()
+    {
+        Casting?.Dispose();
+        Casting = null;
+        Adapter.Dispose();
+    }
+}
+
 /// <summary>
 /// What both player pages do around their view model: the music pauses, and only then does the view
 /// model get the platform player on the page's surface and first appear; leaving the page ends the
-/// session and releases the player; F and Esc work the window's full screen, Esc also ends picture
-/// in picture, M mutes, Up and Down step the volume and C steps the subtitles; and while the picture
-/// plays, the controls and the pointer hide after 3 s without pointer movement. Minimizing the window
-/// does not pause the picture. Cast hands the platform player to a device Windows' cast picker offers.
+/// session and releases the player, unless picture in picture has set it aside, and a player back from
+/// there plays on as it was; F and Esc work the window's full screen, M mutes, Up and Down step the volume
+/// and C steps the subtitles; and while the picture plays, the controls and the pointer hide after 3 s
+/// without pointer movement. Minimizing the window does not pause the picture. Cast hands the platform
+/// player to a device Windows' cast picker offers.
 /// </summary>
 internal sealed class PlayerHost
 {
@@ -33,25 +49,24 @@ internal sealed class PlayerHost
     private readonly MediaPlayerElement surface;
     private readonly UIElement controls;
     private readonly FontIcon fullScreenIcon;
-    private readonly FontIcon pictureIcon;
     private readonly Action? back;
     private readonly Func<bool>? holding;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer idle;
     private PlaybackViewModel? player;
-    private MediaPlayerAdapter? adapter;
+    private PlayerOutput? output;
     private CastingDevicePicker? castPicker;
-    private CastingConnection? casting;
     private Point? pointer;
     private bool left;
+    private bool aside;
 
     /// <summary>
     /// back is what Esc does in place of the view model's Back, as a player that may ask first;
     /// holding says the controls stay, as while the seek bar is held.
     /// </summary>
-    public PlayerHost(Page page, MediaPlayerElement surface, UIElement controls, FontIcon fullScreenIcon, FontIcon pictureIcon, Action? back = null, Func<bool>? holding = null)
+    public PlayerHost(Page page, MediaPlayerElement surface, UIElement controls, FontIcon fullScreenIcon, Action? back = null, Func<bool>? holding = null)
     {
-        (this.page, this.surface, this.controls, this.fullScreenIcon, this.pictureIcon, this.back, this.holding) =
-            (page, surface, controls, fullScreenIcon, pictureIcon, back, holding);
+        (this.page, this.surface, this.controls, this.fullScreenIcon, this.back, this.holding) =
+            (page, surface, controls, fullScreenIcon, back, holding);
         idle = page.DispatcherQueue.CreateTimer();
         idle.Interval = HideAfter;
         idle.IsRepeating = false;
@@ -68,32 +83,48 @@ internal sealed class PlayerHost
     public async Task StartAsync(PlaybackViewModel vm)
     {
         player = vm;
+        // Back from picture in picture, attached and shown already.
+        if (App.Window?.Shell?.TakeReturned(vm) is { } returned)
+        {
+            output = returned;
+            surface.SetMediaPlayer(returned.Adapter.MediaPlayer);
+            return;
+        }
         // A song still opening opens paused, so its session never ends the video's.
         await MusicPlayer.For(App.Session.SignedIn!).PauseAsync();
         if (left) return;
-        adapter = new MediaPlayerAdapter(App.Session.SignedIn!.Server.GetBytesAsync);
-        surface.SetMediaPlayer(adapter.MediaPlayer);
-        vm.Attach(adapter, Display.Facts(App.Window!.AppWindow));
+        output = new PlayerOutput(new MediaPlayerAdapter(App.Session.SignedIn!.Server.GetBytesAsync));
+        surface.SetMediaPlayer(output.Adapter.MediaPlayer);
+        vm.Attach(output.Adapter, Display.Facts(App.Window!.AppWindow));
         await vm.AppearAsync();
     }
 
-    /// <summary>The page is left, by the view model's own Back or any other way: every call ends the same session.</summary>
+    /// <summary>The page is left, by the view model's own Back or any other way: every call ends the same session, unless it was set aside.</summary>
     public async Task LeaveAsync()
     {
         left = true;
         idle.Stop();
-        Present(window =>
+        Present(window => window.FullScreen = false);
+        if (aside)
         {
-            window.FullScreen = false;
-            window.PictureInPicture = false;
-        });
+            // Picture in picture's surface takes the platform player this one lets go of.
+            surface.SetMediaPlayer(null);
+            return;
+        }
         if (player is not { } vm) return;
         if (vm.Notice is { Length: > 0 } notice) Toasts.Show(notice);
         await vm.LeaveAsync();
-        casting?.Dispose();
-        casting = null;
-        adapter?.Dispose();
-        adapter = null;
+        output?.Dispose();
+        output = null;
+    }
+
+    /// <summary>Picture in picture: the player plays on in a small window of its own while this one goes back and browses.</summary>
+    public void SetAside()
+    {
+        if (left || player is not { } vm || output is not { } handed || App.Window?.Shell is not { } shell) return;
+        aside = true;
+        if (shell.SetAside(vm, handed)) output = null;
+        else aside = false;
     }
 
     /// <summary>Ctrl or Alt is held: the key belongs to the window's accelerators, not the player.</summary>
@@ -125,9 +156,6 @@ internal sealed class PlayerHost
             case VirtualKey.Escape when App.Window is { FullScreen: true }:
                 Present(window => window.FullScreen = false);
                 return true;
-            case VirtualKey.Escape when App.Window is { PictureInPicture: true }:
-                Present(window => window.PictureInPicture = false);
-                return true;
             case VirtualKey.Escape when back is not null:
                 back();
                 return true;
@@ -141,12 +169,30 @@ internal sealed class PlayerHost
 
     public void ToggleFullScreen() => Present(window => window.FullScreen = !window.FullScreen);
 
-    public void TogglePictureInPicture() => Present(window => window.PictureInPicture = !window.PictureInPicture);
+    /// <summary>Leaving while others still watch together asks first, Keep Watching by default; false keeps watching.</summary>
+    public static async Task<bool> ConfirmLeaveAsync(XamlRoot root, PlayerViewModel vm)
+    {
+        if (vm.Together?.StillWatching is not { } text) return true;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = "Leaving the player",
+            Content = text,
+            CloseButtonText = "Keep Watching",
+            PrimaryButtonText = "Leave Watch Together",
+            SecondaryButtonText = "End for All",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        var answer = await dialog.ShowAsync();
+        // End for All stops this device's sync first, so the close that follows leaves nothing more to send.
+        if (answer == ContentDialogResult.Secondary) vm.Together?.EndForAllCommand.Execute(null);
+        return answer != ContentDialogResult.None;
+    }
 
     /// <summary>Opens Windows' cast picker above button; the device picked plays what the player plays.</summary>
     public void Cast(FrameworkElement button)
     {
-        if (adapter is null || App.Window is not { } window) return;
+        if (output is null || App.Window is not { } window) return;
         if (castPicker is null)
         {
             castPicker = new CastingDevicePicker();
@@ -156,17 +202,17 @@ internal sealed class PlayerHost
             castPicker.CastingDeviceSelected += (picker, e) => page.DispatcherQueue.TryEnqueue(() => _ = CastToAsync(e.SelectedCastingDevice));
         }
         castPicker.Filter.SupportedCastingSources.Clear();
-        castPicker.Filter.SupportedCastingSources.Add(adapter.MediaPlayer.GetAsCastingSource());
+        castPicker.Filter.SupportedCastingSources.Add(output.Adapter.MediaPlayer.GetAsCastingSource());
         var at = button.TransformToVisual(null).TransformPoint(new Point(0, 0));
         castPicker.Show(new Rect(at.X, at.Y, button.ActualWidth, button.ActualHeight), Placement.Above);
     }
 
     private async Task CastToAsync(CastingDevice device)
     {
-        if (left || adapter is null) return;
-        casting?.Dispose();
-        casting = device.CreateCastingConnection();
-        var status = await casting.RequestStartCastingAsync(adapter.MediaPlayer.GetAsCastingSource());
+        if (left || output is null) return;
+        output.Casting?.Dispose();
+        var casting = output.Casting = device.CreateCastingConnection();
+        var status = await casting.RequestStartCastingAsync(output.Adapter.MediaPlayer.GetAsCastingSource());
         if (status != CastingConnectionErrorStatus.Succeeded) Toasts.Show($"Couldn’t cast to {device.FriendlyName}.");
     }
 
@@ -184,7 +230,6 @@ internal sealed class PlayerHost
         if (App.Window is not { } window) return;
         change(window);
         fullScreenIcon.Glyph = window.FullScreen ? "\uE73F" : "\uE740";
-        pictureIcon.Glyph = window.PictureInPicture ? "\uE944" : "\uE93A";
     }
 
     // Controls appearing under a resting pointer may raise a move: only a new position counts.
