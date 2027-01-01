@@ -1,11 +1,8 @@
 using System.ComponentModel;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Input;
-using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
 using RabbitEars.Core.Music;
@@ -13,6 +10,9 @@ using RabbitEars.Core.Session;
 using RabbitEars.Core.Shell;
 using RabbitEars.Core.Together;
 using RabbitEars.Ui;
+using FontFamily = Microsoft.UI.Xaml.Media.FontFamily;
+using FontWeights = Microsoft.UI.Text.FontWeights;
+using PointerUpdateKind = Microsoft.UI.Input.PointerUpdateKind;
 using VirtualKey = Windows.System.VirtualKey;
 using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
 
