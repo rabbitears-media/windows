@@ -195,6 +195,8 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     /// <summary>Replaces the queue and plays from <paramref name="start"/>. Shuffled, a song picked at random plays first.</summary>
     public Task PlayAsync(IReadOnlyList<MusicSong> songs, int start, string source, Guid? playlistId = null, bool shuffled = false)
     {
+        // Songs none of which can play now are passed over, as their rows are.
+        if (songs.Count > 0 && songs.All(s => s.Id is { } song && !signedIn.Plays(song))) return Task.CompletedTask;
         var next = new AudioQueue(songs, start, source, playlistId, shuffled, ShuffleOrder) { Repeat = queue.Repeat };
         return BeginAsync(next, picked: true, replacing: true);
     }

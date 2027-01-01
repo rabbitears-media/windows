@@ -58,6 +58,11 @@ public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
         Apply();
         signedIn.MeChanged += Apply;
         if (desktop) FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Household);
+        Follow(signedIn.OnReach(() =>
+        {
+            OnPropertyChanged(nameof(RenameNote));
+            RenameCommand.NotifyCanExecuteChanged();
+        }));
     }
 
     [ObservableProperty]
@@ -115,7 +120,12 @@ public sealed partial class HouseholdSettingsViewModel : ScreenViewModel
     [ObservableProperty]
     public partial Uri? WebUrl { get; private set; }
 
-    private bool CanRename => Manages && !IsRenaming && NewName != Name;
+    private bool CanRename => Manages && !IsRenaming && NewName != Name && !signedIn.Offline;
+
+    /// <summary>"Needs the server" by Rename while offline turns it off; else null.</summary>
+    public string? RenameNote => Manages && signedIn.Offline ? SignedIn.NeedsServer : null;
+
+    partial void OnManagesChanged(bool value) => OnPropertyChanged(nameof(RenameNote));
 
     [RelayCommand(CanExecute = nameof(CanRename))]
     public async Task RenameAsync()

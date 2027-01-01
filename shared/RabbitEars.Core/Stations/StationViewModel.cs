@@ -35,6 +35,7 @@ public sealed partial class StationViewModel : ScreenViewModel
         id = route.StationId;
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Stations);
         Follow(wake = new ProgramWake(signedIn.Time, Changed));
+        Follow(signedIn.OnReach(() => OnPropertyChanged(nameof(Online))));
     }
 
     [ObservableProperty]
@@ -79,6 +80,9 @@ public sealed partial class StationViewModel : ScreenViewModel
     [ObservableProperty]
     public partial bool CanEdit { get; private set; }
 
+    /// <summary>Not known offline: the rules, which need the server, may be opened.</summary>
+    public bool Online => !signedIn.Offline;
+
     /// <summary>"Edit rules…" while rules choose what it plays, else "Use rules…".</summary>
     [ObservableProperty]
     public partial string RulesLabel { get; private set; } = "Use rules…";
@@ -106,9 +110,9 @@ public sealed partial class StationViewModel : ScreenViewModel
     [RelayCommand(CanExecute = nameof(CanEdit))]
     private void Edit() => signedIn.Navigator.Go(new StationEditRoute(id));
 
-    /// <summary>The dialog for the station's rules; null until the station is read, or for anyone but its owner.</summary>
+    /// <summary>The dialog for the station's rules; null until the station is read, for anyone but its owner, and offline.</summary>
     public SmartRulesViewModel? CreateRulesEditor() =>
-        station is { PlaylistId: not null, Kind: not null } && CanEdit ? new SmartRulesViewModel(signedIn, SmartRulesTarget.ForStation(station)) : null;
+        station is { PlaylistId: not null, Kind: not null } && CanEdit && Online ? new SmartRulesViewModel(signedIn, SmartRulesTarget.ForStation(station)) : null;
 
     /// <summary>Recomputes what depends on the clock: the on-now marks and the "left". No network.</summary>
     public void Tick() => Render();

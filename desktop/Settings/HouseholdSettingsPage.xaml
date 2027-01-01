@@ -76,6 +76,10 @@
                 </StackPanel>
             </Grid>
             <TextBlock
+                Style="{StaticResource SessionNote}"
+                Text="{x:Bind ViewModel.RenameNote, Mode=OneWay}"
+                Visibility="{x:Bind ui:Show.Text(ViewModel.RenameNote), Mode=OneWay}" />
+            <TextBlock
                 Style="{StaticResource SessionError}"
                 Text="{x:Bind ViewModel.RenameError, Mode=OneWay}"
                 Visibility="{x:Bind ui:Show.Text(ViewModel.RenameError), Mode=OneWay}" />
