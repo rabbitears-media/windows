@@ -6,6 +6,7 @@ using RabbitEars.Ui;
 using RabbitEars.Windows;
 using Windows.ApplicationModel;
 using Windows.Security.ExchangeActiveSyncProvisioning;
+using Windows.Storage;
 
 namespace RabbitEars.Desktop;
 
@@ -25,7 +26,8 @@ public partial class App : Application
 
     public static AppSession Session { get; } = new(
         new ClientInfo(ClientName.Windows, PackageVersion(), new EasClientDeviceInformation().SystemProductName),
-        new WindowsStore());
+        new WindowsStore(),
+        Path.Combine(ApplicationData.Current.LocalFolder.Path, "Replica"));
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {

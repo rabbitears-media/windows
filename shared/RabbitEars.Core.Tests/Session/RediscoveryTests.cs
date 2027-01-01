@@ -54,6 +54,7 @@ public class RediscoveryTests
         var discovery = new Found("192.168.1.9:8477");
         var session = Session(network.Serve(Old, server), store, discovery);
         await session.LaunchAsync(Kit.Cancel);
+        await session.Sync!.Started;
         if (atOld is not null) network.Serve(Old, atOld).Serve(Moved, server);
         return (session, store, discovery);
     }
@@ -61,7 +62,7 @@ public class RediscoveryTests
     private const string Moved = "https://192.168.1.9:8477";
 
     private static AppSession Session(Network network, MemoryStore store, IServerDiscovery discovery, TimeProvider? time = null) =>
-        new(Kit.Windows, store, network, time) { Discovery = discovery, Probe = (_, _, _) => Task.FromException<string>(new IOException("No handshake.")) };
+        new(Kit.Windows, store, Kit.Replicas(store), network, time) { Discovery = discovery, Probe = (_, _, _) => Task.FromException<string>(new IOException("No handshake.")) };
 
     /// <summary>A store signed in at the server's public address, with what a launch keeps of its Me.</summary>
     private static MemoryStore PublicStore()

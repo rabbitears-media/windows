@@ -132,7 +132,8 @@ public sealed partial class AppSession
         }
         EndSession();
         ServerName = NameOf(endpoint);
-        Connect(endpoint, token);
+        var signedIn = Connect(endpoint, token);
+        if (!await OpenSyncAsync(signedIn, fresh: true)) return;
         features = new ServerFeatures(Known(endpoint)?.Features);
         await EnterAsync(fresh, launching: false, households ?? [], cancel);
     }
