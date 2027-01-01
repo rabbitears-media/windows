@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
+using RabbitEars.Core.Playback;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
 
@@ -11,6 +12,9 @@ namespace RabbitEars.Core.Browse;
 
 /// <summary>What an item's page is of.</summary>
 public enum DetailKind { Movie, Show, Season, Episode }
+
+/// <summary>Words that open a page: a season's or episode's show and season, or a collection a movie is in.</summary>
+public sealed record DetailLink(string Text, Route Route);
 
 /// <summary>One edition of a movie to pick from; <see cref="Line"/> is its length and best quality.</summary>
 public sealed record EditionChoice(Guid Id, string Name, string? Line);
@@ -67,6 +71,11 @@ public sealed partial class ItemViewModel : ScreenViewModel
     private Guid? audioPick;
     private Guid? defaultEdition;
     private bool showingAudio;
+    private MediaFile? shownFile;
+    private Verdict? verdict;
+    private bool asking;
+    private Func<Task<CapabilitySnapshot>>? snapshot;
+    private string facts = "";
     private bool loaded;
     private int echoes;
 
@@ -82,8 +91,15 @@ public sealed partial class ItemViewModel : ScreenViewModel
             if (c.Group == ReplicaGroup.Watched) _ = WatchedAsync(c);
             else if (c.Group == ReplicaGroup.Favorites && c.Names("favorite", new RowKey(signedIn.ProfileId, id))) _ = StarAsync();
         }));
-        Follow(signedIn.OnReach(PlaysChanged));
+        Follow(signedIn.OnReach(() =>
+        {
+            PlaysChanged();
+            _ = PlayabilityAsync();
+        }));
     }
+
+    /// <summary>The capabilities this device plays with, as the player sends them: set before the page shows, as the player's are. Without it no playability is asked.</summary>
+    public void Attach(Func<Task<CapabilitySnapshot>> snapshot) => this.snapshot = snapshot;
 
     /// <summary>The item's id, as Add to playlist takes it.</summary>
     public Guid ItemId => id;
@@ -99,7 +115,11 @@ public sealed partial class ItemViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string? Eyebrow { get; private set; }
 
-    /// <summary>"1h 54m · 2024 · PG-13 · Drama": the facts under the heading.</summary>
+    /// <summary>A season's show, an episode's show and season, each opening its page; empty for a movie or show.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<DetailLink> EyebrowLinks { get; private set; } = [];
+
+    /// <summary>"1h 54m · 2024 · PG-13 · Drama · 1h 12m left": the facts under the heading, with the time left while what Play starts is in progress.</summary>
     [ObservableProperty]
     public partial string Line { get; private set; } = "";
 
@@ -141,7 +161,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string PlayLabel { get; private set; } = "Play";
 
-    /// <summary>What Play starts: "S2 E4 · Woe’s Hollow · 23m left" for an episode, "1h 12m left" for a movie in progress; "" for neither.</summary>
+    /// <summary>What Play starts: "S2 E4 · Woe’s Hollow" for an episode, "S2 E4 · Woe’s Hollow · 23m left" for a show's or season's in progress; "" for a movie.</summary>
     [ObservableProperty]
     public partial string PlayLine { get; private set; } = "";
 
@@ -163,6 +183,32 @@ public sealed partial class ItemViewModel : ScreenViewModel
     /// <summary>A show's or season's episode Play starts: the one in progress, else the next to watch.</summary>
     [ObservableProperty]
     public partial EpisodeRow? NextUp { get; private set; }
+
+    // The details block.
+
+    /// <summary>The collections a movie is in, each opening its page; empty for anything else.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<DetailLink> CollectionLinks { get; private set; } = [];
+
+    /// <summary>An episode's first three cast names, "Ana Reyes, Bo Lin"; "" for anything else.</summary>
+    [ObservableProperty]
+    public partial string GuestStars { get; private set; } = "";
+
+    /// <summary>"1080p · HDR10 · English · 5.1 · English, French": what the file Play starts plays as; "" for a show or season.</summary>
+    [ObservableProperty]
+    public partial string FormatLine { get; private set; } = "";
+
+    /// <summary>"Direct play on this device", or how the server converts, as it last said; "" until it does, and while offline.</summary>
+    [ObservableProperty]
+    public partial string PlayabilityLine { get; private set; } = "";
+
+    /// <summary>Audio (the track Play starts), Subtitles, Video and File (none for an episode) of the file Play starts.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<DetailRow> Details { get; private set; } = [];
+
+    /// <summary>What a TV lists under the overview: an episode's Guest stars, then <see cref="Details"/> with the playability ending the Video line.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<DetailRow> TvDetails { get; private set; } = [];
 
     // Editions.
 
@@ -249,6 +295,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
     {
         if (showingAudio) return;
         audioPick = value?.Id;
+        ShowDetails();
         Refresh();
     }
 
@@ -347,6 +394,10 @@ public sealed partial class ItemViewModel : ScreenViewModel
         ShowFor(await signedIn.Sync.Replica.ReadAsync(db => ReplicaRows.ItemsByIds(db, profile, [target]).FirstOrDefault()));
     }
 
+    /// <summary>Opens a previous or next film or episode in place of this page, so Back skips this one.</summary>
+    [RelayCommand]
+    private void ReplaceWith(Card card) => signedIn.Navigator.Replace(card.Route);
+
     [RelayCommand]
     private void GoToShow()
     {
@@ -437,7 +488,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
     }
 
     private sealed record Loaded(
-        Item Item, DetailKind Kind, Item? Show, List<Item> Children, Watching Watch, bool Favorite, ItemCredits? Credits,
+        Item Item, DetailKind Kind, Item? Show, Item? Season, List<Item> Children, Watching Watch, bool Favorite, ItemCredits? Credits,
         ItemRelated? Related, List<OccasionShelf> Occasions, IReadOnlyDictionary<Guid, Mark> OccasionMarks, List<MediaFile> Files);
 
     /// <summary>What a page says of watching: the saved place of a movie or episode, the progress of a show, the marks of a season's episodes, and what Play starts.</summary>
@@ -456,9 +507,10 @@ public sealed partial class ItemViewModel : ScreenViewModel
         };
         var title = kind is DetailKind.Movie or DetailKind.Episode;
         var show = kind is DetailKind.Season or DetailKind.Episode && read.ShowId is { } showId ? CatalogRows.Item(db, profile, showId) : null;
+        var season = kind == DetailKind.Episode && read.ParentId is { } seasonId ? CatalogRows.Item(db, profile, seasonId) : null;
         var kids = kind is DetailKind.Show or DetailKind.Season ? CatalogRows.Children(db, profile, id) : [];
         var occasions = kind == DetailKind.Movie ? DetailRows.OccasionShelves(db, profile, DetailRows.ActiveOccasions(db, profile, day, id), id) : [];
-        return new Loaded(read, kind, show, kids, ReadWatch(db, profile, kind, read, kids), CatalogRows.IsFavorite(db, profile, id),
+        return new Loaded(read, kind, show, season, kids, ReadWatch(db, profile, kind, read, kids), CatalogRows.IsFavorite(db, profile, id),
             kind != DetailKind.Season ? CatalogRows.Credits(db, profile, id) : null,
             title ? DetailRows.Related(db, profile, id, read.Kind!.Value) : null,
             occasions, ReplicaMarks.Read(db, profile, [.. occasions.SelectMany(o => o.Items)]),
@@ -499,6 +551,13 @@ public sealed partial class ItemViewModel : ScreenViewModel
         OnPropertyChanged(nameof(PreviousLabel));
         OnPropertyChanged(nameof(NextLabel));
         Heading(it, kind, show, read.Watch.Progress, children);
+        EyebrowLinks = kind switch
+        {
+            DetailKind.Season => Links((show, Titles.Title)),
+            DetailKind.Episode => Links((show, Titles.Title), (read.Season, Titles.SeasonTitle)),
+            _ => [],
+        };
+        GuestStars = kind == DetailKind.Episode ? Words.List((read.Credits?.Cast ?? []).Take(3).Select(c => c.Name)) : "";
         Overview = it.Metadata?.Overview;
         Poster = it.PosterUrl;
         Backdrop = it.BackdropUrl ?? show?.BackdropUrl;
@@ -526,12 +585,18 @@ public sealed partial class ItemViewModel : ScreenViewModel
                 new CollectionRoute(r.Collection.Id!.Value), $"See all {r.Collection.Name}")).Where(s => s.Cards.Count > 0).ToList(), s => s.Key);
         OccasionShelves.Patch([.. read.Occasions.Select(o => new HomeShelf(o.Occasion.Id!.ToString()!, o.Occasion.Name ?? "",
             [.. o.Items.Select(i => Cards.Item(i, read.OccasionMarks)).OfType<Card>()], new OccasionRoute(o.Occasion.Id!.Value), $"See all {o.Occasion.Name}"))], s => s.Key);
+        CollectionLinks = [.. (read.Related?.Collections ?? []).Where(r => r.Collection?.Id is not null)
+            .Select(r => new DetailLink(r.Collection!.Name ?? "", new CollectionRoute(r.Collection.Id!.Value)))];
         Previous = Neighbor(read.Related?.Previous);
         Next = Neighbor(read.Related?.Next);
 
         ShowWatch(read.Watch);
         ShowAudio();
+        _ = PlayabilityAsync();
     }
+
+    private static List<DetailLink> Links(params (Item? Item, Func<Item, string> Name)[] pages) =>
+        [.. pages.Where(p => p.Item?.Id is not null).Select(p => new DetailLink(p.Name(p.Item!), new ItemRoute(p.Item!.Id!.Value)))];
 
     /// <summary>The For mark and name of the holder, the movie or show a For write lands on.</summary>
     private void ShowFor(Item? of)
@@ -578,6 +643,36 @@ public sealed partial class ItemViewModel : ScreenViewModel
         SelectedAudio = choices.FirstOrDefault(c => c.Id == shown);
         showingAudio = false;
         OnPropertyChanged(nameof(HasAudioChoices));
+        shownFile = file;
+        ShowDetails();
+    }
+
+    /// <summary>The details lines and the format line, from the file Play starts and the track it plays.</summary>
+    private void ShowDetails()
+    {
+        var tracks = shownFile?.Tracks ?? [];
+        var audio = tracks.FirstOrDefault(t => t.Kind == TrackKind.Audio && t.Id is not null && t.Id == audioPick) ?? MediaText.DefaultAudio(tracks);
+        var episode = Kind == DetailKind.Episode;
+        FormatLine = MediaText.FormatLine(shownFile);
+        PlayabilityLine = MediaText.Playability(verdict);
+        Details = MediaText.Details(shownFile, audio, episode);
+        TvDetails = [.. GuestStars.Length > 0 ? [new DetailRow("Guest stars", GuestStars)] : Array.Empty<DetailRow>(), .. MediaText.Details(shownFile, audio, episode, verdict)];
+    }
+
+    /// <summary>Asks the server how this device plays a movie or episode, once, while it answers; the line stays empty otherwise.</summary>
+    private async Task PlayabilityAsync()
+    {
+        if (snapshot is not { } device || Kind is not (DetailKind.Movie or DetailKind.Episode) || verdict is not null || asking || !signedIn.Plays(id)) return;
+        asking = true;
+        try
+        {
+            verdict = await PlayabilityCheck.AskAsync(signedIn, id, device);
+        }
+        finally
+        {
+            asking = false;
+        }
+        if (verdict is not null) ShowDetails();
     }
 
     private Card? Neighbor(Item? neighbor) =>
@@ -595,24 +690,25 @@ public sealed partial class ItemViewModel : ScreenViewModel
             case DetailKind.Movie:
                 Title = Titles.Title(read);
                 Eyebrow = null;
-                Line = Words.Join(Titles.MovieLine(read), rating, genres);
+                facts = Words.Join(Titles.MovieLine(read), rating, genres);
                 break;
             case DetailKind.Show:
                 Title = Titles.Title(read);
                 Eyebrow = null;
-                Line = Words.Join(Titles.ShowLine(read, progress?.Seasons ?? children.Count), rating, genres);
+                facts = Words.Join(Titles.ShowLine(read, progress?.Seasons ?? children.Count), rating, genres);
                 break;
             case DetailKind.Season:
                 Title = Titles.SeasonTitle(read);
                 Eyebrow = show is null ? read.ShowTitle : Titles.Title(show);
-                Line = Words.Join(Titles.SeasonLine(read, children.Count, show?.Metadata?.RuntimeMinutes, children.FirstOrDefault()), rating);
+                facts = Words.Join(Titles.SeasonLine(read, children.Count, show?.Metadata?.RuntimeMinutes, children.FirstOrDefault()), rating);
                 break;
             default:
                 Title = Titles.EpisodeTitle(read) ?? Titles.EpisodeCode(read);
                 Eyebrow = Words.Join(show is null ? read.ShowTitle : Titles.Title(show), Titles.EpisodeCode(read));
-                Line = Words.Join(Titles.EpisodeLine(read, true), rating);
+                facts = Words.Join(Titles.EpisodeLine(read, true), rating);
                 break;
         }
+        Line = facts;
     }
 
     /// <summary>Play, Start over, Shuffle and Dismiss from the item, its saved place and the chosen edition.</summary>
@@ -628,8 +724,8 @@ public sealed partial class ItemViewModel : ScreenViewModel
             play = new PlayRequest(id) { EditionId = edition, AudioTrackId = audioPick, PositionMs = inProgress && !mine ? 0 : null };
             startOver = mine ? new PlayRequest(id) { EditionId = edition, AudioTrackId = audioPick, PositionMs = 0 } : null;
             PlayLabel = mine ? "Resume" : "Play";
-            PlayLine = Words.Join(Kind == DetailKind.Episode ? Titles.EpisodeCode(item) : null, Kind == DetailKind.Episode ? Titles.EpisodeTitle(item) : null,
-                mine ? Left(item, state!) : null);
+            Line = Words.Join(facts, mine ? Left(item, state!) : null);
+            PlayLine = Words.Join(Kind == DetailKind.Episode ? Titles.EpisodeCode(item) : null, Kind == DetailKind.Episode ? Titles.EpisodeTitle(item) : null);
             CanPlay = !IsUnavailable;
             CanStartOver = mine;
             CanDismiss = mine;

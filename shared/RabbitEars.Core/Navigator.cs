@@ -11,9 +11,14 @@ public sealed class Navigator
 {
     public event Action<Route>? Requested;
 
+    public event Action<Route>? ReplaceRequested;
+
     public event Action? BackRequested;
 
     public void Go(Route route) => Requested?.Invoke(route);
+
+    /// <summary>Opens route in place of the page in view, so Back skips the page replaced.</summary>
+    public void Replace(Route route) => ReplaceRequested?.Invoke(route);
 
     public void Back() => BackRequested?.Invoke();
 }

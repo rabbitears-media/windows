@@ -5,6 +5,7 @@
     xmlns:ui="using:RabbitEars.Ui"
     xmlns:local="using:RabbitEars.Xbox"
     xmlns:browse="using:RabbitEars.Core.Browse"
+    xmlns:format="using:RabbitEars.Core.Format"
     xmlns:together="using:RabbitEars.Core.Together">
     <ui:ScreenPage.Resources>
         <ResourceDictionary>
@@ -19,6 +20,28 @@
             </DataTemplate>
             <DataTemplate x:Key="AudioTemplate" x:DataType="browse:AudioChoice">
                 <TextBlock Text="{x:Bind Label}" />
+            </DataTemplate>
+            <DataTemplate x:Key="DetailRowTemplate" x:DataType="format:DetailRow">
+                <Grid ColumnSpacing="32">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource LineText}" Text="{x:Bind Label}" />
+                    <TextBlock
+                        Grid.Column="1"
+                        FontSize="28"
+                        Foreground="{StaticResource TextBrush}"
+                        Text="{x:Bind Value}"
+                        TextWrapping="Wrap" />
+                </Grid>
+            </DataTemplate>
+            <DataTemplate x:Key="CollectionLinkTemplate" x:DataType="browse:DetailLink">
+                <Button
+                    Click="OnLink"
+                    Content="{x:Bind Text}"
+                    Style="{StaticResource TvButton}"
+                    Tag="{x:Bind Route}" />
             </DataTemplate>
             <DataTemplate x:Key="EpisodeTemplate" x:DataType="browse:EpisodeRow">
                 <Grid Padding="12" ColumnSpacing="28">
@@ -178,6 +201,10 @@
                                 Visibility="{x:Bind ui:Show.Text(ViewModel.Eyebrow), Mode=OneWay}" />
                             <TextBlock Style="{StaticResource TitleText}" Text="{x:Bind ViewModel.Title, Mode=OneWay}" />
                             <TextBlock Style="{StaticResource LineText}" Text="{x:Bind ViewModel.Line, Mode=OneWay}" />
+                            <TextBlock
+                                Style="{StaticResource LineText}"
+                                Text="{x:Bind ViewModel.FormatLine, Mode=OneWay}"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.FormatLine), Mode=OneWay}" />
                             <StackPanel
                                 Orientation="Horizontal"
                                 Spacing="12"
@@ -189,6 +216,31 @@
                                 Style="{StaticResource BodyText}"
                                 Text="{x:Bind ViewModel.Overview, Mode=OneWay}"
                                 Visibility="{x:Bind ui:Show.Text(ViewModel.Overview), Mode=OneWay}" />
+                            <ItemsControl
+                                Margin="0,8,0,0"
+                                ItemTemplate="{StaticResource DetailRowTemplate}"
+                                ItemsSource="{x:Bind ViewModel.TvDetails, Mode=OneWay}"
+                                Visibility="{x:Bind ui:Show.Any(ViewModel.TvDetails.Count), Mode=OneWay}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Spacing="6" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Spacing="24"
+                                Visibility="{x:Bind ui:Show.Any(ViewModel.CollectionLinks.Count), Mode=OneWay}"
+                                XYFocusKeyboardNavigation="Enabled">
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource LineText}" Text="Collections" />
+                                <ItemsControl ItemTemplate="{StaticResource CollectionLinkTemplate}" ItemsSource="{x:Bind ViewModel.CollectionLinks, Mode=OneWay}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="16" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </StackPanel>
                             <!-- Watch Together: in place of the actions until someone plays, who is here, Play Together and Leave. -->
                             <StackPanel
                                 Margin="0,12,0,0"

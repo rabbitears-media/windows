@@ -5,18 +5,99 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="using:RabbitEars.Ui"
     xmlns:local="using:RabbitEars.Desktop"
+    xmlns:browse="using:RabbitEars.Core.Browse"
     xmlns:together="using:RabbitEars.Core.Together">
+    <ui:ScreenPage.Resources>
+        <Style x:Key="StretchedItem" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="8,0" />
+        </Style>
+
+        <!-- A movie: its number (a play mark for the current one), poster, title and line; a click plays the collection from it. -->
+        <DataTemplate x:Key="RowTemplate" x:DataType="browse:CollectionRow">
+            <Grid
+                Padding="0,6"
+                ColumnSpacing="16"
+                ContextRequested="RowMenu"
+                Tag="{x:Bind}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="32" />
+                    <ColumnDefinition Width="54" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    Text="{x:Bind Number}"
+                    Visibility="{x:Bind ui:Show.Unless(Current)}" />
+                <FontIcon
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    FontFamily="{StaticResource IconFont}"
+                    FontSize="14"
+                    Foreground="{StaticResource GoldBrush}"
+                    Glyph="&#xE768;"
+                    Visibility="{x:Bind ui:Show.If(Current)}" />
+                <Grid
+                    Grid.Column="1"
+                    Width="54"
+                    Height="81"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="4">
+                    <Image ui:Art.Url="{x:Bind Card.Artwork}" Stretch="UniformToFill" />
+                    <ProgressBar
+                        Height="4"
+                        MinHeight="4"
+                        VerticalAlignment="Bottom"
+                        Background="#80000000"
+                        Foreground="{StaticResource GoldBrush}"
+                        Maximum="100"
+                        Value="{x:Bind Card.WatchStep}"
+                        Visibility="{x:Bind ui:CardLook.Partial(Card.WatchStep)}" />
+                    <Border
+                        Width="18"
+                        Height="18"
+                        Margin="4"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Background="{StaticResource GoldBrush}"
+                        CornerRadius="9"
+                        Visibility="{x:Bind ui:CardLook.Watched(Card.WatchStep)}">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="10"
+                            Foreground="{StaticResource GroundBrush}"
+                            Glyph="&#xE73E;" />
+                    </Border>
+                </Grid>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        MaxLines="1"
+                        Text="{x:Bind Card.Title}"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        MaxLines="1"
+                        Text="{x:Bind Card.Subtitle}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </ui:ScreenPage.Resources>
+
     <Grid>
-        <GridView
+        <ListView
             Padding="32,0,32,32"
-            ui:Paging.Of="{x:Bind ViewModel}"
             IsItemClickEnabled="True"
-            ItemClick="OpenCard"
-            ItemContainerStyleSelector="{StaticResource CardSizes}"
-            ItemTemplate="{StaticResource CardTemplate}"
-            ItemsSource="{x:Bind ViewModel.Items}"
+            ItemClick="PlayRow"
+            ItemContainerStyle="{StaticResource StretchedItem}"
+            ItemTemplate="{StaticResource RowTemplate}"
+            ItemsSource="{x:Bind ViewModel.Rows}"
             SelectionMode="None">
-            <GridView.Header>
+            <ListView.Header>
                 <Grid MinHeight="320" Margin="0,0,0,16">
                     <Image
                         ui:Art.Url="{x:Bind ViewModel.Backdrop, Mode=OneWay}"
@@ -239,8 +320,8 @@
                         </StackPanel>
                     </Grid>
                 </Grid>
-            </GridView.Header>
-        </GridView>
+            </ListView.Header>
+        </ListView>
 
         <TextBlock
             Margin="0,420,0,0"

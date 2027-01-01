@@ -213,6 +213,24 @@ public class ShellHistoryTests
     }
 
     [Fact]
+    public void ReplacingAPageLetsBackSkipItAndDropsWhatLayAhead()
+    {
+        var history = History();
+        history.Show(Home);
+        history.Go(Twister);
+        var twister = history.Current!.Screen;
+        history.Go(Paxton);
+        var paxton = history.Current!.Screen;
+        history.Back();
+        Assert.Equal([twister, paxton], history.Replace(Aliens));
+        Assert.Equal(Aliens, Shown(history));
+        Assert.False(history.CanGoForward);
+        history.Back();
+        Assert.Equal(Home, Shown(history));
+        Assert.False(history.CanGoBack);
+    }
+
+    [Fact]
     public void StartAndClearForgetEverySection()
     {
         var history = History();

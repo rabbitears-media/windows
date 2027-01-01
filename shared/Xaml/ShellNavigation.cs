@@ -32,6 +32,7 @@ public sealed class ShellNavigation
         Music = new MusicSession(signedIn, session.Client);
         frame.Navigated += HandNavigator;
         signedIn.Navigator.Requested += Go;
+        signedIn.Navigator.ReplaceRequested += Replace;
         signedIn.Navigator.BackRequested += CloseShown;
     }
 
@@ -53,6 +54,9 @@ public sealed class ShellNavigation
     }
 
     public void Go(Route route) => Display(History.Go(route));
+
+    /// <summary>Shows route in place of the page in view.</summary>
+    public void Replace(Route route) => Display(History.Replace(route));
 
     /// <summary>Shows a section as it was left; the section in view goes back to its first page.</summary>
     public void Show(Route section) => Display(History.Show(section));
@@ -95,6 +99,7 @@ public sealed class ShellNavigation
     public void Close()
     {
         signedIn.Navigator.Requested -= Go;
+        signedIn.Navigator.ReplaceRequested -= Replace;
         signedIn.Navigator.BackRequested -= CloseShown;
         frame.Navigated -= HandNavigator;
         foreach (var screen in History.Clear()) screen.Dispose();

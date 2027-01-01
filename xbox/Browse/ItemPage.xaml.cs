@@ -30,6 +30,7 @@ public sealed partial class ItemPage : ScreenPage
 
     protected override void Appear(ScreenViewModel screen)
     {
+        ViewModel.Attach(DeviceSnapshot.For(App.Session.SignedIn!, PlaybackPage.Facts()));
         Together = TitleTogether.For(App.Session.SignedIn!, ViewModel);
         Together.PropertyChanged += OnTogether;
         _ = Together.AppearAsync();
@@ -96,6 +97,11 @@ public sealed partial class ItemPage : ScreenPage
     private void OnSeeAll(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).Tag is HomeShelf { SeeAll: { } route }) Navigator?.Go(route);
+    }
+
+    private void OnLink(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is Route route) Navigator?.Go(route);
     }
 
     private void OnNeighbor(object sender, RoutedEventArgs e)
