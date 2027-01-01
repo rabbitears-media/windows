@@ -65,7 +65,7 @@ public sealed partial class StationPlayerViewModel : PlaybackViewModel
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var read = await SignedIn.Api.Stations[stationId].GetAsync(cancellationToken: cancel);
+        var read = await ReadAsync();
         if (read is not null) Show(read);
         await TuneAsync();
     }
@@ -166,12 +166,12 @@ public sealed partial class StationPlayerViewModel : PlaybackViewModel
         }
     }
 
-    /// <summary>The station as the server reads it now; null when it can't.</summary>
+    /// <summary>The station as the replica reads it now; null when it can't.</summary>
     private async Task<Station?> ReadAsync()
     {
         try
         {
-            return await SignedIn.Api.Stations[stationId].GetAsync(cancellationToken: Closing);
+            return await StationReads.StationAsync(SignedIn, stationId);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

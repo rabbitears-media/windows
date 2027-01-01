@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Stations;
 
@@ -69,12 +70,9 @@ public sealed partial class AddToStationViewModel : ScreenViewModel
             Stations.Clear();
             return;
         }
-        var all = await Access.AllAsync(async offset =>
-        {
-            var page = await signedIn.Api.Stations.GetAsync(q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
-            return (page?.Items, page?.NextOffset);
-        });
-        Stations.Patch([.. all.Where(s => s.Mine == true && s.Kind == target.Kind && s.Smart != true && s.Id is not null && s.PlaylistId is not null)
+        var all = await StationReads.ReadAsync(signedIn, db =>
+            StationRows.Stations(db, signedIn.ProfileId, signedIn.Time.GetUtcNow(), signedIn.ServerZone, target.Kind, onAir: false)) ?? [];
+        Stations.Patch([.. all.Where(s => s.Mine == true && s.Smart != true && s.Id is not null && s.PlaylistId is not null)
             .Select(s => new StationChoice(s.Id!.Value, s.PlaylistId!.Value, s.Name ?? "", StationText.Visibility(s.Visibility)))], s => s.Id);
     }
 
@@ -95,12 +93,12 @@ public sealed partial class AddToStationViewModel : ScreenViewModel
         await AddToAsync(station);
     });
 
-    /// <summary>The server rebuilds the schedule: what is on finishes, then the new schedule starts.</summary>
+    /// <summary>Queues a rebuild of the schedule: what is on finishes, then the new schedule starts.</summary>
     [RelayCommand]
     private Task RescheduleNowAsync() => Run(async () =>
     {
         if (pending is not { } station) return;
-        await signedIn.Api.Stations[station.Id].Reschedule.PostAsync();
+        await signedIn.Sync.Queue.RescheduleStationAsync(station.Id, signedIn.ProfileId);
         Finish();
     });
 
@@ -116,7 +114,7 @@ public sealed partial class AddToStationViewModel : ScreenViewModel
     private async Task AddToAsync(StationChoice station)
     {
         pending = station;
-        if (await EntryAdd.AddAsync(signedIn, station.PlaylistId, target) is { } editions)
+        if (await StationReads.AddAsync(signedIn, station.PlaylistId, target) is { } editions)
         {
             Editions.Patch(editions, e => e.Id);
             AsksEdition = true;
