@@ -57,23 +57,26 @@ public static class WatchActions
                 at => queue.Api.Profiles[profileId].WatchState.Batch.ToPutRequestInformation(
                     new WatchStateBatchInput { ItemIds = [.. chunk.Select(id => (Guid?)id)], Watched = watched, At = at }),
                 [.. chunk.Select(id => ActionQueue.Touch("watch_state", profileId, id))],
-                (db, at) =>
-                {
-                    foreach (var item in chunk)
-                    {
-                        object?[] args = [profileId, item, watched, at.ToUnixTimeMilliseconds()];
-                        db.Execute("""
-                            UPDATE watch_state SET position_ms = 0, watched = ?3, play_count = play_count + (?3 AND NOT watched),
-                                last_played_at = ?4, changed_at = ?4
-                            WHERE account_id = ?1 AND item_id = ?2 AND changed_at <= ?4
-                            """, args);
-                        db.Execute("""
-                            INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
-                            VALUES (?1, ?2, 0, ?3, ?3, ?4, ?4, NULL)
-                            """, args);
-                    }
-                }).ConfigureAwait(false);
+                (db, at) => Mark(db, profileId, chunk, watched, at)).ConfigureAwait(false);
         return targets;
+    }
+
+    /// <summary>watchstate.Mark(watched, 0) of each item, as the server saves it: a play counted when it becomes watched, and a state that changed later left alone.</summary>
+    internal static void Mark(SqliteConnection db, Guid profileId, IEnumerable<Guid> items, bool watched, DateTimeOffset at)
+    {
+        foreach (var item in items)
+        {
+            object?[] args = [profileId, item, watched, at.ToUnixTimeMilliseconds()];
+            db.Execute("""
+                UPDATE watch_state SET position_ms = 0, watched = ?3, play_count = play_count + (?3 AND NOT watched),
+                    last_played_at = ?4, changed_at = ?4
+                WHERE account_id = ?1 AND item_id = ?2 AND changed_at <= ?4
+                """, args);
+            db.Execute("""
+                INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
+                VALUES (?1, ?2, 0, ?3, ?3, ?4, ?4, NULL)
+                """, args);
+        }
     }
 
     /// <summary>dismissWatchState: takes the item out of progress, keeping watched, plays and the cut, unless its state changed later or is not in progress.</summary>
