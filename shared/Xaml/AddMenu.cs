@@ -49,18 +49,21 @@ public static partial class AddMenu
         {
             if (node is not FrameworkElement element) continue;
             var content = (element as ContentControl)?.Content ?? element.DataContext;
-            var target = IsAdult ? AddTarget.Of((element as ContentControl)?.Content) ?? AddTarget.Of(element.DataContext) : null;
+            var adds = AddTarget.Of((element as ContentControl)?.Content) ?? AddTarget.Of(element.DataContext);
+            var target = IsAdult ? adds : null;
             var album = page is ScreenPage { Screen: { } screen, Navigator: { } navigator } && content is Card { Route: AlbumRoute route } card && screen.Plays(card)
                 ? () => navigator.Go(route)
                 : (Action?)null;
-            if (target is null && album is null) continue;
+            if (adds is null && album is null) continue;
             var menu = new MenuFlyout();
+            Downloads(page, menu, adds);
             if (album is not null) menu.Items.Add(Item("Go to album", album));
             if (target is not null)
             {
                 menu.Items.Add(Item("Add to playlist", () => AddToPlaylist(page, target)));
                 menu.Items.Add(Item("Add to station", () => AddToStation(page, target)));
             }
+            if (menu.Items.Count == 0) continue;
 #if UWP
             menu.ShowAt(element);
 #else
@@ -88,4 +91,7 @@ public static partial class AddMenu
     private static partial void Show(FrameworkElement at, AddToPlaylistViewModel add);
 
     private static partial void Show(FrameworkElement at, AddToStationViewModel add);
+
+    /// <summary>The Download entry, for any profile, where the app downloads; Xbox does not.</summary>
+    static partial void Downloads(FrameworkElement page, MenuFlyout menu, AddTarget? adds);
 }

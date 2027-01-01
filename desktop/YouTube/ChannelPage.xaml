@@ -131,11 +131,12 @@
                                         FontSize="14"
                                         Glyph="&#xE712;" />
                                     <Button.Flyout>
-                                        <MenuFlyout>
+                                        <MenuFlyout Opening="MoreOpening">
                                             <MenuFlyoutItem
                                                 Command="{x:Bind Together.OpenCommand}"
                                                 Text="Watch Together"
                                                 Visibility="{x:Bind Together.CanOpen, Mode=OneWay}" />
+                                            <MenuFlyoutItem x:Name="DownloadEntry" Click="Download" />
                                             <MenuFlyoutItem
                                                 Click="AddToPlaylist"
                                                 Text="Add to playlist"
