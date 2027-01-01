@@ -27,8 +27,8 @@ public enum MenuAction
 public sealed record MenuTile(bool Resume, bool? Watched, bool Favorite);
 
 /// <summary>
-/// One row of a menu. On is the state the row reads: Play resumes, the item is watched, or is a
-/// favorite. For holds its choices, the current one checked.
+/// One row of a menu. On is the state the row reads: Play resumes, the item is watched, is a
+/// favorite, or the profile asked for its download. For holds its choices, the current one checked.
 /// </summary>
 public sealed record MenuEntry(MenuAction Action, bool On = false)
 {
@@ -46,7 +46,7 @@ public sealed record MenuEntry(MenuAction Action, bool On = false)
         MenuAction.ClearProgress => "Clear progress",
         MenuAction.Dismiss => "Dismiss",
         MenuAction.WatchTogether => "Watch Together",
-        MenuAction.Download => "Download",
+        MenuAction.Download => On ? "Remove download" : "Download",
         MenuAction.GoToShow => "Go to show",
         MenuAction.GoToSeason => "Go to season",
         MenuAction.GoToArtist => "Go to artist",
@@ -76,8 +76,10 @@ public static class MoreMenu
     /// <param name="audience">The mark For checks: a title's, an episode's or season's show's, a video's channel's.</param>
     /// <param name="tile">Present for a tile's or row's menu.</param>
     /// <param name="watchTogether">Whether Watch Together can open here.</param>
+    /// <param name="downloaded">Whether the profile asked to download it: Download reads Remove download.</param>
     public static IReadOnlyList<IReadOnlyList<MenuEntry>> Sections(MenuSubject subject, bool adult, bool inProgress = false, bool hasProgress = false,
-        bool downloads = false, IReadOnlyCollection<MenuGoTo>? here = null, Audience? audience = null, MenuTile? tile = null, bool watchTogether = false)
+        bool downloads = false, IReadOnlyCollection<MenuGoTo>? here = null, Audience? audience = null, MenuTile? tile = null, bool watchTogether = false,
+        bool downloaded = false)
     {
         var watchable = subject is not (MenuSubject.Song or MenuSubject.Artist or MenuSubject.Album or MenuSubject.MusicPlaylist);
         var sections = new List<IReadOnlyList<MenuEntry>>();
@@ -94,7 +96,7 @@ public static class MoreMenu
         if (subject is MenuSubject.Movie or MenuSubject.Episode or MenuSubject.Video && inProgress)
             first.AddRange([new(MenuAction.StartOver), new(MenuAction.Dismiss)]);
         if (watchable && watchTogether) first.Add(new(MenuAction.WatchTogether));
-        if (downloads) first.Add(new(MenuAction.Download));
+        if (downloads) first.Add(new(MenuAction.Download, downloaded));
         sections.Add(first);
         sections.Add([
             .. GoTo(subject).Where(g => here?.Contains(g) != true).Select(g => new MenuEntry(g switch

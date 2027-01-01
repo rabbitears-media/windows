@@ -1,3 +1,4 @@
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
 using RabbitEars.Core.Sync;
@@ -72,6 +73,7 @@ public class ResetTests
         await page.AppearAsync();
         Assert.Equal("1", page.Rows.Single(r => r.Label == "Offline changes").Value);
         Assert.True(page.CanClear);
+        Assert.False(page.OffersClearAll);
         Assert.Matches(@"^Library \d+(\.\d+)? (KB|MB) · Artwork \d+ bytes$", page.ClearDetail);
         Assert.Equal(("Clear cached data", "Clear cached data?"), (TroubleshootingViewModel.ClearTitle, TroubleshootingViewModel.ClearQuestion));
         const string lost = " 1 change made here hasn’t reached your server and will be lost.";
@@ -95,6 +97,43 @@ public class ResetTests
         await offline.LaunchAsync(Kit.Cancel);
         Assert.Equal(Phase.Ready, offline.Phase);
         Assert.Equal(before.ProfileId, offline.SignedIn!.ProfileId);
+    }
+
+    [Fact]
+    public async Task WhereThePcDownloadsClearAllLocalDataAlsoRemovesEveryDownloadAndClearCachedDataKeepsThem()
+    {
+        var server = Kit.Server("current").Json("GET", "/me", Kit.Me("current"));
+        var store = Kit.SignedInStore();
+        using var scratch = new Scratch();
+        var downloads = new DownloadStore(Path.Combine(scratch.Folder, "Downloads"));
+        var session = new AppSession(Kit.Windows, store, Kit.Replicas(store), new Network().Serve(Kit.Https, server))
+        {
+            Probe = (_, _, _) => Task.FromException<string>(new IOException("No handshake.")),
+            Downloads = downloads,
+        };
+        await session.LaunchAsync(Kit.Cancel);
+        await session.Who!.ChooseCommand.ExecuteAsync(session.Who.Profiles.First(p => p.Name == "admin@example.test"));
+        await session.SignedIn!.Sync.Started;
+        Directory.CreateDirectory(downloads.Folder);
+        var marker = Path.Combine(downloads.Folder, "marker");
+        await File.WriteAllTextAsync(marker, "kept");
+        var page = (TroubleshootingViewModel)Screens.Create(new TroubleshootingRoute(), session);
+        await page.AppearAsync();
+
+        Assert.True(page.OffersClearAll);
+        Assert.Matches(@"^Library \d+(\.\d+)? (KB|MB) · Artwork \d+ bytes · Downloads 0 bytes$", page.ClearAllDetail);
+        Assert.Equal("This also removes every download on this PC. You stay signed in, and your preferences stay.", page.ClearAllMessage);
+        Assert.EndsWith("You stay signed in, and your downloads and preferences stay.", page.ClearMessage);
+        Assert.Equal("This removes everything Rabbit Ears keeps on this PC, downloads and preferences included, and signs out.", page.ResetMessage);
+
+        await page.ClearCommand.ExecuteAsync(null);
+        Assert.True(File.Exists(marker));
+
+        await page.ClearAllCommand.ExecuteAsync(null);
+        Assert.False(File.Exists(marker));
+        Assert.Equal(Phase.Ready, session.Phase);
+        Assert.Same(downloads, session.SignedIn!.Downloads);
+        Assert.NotNull(session.SignedIn.Server.Local);
     }
 
     [Fact]

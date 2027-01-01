@@ -67,6 +67,10 @@
                                 Content="Favorites only"
                                 IsChecked="{x:Bind ViewModel.Filters.Favorites, Mode=TwoWay}"
                                 Visibility="{x:Bind ViewModel.Filters.OffersFavorites, Mode=OneWay}" />
+                            <CheckBox
+                                Content="Downloaded"
+                                IsChecked="{x:Bind ViewModel.Filters.Downloaded, Mode=TwoWay}"
+                                Visibility="{x:Bind ViewModel.Filters.OffersDownloaded, Mode=OneWay}" />
                             <ComboBox
                                 HorizontalAlignment="Stretch"
                                 Header="Channel"

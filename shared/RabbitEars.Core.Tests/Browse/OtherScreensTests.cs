@@ -324,7 +324,6 @@ public class OtherScreensTests
     [Fact]
     public async Task FavoritesGroupByKindNewestFirstAndLeaveOutWhatIsGoneAndWhatNothingOpens()
     {
-        var server = new FakeServer().OnAsync("GET", "/profiles/{id}/playlists/{id}", _ => throw new HttpRequestException("offline"));
         var signedIn = Seeded(db =>
         {
             R.Movie(db, 10, "Lantern");
@@ -339,9 +338,9 @@ public class OtherScreensTests
             R.Favorite(db, 70, at: 4);
             R.Favorite(db, 71, at: 5);
             R.Favorite(db, 600, table: "favorite_collection");
-            // The server cannot say what it is.
+            // Not in the replica.
             R.Favorite(db, 700, table: "favorite_playlist");
-        }, server: server);
+        });
         var favorites = new FavoritesViewModel(signedIn, new FavoritesRoute());
         await favorites.AppearAsync();
 
@@ -357,52 +356,71 @@ public class OtherScreensTests
     }
 
     [Fact]
-    public async Task AFavoritePlaylistShowsItsOwnersImageBeforeItsPoster()
+    public async Task FavoriteAlbumsArtistsAndChannelsComeFromTheReplicaWithTheServerGone()
     {
         var server = new FakeServer()
-            .Json("GET", "/profiles/{id}/playlists/{id}", $$"""{"id":"{{B.Id(700)}}","name":"Mix","kind":"movies","itemCount":2,"posterUrl":"/p","imageUrl":"/i?v=1"}""");
-        var favorites = new FavoritesViewModel(Seeded(db => R.Favorite(db, 700, table: "favorite_playlist"), server: server), new FavoritesRoute());
+            .OnAsync("GET", "/music/albums/{id}", _ => throw new HttpRequestException("offline"))
+            .OnAsync("GET", "/music/artists/{id}", _ => throw new HttpRequestException("offline"))
+            .OnAsync("GET", "/youtube/channels/{id}", _ => throw new HttpRequestException("offline"));
+        var favorites = new FavoritesViewModel(Seeded(db =>
+        {
+            Music.MusicKit.Seed(db);
+            foreach (var (item, at) in new[] { (1, 1L), (4, 2L), (500, 3L), (601, 4L) })
+                db.Execute("INSERT INTO favorite (account_id, item_id, created_at) VALUES (?1, ?2, ?3)", Admin, M(item), at);
+        }, server: server), new FavoritesRoute());
         await favorites.AppearAsync();
-        Assert.Equal("/i?v=1", favorites.Sections.Single().Cards.Single().Artwork);
+
+        Assert.Equal([("Albums", new[] { "Homogenic", "In Rainbows" }), ("Artists", ["Radiohead"]), ("Channels", ["Veritasium"])],
+            favorites.Sections.Select(s => (s.Title, s.Cards.Select(c => c.Title).ToArray())));
+        Assert.Equal([new AlbumRoute(M(4)), new AlbumRoute(M(1))], favorites.Sections[0].Cards.Select(c => c.Route));
+        Assert.Equal(("Björk", CardShape.Square), (favorites.Sections[0].Cards[0].Subtitle, favorites.Sections[0].Cards[0].Shape));
+        Assert.Equal((new ArtistRoute(M(500)), CardShape.Circle), (favorites.Sections[1].Cards[0].Route, favorites.Sections[1].Cards[0].Shape));
+        Assert.Equal((new ChannelRoute(M(601)), "4 videos"), (favorites.Sections[2].Cards[0].Route, favorites.Sections[2].Cards[0].Subtitle));
+        Assert.DoesNotContain(server.Requests, r => r.Path.Contains("/music/") || r.Path.Contains("/youtube/"));
+    }
+
+    [Fact]
+    public async Task AFavoritePlaylistShowsItsOwnersImageBeforeItsPoster()
+    {
+        Guid list = default, cover = Guid.CreateVersion7();
+        var favorites = new FavoritesViewModel(Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            list = Playlists.PlaylistFixtures.SeedList(db, "Mix", items: B.Id(10));
+            db.Execute("INSERT INTO cover (id, playlist_id, created_at) VALUES (?1, ?2, 1)", cover, list);
+            db.Execute("INSERT INTO favorite_playlist (account_id, playlist_id, created_at) VALUES (?1, ?2, 1)", Admin, list);
+        }), new FavoritesRoute());
+        await favorites.AppearAsync();
+        Assert.Equal($"/api/v2/profiles/{Admin}/playlists/{list}/image?v={cover}", favorites.Sections.Single().Cards.Single().Artwork);
     }
 
     [Fact]
     public async Task AFavoritePlaylistIsDrawnAsItsPlaylistTileIs()
     {
-        var server = new FakeServer()
-            .On("GET", "/profiles/{id}/playlists/{id}", sent => FakeServer.Answer(200, sent.Path.Contains(B.Id(700).ToString())
-                ? $$"""{"id":"{{B.Id(700)}}","name":"Mix","kind":"music","itemCount":2,"durationMs":360000,"shared":true,"ownerName":"Ann"}"""
-                : $$"""{"id":"{{B.Id(701)}}","name":"Clips","kind":"youtube","itemCount":1,"durationMs":60000}"""));
-        var favorites = new FavoritesViewModel(Seeded(db =>
+        Guid mix = default, clips = default;
+        var signedIn = Seeded(db =>
         {
-            R.Favorite(db, 700, at: 2, table: "favorite_playlist");
-            R.Favorite(db, 701, at: 1, table: "favorite_playlist");
-        }, server: server), new FavoritesRoute());
+            R.Movie(db, 10, "Lantern");
+            mix = Playlists.PlaylistFixtures.SeedList(db, "Mix", "music");
+            clips = Playlists.PlaylistFixtures.SeedList(db, "Clips", "youtube");
+            db.Execute("INSERT INTO favorite_playlist (account_id, playlist_id, created_at) VALUES (?1, ?2, 2), (?1, ?3, 1)", Admin, mix, clips);
+        });
+        var favorites = new FavoritesViewModel(signedIn, new FavoritesRoute());
         await favorites.AppearAsync();
-        var mix = new Playlist { Id = B.Id(700), Name = "Mix", Kind = PlaylistKind.Music, ItemCount = 2, DurationMs = 360000, Shared = true, OwnerName = "Ann" };
-        var clips = new Playlist { Id = B.Id(701), Name = "Clips", Kind = PlaylistKind.Youtube, ItemCount = 1, DurationMs = 60000 };
+        var tiles = await signedIn.Sync.Replica.ReadAsync(db => new[] { mix, clips }.Select(id => PlaylistTile.Of(PlaylistRows.One(db, Admin, id)!)!.Card).ToList());
         var cards = favorites.Sections.Single().Cards;
-        Assert.Equal([PlaylistTile.Of(mix)!.Card, PlaylistTile.Of(clips)!.Card], cards);
-        Assert.Equal([(CardShape.Square, true), (CardShape.Landscape, false)], cards.Select(c => (c.Shape, c.Subtitle!.Contains("Shared by Ann"))));
+        Assert.Equal(tiles, cards);
+        Assert.Equal([CardShape.Square, CardShape.Landscape], cards.Select(c => c.Shape));
     }
 
     // Search.
 
-    /// <summary>A search over Dune's titles and person in the replica, with the server's music and YouTube for "dune".</summary>
+    private static Guid M(int n) => Music.MusicRig.Id(n);
+
+    /// <summary>A search over Dune's titles, music, videos and person in the replica.</summary>
     private static (FakeServer, SignedIn, SearchViewModel) Search(string? query = null, FakeServer? server = null)
     {
-        server ??= new FakeServer().On("GET", "/search", sent => FakeServer.Answer(200, B.Query(sent, "q") switch
-        {
-            "dune" => $$"""
-                {"movies":[{{B.Movie(90, "Ignored")}}],
-                 "songs":[{"id":"{{B.Id(70)}}","title":"Song","albumId":"{{B.Id(72)}}","artistName":"Art"}],
-                 "albums":[{"id":"{{B.Id(72)}}","title":"Album","artistName":"Art","year":1999}],
-                 "artists":[{"id":"{{B.Id(73)}}","name":"Artist"}],
-                 "channels":[{"id":"{{B.Id(74)}}","title":"Chan","videoCount":2}],
-                 "videos":[{"id":"{{B.Id(75)}}","title":"Vid","channelTitle":"Chan"}]}
-                """,
-            _ => "{}",
-        }));
+        server ??= new FakeServer();
         var signedIn = Seeded(db =>
         {
             R.Movie(db, 10, "Dune");
@@ -410,6 +428,14 @@ public class OtherScreensTests
             R.Season(db, 21, 20, 1, 41);
             db.Execute("UPDATE shown_metadata SET title = 'Dune ep' WHERE item_id = ?1", B.Id(41));
             R.Person(db, 80, "Dune Person", null);
+            db.Execute("INSERT INTO library (id, name, kind) VALUES (?1, 'Music', 'music'), (?2, 'YouTube', 'youtube')", M(900), M(910));
+            Music.MusicKit.Item(db, 73, "artist", "Dune Artist");
+            Music.MusicKit.Item(db, 72, "album", "Dune Album", 73, year: 1999);
+            Music.MusicKit.Song(db, 70, "Dune Song", 72);
+            Music.MusicKit.Song(db, 71, "Ads Dune", 72);
+            Music.MusicKit.Song(db, 76, "Dusk", 72);
+            Music.MusicKit.Item(db, 74, "channel", "Dune Channel", library: 910, audience: "everyone");
+            Music.MusicKit.Video(db, 75, "Dune Video", 74, day: 1);
             R.Index(db);
         }, server: server);
         return (server, signedIn, new SearchViewModel(signedIn, new SearchRoute(query)));
@@ -425,14 +451,17 @@ public class OtherScreensTests
         Assert.Equal(["Movies", "TV", "Songs", "Albums", "Artists", "Videos", "Channels", "People"], search.Sections.Select(s => s.Title));
         Assert.Equal(["Dune"], search.Sections[0].Cards.Select(c => c.Title));
         Assert.Equal([new ItemRoute(B.Id(41)), new ItemRoute(B.Id(20))], search.Sections[1].Cards.Select(c => c.Route));
-        Assert.Equal(new AlbumRoute(B.Id(72)), search.Sections[2].Cards[0].Route);
-        Assert.Equal(new AddTarget(PlaylistKind.Music, B.Id(70)), search.Sections[2].Cards[0].Add);
-        Assert.Equal(new ArtistRoute(B.Id(73)), search.Sections[4].Cards[0].Route);
-        Assert.IsType<VideoRoute>(search.Sections[5].Cards[0].Route);
-        Assert.Equal(new ChannelRoute(B.Id(74)), search.Sections[6].Cards[0].Route);
+        // A title starting with the text comes first.
+        Assert.Equal(["Dune Song", "Ads Dune"], search.Sections[2].Cards.Select(c => c.Title));
+        Assert.Equal(new AlbumRoute(M(72)), search.Sections[2].Cards[0].Route);
+        Assert.Equal(new AddTarget(PlaylistKind.Music, M(70)), search.Sections[2].Cards[0].Add);
+        Assert.Equal(("Dune Album", new AlbumRoute(M(72))), (search.Sections[3].Cards.Single().Title, search.Sections[3].Cards[0].Route));
+        Assert.Equal(new ArtistRoute(M(73)), search.Sections[4].Cards.Single().Route);
+        Assert.Equal(new VideoRoute(M(75)), search.Sections[5].Cards.Single().Route);
+        Assert.Equal(new ChannelRoute(M(74)), search.Sections[6].Cards.Single().Route);
         Assert.Equal(new PersonRoute(B.Id(80)), search.Sections[7].Cards[0].Route);
         Assert.Null(search.NoResultsText);
-        Assert.Single(server.Sent("GET", "/search"));
+        Assert.Empty(server.Sent("GET", "/search"));
     }
 
     [Fact]
@@ -448,7 +477,7 @@ public class OtherScreensTests
         Assert.True(search.Plays(song));
         Assert.DoesNotContain(search.Sections.Where(s => s.Key != "songs").SelectMany(s => s.Cards), search.Plays);
         search.PlayChosen(song);
-        Assert.Equal(B.Id(70), Assert.Single(played).Id);
+        Assert.Equal((M(70), "Dune Album"), (Assert.Single(played).Id!.Value, played[0].AlbumTitle));
     }
 
     [Fact]
@@ -457,47 +486,55 @@ public class OtherScreensTests
         var offline = new FakeServer().OnAsync("GET", "/search", _ => throw new HttpRequestException("offline"));
         var (_, signedIn, search) = Search("dune", offline);
         await search.AppearAsync();
-        await B.Until(() => search.Sections.Count == 3);
+        await B.Until(() => search.Sections.Count == 8);
         Assert.Null(search.SearchError);
-        Assert.Equal(["Movies", "TV", "People"], search.Sections.Select(s => s.Title));
 
         await R.Write(signedIn, db => R.State(db, 10, watched: true), ("watch_state", [Admin, B.Id(10)]));
         await B.Until(() => search.Sections[0].Cards.Single().WatchStep == Core.Format.WatchSteps.Watched);
     }
 
     [Fact]
-    public async Task TypingWaitsForAPauseAndAsksOnceForTheLastText()
+    public async Task AKidFindsOnlyWhatItHears()
     {
-        var (server, _, search) = Search();
+        var signedIn = Seeded(db =>
+        {
+            db.Execute("INSERT INTO library (id, name, kind) VALUES (?1, 'Music', 'music')", M(900));
+            Music.MusicKit.Item(db, 73, "artist", "Dune Artist");
+            Music.MusicKit.Item(db, 72, "album", "Dune Album", 73);
+            Music.MusicKit.Song(db, 70, "Dune Song", 72);
+            Music.MusicKit.Song(db, 71, "Dune Explicit", 72);
+            db.Execute("UPDATE item SET explicit = 1 WHERE id = ?1", M(71));
+            R.Index(db);
+        }, kid: true);
+        var search = new SearchViewModel(signedIn, new SearchRoute("dune"));
         await search.AppearAsync();
-        Assert.Empty(server.Sent("GET", "/search"));
+        await B.Until(() => search.Sections.Count > 0);
+        Assert.Equal(["Dune Song"], search.Sections.Single(s => s.Key == "songs").Cards.Select(c => c.Title));
+    }
+
+    [Fact]
+    public async Task TypingWaitsForAPauseAndSearchesTheLastText()
+    {
+        var (_, _, search) = Search();
+        await search.AppearAsync();
+        Assert.Empty(search.Sections);
 
         search.Query = "du";
         await Task.Delay(100, TestContext.Current.CancellationToken);
         search.Query = "dune";
         await B.Until(() => search.Sections.Count == 8);
-
-        var asked = server.Sent("GET", "/search");
-        Assert.Equal("dune", B.Query(asked.Single(), "q"));
+        Assert.DoesNotContain("Dusk", search.Sections.SelectMany(s => s.Cards).Select(c => c.Title));
     }
 
     [Fact]
     public async Task AnAnswerToOlderTextIsDroppedAndNothingFoundIsSaid()
     {
-        var gate = new TaskCompletionSource();
-        var server = new FakeServer().OnAsync("GET", "/search", async sent =>
-        {
-            if (B.Query(sent, "q") == "slow") await gate.Task;
-            return FakeServer.Answer(200, B.Query(sent, "q") == "slow" ? $$"""{"artists":[{"id":"{{B.Id(73)}}","name":"Slow"}]}""" : "{}");
-        });
-        var (_, _, search) = Search(server: server);
+        var (_, _, search) = Search();
         await search.AppearAsync();
 
-        search.Query = "slow";
-        await B.Until(() => server.Sent("GET", "/search").Count == 1);
+        search.Query = "dune";
         search.Query = "fast";
         await B.Until(() => search.NoResultsText is not null);
-        gate.SetResult();
         await Task.Delay(100, TestContext.Current.CancellationToken);
 
         Assert.Equal("Nothing matches “fast”.", search.NoResultsText);
@@ -505,14 +542,13 @@ public class OtherScreensTests
     }
 
     [Fact]
-    public async Task BlankTextClearsTheResultsAndAsksNothing()
+    public async Task BlankTextClearsTheResults()
     {
-        var (server, _, search) = Search("dune");
+        var (_, _, search) = Search("dune");
         await search.AppearAsync();
         await B.Until(() => search.Sections.Count == 8);
         search.Query = "   ";
         await B.Until(() => search.Sections.Count == 0);
-        Assert.Single(server.Sent("GET", "/search"));
         Assert.Null(search.NoResultsText);
     }
 

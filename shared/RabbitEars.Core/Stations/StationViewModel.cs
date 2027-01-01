@@ -196,16 +196,16 @@ public sealed partial class StationViewModel : ScreenViewModel
         return null;
     });
 
-    /// <summary>Reads the artwork the station's playlist offers, as <see cref="PlaylistImageViewModel.ChoicesOf"/> lists it.</summary>
+    /// <summary>
+    /// Reads the artwork the station's playlist offers, as <see cref="PlaylistImageViewModel.ChoicesOf"/>
+    /// lists it; none from a playlist the profile does not reach.
+    /// </summary>
     public async Task LoadArtChoicesAsync(CancellationToken cancel = default)
     {
         if (station?.PlaylistId is not { } playlist) return;
-        var entries = await Access.AllAsync(async offset =>
-        {
-            var page = await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[playlist].Entries.GetAsync(
-                q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
-            return (page?.Items, page?.NextOffset);
-        });
+        var profile = signedIn.ProfileId;
+        var entries = await signedIn.Sync.Replica.ReadAsync(db =>
+            PlaylistRows.Reaches(db, profile, playlist) ? PlaylistRows.Entries(db, profile, playlist) : []);
         ArtChoices.Patch(PlaylistImageViewModel.ChoicesOf(entries), c => (c.ItemId, c.Kind));
     }
 

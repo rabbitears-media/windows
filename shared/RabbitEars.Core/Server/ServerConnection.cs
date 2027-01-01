@@ -15,6 +15,7 @@ namespace RabbitEars.Core.Server;
 public sealed class ServerConnection : IDisposable
 {
     private readonly HttpClient http;
+    private readonly HttpClient files;
     private readonly HttpClientRequestAdapter adapter;
     private readonly SynchronizationContext? context = SynchronizationContext.Current;
     private readonly SemaphoreSlim asking = new(1, 1);
@@ -36,11 +37,14 @@ public sealed class ServerConnection : IDisposable
         handlers.Insert(0, new Identify(this, client));
         handlers.Insert(0, new Refusals(this));
         handlers.Add(new Reroute(this));
+        handlers.Insert(0, new Answering(this));
+        var first = KiotaClientFactory.ChainHandlersCollectionAndGetFirstLink(transport, [.. handlers])!;
         // A Watch together or live-events poll is held for up to 25 s.
-        http = new HttpClient(KiotaClientFactory.ChainHandlersCollectionAndGetFirstLink(transport, [.. handlers])!)
+        http = new HttpClient(first)
         {
             Timeout = TimeSpan.FromSeconds(45),
         };
+        files = new HttpClient(first, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
         adapter = new HttpClientRequestAdapter(new AnonymousAuthenticationProvider(), httpClient: http)
         {
             BaseUrl = endpoint.ApiBase.ToString(),
@@ -114,10 +118,29 @@ public sealed class ServerConnection : IDisposable
         using var response = await http.PutAsync(new Uri(Endpoint.BaseUri, relative), content, cancel).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Sends a request the generated client has no shape for, as a file's transfer: as every API
+    /// request is, with the token, but with no time limit but cancel, and answered once its headers
+    /// arrive. Throws <see cref="ApiFailure"/> for an error answer.
+    /// </summary>
+    internal Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel) =>
+        files.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
+
+    /// <summary>
+    /// Answers requests on the device before any handler sees them, as a kept title's play: given
+    /// the request and what sends it on. What it answers never reaches the server and never changes
+    /// <see cref="Reached"/>; an error it throws reaches the caller as it is.
+    /// </summary>
+    internal Func<HttpRequestMessage, Func<Task<HttpResponseMessage>>, CancellationToken, Task<HttpResponseMessage>>? Local { get; set; }
+
     /// <summary>A URL the data carries, made absolute for the platform player, which loads media itself.</summary>
     public Uri MediaUri(string relative) => new(Endpoint.MediaBase, relative);
 
-    public void Dispose() => http.Dispose();
+    public void Dispose()
+    {
+        files.Dispose();
+        http.Dispose();
+    }
 
     private void Heard(bool reached)
     {
@@ -220,6 +243,12 @@ public sealed class ServerConnection : IDisposable
 
         private static bool SameOrigin(Uri a, Uri b) =>
             a.Scheme == b.Scheme && a.Port == b.Port && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class Answering(ServerConnection connection) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel) =>
+            connection.Local is { } local ? local(request, () => base.SendAsync(request, cancel), cancel) : base.SendAsync(request, cancel);
     }
 
     private sealed class Identify(ServerConnection connection, ClientInfo client) : DelegatingHandler

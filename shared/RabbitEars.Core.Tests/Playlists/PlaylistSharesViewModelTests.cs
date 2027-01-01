@@ -89,6 +89,12 @@ public class PlaylistSharesViewModelTests
         await rig.Vm.AppearAsync();
         Assert.Equal("Ann", Assert.Single(rig.Vm.People).Title);
         Assert.Equal(PlaylistShareAccess.Write, rig.Vm.People[0].Access);
+        Assert.Equal(("Away.", null), (rig.Vm.ChangeError, rig.Vm.Error));
+
+        rig.Server.Unreachable = true;
+        await rig.Vm.ReloadAsync();
+        Assert.Equal("Ann", Assert.Single(rig.Vm.People).Title);
+        Assert.Equal(("Can’t reach that server.", null), (rig.Vm.ChangeError, rig.Vm.Error));
     }
 
     [Fact]

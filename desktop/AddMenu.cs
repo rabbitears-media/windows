@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Stations;
@@ -16,4 +17,6 @@ public static partial class AddMenu
 
     private static partial void Show(FrameworkElement at, AddToStationViewModel add) =>
         _ = new AddToStationDialog(add) { XamlRoot = at.XamlRoot }.ShowAsync();
+
+    static partial void Download(FrameworkElement at, KeepTarget target) => DownloadMenu.Choose(at, target);
 }

@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Kiota.Serialization.Json;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Artwork;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Sync;
@@ -72,7 +73,7 @@ public sealed partial class AppSession : ObservableObject
     /// <summary>The stored server's features as its Health last named them, space-separated, for a launch that opens before it answers.</summary>
     private const string FeaturesSetting = "server-features";
 
-    private const string CantReach = "Can’t reach that server.";
+    internal const string CantReach = "Can’t reach that server.";
 
     /// <summary>The server's id from Me, which a server found at a new address must answer with.</summary>
     private const string IdSetting = "server-id";
@@ -145,6 +146,9 @@ public sealed partial class AppSession : ObservableObject
 
     /// <summary>Finds servers on the local network while the Server page shows; none under test.</summary>
     public IServerDiscovery? Discovery { get; init; }
+
+    /// <summary>The device's downloads, which each browsing session attaches; none where nothing downloads, as on Xbox.</summary>
+    public DownloadStore? Downloads { get; init; }
 
     [ObservableProperty]
     public partial Phase Phase { get; private set; }
@@ -425,11 +429,13 @@ public sealed partial class AppSession : ObservableObject
     /// <summary>
     /// Troubleshooting's Clear cached data: the replica, its unsent actions and the artwork kept go,
     /// and browsing opens again, on Home, once the server's snapshot is in or could not be had, which
-    /// the follow loop then tries again for. The sign-in, the profile browsing and preferences stay.
+    /// the follow loop then tries again for. The sign-in, the profile browsing and preferences stay,
+    /// and the downloads unless Clear all local data asks for them too.
     /// </summary>
-    public async Task ClearCachedAsync()
+    public async Task ClearCachedAsync(bool downloads = false)
     {
         if (Phase != Phase.Ready || connection is not { } signedIn) return;
+        if (downloads) Downloads?.Wipe();
         Launching.Start(LaunchStage.Updating);
         Launching.Begin(LaunchStage.Updating);
         Phase = Phase.Starting;
@@ -837,9 +843,11 @@ public sealed partial class AppSession : ObservableObject
             Time = Time,
             Reporter = Reporter,
             Identity = Identity,
+            Downloads = Downloads,
             ServerZone = KeptZone(),
             Launching = Launching,
         };
+        Downloads?.Attach(SignedIn);
         Who = null;
         Household = null;
         Phase = Phase.Ready;
@@ -1059,6 +1067,8 @@ public sealed partial class AppSession : ObservableObject
     /// </summary>
     private void EndSession(bool wipe = false, bool flush = true)
     {
+        if (wipe) Downloads?.Wipe();
+        else Downloads?.Detach();
         EndSync(wipe, flush);
         live?.Reset();
         live = null;

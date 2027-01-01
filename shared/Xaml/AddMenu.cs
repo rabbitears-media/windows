@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 #endif
 using RabbitEars.Core;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
@@ -137,6 +138,7 @@ public static partial class AddMenu
         if (take?.Invoke(entry) == true) return;
         if (entry.Action == MenuAction.AddToPlaylist) AddToPlaylist(page, menu.Adds);
         else if (entry.Action == MenuAction.AddToStation) AddToStation(page, menu.Adds);
+        else if (entry.Action == MenuAction.Download) Download(page, menu.Keeps);
         else _ = TellAsync(entry is { Action: MenuAction.For, Checked: { } choice } ? menu.ChooseAsync(choice) : menu.RunAsync(entry));
     };
 
@@ -251,4 +253,7 @@ public static partial class AddMenu
     private static partial void Show(FrameworkElement at, AddToPlaylistViewModel add);
 
     private static partial void Show(FrameworkElement at, AddToStationViewModel add);
+
+    /// <summary>Download or Remove download, where the app downloads; Xbox does not.</summary>
+    static partial void Download(FrameworkElement at, KeepTarget target);
 }

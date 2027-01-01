@@ -225,22 +225,33 @@ public class StationViewModelTests
     }
 
     [Fact]
-    public async Task ArtChoicesAreAPosterPerTitleAndABackdropForMoviesAndTv()
+    public async Task ArtChoicesAreTheReplicaEntriesOfAPlaylistTheProfileReaches()
     {
-        var (signedIn, station, server) = await Marvel();
-        var playlist = await ReadAsync(signedIn, db => PlaylistOf(db, station));
-        server.Json("GET", $"/profiles/{SyncKit.Admin}/playlists/{playlist}/entries", Page(
-            $$"""{"id":"{{Id(60)}}","playlistId":"{{playlist}}","position":0,"kind":"movie","itemId":"{{Id(1)}}","item":{{Item(1, "Iron Man")}}}""",
-            $$"""{"id":"{{Id(61)}}","playlistId":"{{playlist}}","position":1,"kind":"movie","itemId":"{{Id(1)}}","item":{{Item(1, "Iron Man")}}}""",
-            "{\"id\":\"" + Id(62) + "\",\"playlistId\":\"" + playlist + "\",\"position\":2,\"kind\":\"album\",\"itemId\":\"" + Id(2) + "\",\"album\":{\"id\":\"" + Id(2) + "\",\"title\":\"Salt\",\"posterUrl\":\"/p\"}}",
-            $$"""{"id":"{{Id(63)}}","playlistId":"{{playlist}}","position":3,"kind":"collection","collectionId":"{{Id(3)}}"}"""));
-        var vm = new StationViewModel(signedIn, new StationRoute(station));
-        await vm.AppearAsync();
+        var server = new FakeServer();
+        var signedIn = server.SignIn(AdultMe(), time: At(Noon));
+        Guid mine = default, theirs = default;
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            mine = Station(db, changes, "Mine");
+            theirs = Station(db, changes, "Theirs", owner: SyncKit.Kid, visibility: "server");
+            var (iron, alien) = (Movie(db, "Iron Man"), Movie(db, "Alien"));
+            foreach (var (station, items) in new[] { (mine, new[] { iron, iron, alien }), (theirs, [iron]) })
+                for (var i = 0; i < items.Length; i++)
+                    db.Execute("INSERT INTO playlist_entry (id, playlist_id, item_id, rank, added_at) VALUES (?1, ?2, ?3, ?4, 1)",
+                        Guid.CreateVersion7(), PlaylistOf(db, station), items[i], $"a{i}");
+        });
+        var owner = new StationViewModel(signedIn, new StationRoute(mine));
+        var shared = new StationViewModel(signedIn, new StationRoute(theirs));
+        await owner.AppearAsync();
+        await shared.AppearAsync();
 
-        await vm.LoadArtChoicesAsync();
+        await owner.LoadArtChoicesAsync();
+        await shared.LoadArtChoicesAsync();
 
         Assert.Equal(
-            [("Iron Man, poster", ArtworkKind.Poster, "/api/v2/artwork/poster/1"), ("Iron Man, backdrop", ArtworkKind.Backdrop, "/api/v2/artwork/backdrop/1"), ("Salt, poster", ArtworkKind.Poster, "/p")],
-            vm.ArtChoices.Select(c => (c.Label, c.Kind, c.Artwork!)));
+            [("Iron Man, poster", ArtworkKind.Poster), ("Iron Man, backdrop", ArtworkKind.Backdrop), ("Alien, poster", ArtworkKind.Poster), ("Alien, backdrop", ArtworkKind.Backdrop)],
+            owner.ArtChoices.Select(c => (c.Label, c.Kind)));
+        Assert.Empty(shared.ArtChoices);
+        Assert.DoesNotContain(server.Requests, r => r.Path.Contains("/entries"));
     }
 }

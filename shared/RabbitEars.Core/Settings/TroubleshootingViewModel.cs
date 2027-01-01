@@ -13,9 +13,10 @@ namespace RabbitEars.Core.Settings;
 /// <summary>
 /// Settings' Troubleshooting: this device's details and its last errors, as text to copy and as a
 /// report to send to the server's Logs. Only the active profile, its household and this device are
-/// named; no other person. Two clears, each confirmed first, drop unsent changes unsent: Clear cached
-/// data, the replica and its artwork loaded again from the server, which needs it answering; and
-/// Reset, everything this device keeps, then signed out.
+/// named; no other person. The clears, each confirmed first, drop unsent changes unsent: Clear cached
+/// data, the replica and its artwork loaded again from the server, which needs it answering; Clear
+/// all local data, that and every download, where the app downloads; and Reset, everything this
+/// device keeps, then signed out.
 /// </summary>
 public sealed partial class TroubleshootingViewModel(AppSession session) : ScreenViewModel
 {
@@ -43,6 +44,13 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
     public const string ClearQuestion = "Clear cached data?";
     public const string ConfirmClear = "Clear";
     public const string NeedsConnection = "Needs a connection to your server";
+    public const string ClearAllTitle = "Clear all local data";
+
+    /// <summary>The desktop row's button.</summary>
+    public const string ClearAllButton = "Clear all…";
+
+    public const string ClearAllQuestion = "Clear all local data?";
+    public const string ConfirmClearAll = "Clear all";
 
     private DeviceFacts? facts;
     private Func<Task<DecoderSupport>>? decoders;
@@ -59,19 +67,32 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
     [ObservableProperty]
     public partial string ClearDetail { get; private set; } = "";
 
+    /// <summary>Clear all local data, for an adult where the app downloads.</summary>
+    [ObservableProperty]
+    public partial bool OffersClearAll { get; private set; }
+
+    /// <summary>What Clear all local data removes, or why it can't now.</summary>
+    [ObservableProperty]
+    public partial string ClearAllDetail { get; private set; } = "";
+
     /// <summary>Changes made here the server has yet to take, which either clear loses.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ResetMessage), nameof(ClearMessage))]
+    [NotifyPropertyChangedFor(nameof(ResetMessage), nameof(ClearMessage), nameof(ClearAllMessage))]
     public partial long Pending { get; private set; }
 
     public string ResetQuestion => $"Reset this {SessionText.Device(session.Client)}?";
 
     public string ResetMessage =>
-        $"This removes everything Rabbit Ears keeps on this {SessionText.Device(session.Client)}, preferences included, and signs out." + Lost;
+        $"This removes everything Rabbit Ears keeps on this {SessionText.Device(session.Client)}, {Kept} included, and signs out." + Lost;
 
     public string ClearMessage =>
         $"This removes the library and artwork kept on this {SessionText.Device(session.Client)} and loads them again from your server, " +
-        "which can take a few minutes. You stay signed in, and your preferences stay." + Lost;
+        $"which can take a few minutes. You stay signed in, and your {Kept} stay." + Lost;
+
+    public string ClearAllMessage =>
+        $"This also removes every download on this {SessionText.Device(session.Client)}. You stay signed in, and your preferences stay." + Lost;
+
+    private string Kept => session.Downloads is null ? "preferences" : "downloads and preferences";
 
     private string Lost => Pending switch
     {
@@ -153,7 +174,10 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
         Rows = rows;
         OffersReset = signedIn.Profile.Kind == AccountKind.Adult;
         CanClear = signedIn.Server.Reached != false;
-        ClearDetail = CanClear ? await Task.Run(Sizes) : NeedsConnection;
+        OffersClearAll = OffersReset && session.Downloads is not null;
+        var sizes = CanClear ? await Task.Run(Sizes) : null;
+        ClearDetail = sizes ?? NeedsConnection;
+        ClearAllDetail = sizes is null ? NeedsConnection : $"{sizes} · Downloads {MediaText.FileSize(session.Downloads?.UsedBytes ?? 0)}";
         Errors = [.. session.Reporter.Recent().Select(e => $"{Local(e.At)} {e.Context}: {e.Message}")];
     }
 
@@ -262,6 +286,10 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
     /// <summary>Clears once the page has asked <see cref="ClearQuestion"/>.</summary>
     [RelayCommand]
     private Task ClearAsync() => session.ClearCachedAsync();
+
+    /// <summary>Clears, downloads too, once the page has asked <see cref="ClearAllQuestion"/>.</summary>
+    [RelayCommand]
+    private Task ClearAllAsync() => session.ClearCachedAsync(downloads: true);
 
     /// <summary>Resets once the page has asked <see cref="ResetQuestion"/>.</summary>
     [RelayCommand]

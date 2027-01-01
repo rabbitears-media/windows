@@ -379,20 +379,28 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
 
     /// <summary>
     /// The play-order row Play on an entry starts from, where Play on what it holds would start
-    /// among its rows: for movies and episodes the one in progress played last, else the one after
-    /// the last watched, else the first unwatched; else its first row. Null when it has no rows.
+    /// among its rows: of episodes the one in progress played last, else the one after the last
+    /// watched, else the first unwatched; of movies the same short of the first unwatched; of videos
+    /// the newest in progress, else the newest; else its first row. Null when it has no rows.
     /// </summary>
     private int? StartOfEntry(Guid entry)
     {
         var own = Enumerable.Range(0, order.Count).Where(i => order[i].EntryId == entry).ToList();
         if (own.Count == 0) return null;
-        if (order[own[0]].Kind is not (PlaylistEntryKind.Movie or PlaylistEntryKind.Episode)) return own[0];
         WatchState? State(int row) => order[row].ItemId is { } item && states.TryGetValue(item, out var state) ? state : null;
-        var going = own.Where(i => State(i)?.PositionMs > 0).OrderByDescending(i => State(i)?.LastPlayedAt ?? DateTimeOffset.MinValue).Cast<int?>().FirstOrDefault();
-        if (going is { } resume) return resume;
-        var last = own.Where(i => State(i)?.Watched == true).OrderByDescending(i => State(i)?.LastPlayedAt ?? DateTimeOffset.MinValue).Cast<int?>().FirstOrDefault();
-        if (last is { } watched && own.IndexOf(watched) + 1 < own.Count) return own[own.IndexOf(watched) + 1];
-        return own.Cast<int?>().FirstOrDefault(i => State(i!.Value)?.Watched != true) ?? own[0];
+        int? Latest(Func<WatchState, bool> holds) =>
+            own.Where(i => State(i) is { } s && holds(s)).OrderByDescending(i => State(i)!.LastPlayedAt ?? DateTimeOffset.MinValue).Cast<int?>().FirstOrDefault();
+        int? ResumePoint() => Latest(s => s.PositionMs > 0)
+            ?? (Latest(s => s.Watched == true) is { } last && own.IndexOf(last) + 1 < own.Count ? own[own.IndexOf(last) + 1] : null);
+        var newest = own.Where(i => order[i].Video is not null)
+            .OrderByDescending(i => order[i].Video!.PublishedOn is { } d ? new DateOnly(d.Year, d.Month, d.Day) : DateOnly.MinValue).ToList();
+        return order[own[0]].Kind switch
+        {
+            PlaylistEntryKind.Episode => ResumePoint() ?? own.Cast<int?>().FirstOrDefault(i => State(i!.Value)?.Watched != true) ?? own[0],
+            PlaylistEntryKind.Movie => ResumePoint() ?? own[0],
+            PlaylistEntryKind.Video => newest.Cast<int?>().FirstOrDefault(i => order[i!.Value].Video!.PositionMs > 0) ?? newest.Cast<int?>().FirstOrDefault() ?? own[0],
+            _ => own[0],
+        };
     }
 
     private Task PlayMusicAsync(Guid? fromEntry, bool shuffled)

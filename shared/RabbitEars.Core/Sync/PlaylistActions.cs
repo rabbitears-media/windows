@@ -120,36 +120,6 @@ public static class PlaylistActions
         };
     }
 
-    /// <summary>putPlaylistProgress: moves the place. landing is the row a skip moves to, null past the last; a move over a place that changed later is dropped, as on the server.</summary>
-    public static Task MovePlaylistProgressAsync(this ActionQueue queue, Guid profileId, Guid playlist, int index, Guid itemId, bool restart = false, bool skip = false, (int Seq, Guid Item)? landing = null)
-    {
-        var (seq, item) = skip ? (landing?.Seq ?? index + 1, landing?.Item) : (index, (Guid?)itemId);
-        return queue.ActAsync(profileId, "putPlaylistProgress",
-            at => queue.Api.Profiles[profileId].Playlists[playlist].Progress.ToPutRequestInformation(
-                new ContainerProgressInput { Index = index, ItemId = itemId, Restart = restart, Skip = skip, At = at }),
-            [ActionQueue.Touch("playlist_progress", profileId, playlist)],
-            (db, at) =>
-            {
-                var ms = at.ToUnixTimeMilliseconds();
-                var stored = db.Rows("SELECT started_at, changed_at FROM playlist_progress WHERE account_id = ?1 AND playlist_id = ?2",
-                    r => (Started: ReplicaRows.Long(r, "started_at"), Changed: r.GetInt64(1)), profileId, playlist);
-                if (stored.Count > 0 && stored[0].Changed > ms) return;
-                var run = restart || stored.Count == 0 ? ms : stored[0].Started;
-                db.Execute("""
-                    INSERT OR REPLACE INTO playlist_progress (account_id, playlist_id, item_id, seq, started_at, changed_at)
-                    VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                    """, profileId, playlist, item, seq, run, ms);
-            });
-    }
-
-    /// <summary>deletePlaylistProgress: clears the place, unless it changed later.</summary>
-    public static Task ClearPlaylistProgressAsync(this ActionQueue queue, Guid profileId, Guid playlist) =>
-        queue.ActAsync(profileId, "deletePlaylistProgress",
-            at => queue.Api.Profiles[profileId].Playlists[playlist].Progress.ToDeleteRequestInformation(q => q.QueryParameters.At = at),
-            [ActionQueue.Touch("playlist_progress", profileId, playlist)],
-            (db, at) => db.Execute("DELETE FROM playlist_progress WHERE account_id = ?1 AND playlist_id = ?2 AND changed_at <= ?3",
-                profileId, playlist, at.ToUnixTimeMilliseconds()));
-
     private static List<SyncTouched> Touched(IEnumerable<PlaylistEntryInput> entries) =>
         [.. entries.Select(e => e.Id).OfType<Guid>().Select(id => ActionQueue.Touch("playlist_entry", id))];
 

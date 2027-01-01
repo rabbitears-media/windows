@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Together;
 using RabbitEars.Ui;
@@ -65,6 +66,10 @@ public sealed partial class PlaylistPage : ScreenPage
     {
         if ((sender as FrameworkElement)?.Tag is EntryRow { Add: { } target }) AddMenu.AddToStation(this, target);
     }
+
+    private void MoreOpening(object sender, object e) => DownloadMenu.Set(DownloadEntry, KeepTarget.Of(ViewModel.Adds));
+
+    private void Download(object sender, RoutedEventArgs e) => DownloadMenu.Choose(this, KeepTarget.Of(ViewModel.Adds));
 
     private void AddItToPlaylist(object sender, RoutedEventArgs e)
     {
