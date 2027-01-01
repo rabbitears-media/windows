@@ -233,7 +233,7 @@ public sealed partial class ShellPage : ScreenPage
         Navigation.SelectedItem = section is SettingsRoute
             ? Navigation.SettingsItem
             : (object?)ViewModel.Sections.FirstOrDefault(s => s.Route == section)
-                ?? ViewModel.Sidebar.OfType<SidebarList>().FirstOrDefault(l => l.Route == section)
+                ?? (object?)ViewModel.Sidebar.OfType<SidebarList>().FirstOrDefault(l => l.Route == section)
                 ?? Navigation.FooterMenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Destination(i.Tag) == section);
         GoHomeIfGone();
     }
