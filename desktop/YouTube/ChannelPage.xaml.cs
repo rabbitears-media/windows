@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
-using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Together;
 using RabbitEars.Core.YouTube;
 using RabbitEars.Ui;
@@ -36,13 +35,15 @@ public sealed partial class ChannelPage : ScreenPage
         Together.Dispose();
     }
 
-    private void MoreOpening(object sender, object e) => DownloadMenu.Set(DownloadEntry, KeepTarget.Of(ViewModel.Adds));
+    private void OpenMore(object sender, RoutedEventArgs e) =>
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new ChannelRoute(ViewModel.ChannelId), Together.CanOpen, take: TakeTogether);
 
-    private void Download(object sender, RoutedEventArgs e) => DownloadMenu.Choose(this, KeepTarget.Of(ViewModel.Adds));
-
-    private void AddToPlaylist(object sender, RoutedEventArgs e) => AddMenu.AddToPlaylist(this, ViewModel.Adds);
-
-    private void AddToStation(object sender, RoutedEventArgs e) => AddMenu.AddToStation(this, ViewModel.Adds);
+    private bool TakeTogether(MenuEntry entry)
+    {
+        if (entry.Action != MenuAction.WatchTogether) return false;
+        Together.OpenCommand.Execute(null);
+        return true;
+    }
 
     private void FillSort(object sender, object e) => ListLook.FillSort((MenuFlyout)sender, ViewModel.VideoSort);
 

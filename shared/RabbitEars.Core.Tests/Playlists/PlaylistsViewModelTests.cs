@@ -1,40 +1,59 @@
-using System.Text.Json;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 using static RabbitEars.Core.Tests.Playlists.PlaylistFixtures;
 using static RabbitEars.Core.Tests.Stations.Fixtures;
+using static RabbitEars.Core.Tests.Stations.StationKit;
+using static RabbitEars.Core.Tests.Sync.SyncKit;
 
 namespace RabbitEars.Core.Tests.Playlists;
 
 public class PlaylistsViewModelTests
 {
-    private static FakeServer ListOf(params string[] playlists) => new FakeServer().Paged(Base, playlists);
+    private static (FakeServer Server, SignedIn SignedIn) SignIn(Me? me = null)
+    {
+        var server = new FakeServer();
+        return (server, server.SignIn(me ?? AdultMe()));
+    }
 
     [Fact]
     public async Task PlaylistsAreListedByKindWithWhatTheirTilesSay()
     {
-        var server = ListOf(
-            Playlist(1, "Weekend", extra: ",\"posterUrl\":\"/api/v2/artwork/poster/1\",\"watchStep\":40"),
-            Playlist(2, "Lost", "tv", 12, extra: ",\"imageUrl\":\"/api/v2/playlists/x/image\",\"posterUrl\":\"/p\",\"shared\":true,\"ownerName\":\"Ann\""),
-            Playlist(3, "Road", "music", 48),
-            Playlist(4, "Clips", "youtube", 1, smart: true),
-            Playlist(5, "Odd", "holograms"));
-        var vm = new PlaylistsViewModel(server.SignIn(Adult()), new PlaylistsRoute());
+        var (server, signedIn) = SignIn();
+        Guid weekend = default, lost = default;
+        await WriteAsync(signedIn, (db, _) =>
+        {
+            weekend = SeedList(db, "Weekend", items: [SeedTitle(db, "A"), SeedTitle(db, "B", runtimeMs: 7_200_000), SeedTitle(db, "C")]);
+            lost = SeedList(db, "Lost", "tv", owner: RabbitEars.Core.Tests.Sync.SyncKit.Kid);
+            SeedShare(db, lost, Admin, "read");
+            SeedList(db, "Road", "music");
+            SeedList(db, "Clips", "youtube", smart: true);
+            SeedList(db, "Odd", "holograms");
+        });
+        var vm = new PlaylistsViewModel(signedIn, new PlaylistsRoute());
+
         await vm.AppearAsync();
-        var weekend = Assert.Single(vm.Movies);
-        Assert.Equal(("3 movies · 6h 10m", "/api/v2/artwork/poster/1", CardShape.Poster, 40, new PlaylistRoute(P(1))),
-            (weekend.Card.Subtitle, weekend.Card.Artwork, weekend.Card.Shape, weekend.Card.WatchStep, weekend.Card.Route));
-        var lost = Assert.Single(vm.Tv);
-        Assert.Equal(("12 episodes · 6h 10m\nShared by Ann", "/api/v2/playlists/x/image", true), (lost.Card.Subtitle, lost.Card.Artwork, lost.IsShared));
+
+        var tile = Assert.Single(vm.Movies);
+        Assert.Equal(("3 movies · 5h 20m", CardShape.Poster, 0, new PlaylistRoute(weekend)), (tile.Card.Subtitle, tile.Card.Shape, tile.Card.WatchStep, tile.Card.Route));
+        var shared = Assert.Single(vm.Tv);
+        Assert.Equal((lost, "0 episodes · 0m\nShared by Kit", true), (shared.Id, shared.Card.Subtitle, shared.IsShared));
         Assert.Equal(CardShape.Square, Assert.Single(vm.Music).Card.Shape);
-        Assert.True(Assert.Single(vm.YouTube).IsSmart);
+        var clips = Assert.Single(vm.YouTube);
+        Assert.Equal((true, CardShape.Landscape), (clips.IsSmart, clips.Card.Shape));
+        Assert.Empty(server.Requests);
     }
 
     [Fact]
-    public async Task EveryPageIsRead()
+    public async Task EveryPlaylistIsListed()
     {
-        var server = ListOf([.. Enumerable.Range(1, 250).Select(n => Playlist(n, $"List {n}"))]);
-        var vm = new PlaylistsViewModel(server.SignIn(Adult()), new PlaylistsRoute());
+        var (_, signedIn) = SignIn();
+        await WriteAsync(signedIn, (db, _) =>
+        {
+            for (var n = 0; n < 250; n++) SeedList(db, $"List {n}");
+        });
+        var vm = new PlaylistsViewModel(signedIn, new PlaylistsRoute());
         await vm.AppearAsync();
         Assert.Equal(250, vm.Movies.Count);
     }
@@ -42,87 +61,100 @@ public class PlaylistsViewModelTests
     [Fact]
     public async Task OnlyAnAdultMakesPlaylists()
     {
-        Assert.True(new PlaylistsViewModel(ListOf().SignIn(Adult()), new PlaylistsRoute()).CanCreate);
-        Assert.False(new PlaylistsViewModel(ListOf().SignIn(Kid()), new PlaylistsRoute()).CanCreate);
-        var vm = new PlaylistsViewModel(ListOf().SignIn(Kid()), new PlaylistsRoute());
-        await vm.AppearAsync();
-        Assert.Empty(vm.Movies);
+        Assert.True(new PlaylistsViewModel(SignIn().SignedIn, new PlaylistsRoute()).CanCreate);
+        var kid = new PlaylistsViewModel(SignIn(KidMe()).SignedIn, new PlaylistsRoute());
+        Assert.False(kid.CanCreate);
+        await kid.AppearAsync();
+        Assert.Empty(kid.Movies);
     }
 
     [Fact]
-    public async Task CreatingSendsTheTrimmedNameAndKindAndRereadsTheList()
+    public async Task CreatingQueuesTheTrimmedNameAndKindAndShowsItAtOnce()
     {
-        var server = ListOf();
-        server.Json("POST", Base, Playlist(9, "Friday"), 201);
-        var vm = new PlaylistsViewModel(server.SignIn(Adult()), new PlaylistsRoute());
-        await vm.AppearAsync();
-        Assert.False(await vm.CreateAsync(PlaylistKind.Movies, "  "));
-        Assert.Empty(server.Sent("POST", Base));
-        server.Paged(Base, [Playlist(9, "Friday")]);
-        Assert.True(await vm.CreateAsync(PlaylistKind.Tv, "  Friday "));
-        var body = JsonDocument.Parse(Assert.Single(server.Sent("POST", Base)).Body!).RootElement;
-        Assert.Equal(("Friday", "tv"), (body.GetProperty("name").GetString(), body.GetProperty("kind").GetString()));
-        Assert.Equal("Friday", Assert.Single(vm.Movies).Card.Title);
-    }
-
-    [Fact]
-    public async Task ARefusedCreateSaysWhy()
-    {
-        var server = ListOf();
-        server.On("POST", Base, _ => FakeServer.Refusal(409, "duplicate", "You already have a playlist named that."));
-        var vm = new PlaylistsViewModel(server.SignIn(Adult()), new PlaylistsRoute());
-        await vm.AppearAsync();
-        Assert.False(await vm.CreateAsync(PlaylistKind.Movies, "Weekend"));
-        Assert.Equal("You already have a playlist named that.", vm.CreateError);
-    }
-
-    [Fact]
-    public async Task APlaylistWatchOrPlaceChangeMovesATileButAStationEventDoesNot()
-    {
-        var server = ListOf(Playlist(1, "Weekend"));
-        var signedIn = server.SignIn(Adult());
+        var (_, signedIn) = SignIn();
         var vm = new PlaylistsViewModel(signedIn, new PlaylistsRoute());
         await vm.AppearAsync();
-        int Reads() => server.Sent("GET", Base).Count;
-        signedIn.Live.Dispatch(new Event { Kind = EventKind.Station });
-        Assert.Equal(1, Reads());
-        foreach (var (kind, n) in new[] { (EventKind.Playlist, 2), (EventKind.Watch_state, 3), (EventKind.Progress, 4) })
+
+        Assert.False(await vm.CreateAsync(PlaylistKind.Movies, "  "));
+        Assert.Empty(await signedIn.Sync.Replica.ReadAsync(db => PlaylistRows.Listing(db, Admin)));
+        Assert.True(await vm.CreateAsync(PlaylistKind.Tv, "  Friday "));
+
+        Assert.Equal("Friday", Assert.Single(vm.Tv).Card.Title);
+        Assert.Null(vm.CreateError);
+    }
+
+    [Fact]
+    public async Task ANameOfMoreThanAHundredCharactersIsCut()
+    {
+        var (_, signedIn) = SignIn();
+        var vm = new PlaylistsViewModel(signedIn, new PlaylistsRoute());
+        await vm.AppearAsync();
+        Assert.True(await vm.CreateAsync(PlaylistKind.Movies, new string('x', 150)));
+        Assert.Equal(100, Assert.Single(vm.Movies).Card.Title.Length);
+    }
+
+    [Fact]
+    public async Task APlaylistOrWatchChangeMovesATileButAStationChangeDoesNot()
+    {
+        var (_, signedIn) = SignIn();
+        Guid list = default, title = default;
+        await WriteAsync(signedIn, (db, _) =>
         {
-            signedIn.Live.Dispatch(new Event { Kind = kind, PlaylistId = P(1), ItemId = P(5) });
-            await Until(() => Reads() == n);
-        }
+            title = SeedTitle(db, "A");
+            list = SeedList(db, "Weekend", items: title);
+        });
+        var vm = new PlaylistsViewModel(signedIn, new PlaylistsRoute());
+        await vm.AppearAsync();
+
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            db.Execute("UPDATE playlist SET name = 'Renamed' WHERE id = ?1", list);
+            changes.Add("station", new RowKey(Guid.CreateVersion7()));
+        });
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.Equal("Weekend", vm.Movies[0].Card.Title);
+
+        await WriteAsync(signedIn, (db, changes) => changes.Add("playlist", new RowKey(list)));
+        await Until(() => vm.Movies[0].Card.Title == "Renamed");
+
+        await signedIn.Sync.Queue.PutWatchStatesAsync(true, [title], Admin);
+        await Until(() => vm.Movies[0].Card.WatchStep != 0);
     }
 
     [Fact]
     public async Task OpeningATileGoesToItsPlaylist()
     {
-        var server = ListOf(Playlist(1, "Weekend"));
-        var signedIn = server.SignIn(Adult());
+        var (_, signedIn) = SignIn();
+        Guid list = default;
+        await WriteAsync(signedIn, (db, _) => list = SeedList(db, "Weekend"));
         var trail = new Trail(signedIn);
         var vm = new PlaylistsViewModel(signedIn, new PlaylistsRoute());
         await vm.AppearAsync();
         vm.OpenCommand.Execute(vm.Movies[0]);
-        Assert.Equal(new PlaylistRoute(P(1)), Assert.Single(trail.Routes));
+        Assert.Equal(new PlaylistRoute(list), Assert.Single(trail.Routes));
     }
 
     [Fact]
     public async Task ATilesMenuReadsItsPlaylistAndItsDeleteLeavesThisScreenBe()
     {
-        var server = ListOf(Playlist(7, "Weekend"))
-            .Json("GET", $"{Base}/{{id}}", Playlist(7, "Weekend"))
-            .Paged($"{Base}/{{id}}/entries", [Entry(1, "Alien")])
-            .Paged($"{Base}/{{id}}/play-order", [Row(1, 1, "Alien")])
-            .Json("GET", $"/profiles/{{id}}/favorites/{{id}}", $$"""{"itemId":"{{Id(7)}}","kind":"playlist"}""")
-            .Json("DELETE", $"{Base}/{{id}}", "", 204);
-        var signedIn = server.SignIn(Adult());
+        var (_, signedIn) = SignIn();
+        Guid list = default;
+        await WriteAsync(signedIn, (db, _) =>
+        {
+            list = SeedList(db, "Weekend", items: SeedTitle(db, "A"));
+            db.Execute("INSERT INTO favorite_playlist (account_id, playlist_id, created_at) VALUES (?1, ?2, 1)", Admin, list);
+        });
         var trail = new Trail(signedIn);
         var vm = new PlaylistsViewModel(signedIn, new PlaylistsRoute());
         await vm.AppearAsync();
 
         using var menu = await vm.ReadMenuAsync(Assert.Single(vm.Movies));
-        Assert.Equal(("Weekend", "Unfavorite", true, new AddTarget(PlaylistKind.Movies, PlaylistId: P(7))), (menu.Name, menu.FavoriteLabel, menu.CanManage, menu.Adds));
+        Assert.Equal(("Weekend", "Unfavorite", true, new AddTarget(PlaylistKind.Movies, PlaylistId: list)), (menu.Name, menu.FavoriteLabel, menu.CanManage, menu.Adds));
         await menu.DeleteCommand.ExecuteAsync(null);
-        Assert.Single(server.Sent("DELETE", $"{Base}/{{id}}"));
+
+        Assert.Empty(await signedIn.Sync.Replica.ReadAsync(db => PlaylistRows.Listing(db, Admin)));
         Assert.Equal((null, 0), (menu.ActionError, trail.Backs));
     }
+
+    private static Task Until(Func<bool> condition) => RabbitEars.Core.Tests.Sync.SyncKit.Until(condition);
 }

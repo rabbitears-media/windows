@@ -12,13 +12,11 @@ namespace RabbitEars.Core.Tests.Stations;
 
 public class AddToStationViewModelTests
 {
-    private static readonly string Entries = $"/profiles/{SyncKit.Admin}/playlists/{{id}}/entries";
-
-    private static async Task<(AddToStationViewModel Vm, FakeServer Server, Guid[] Stations, SignedIn SignedIn)> Open(Guid? item = null, Guid? collection = null, Guid? edition = null, Me? me = null)
+    private static async Task<(AddToStationViewModel Vm, FakeServer Server, Guid[] Stations, SignedIn SignedIn)> Open(Guid? item = null, Guid? collection = null, Guid? edition = null, Me? me = null, int editions = 1)
     {
-        var server = new FakeServer()
-            .Json("POST", Entries, Entry(1, "Alien"), 201);
+        var server = new FakeServer();
         var signedIn = server.SignIn(me ?? AdultMe());
+        SeedTitle(signedIn, editions: editions);
         var stations = new Guid[4];
         await WriteAsync(signedIn, (db, changes) =>
         {
@@ -31,8 +29,6 @@ public class AddToStationViewModelTests
         });
         return (new AddToStationViewModel(signedIn, PlaylistKind.Movies, item ?? (collection is null ? P(50) : null), collection, edition), server, stations, signedIn);
     }
-
-    private static JsonElement Body(FakeServer server) => JsonDocument.Parse(server.Sent("POST", Entries)[^1].Body!).RootElement;
 
     [Fact]
     public async Task ListsOnlyThePersonsOwnStationsOfTheKindThatTakeATitleByHand()
@@ -59,14 +55,12 @@ public class AddToStationViewModelTests
     [Fact]
     public async Task AddingPutsTheTitleInTheStationsOwnPlaylistThenAsksToReschedule()
     {
-        var (vm, server, stations, _) = await Open(edition: P(901));
+        var (vm, _, stations, signedIn) = await Open(edition: P(901));
         await vm.AppearAsync();
 
         await vm.AddCommand.ExecuteAsync(vm.Stations[0]);
 
-        var sent = Assert.Single(server.Sent("POST", Entries));
-        Assert.Contains(vm.Stations[0].PlaylistId.ToString(), sent.Path);
-        Assert.Equal((Id(50), Id(901)), (Body(server).GetProperty("itemId").GetString(), Body(server).GetProperty("editionId").GetString()));
+        Assert.Equal((P(50), null, P(901)), Assert.Single(Added(signedIn)));
         Assert.Equal((true, false, "Added to Friday Frights"), (vm.AsksReschedule, vm.IsDone, vm.Message));
         Assert.Equal(stations[0], vm.Stations[0].Id);
     }
@@ -106,19 +100,19 @@ public class AddToStationViewModelTests
     [Fact]
     public async Task ACollectionGoesInByItsId()
     {
-        var (vm, server, _, _) = await Open(collection: P(60));
+        var (vm, _, _, signedIn) = await Open(collection: P(60));
         await vm.AppearAsync();
 
         await vm.AddCommand.ExecuteAsync(vm.Stations[1]);
 
-        Assert.Equal((Id(60), false), (Body(server).GetProperty("collectionId").GetString(), Body(server).TryGetProperty("itemId", out _)));
+        Assert.Equal((null, P(60), null), Assert.Single(Added(signedIn)));
     }
 
     [Fact]
     public async Task ARefusedAddSaysWhyAndAsksNothing()
     {
-        var (vm, server, _, _) = await Open();
-        server.On("POST", Entries, _ => FakeServer.Refusal(400, "wrong_kind", "The item does not belong in this kind of playlist."));
+        var (vm, _, _, signedIn) = await Open();
+        await WriteAsync(signedIn, (db, _) => db.Execute("UPDATE item SET kind = 'episode' WHERE id = ?1", P(50)));
         await vm.AppearAsync();
 
         await vm.AddCommand.ExecuteAsync(vm.Stations[0]);
@@ -129,20 +123,16 @@ public class AddToStationViewModelTests
     [Fact]
     public async Task ATitleOfSeveralEditionsAsksWhichThenAddsThatOneAndAsksToReschedule()
     {
-        var (vm, server, _, _) = await Open();
-        var calls = 0;
-        server.On("POST", Entries, _ => ++calls == 1
-            ? FakeServer.Answer(400, """{"code":"bad_request","message":"Choose an edition.","fields":[{"field":"editionId","message":"Choose an edition."}]}""")
-            : FakeServer.Answer(201, Entry(1, "Alien")));
-        server.Json("GET", "/items/{id}", $$"""{"id":"{{Id(50)}}","kind":"movie","editions":[{"id":"{{Id(901)}}","name":"Theatrical","runtimeMs":6000000,"copies":[{"quality":"1080p"}]},{"id":"{{Id(902)}}","name":"Extended","runtimeMs":8280000,"copies":[{"quality":"4K"},{"quality":"1080p"}]}]}""");
+        var (vm, _, _, signedIn) = await Open(editions: 2);
         await vm.AppearAsync();
 
         await vm.AddCommand.ExecuteAsync(vm.Stations[0]);
         Assert.Equal((true, false, null), (vm.AsksEdition, vm.AsksReschedule, vm.AddError));
-        Assert.Equal(["Theatrical · 1h 40m · 1080p", "Extended · 2h 18m · 4K, 1080p"], vm.Editions.Select(e => e.Label));
+        Assert.Equal(2, vm.Editions.Count);
+        Assert.Contains("Theatrical", vm.Editions[0].Label);
 
         await vm.ChooseEditionCommand.ExecuteAsync(vm.Editions[1]);
-        Assert.Equal(Id(902), Body(server).GetProperty("editionId").GetString());
+        Assert.Equal(P(902), Assert.Single(Added(signedIn)).Edition);
         Assert.Equal((false, true), (vm.AsksEdition, vm.AsksReschedule));
     }
 

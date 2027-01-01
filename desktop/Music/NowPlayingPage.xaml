@@ -241,6 +241,16 @@
                             Foreground="{x:Bind local:ListLook.RepeatAccent(ViewModel.Player.Repeat), Mode=OneWay}"
                             Glyph="{x:Bind local:ListLook.RepeatGlyph(ViewModel.Player.Repeat), Mode=OneWay}" />
                     </Button>
+                    <Button
+                        AutomationProperties.Name="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
+                        Style="{StaticResource TransportButton}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            Foreground="{x:Bind local:ListLook.StarBrush(ViewModel.IsFavorite), Mode=OneWay}"
+                            Glyph="{x:Bind local:ListLook.StarGlyph(ViewModel.IsFavorite), Mode=OneWay}" />
+                    </Button>
                 </StackPanel>
             </StackPanel>
 

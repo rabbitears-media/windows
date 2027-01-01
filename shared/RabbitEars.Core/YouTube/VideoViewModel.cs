@@ -31,6 +31,7 @@ public sealed partial class VideoViewModel : ScreenViewModel
         var replica = signedIn.Sync.Replica;
         FollowReplica(replica, ReplicaGroup.Library);
         FollowReplica(replica, ReplicaGroup.Watched, c => c.Ids is not { } ids || shown.Overlaps(ids));
+        FollowReplica(replica, ReplicaGroup.Favorites, c => c.Ids?.Contains(id) != false);
         Follow(signedIn.OnReach(() =>
         {
             OnPropertyChanged(nameof(PlaysNow));
@@ -72,6 +73,12 @@ public sealed partial class VideoViewModel : ScreenViewModel
     public partial int WatchStep { get; private set; }
 
     public string WatchLabel => WatchSteps.ButtonLabel(WatchStep);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FavoriteLabel))]
+    public partial bool IsFavorite { get; private set; }
+
+    public string FavoriteLabel => IsFavorite ? "Unfavorite" : "Favorite";
 
     /// <summary>"Resume" from a resume position, else "Play".</summary>
     [ObservableProperty]
@@ -128,16 +135,33 @@ public sealed partial class VideoViewModel : ScreenViewModel
         Alert = null;
     }
 
+    /// <summary>Queues the star: the replica takes it at once, which reloads the page.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task ToggleFavoriteAsync()
+    {
+        try
+        {
+            await (IsFavorite ? signedIn.Sync.Queue.DeleteFavoriteAsync(id, signedIn.ProfileId) : signedIn.Sync.Queue.PutFavoriteAsync(id, signedIn.ProfileId));
+        }
+        catch (Exception e)
+        {
+            Alert = Describe(e);
+            return;
+        }
+        Alert = null;
+    }
+
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
-        var (video, more, previous, next) = await replica.ReadAsync<(YouTubeVideo? Video, List<YouTubeVideo> More, YouTubeVideo? Previous, YouTubeVideo? Next)>(db =>
+        var (video, more, previous, next, starred) = await replica.ReadAsync<(YouTubeVideo? Video, List<YouTubeVideo> More, YouTubeVideo? Previous, YouTubeVideo? Next, bool Starred)>(db =>
         {
             var found = YouTubeRows.Videos(db, profile, new() { Id = id, Open = true }).Rows.FirstOrDefault();
-            if (found?.ChannelId is not { } channel) return (found, [], null, null);
+            var starred = CatalogRows.IsFavorite(db, profile, id);
+            if (found?.ChannelId is not { } channel) return (found, [], null, null, starred);
             var around = YouTubeRows.Neighbors(db, profile, channel, id);
             YouTubeVideo? One(Guid? other) => other is { } video ? YouTubeRows.Videos(db, profile, new() { Id = video }).Rows.FirstOrDefault() : null;
-            return (found, YouTubeRows.Videos(db, profile, new() { ChannelId = channel, Limit = MoreCount + 1 }).Rows, One(around.Previous), One(around.Next));
+            return (found, YouTubeRows.Videos(db, profile, new() { ChannelId = channel, Limit = MoreCount + 1 }).Rows, One(around.Previous), One(around.Next), starred);
         });
         if (video is null) throw new ApiFailure(404, "not_found", "This video isn’t in the library.");
         var today = YouTubeCards.Today(signedIn.Time);
@@ -150,6 +174,7 @@ public sealed partial class VideoViewModel : ScreenViewModel
         Artwork = video.PosterUrl;
         Quality = video.Height is > 0 and var height ? $"{height}p" : null;
         WatchStep = YouTubeCards.Step(video);
+        IsFavorite = starred;
         PlayLabel = video.PositionMs > 0 ? "Resume" : "Play";
         Next = next is { } n ? YouTubeCards.Video(n, inChannel: true, today) : null;
         Previous = previous is { } p ? YouTubeCards.Video(p, inChannel: true, today) : null;

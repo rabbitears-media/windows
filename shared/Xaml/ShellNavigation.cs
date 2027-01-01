@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 #endif
 using RabbitEars.Core;
+using RabbitEars.Core.Playback;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Shell;
 
@@ -66,7 +67,31 @@ public sealed class ShellNavigation
     // A view model asking to go back is done with its page, which is not gone forward to.
     private void CloseShown() => Display(History.Close());
 
-    /// <summary>Stops following the navigator, disposes every screen and ends the music, as at sign-out or a change of profile.</summary>
+    /// <summary>Sets the player in view aside for picture in picture: it plays on, and its own close ends it there, not the page in view.</summary>
+    public void SetAside()
+    {
+        var dropped = History.SetAside();
+        if (History.Aside?.Screen is PlaybackViewModel player)
+        {
+            player.CloseAside = () =>
+            {
+                if (History.Aside?.Screen == player) EndAside();
+            };
+        }
+        Display(dropped);
+    }
+
+    /// <summary>Shows the player set aside again over the page in view, where its close goes back.</summary>
+    public void Return()
+    {
+        if (History.Aside?.Screen is PlaybackViewModel player) player.CloseAside = null;
+        Display(History.Return());
+    }
+
+    /// <summary>Ends the player set aside, as its window closes.</summary>
+    public void EndAside() => Display(History.EndAside());
+
+    /// <summary>Stops following the navigator, disposes every screen, the player set aside among them, and ends the music, as at sign-out or a change of profile.</summary>
     public void Close()
     {
         signedIn.Navigator.Requested -= Go;

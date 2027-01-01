@@ -51,14 +51,36 @@ public sealed partial class PlaylistPage : ScreenPage
         _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => target.Focus(FocusState.Programmatic));
     }
 
-    private void OnAddToPlaylist(object sender, RoutedEventArgs e)
+    private void OnMore(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.Adds is { } adds) AddMenu.AddToPlaylist(this, adds);
+        var subject = ViewModel.IsMusic ? MenuSubject.MusicPlaylist : MenuSubject.Playlist;
+        AddMenu.ShowMore((FrameworkElement)sender,
+            MoreMenu.Sections(subject, AddMenu.IsAdult && ViewModel.Adds is not null, hasProgress: ViewModel.HasProgress, watchTogether: Together.CanOpen), Run);
     }
 
-    private void OnAddToStation(object sender, RoutedEventArgs e)
+    private void Run(MenuEntry entry)
     {
-        if (ViewModel.Adds is { } adds) AddMenu.AddToStation(this, adds);
+        switch (entry.Action)
+        {
+            case MenuAction.StartOverProgress:
+                ViewModel.StartOverCommand.Execute(null);
+                break;
+            case MenuAction.SkipToNext:
+                ViewModel.SkipToNextCommand.Execute(null);
+                break;
+            case MenuAction.ClearProgress:
+                ViewModel.ClearProgressCommand.Execute(null);
+                break;
+            case MenuAction.WatchTogether:
+                Together.OpenCommand.Execute(null);
+                break;
+            case MenuAction.AddToPlaylist when ViewModel.Adds is { } playlistAdds:
+                AddMenu.AddToPlaylist(this, playlistAdds);
+                break;
+            case MenuAction.AddToStation when ViewModel.Adds is { } stationAdds:
+                AddMenu.AddToStation(this, stationAdds);
+                break;
+        }
     }
 
     private void OnEntry(object sender, ItemClickEventArgs e)

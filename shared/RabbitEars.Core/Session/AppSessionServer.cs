@@ -396,6 +396,11 @@ public sealed partial class AppSession
             Store.Set(VersionSetting, health.Version);
             Store.Set(FeaturesSetting, string.Join(' ', health.Features ?? []));
         }
+        if (endpoint == StoredEndpoint() || endpoint == connection?.Endpoint)
+        {
+            Store.Set(ZoneSetting, health.TimeZone);
+            if (SignedIn is { } browsing) browsing.ServerZone = KeptZone();
+        }
         if (!string.IsNullOrWhiteSpace(health.ServerName))
         {
             if (endpoint == StoredEndpoint()) Store.Set(NameSetting, health.ServerName);

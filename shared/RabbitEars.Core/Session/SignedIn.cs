@@ -79,12 +79,15 @@ public sealed class SignedIn
 
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
-    /// <summary>The zone the server keeps station days and hours in; the device's until the server's is known.</summary>
+    /// <summary>The zone the server keeps station days and hours in, as it last named it; the device's when it names none.</summary>
     public TimeZoneInfo ServerZone
     {
         get => field ?? Time.LocalTimeZone;
         set;
     }
+
+    /// <summary>The splash over the start of browsing, which Home says it is ready to; none under test.</summary>
+    public LaunchProgress? Launching { get; init; }
 
     /// <summary>Where a screen reports a field it could not read or a failure nothing expected.</summary>
     public ErrorReporter Reporter { get; init; } = new();

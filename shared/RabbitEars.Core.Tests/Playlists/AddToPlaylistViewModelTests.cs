@@ -1,125 +1,167 @@
-using System.Text.Json;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 using static RabbitEars.Core.Tests.Playlists.PlaylistFixtures;
-using static RabbitEars.Core.Tests.Stations.Fixtures;
+using static RabbitEars.Core.Tests.Stations.StationKit;
+using static RabbitEars.Core.Tests.Sync.CatalogRowsTests;
+using static RabbitEars.Core.Tests.Sync.SyncKit;
 
 namespace RabbitEars.Core.Tests.Playlists;
 
 public class AddToPlaylistViewModelTests
 {
-    private static readonly string[] Lists =
-    [
-        Playlist(1, "Weekend"),
-        Playlist(2, "Shared read", access: "read"),
-        Playlist(3, "Shared write", access: "write", count: 1),
-        Playlist(4, "Rules", smart: true),
-        Playlist(5, "Songs", "music"),
-    ];
+    private sealed record Rig(AddToPlaylistViewModel Vm, SignedIn SignedIn, FakeServer Server, Guid Title, Guid[] Lists);
 
-    private static (AddToPlaylistViewModel Vm, FakeServer Server) Open(Guid? item = null, Guid? collection = null, Guid? edition = null, Me? me = null)
+    private static async Task<Rig> Open(bool collection = false, Guid? edition = null, Me? me = null, int editions = 1)
     {
-        var server = new FakeServer().Paged(Base, Lists).Json("POST", $"{Base}/{{id}}/entries", Entry(1, "Alien"), 201);
-        return (new AddToPlaylistViewModel(server.SignIn(me ?? Adult()), PlaylistKind.Movies, item ?? (collection is null ? P(50) : null), collection, edition), server);
+        var server = new FakeServer();
+        var signedIn = server.SignIn(me ?? AdultMe());
+        var lists = new Guid[5];
+        var title = Guid.Empty;
+        await Seed(signedIn.Sync.Replica, db =>
+        {
+            var held = SeedTitle(db, "Held");
+            title = SeedTitle(db, "Alien");
+            for (var e = 1; e < editions; e++)
+            {
+                var (extra, file) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+                db.Execute("INSERT INTO edition (id, item_id, tag, runtime_ms) VALUES (?1, ?2, 'Extended', 8280000)", extra, title);
+                db.Execute("INSERT INTO media_file (id) VALUES (?1)", file);
+                db.Execute("INSERT INTO edition_file (edition_id, media_file_id) VALUES (?1, ?2)", extra, file);
+            }
+            if (editions > 1) db.Execute("UPDATE edition SET tag = 'Theatrical' WHERE item_id = ?1 AND tag IS NULL", title);
+            db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Marvel')", P(60));
+            lists[0] = SeedList(db, "Weekend", items: held);
+            lists[1] = SeedList(db, "Shared read", owner: Kid);
+            SeedShare(db, lists[1], Admin, "read");
+            lists[2] = SeedList(db, "Shared write", owner: Kid);
+            SeedShare(db, lists[2], Admin, "write");
+            lists[3] = SeedList(db, "Rules", smart: true);
+            lists[4] = SeedList(db, "Songs", "music");
+        });
+        return new(new AddToPlaylistViewModel(signedIn, PlaylistKind.Movies, collection ? null : title, collection ? P(60) : null, edition), signedIn, server, title, lists);
     }
+
+    private static PlaylistChoice Weekend(AddToPlaylistViewModel vm) => vm.Playlists.Single(p => p.Name == "Weekend");
+
+    private static List<(Guid? Item, Guid? Collection, Guid? Edition)> Entries(SignedIn signedIn, Guid playlist) =>
+        signedIn.Sync.Replica.ReadAsync(db => db.Rows("SELECT item_id, collection_id, edition_id FROM playlist_entry WHERE playlist_id = ?1 ORDER BY rank",
+            r => ((Guid?)ReplicaRows.Id(r, "item_id"), (Guid?)ReplicaRows.Id(r, "collection_id"), (Guid?)ReplicaRows.Id(r, "edition_id")), playlist)).GetAwaiter().GetResult();
 
     [Fact]
     public async Task ListsOnlyThePlaylistsOfTheKindThePersonMayAddTo()
     {
-        var (vm, _) = Open();
-        await vm.AppearAsync();
-        Assert.Equal([("Weekend", "3 movies · 6h 10m"), ("Shared write", "1 movie · 6h 10m")], vm.Playlists.Select(p => (p.Name, p.Summary)));
+        var rig = await Open();
+        await rig.Vm.AppearAsync();
+        Assert.Equal([("Shared write", "0 movies · 0m"), ("Weekend", "1 movie · 1h 40m")], rig.Vm.Playlists.Select(p => (p.Name, p.Summary)));
+        Assert.Empty(rig.Server.Requests);
     }
 
     [Fact]
     public async Task AKidHasNothingToAddTo()
     {
-        var (vm, _) = Open(me: Kid());
-        await vm.AppearAsync();
-        Assert.Empty(vm.Playlists);
+        var rig = await Open(me: KidMe());
+        await rig.Vm.AppearAsync();
+        Assert.Empty(rig.Vm.Playlists);
     }
 
     [Fact]
-    public async Task AddingPostsTheTitleAndSaysWhere()
+    public async Task AddingQueuesTheTitleAfterTheLastEntryAndSaysWhere()
     {
-        var (vm, server) = Open();
-        await vm.AppearAsync();
-        await vm.AddCommand.ExecuteAsync(vm.Playlists[0]);
-        var sent = Assert.Single(server.Sent("POST", $"{Base}/{{id}}/entries"));
-        Assert.Contains(Id(1), sent.Path);
-        Assert.Equal(Id(50), JsonDocument.Parse(sent.Body!).RootElement.GetProperty("itemId").GetString());
-        Assert.Equal((true, "Added to Weekend", null), (vm.IsDone, vm.Message, vm.AddError));
+        var rig = await Open();
+        await rig.Vm.AppearAsync();
+
+        await rig.Vm.AddCommand.ExecuteAsync(Weekend(rig.Vm));
+
+        Assert.Equal(rig.Title, Entries(rig.SignedIn, rig.Lists[0])[^1].Item);
+        Assert.Equal(2, Entries(rig.SignedIn, rig.Lists[0]).Count);
+        Assert.Equal((true, "Added to Weekend", null), (rig.Vm.IsDone, rig.Vm.Message, rig.Vm.AddError));
     }
 
     [Fact]
-    public async Task ACollectionIsAddedAsOneEntryAndAChosenEditionIsSent()
+    public async Task ACollectionIsAddedAsOneEntry()
     {
-        var (vm, server) = Open(collection: P(60), edition: P(901));
+        var rig = await Open(collection: true);
+        await rig.Vm.AppearAsync();
+        await rig.Vm.AddCommand.ExecuteAsync(Weekend(rig.Vm));
+        Assert.Equal((null, P(60), null), Entries(rig.SignedIn, rig.Lists[0])[^1]);
+    }
+
+    [Fact]
+    public async Task AChosenEditionIsKept()
+    {
+        var rig = await Open(editions: 2);
+        var edition = await rig.SignedIn.Sync.Replica.ReadAsync(db => db.Rows("SELECT id FROM edition WHERE item_id = ?1 AND tag = 'Extended'", r => ReplicaRows.Id(r, "id")!.Value, rig.Title).Single());
+        var vm = new AddToPlaylistViewModel(rig.SignedIn, PlaylistKind.Movies, rig.Title, null, edition);
         await vm.AppearAsync();
-        await vm.AddCommand.ExecuteAsync(vm.Playlists[0]);
-        var body = JsonDocument.Parse(Assert.Single(server.Sent("POST", $"{Base}/{{id}}/entries")).Body!).RootElement;
-        Assert.Equal((Id(60), Id(901), false), (body.GetProperty("collectionId").GetString(), body.GetProperty("editionId").GetString(), body.TryGetProperty("itemId", out _)));
+        await vm.AddCommand.ExecuteAsync(Weekend(vm));
+        Assert.Equal((rig.Title, null, edition), Entries(rig.SignedIn, rig.Lists[0])[^1]);
     }
 
     [Fact]
     public async Task ARefusedAddSaysWhyAndStaysOpen()
     {
-        var (vm, server) = Open();
-        server.On("POST", $"{Base}/{{id}}/entries", _ => FakeServer.Refusal(400, "wrong_kind", "The item does not belong in this kind of playlist."));
-        await vm.AppearAsync();
-        await vm.AddCommand.ExecuteAsync(vm.Playlists[0]);
-        Assert.Equal(("The item does not belong in this kind of playlist.", false), (vm.AddError, vm.IsDone));
+        var rig = await Open();
+        await Seed(rig.SignedIn.Sync.Replica, db => db.Execute("UPDATE item SET kind = 'episode' WHERE id = ?1", rig.Title));
+        await rig.Vm.AppearAsync();
+        await rig.Vm.AddCommand.ExecuteAsync(Weekend(rig.Vm));
+        Assert.Equal(("The item does not belong in this kind of playlist.", false), (rig.Vm.AddError, rig.Vm.IsDone));
+        Assert.Single(Entries(rig.SignedIn, rig.Lists[0]));
     }
 
     [Fact]
     public async Task ANewPlaylistIsMadeThenTheTitleIsAddedToIt()
     {
-        var (vm, server) = Open();
-        server.Json("POST", Base, Playlist(9, "Friday"), 201);
-        await vm.AppearAsync();
-        Assert.False(vm.CreateCommand.CanExecute(null));
-        vm.NewName = "  Friday ";
-        Assert.True(vm.CreateCommand.CanExecute(null));
-        await vm.CreateCommand.ExecuteAsync(null);
-        Assert.Equal("Friday", JsonDocument.Parse(Assert.Single(server.Sent("POST", Base)).Body!).RootElement.GetProperty("name").GetString());
-        Assert.Contains(Id(9), Assert.Single(server.Sent("POST", $"{Base}/{{id}}/entries")).Path);
-        Assert.Equal((true, "Added to Friday"), (vm.IsDone, vm.Message));
+        var rig = await Open();
+        await rig.Vm.AppearAsync();
+        Assert.False(rig.Vm.CreateCommand.CanExecute(null));
+        rig.Vm.NewName = "  Friday ";
+        Assert.True(rig.Vm.CreateCommand.CanExecute(null));
+
+        await rig.Vm.CreateCommand.ExecuteAsync(null);
+
+        var made = await rig.SignedIn.Sync.Replica.ReadAsync(db => db.Rows("SELECT id FROM playlist WHERE name = 'Friday' AND kind = 'movies'", r => ReplicaRows.Id(r, "id")!.Value).Single());
+        Assert.Equal(rig.Title, Assert.Single(Entries(rig.SignedIn, made)).Item);
+        Assert.Equal((true, "Added to Friday"), (rig.Vm.IsDone, rig.Vm.Message));
     }
 
     [Fact]
     public async Task ATitleOfSeveralEditionsAsksWhichThenAddsThatOne()
     {
-        var (vm, server) = Open();
-        var calls = 0;
-        server.On("POST", $"{Base}/{{id}}/entries", _ => ++calls == 1
-            ? FakeServer.Answer(400, """{"code":"bad_request","message":"Choose an edition.","fields":[{"field":"editionId","message":"Choose an edition."}]}""")
-            : FakeServer.Answer(201, Entry(1, "Alien")));
-        server.Json("GET", "/items/{id}", $$"""{"id":"{{Id(50)}}","kind":"movie","editions":[{"id":"{{Id(901)}}","name":"Theatrical","runtimeMs":6000000,"copies":[{"quality":"1080p"}]},{"id":"{{Id(902)}}","name":"Extended","runtimeMs":8280000,"copies":[{"quality":"4K"},{"quality":"1080p"},{"quality":"4K"}]}]}""");
-        await vm.AppearAsync();
-        await vm.AddCommand.ExecuteAsync(vm.Playlists[0]);
-        Assert.Equal((true, false, null), (vm.AsksEdition, vm.IsDone, vm.AddError));
-        Assert.Equal(["Theatrical · 1h 40m · 1080p", "Extended · 2h 18m · 4K, 1080p"], vm.Editions.Select(e => e.Label));
+        var rig = await Open(editions: 2);
+        await rig.Vm.AppearAsync();
+        await rig.Vm.AddCommand.ExecuteAsync(Weekend(rig.Vm));
+        Assert.Equal((true, false, null), (rig.Vm.AsksEdition, rig.Vm.IsDone, rig.Vm.AddError));
+        Assert.Equal(["Extended · 2h 18m", "Theatrical · 1h 40m"], rig.Vm.Editions.Select(e => e.Label).Order());
+        Assert.Single(Entries(rig.SignedIn, rig.Lists[0]));
 
-        await vm.ChooseEditionCommand.ExecuteAsync(vm.Editions[1]);
-        var last = JsonDocument.Parse(server.Sent("POST", $"{Base}/{{id}}/entries")[^1].Body!).RootElement;
-        Assert.Equal(Id(902), last.GetProperty("editionId").GetString());
-        Assert.Equal((false, true, "Added to Weekend"), (vm.AsksEdition, vm.IsDone, vm.Message));
+        var extended = rig.Vm.Editions.Single(e => e.Label.StartsWith("Extended"));
+        await rig.Vm.ChooseEditionCommand.ExecuteAsync(extended);
+
+        Assert.Equal(extended.Id, Entries(rig.SignedIn, rig.Lists[0])[^1].Edition);
+        Assert.Equal((false, true, "Added to Weekend"), (rig.Vm.AsksEdition, rig.Vm.IsDone, rig.Vm.Message));
     }
 
     [Fact]
     public async Task APlaylistsTitlesGoInAsOneBatchWithoutItsCollections()
     {
-        var collection = "{\"id\":\"" + Id(1004) + "\",\"kind\":\"collection\",\"collectionId\":\"" + Id(4) + "\",\"itemCount\":2}";
-        var server = new FakeServer().Paged(Base, Lists)
-            .Paged($"{Base}/{Id(8)}/entries", [Entry(1, "Alien"), collection, Entry(2, "Brazil")])
-            .On("POST", $"{Base}/{{id}}/entries/batch", _ => FakeServer.Answer(204));
-        var vm = new AddToPlaylistViewModel(server.SignIn(Adult()), new AddTarget(PlaylistKind.Movies, PlaylistId: P(8)));
+        var rig = await Open();
+        Guid source = default;
+        await Seed(rig.SignedIn.Sync.Replica, db =>
+        {
+            source = SeedList(db, "Source", items: [SeedTitle(db, "A"), SeedTitle(db, "B")]);
+            db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Set')", P(61));
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, collection_id, rank, added_at) VALUES (?1, ?2, ?3, 'a5', 1)", Guid.CreateVersion7(), source, P(61));
+        });
+        var vm = new AddToPlaylistViewModel(rig.SignedIn, new AddTarget(PlaylistKind.Movies, PlaylistId: source));
         await vm.AppearAsync();
-        await vm.AddCommand.ExecuteAsync(vm.Playlists[0]);
-        var sent = Assert.Single(server.Sent("POST", $"{Base}/{{id}}/entries/batch"));
-        Assert.Contains(Id(1), sent.Path);
-        Assert.Equal([Id(1), Id(2)], sent.Json.GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("itemId").GetString()));
-        Assert.Empty(server.Sent("POST", $"{Base}/{{id}}/entries"));
+
+        await vm.AddCommand.ExecuteAsync(vm.Playlists.Single(p => p.Name == "Weekend"));
+
+        var added = Entries(rig.SignedIn, rig.Lists[0]).Skip(1).ToList();
+        Assert.Equal(2, added.Count);
+        Assert.All(added, e => Assert.Null(e.Collection));
         Assert.Equal((true, "Added to Weekend"), (vm.IsDone, vm.Message));
     }
 }

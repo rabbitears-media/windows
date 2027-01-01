@@ -221,6 +221,29 @@ public class HomeViewModelTests
     }
 
     [Fact]
+    public async Task KeptRowsAreReadyForALaunchOnceTheServerAnswersOrAfterWaitingThreeSecondsForIt()
+    {
+        var time = new ManualTime(new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero));
+        var server = new FakeServer().Json("GET", "/profiles/{id}/home", Lantern);
+        var signedIn = SignIn(server, time, 10);
+        var first = new HomeViewModel(signedIn, new HomeRoute());
+        await first.AppearAsync();
+        Assert.True(first.Ready);
+
+        var answer = new TaskCompletionSource<HttpResponseMessage>();
+        server.OnAsync("GET", "/profiles/{id}/home", _ => answer.Task);
+        var next = new HomeViewModel(signedIn, new HomeRoute());
+        await next.AppearAsync();
+        Assert.Equal("Lantern", next.Hero!.Title);
+        await B.Until(() => Reads(server).Count == 2);
+        time.Advance(LaunchProgress.Fresh - TimeSpan.FromMilliseconds(1));
+        Assert.False(next.Ready);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        await B.Until(() => next.Ready);
+        answer.SetResult(FakeServer.Answer(200, Lantern));
+    }
+
+    [Fact]
     public async Task WithNothingKeptAndNoServerHomeIsEmptyWithoutAnError()
     {
         // A timeout reaches the caller as a cancellation.
@@ -230,6 +253,7 @@ public class HomeViewModelTests
 
         Assert.Null(home.Error);
         Assert.True(home.IsEmpty);
+        Assert.True(home.Ready);
     }
 
     [Fact]

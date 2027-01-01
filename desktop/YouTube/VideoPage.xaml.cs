@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
-using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Together;
 using RabbitEars.Core.YouTube;
 using RabbitEars.Ui;
@@ -36,11 +35,7 @@ public sealed partial class VideoPage : ScreenPage
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 
-    private void MoreOpening(object sender, object e) => DownloadMenu.Set(DownloadEntry, KeepTarget.Of(ViewModel.Adds));
-
-    private void Download(object sender, RoutedEventArgs e) => DownloadMenu.Choose(this, KeepTarget.Of(ViewModel.Adds));
-
-    private void AddToPlaylist(object sender, RoutedEventArgs e) => AddMenu.AddToPlaylist(this, ViewModel.Adds);
-
-    private void AddToStation(object sender, RoutedEventArgs e) => AddMenu.AddToStation(this, ViewModel.Adds);
+    // Watch Together has its own button here; Start over and Dismiss hide while watching together.
+    private void OpenMore(object sender, RoutedEventArgs e) =>
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new VideoRoute(ViewModel.VideoId), inProgress: Together.InSync ? false : null);
 }

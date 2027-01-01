@@ -9,7 +9,7 @@ namespace RabbitEars.Core.Music;
 /// number or rank ("" for none); Detail is a second line, null for none; Playing marks the song
 /// playing now; Disc heads the first track of each disc on an album of more than one.
 /// </summary>
-public sealed record SongRow(string Key, Guid Id, string Number, string Title, string? Detail, string Length, string? Artwork, bool Playing, string? Disc = null);
+public sealed record SongRow(string Key, Guid Id, string Number, string Title, string? Detail, string Length, string? Artwork, bool Playing, string? Disc = null, bool Favorite = false);
 
 /// <summary>The cards and rows the music screens show, from the server's models.</summary>
 public static class MusicCards
@@ -32,18 +32,18 @@ public static class MusicCards
         _ => null,
     };
 
-    public static SongRow Song(MusicSong song, string number, string? detail, Guid? playing, string? disc = null) =>
-        new(Key(song.Id), song.Id!.Value, number, song.Title ?? "", detail, MusicText.Length(song.DurationMs), song.PosterUrl, song.Id == playing, disc);
+    public static SongRow Song(MusicSong song, string number, string? detail, Guid? playing, string? disc = null, bool favorite = false) =>
+        new(Key(song.Id), song.Id!.Value, number, song.Title ?? "", detail, MusicText.Length(song.DurationMs), song.PosterUrl, song.Id == playing, disc, favorite);
 
     /// <summary>An album's songs in disc and track order, each disc headed when there is more than one.</summary>
-    public static IReadOnlyList<SongRow> Tracks(IReadOnlyList<MusicSong> songs, Guid? playing)
+    public static IReadOnlyList<SongRow> Tracks(IReadOnlyList<MusicSong> songs, Guid? playing, IReadOnlySet<Guid> favorites)
     {
         var discs = songs.Select(s => s.DiscNumber ?? 1).Distinct().Count();
         return songs.Select((song, i) =>
         {
             var disc = song.DiscNumber ?? 1;
             var heads = discs > 1 && (i == 0 || (songs[i - 1].DiscNumber ?? 1) != disc);
-            return Song(song, Number(song.TrackNumber ?? i + 1), null, playing, heads ? $"Disc {Number(disc)}" : null);
+            return Song(song, Number(song.TrackNumber ?? i + 1), null, playing, heads ? $"Disc {Number(disc)}" : null, favorites.Contains(song.Id!.Value));
         }).ToList();
     }
 
@@ -52,6 +52,13 @@ public static class MusicCards
     {
         for (var i = 0; i < rows.Count; i++)
             if (rows[i].Playing != (rows[i].Id == playing)) rows[i] = rows[i] with { Playing = !rows[i].Playing };
+    }
+
+    /// <summary>Stars the rows of songs the profile starred, touching only the rows that change.</summary>
+    public static void MarkFavorites(IList<SongRow> rows, IReadOnlySet<Guid> favorites)
+    {
+        for (var i = 0; i < rows.Count; i++)
+            if (rows[i].Favorite != favorites.Contains(rows[i].Id)) rows[i] = rows[i] with { Favorite = !rows[i].Favorite };
     }
 
     internal static string Number(int n) => n.ToString(CultureInfo.InvariantCulture);

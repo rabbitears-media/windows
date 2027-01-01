@@ -1,0 +1,76 @@
+<UserControl
+    x:Class="RabbitEars.Xbox.LaunchSplash"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:session="using:RabbitEars.Core.Session"
+    xmlns:ui="using:RabbitEars.Ui">
+    <Grid
+        AutomationProperties.Name="{x:Bind Launching.Announcement, Mode=OneWay}"
+        Background="{StaticResource GroundBrush}"
+        Visibility="{x:Bind ui:Show.If(Launching.Covering), Mode=OneWay}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="24">
+            <TextBlock
+                HorizontalAlignment="Center"
+                FontSize="96"
+                FontWeight="Bold"
+                Foreground="{StaticResource GoldBrush}"
+                Text="Rabbit Ears" />
+            <!-- The server it opens: green locked over TLS, red open over plain http. -->
+            <StackPanel
+                HorizontalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="12"
+                Visibility="{x:Bind ui:Show.If(Launching.HasRows), Mode=OneWay}">
+                <FontIcon
+                    VerticalAlignment="Center"
+                    FontFamily="{StaticResource IconFont}"
+                    FontSize="24"
+                    Foreground="{x:Bind LockBrush(Session.ServerEncrypted), Mode=OneWay}"
+                    Glyph="{x:Bind LockGlyph(Session.ServerEncrypted), Mode=OneWay}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontSize="30"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    Text="{x:Bind Session.LaunchServer, Mode=OneWay}" />
+            </StackPanel>
+            <!-- The row last done, the current one and the next. -->
+            <ItemsControl
+                Width="440"
+                Margin="0,12,0,0"
+                IsTabStop="False"
+                ItemsSource="{x:Bind Launching.Rows, Mode=OneWay}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="session:LaunchRow">
+                        <StackPanel
+                            Height="56"
+                            Opacity="{x:Bind Opacity}"
+                            Orientation="Horizontal"
+                            Spacing="20">
+                            <Grid Width="32" Height="32" VerticalAlignment="Center">
+                                <Ellipse Stroke="{StaticResource RaisedBrush}" StrokeThickness="3" />
+                                <ProgressRing
+                                    Width="32"
+                                    Height="32"
+                                    Foreground="{StaticResource GoldBrush}"
+                                    IsActive="{x:Bind Spinning}" />
+                                <Grid Visibility="{x:Bind ui:Show.If(Done)}">
+                                    <Ellipse Fill="{StaticResource GoldBrush}" />
+                                    <FontIcon
+                                        FontFamily="{StaticResource IconFont}"
+                                        FontSize="16"
+                                        Foreground="{StaticResource GroundBrush}"
+                                        Glyph="&#xE73E;" />
+                                </Grid>
+                            </Grid>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="30"
+                                Foreground="{StaticResource TextBrush}"
+                                Text="{x:Bind Label}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Grid>
+</UserControl>

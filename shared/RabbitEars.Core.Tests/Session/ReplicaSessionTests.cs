@@ -92,6 +92,8 @@ public class ReplicaSessionTests
         var server = Kit.Server();
         var store = Kit.SignedInStore();
         var session = await BrowsingAsync(server, store, new ManualTime());
+        // The follow loop's first catch-up sends the queue; once it polls, nothing sends until a ring.
+        await Kit.Until(() => server.Sent("GET", "/sync/version").Count == 1);
         await session.SignedIn!.Sync.Queue.PutWatchStateAsync(true, Guid.CreateVersion7(), Kit.KidId());
 
         await session.ResetAsync();

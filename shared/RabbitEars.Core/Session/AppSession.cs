@@ -64,6 +64,9 @@ public sealed partial class AppSession : ObservableObject
     private const string PinSetting = "server-pin";
     private const string NameSetting = "server-name";
     private const string VersionSetting = "server-version";
+
+    /// <summary>The zone the stored server keeps station days and hours in, as its Health last named it.</summary>
+    private const string ZoneSetting = "server-zone";
     private const string TokenSecret = "token";
     private const string PlainSetting = "plain-http-servers";
 
@@ -119,6 +122,7 @@ public sealed partial class AppSession : ObservableObject
         Probe = transport is null ? global::RabbitEars.Core.Server.ServerKey.PresentedAsync : (_, _, _) => Task.FromException<string>(new IOException("No network."));
         Discovery = transport is null ? new UdpDiscovery() : null;
         Server = new ServerViewModel(this);
+        Launching = new LaunchProgress(Time);
     }
 
     public ClientInfo Client { get; }
@@ -148,6 +152,9 @@ public sealed partial class AppSession : ObservableObject
 
     [ObservableProperty]
     public partial Phase Phase { get; private set; }
+
+    /// <summary>The splash over a launch and over each start of browsing after it; up from the start, as a launch is.</summary>
+    public LaunchProgress Launching { get; }
 
     /// <summary>For the Server and Unencrypted phases; kept, with what was typed, for the whole session.</summary>
     public ServerViewModel Server { get; }
@@ -257,15 +264,19 @@ public sealed partial class AppSession : ObservableObject
         var endpoint = StoredEndpoint();
         if (endpoint is null || !Secure(endpoint))
         {
+            Launching.Start();
             ShowServer();
             return;
         }
         ServerName = Store.Get(NameSetting) ?? SessionText.ProductName;
         if (Store.GetSecret(TokenSecret) is not { } token)
         {
+            Launching.Start();
             ShowSignIn(endpoint);
             return;
         }
+        Launching.Start(LaunchStage.Opening, LaunchStage.Loading, LaunchStage.Home);
+        Launching.Begin(LaunchStage.Opening);
         var signedIn = Connect(Hinted(endpoint), token);
         if (!await OpenSyncAsync(signedIn, fresh: false) || !await UpdateLibraryAsync(signedIn)) return;
         if (await KeptMeAsync() is { } kept)
@@ -278,6 +289,7 @@ public sealed partial class AppSession : ObservableObject
             return;
         }
         var health = LearnAsync(signedIn.Endpoint, cancel);
+        Launching.Begin(LaunchStage.Account);
         Me? fresh;
         try
         {
@@ -316,6 +328,7 @@ public sealed partial class AppSession : ObservableObject
             LibraryHeld = false;
             return true;
         }
+        Launching.Begin(LaunchStage.Updating);
         try
         {
             await opened.Engine.CatchUpAsync();
@@ -357,6 +370,7 @@ public sealed partial class AppSession : ObservableObject
         if (signedIn != connection || Phase != shown || browsing != profile || Readable(fresh) is not { } readable) return;
         if (shown == Phase.Ready && (readable.Locked == true || readable.ActiveProfileId != profile || Pickable(readable).All(p => p.Id != profile)))
         {
+            Launching.Start();
             Phase = Phase.Starting;
             await EnterAsync(readable, launching: true, [], default);
             return;
@@ -412,6 +426,31 @@ public sealed partial class AppSession : ObservableObject
         await TellSignedOutAsync(signedIn);
     }
 
+    /// <summary>
+    /// Troubleshooting's Clear cached data: the replica, its unsent actions and the artwork kept go,
+    /// and browsing opens again, on Home, once the server's snapshot is in or could not be had, which
+    /// the follow loop then tries again for. The sign-in, the profile browsing and preferences stay.
+    /// </summary>
+    public async Task ClearCachedAsync()
+    {
+        if (Phase != Phase.Ready || connection is not { } signedIn) return;
+        Launching.Start(LaunchStage.Updating);
+        Launching.Begin(LaunchStage.Updating);
+        Phase = Phase.Starting;
+        if (!await OpenSyncAsync(signedIn, fresh: true)) return;
+        // The kept Me went with the replica.
+        KeepMe();
+        try
+        {
+            await sync!.Engine.CatchUpAsync();
+        }
+        catch (Exception)
+        {
+            // Browsing opens on the empty replica.
+        }
+        if (signedIn == connection && me is not null) ShowReady();
+    }
+
     private async Task TellSignedOutAsync(ServerConnection? signedIn)
     {
         if (signedIn is null) return;
@@ -452,6 +491,7 @@ public sealed partial class AppSession : ObservableObject
     private async Task<bool> ChooseLinkedAsync(CancellationToken cancel)
     {
         if (PendingLink?.Profile(Profiles) is not { } profile) return false;
+        Launching.Begin(LaunchStage.Profile);
         try
         {
             await ChooseAsync(profile, null, cancel);
@@ -678,6 +718,7 @@ public sealed partial class AppSession : ObservableObject
             pinPrompt = profile;
             return false;
         }
+        Launching.Begin(LaunchStage.Profile);
         try
         {
             await ChooseAsync(profile, null, cancel);
@@ -801,6 +842,8 @@ public sealed partial class AppSession : ObservableObject
             Reporter = Reporter,
             Identity = Identity,
             Downloads = Downloads,
+            ServerZone = KeptZone(),
+            Launching = Launching,
         };
         Downloads?.Attach(SignedIn);
         Who = null;
@@ -919,7 +962,12 @@ public sealed partial class AppSession : ObservableObject
         else Reporter.Disconnect();
     }
 
-    partial void OnPhaseChanged(Phase value) => UpdateLifecycle();
+    partial void OnPhaseChanged(Phase value)
+    {
+        if (value == Phase.Ready) Launching.Browse();
+        else if (value != Phase.Starting) Launching.HandOff();
+        UpdateLifecycle();
+    }
 
     /// <summary>
     /// Opens the replica for signedIn, once the last session has ended, off the UI's thread: its
@@ -1040,6 +1088,10 @@ public sealed partial class AppSession : ObservableObject
         Household = null;
         Reporter.Disconnect();
     }
+
+    /// <summary>The zone the server last named, else this device's.</summary>
+    private TimeZoneInfo KeptZone() =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(Store.Get(ZoneSetting) ?? "", out var zone) ? zone : Time.LocalTimeZone;
 
     private void ForgetToken() => Store.SetSecret(TokenSecret, null);
 

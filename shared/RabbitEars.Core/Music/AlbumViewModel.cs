@@ -27,6 +27,10 @@ public sealed partial class AlbumViewModel : ScreenViewModel
         id = route.AlbumId;
         Adds = AddTarget.ByRoute(route)!;
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
+        Follow(signedIn.Sync.Replica.OnChange(c =>
+        {
+            if (c.Group == ReplicaGroup.Favorites) _ = StarsMovedAsync();
+        }));
         Follow(player.OnSongChanged(() => MusicCards.MarkPlaying(Tracks, player.PlayingSongId)));
         Follow(signedIn.OnReach(() =>
         {
@@ -66,6 +70,12 @@ public sealed partial class AlbumViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string? Artwork { get; private set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FavoriteLabel))]
+    public partial bool IsFavorite { get; private set; }
+
+    public string FavoriteLabel => IsFavorite ? "Unfavorite" : "Favorite";
+
     /// <summary>"More by Radiohead".</summary>
     [ObservableProperty]
     public partial string MoreTitle { get; private set; } = "";
@@ -85,6 +95,25 @@ public sealed partial class AlbumViewModel : ScreenViewModel
     private Task PlaySongAsync(SongRow row) =>
         player.PlayAsync(songs, Math.Max(0, songs.FindIndex(s => s.Id == row.Id)), Title);
 
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ToggleFavoriteAsync() => StarAsync(id, IsFavorite);
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task StarSongAsync(SongRow row) => StarAsync(row.Id, row.Favorite);
+
+    /// <summary>Queues a song's star, or the album's or artist's; the replica's change marks it.</summary>
+    private async Task StarAsync(Guid starred, bool on)
+    {
+        try
+        {
+            await (on ? signedIn.Sync.Queue.DeleteFavoriteAsync(starred, signedIn.ProfileId) : signedIn.Sync.Queue.PutFavoriteAsync(starred, signedIn.ProfileId));
+        }
+        catch (Exception e)
+        {
+            player.Tell(Describe(e));
+        }
+    }
+
     [RelayCommand]
     private void OpenArtist()
     {
@@ -94,10 +123,18 @@ public sealed partial class AlbumViewModel : ScreenViewModel
     [RelayCommand]
     private void Open(Card card) => signedIn.Navigator.Go(card.Route);
 
+    /// <summary>Re-reads only the stars, so a star moves without reading the page again.</summary>
+    private async Task StarsMovedAsync()
+    {
+        var starred = await signedIn.Sync.Replica.ReadAsync(db => CatalogRows.Favorites(db, signedIn.ProfileId));
+        IsFavorite = starred.Contains(id);
+        MusicCards.MarkFavorites(Tracks, starred);
+    }
+
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
-        var (album, tracks, more) = await replica.ReadAsync(db =>
+        var (album, tracks, more, starred) = await replica.ReadAsync(db =>
         {
             var found = MusicRows.Albums(db, profile, new() { Id = id }).Rows.FirstOrDefault();
             return (
@@ -106,9 +143,11 @@ public sealed partial class AlbumViewModel : ScreenViewModel
                 MusicRows.Songs(db, profile, new() { AlbumId = id, Limit = MusicFilter.All }).Rows,
                 found?.ArtistId is { } artist
                     ? MusicRows.Albums(db, profile, new() { ArtistId = artist, AlbumSort = MusicAlbumSort.Year, Limit = MoreCount + 1 }).Rows
-                    : []);
+                    : [],
+                CatalogRows.Favorites(db, profile));
         });
         if (album is null) throw new ApiFailure(404, "not_found", "This album isn’t in the library.");
+        IsFavorite = starred.Contains(id);
         songs = tracks;
         artistId = album.ArtistId;
         Title = album.Title ?? "";
@@ -119,7 +158,7 @@ public sealed partial class AlbumViewModel : ScreenViewModel
         Overview = album.Overview;
         Artwork = album.PosterUrl;
         MoreTitle = $"More by {ArtistName}";
-        Tracks.Patch(MusicCards.Tracks(songs, player.PlayingSongId), r => r.Key);
+        Tracks.Patch(MusicCards.Tracks(songs, player.PlayingSongId, starred), r => r.Key);
         MoreByArtist.Patch(more.Where(a => a.Id != id).Take(MoreCount).Select(a => MusicCards.Album(a)).ToList(), c => c.Key);
     }
 }

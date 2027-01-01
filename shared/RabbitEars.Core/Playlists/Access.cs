@@ -1,6 +1,7 @@
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Playlists;
 
@@ -30,6 +31,9 @@ internal static class Access
         var runes = text.EnumerateRunes().Take(max + 1).ToList();
         return runes.Count <= max ? text : string.Concat(runes.Take(max));
     }
+
+    /// <summary>A failure as a playlist screen says it: a refusal made before queuing in its own words.</summary>
+    public static string Say(Exception e) => e is PlaylistRefusalException or WatchRefusalException ? e.Message : ScreenViewModel.Describe(e);
 
     public static IReadOnlyList<FieldFailure> FieldsOf(Exception e) => e is ApiFailure f ? f.Fields : [];
 }

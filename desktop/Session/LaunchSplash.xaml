@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="RabbitEars.Desktop.LaunchSplash"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:session="using:RabbitEars.Core.Session"
+    xmlns:ui="using:RabbitEars.Ui">
+    <Grid
+        AutomationProperties.Name="{x:Bind Launching.Announcement, Mode=OneWay}"
+        Background="{StaticResource GroundBrush}"
+        Visibility="{x:Bind ui:Show.If(Launching.Covering), Mode=OneWay}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+            <TextBlock
+                HorizontalAlignment="Center"
+                FontSize="34"
+                FontWeight="SemiBold"
+                Foreground="{StaticResource TextBrush}"
+                Text="Rabbit Ears" />
+            <!-- The server it opens: green locked over TLS, red open over plain http. -->
+            <StackPanel
+                Margin="0,-8,0,0"
+                HorizontalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="6"
+                Visibility="{x:Bind ui:Show.If(Launching.HasRows), Mode=OneWay}">
+                <FontIcon
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="{x:Bind LockName(Session.ServerEncrypted), Mode=OneWay}"
+                    FontFamily="{StaticResource IconFont}"
+                    FontSize="12"
+                    Foreground="{x:Bind LockBrush(Session.ServerEncrypted), Mode=OneWay}"
+                    Glyph="{x:Bind LockGlyph(Session.ServerEncrypted), Mode=OneWay}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Foreground="{StaticResource SubtleTextBrush}"
+                    Text="{x:Bind Session.LaunchServer, Mode=OneWay}" />
+            </StackPanel>
+            <!-- The row last done, the current one and the next. -->
+            <ItemsControl
+                Width="200"
+                Margin="0,8,0,0"
+                IsTabStop="False"
+                ItemsSource="{x:Bind Launching.Rows, Mode=OneWay}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="session:LaunchRow">
+                        <StackPanel
+                            Height="26"
+                            Opacity="{x:Bind Opacity}"
+                            Orientation="Horizontal"
+                            Spacing="9">
+                            <Grid Width="14" Height="14" VerticalAlignment="Center">
+                                <Ellipse Stroke="{StaticResource RaisedBrush}" StrokeThickness="1.5" />
+                                <ProgressRing
+                                    Width="14"
+                                    Height="14"
+                                    MinWidth="14"
+                                    MinHeight="14"
+                                    Foreground="{StaticResource GoldBrush}"
+                                    IsActive="{x:Bind Spinning}" />
+                                <Grid Visibility="{x:Bind ui:Show.If(Done)}">
+                                    <Ellipse Fill="{StaticResource GoldBrush}" />
+                                    <FontIcon
+                                        FontFamily="{StaticResource IconFont}"
+                                        FontSize="8"
+                                        Foreground="{StaticResource GroundBrush}"
+                                        Glyph="&#xE73E;" />
+                                </Grid>
+                            </Grid>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="12.5"
+                                Foreground="{StaticResource TextBrush}"
+                                Text="{x:Bind Label}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Grid>
+</UserControl>

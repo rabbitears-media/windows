@@ -42,6 +42,7 @@ public sealed partial class ChannelViewModel : ScreenViewModel
         ]);
         VideoSort.Changed += Changed;
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
+        FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Favorites, c => c.Ids?.Contains(id) != false);
         Follow(signedIn.Sync.Replica.OnChange(Watched));
         Follow(signedIn.OnReach(PlaysChanged));
     }
@@ -65,6 +66,12 @@ public sealed partial class ChannelViewModel : ScreenViewModel
 
     /// <summary>"Mark as Watched", or "Mark as Unwatched" once every video is watched.</summary>
     public string WatchLabel => WatchSteps.ButtonLabel(WatchStep);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FavoriteLabel))]
+    public partial bool IsFavorite { get; private set; }
+
+    public string FavoriteLabel => IsFavorite ? "Unfavorite" : "Favorite";
 
     /// <summary>"Resume" when Play continues a video, else "Play".</summary>
     [ObservableProperty]
@@ -90,6 +97,8 @@ public sealed partial class ChannelViewModel : ScreenViewModel
 
     /// <summary>What Add to playlist and Add to station add: the channel.</summary>
     public AddTarget Adds { get; }
+
+    public Guid ChannelId => id;
 
     /// <summary>Why the watched toggle failed, as a person reads it; null once it succeeds.</summary>
     [ObservableProperty]
@@ -141,17 +150,33 @@ public sealed partial class ChannelViewModel : ScreenViewModel
         Alert = null;
     }
 
+    /// <summary>Queues the star: the replica takes it at once, which reloads the page.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task ToggleFavoriteAsync()
+    {
+        try
+        {
+            await (IsFavorite ? signedIn.Sync.Queue.DeleteFavoriteAsync(id, signedIn.ProfileId) : signedIn.Sync.Queue.PutFavoriteAsync(id, signedIn.ProfileId));
+        }
+        catch (Exception e)
+        {
+            Alert = Describe(e);
+            return;
+        }
+        Alert = null;
+    }
+
     [RelayCommand]
     private void Open(Card card) => signedIn.Navigator.Go(card.Route);
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         var (replica, profile) = (signedIn.Sync.Replica, signedIn.ProfileId);
-        var (shown, ids, target) = await replica.ReadAsync(db =>
+        var (shown, ids, target, starred) = await replica.ReadAsync(db =>
         {
             var found = YouTubeRows.Channels(db, profile, id: id).FirstOrDefault();
             var next = YouTubeRows.Play(db, profile, id) is { } video ? YouTubeRows.Videos(db, profile, new() { Id = video }).Rows.FirstOrDefault() : null;
-            return (found, YouTubeRows.VideoIds(db, id).ToHashSet(), next);
+            return (found, YouTubeRows.VideoIds(db, id).ToHashSet(), next, CatalogRows.IsFavorite(db, profile, id));
         });
         if (shown is null) throw new ApiFailure(404, "not_found", "This channel isn’t in the library.");
         var query = VideoSort.Identity;
@@ -163,6 +188,7 @@ public sealed partial class ChannelViewModel : ScreenViewModel
         Overview = shown.Overview;
         Artwork = shown.PosterUrl;
         WatchStep = YouTubeCards.Step(shown);
+        IsFavorite = starred;
         play = target;
         PlayLabel = play?.PositionMs > 0 ? "Resume" : "Play";
         CanPlay = play is not null;

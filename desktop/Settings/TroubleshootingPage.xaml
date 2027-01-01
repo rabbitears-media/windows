@@ -64,6 +64,26 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
+                    <TextBlock Foreground="{StaticResource TextBrush}" Text="{x:Bind ClearTitle}" />
+                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.ClearDetail, Mode=OneWay}" />
+                </StackPanel>
+                <Button
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Click="OnClear"
+                    Content="{x:Bind ClearButton}"
+                    IsEnabled="{x:Bind ViewModel.CanClear, Mode=OneWay}" />
+            </Grid>
+
+            <Grid
+                Margin="0,12,0,0"
+                ColumnSpacing="16"
+                Visibility="{x:Bind ui:Show.If(ViewModel.OffersReset), Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
                     <TextBlock Foreground="{StaticResource TextBrush}" Text="{x:Bind ResetTitle}" />
                     <TextBlock
                         FontSize="12"

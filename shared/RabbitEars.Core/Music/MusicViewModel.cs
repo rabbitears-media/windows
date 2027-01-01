@@ -69,6 +69,10 @@ public sealed partial class MusicViewModel : ScreenViewModel
         heardAlbum = player.AlbumId;
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Favorites, _ => Filters.Favorites);
+        Follow(signedIn.Sync.Replica.OnChange(c =>
+        {
+            if (c.Group == ReplicaGroup.Favorites) _ = StarsMovedAsync();
+        }));
         Follow(player.OnSongChanged(SongChanged));
     }
 
@@ -130,6 +134,23 @@ public sealed partial class MusicViewModel : ScreenViewModel
         await player.PlayAsync(queue, Math.Max(0, queue.FindIndex(s => s.Id == row.Id)), "Songs");
     }
 
+    /// <summary>Queues a song's star; the replica's change marks its row.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task StarSongAsync(SongRow row)
+    {
+        try
+        {
+            await (row.Favorite ? signedIn.Sync.Queue.DeleteFavoriteAsync(row.Id, signedIn.ProfileId) : signedIn.Sync.Queue.PutFavoriteAsync(row.Id, signedIn.ProfileId));
+        }
+        catch (Exception e)
+        {
+            player.Tell(Describe(e));
+        }
+    }
+
+    private async Task StarsMovedAsync() =>
+        MusicCards.MarkFavorites(Songs.Items, await signedIn.Sync.Replica.ReadAsync(db => CatalogRows.Favorites(db, signedIn.ProfileId)));
+
     partial void OnTabChanged(MusicTab value)
     {
         values.Set(TabKey, value.ToString());
@@ -180,15 +201,23 @@ public sealed partial class MusicViewModel : ScreenViewModel
         Listing(new MusicFilter { Favorites = ArtistFilters.Favorites, GenreId = ArtistFilters.Picked.Id, Only = ArtistFilters.Only, Limit = PageSize },
             MusicRows.Artists, MusicRows.CountArtists, rows => rows.Select(MusicCards.Artist));
 
-    private Func<int, CancellationToken, Task<ListPage<SongRow>>> SongListing() =>
-        Listing(new MusicFilter { SongSort = (MusicSongSort)SongSort.Chosen.Value, Reversed = SongSort.Reversed, Favorites = SongFilters.Favorites, GenreId = SongFilters.Picked.Id, Only = SongFilters.Only, Limit = PageSize },
-            MusicRows.Songs, MusicRows.CountSongs, rows =>
+    private Func<int, CancellationToken, Task<ListPage<SongRow>>> SongListing()
+    {
+        // Each page's read takes the stars with it, for the rows it shapes.
+        var starred = new HashSet<Guid>();
+        return Listing(new MusicFilter { SongSort = (MusicSongSort)SongSort.Chosen.Value, Reversed = SongSort.Reversed, Favorites = SongFilters.Favorites, GenreId = SongFilters.Picked.Id, Only = SongFilters.Only, Limit = PageSize },
+            (db, profile, filter) =>
+            {
+                starred = CatalogRows.Favorites(db, profile);
+                return MusicRows.Songs(db, profile, filter);
+            }, MusicRows.CountSongs, rows =>
             {
                 var items = rows.ToList();
                 foreach (var song in items) songs[song.Id!.Value] = song;
                 var playing = player.PlayingSongId;
-                return items.Select(s => MusicCards.Song(s, "", Words.Join(s.ArtistName, s.AlbumTitle), playing));
+                return items.Select(s => MusicCards.Song(s, "", Words.Join(s.ArtistName, s.AlbumTitle), playing, favorite: starred.Contains(s.Id!.Value)));
             });
+    }
 
     /// <summary>A listing's pages read from the replica; its size is counted with the first.</summary>
     private Func<int, CancellationToken, Task<ListPage<TRow>>> Listing<TModel, TRow>(

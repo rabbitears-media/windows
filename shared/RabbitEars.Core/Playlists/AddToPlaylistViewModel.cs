@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Playlists;
 
@@ -72,13 +73,10 @@ public sealed partial class AddToPlaylistViewModel : ScreenViewModel
             Playlists.Clear();
             return;
         }
-        var all = await Access.AllAsync(async offset =>
-        {
-            var page = await signedIn.Api.Profiles[signedIn.ProfileId].Playlists.GetAsync(
-                q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
-            return (page?.Items, page?.NextOffset);
-        });
-        Playlists.Patch([.. all.Where(p => p.Kind == target.Kind && p.Smart != true && p.Access is PlaylistAccess.Owner or PlaylistAccess.Write && p.Id is not null)
+        var profile = signedIn.ProfileId;
+        var kind = target.Kind;
+        var all = await signedIn.Sync.Replica.ReadAsync(db => PlaylistRows.Listing(db, profile, kind));
+        Playlists.Patch([.. all.Where(p => p.Smart != true && p.Access is PlaylistAccess.Owner or PlaylistAccess.Write && p.Id is not null)
             .Select(p => new PlaylistChoice(p.Id!.Value, p.Name ?? "", PlaylistText.Summary(p)))], p => p.Id);
     }
 
@@ -88,9 +86,9 @@ public sealed partial class AddToPlaylistViewModel : ScreenViewModel
     [RelayCommand(CanExecute = nameof(CanCreate))]
     private Task CreateAsync() => Run(async () =>
     {
-        var made = await signedIn.Api.Profiles[signedIn.ProfileId].Playlists.PostAsync(new PlaylistInput { Name = Access.Truncate(NewName.Trim(), 100), Kind = target.Kind });
-        if (made?.Id is not { } id) throw new InvalidOperationException("The server sent no playlist.");
-        await AddToAsync(new PlaylistChoice(id, made.Name ?? NewName.Trim(), ""));
+        var (id, name) = (Guid.CreateVersion7(), Access.Truncate(NewName.Trim(), 100));
+        await signedIn.Sync.Queue.CreatePlaylistAsync(signedIn.ProfileId, id, name, target.Kind);
+        await AddToAsync(new PlaylistChoice(id, name, ""));
     });
 
     private bool CanCreate() => !string.IsNullOrWhiteSpace(NewName);
@@ -107,7 +105,6 @@ public sealed partial class AddToPlaylistViewModel : ScreenViewModel
 
     private async Task AddToAsync(PlaylistChoice playlist)
     {
-        signedIn.Live.Hold(EventKind.Playlist, playlist.Id);
         if (await EntryAdd.AddAsync(signedIn, playlist.Id, target) is { } editions)
         {
             pending = playlist;
@@ -129,7 +126,7 @@ public sealed partial class AddToPlaylistViewModel : ScreenViewModel
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            AddError = Describe(e);
+            AddError = Access.Say(e);
         }
         finally
         {

@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using RabbitEars.Core;
@@ -8,7 +9,7 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace RabbitEars.Desktop;
 
-/// <summary>Settings' Troubleshooting: this device's details and recent errors, to copy or send to the server's log, and Reset.</summary>
+/// <summary>Settings' Troubleshooting: this device's details and recent errors, to copy or send to the server's log, Clear cached data and Reset.</summary>
 public sealed partial class TroubleshootingPage : ScreenPage
 {
     private bool asking;
@@ -36,6 +37,10 @@ public sealed partial class TroubleshootingPage : ScreenPage
 
     public string ResetButton => TroubleshootingViewModel.ResetButton;
 
+    public string ClearTitle => TroubleshootingViewModel.ClearTitle;
+
+    public string ClearButton => TroubleshootingViewModel.ClearButton;
+
     // The screen and decoders a play request would declare now, for the capability rows and the report.
     protected override void Appear(ScreenViewModel screen)
     {
@@ -51,7 +56,13 @@ public sealed partial class TroubleshootingPage : ScreenPage
         ViewModel.DidCopy();
     }
 
-    private async void OnReset(object sender, RoutedEventArgs e)
+    private void OnClear(object sender, RoutedEventArgs e) =>
+        _ = ConfirmAsync(TroubleshootingViewModel.ClearQuestion, ViewModel.ClearMessage, TroubleshootingViewModel.ConfirmClear, ViewModel.ClearCommand);
+
+    private void OnReset(object sender, RoutedEventArgs e) =>
+        _ = ConfirmAsync(ViewModel.ResetQuestion, ViewModel.ResetMessage, TroubleshootingViewModel.ConfirmReset, ViewModel.ResetCommand);
+
+    private async Task ConfirmAsync(string question, string message, string confirmText, IAsyncRelayCommand command)
     {
         // One dialog at a time: a second ShowAsync on the same window throws.
         if (asking) return;
@@ -59,15 +70,15 @@ public sealed partial class TroubleshootingPage : ScreenPage
         var confirm = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = ViewModel.ResetQuestion,
-            Content = new TextBlock { Text = ViewModel.ResetMessage, TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = TroubleshootingViewModel.ConfirmReset,
+            Title = question,
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = confirmText,
             CloseButtonText = TroubleshootingViewModel.CancelReset,
             DefaultButton = ContentDialogButton.Close,
         };
         try
         {
-            if (await confirm.ShowAsync() == ContentDialogResult.Primary) await ViewModel.ResetCommand.ExecuteAsync(null);
+            if (await confirm.ShowAsync() == ContentDialogResult.Primary) await command.ExecuteAsync(null);
         }
         finally
         {

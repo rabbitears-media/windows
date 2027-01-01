@@ -62,6 +62,10 @@
                                 </StackPanel>
                             </Button>
                             <Button
+                                Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
+                                Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}"
+                                Style="{StaticResource TvButton}" />
+                            <Button
                                 Click="OnAddToPlaylist"
                                 Content="Add to playlist"
                                 Style="{StaticResource TvButton}"

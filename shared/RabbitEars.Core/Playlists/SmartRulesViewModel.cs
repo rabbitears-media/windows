@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Playlists;
 
@@ -292,20 +293,24 @@ public sealed partial class SmartRulesViewModel : ObservableObject
         try
         {
             var playlists = signedIn.Api.Profiles[signedIn.ProfileId].Playlists;
+            var queue = signedIn.Sync.Queue;
             if (Target.IsNew)
             {
-                var made = await playlists.PostAsync(new PlaylistInput { Name = Access.Truncate(Target.Name.Trim(), 100), Kind = Target.Kind }, cancellationToken: cancel)
-                    ?? throw new InvalidOperationException("The server sent no playlist.");
-                var id = made.Id ?? throw new InvalidOperationException("The server sent a playlist without an id.");
+                var id = Guid.CreateVersion7();
+                await queue.CreatePlaylistAsync(signedIn.ProfileId, id, Access.Truncate(Target.Name.Trim(), 100), Target.Kind);
                 try
                 {
+                    // The rules need the playlist on the server first.
+                    if (await queue.FlushAsync() != FlushResult.Done)
+                        throw new HttpRequestException(HttpRequestError.ConnectionError, "The server can't be reached to make the playlist.");
                     await playlists[id].Rules.PutAsync(Body(), cancellationToken: cancel);
                 }
                 catch
                 {
                     try
                     {
-                        await playlists[id].DeleteAsync();
+                        await queue.DeletePlaylistAsync(signedIn.ProfileId, id);
+                        await queue.FlushAsync();
                     }
                     catch (Exception)
                     {
@@ -320,8 +325,9 @@ public sealed partial class SmartRulesViewModel : ObservableObject
             {
                 await playlists[Target.PlaylistId!.Value].Rules.PutAsync(Body(), cancellationToken: cancel);
                 if (NamesList && name != Target.Name)
-                    await playlists[Target.PlaylistId.Value].PutAsync(new PlaylistInput { Name = name, Kind = Target.Kind }, cancellationToken: cancel);
+                    await queue.RenamePlaylistAsync(signedIn.ProfileId, Target.PlaylistId.Value, name, Target.Kind);
             }
+            signedIn.Sync.Engine.Wake();
             Error = null;
             IsDone = true;
         }
@@ -338,7 +344,7 @@ public sealed partial class SmartRulesViewModel : ObservableObject
     /// <summary>Reschedule now, for a station's owner who answered the question with Now.</summary>
     public async Task RescheduleAsync(CancellationToken cancel = default)
     {
-        if (Target.StationId is { } id) await signedIn.Api.Stations[id].Reschedule.PostAsync(cancellationToken: cancel);
+        if (Target.StationId is { } id) await signedIn.Sync.Queue.RescheduleStationAsync(id, signedIn.ProfileId);
     }
 
     /// <summary>A 400's fields name rows as groups.i.conditions.j.text, .number, .field or .operator.</summary>
