@@ -25,14 +25,19 @@ internal static class ReplicaShown
     internal const string SyncedAt = "synced_at INTEGER";
 
     /// <summary>
-    /// Each credit the server shows, with credit's columns, to read FROM under an alias. TMDB alone
-    /// names credits, so all show while the server shows its metadata: every source and mode but
-    /// local only, which a server naming neither uses.
+    /// Whether the server shows its TMDB metadata: every source and mode but local only, which a
+    /// server naming neither uses.
     /// </summary>
-    internal const string ShownCredits = """
-        (SELECT c.* FROM credit c WHERE (SELECT NOT (COALESCE(s.metadata_source, 'local') = 'local' AND COALESCE(s.metadata_mode, 'only') = 'only')
-            FROM (SELECT 1) LEFT JOIN server_info s ON s.id = 1))
+    internal const string UsesRemote = """
+        (SELECT NOT (COALESCE(s.metadata_source, 'local') = 'local' AND COALESCE(s.metadata_mode, 'only') = 'only')
+            FROM (SELECT 1) LEFT JOIN server_info s ON s.id = 1)
         """;
+
+    /// <summary>
+    /// Each credit the server shows, with credit's columns, to read FROM under an alias. TMDB alone
+    /// names credits, so all show while the server shows its metadata (<see cref="UsesRemote"/>).
+    /// </summary>
+    internal const string ShownCredits = $"(SELECT c.* FROM credit c WHERE {UsesRemote})";
 
     /// <summary>Makes a view of each shown table the replica lacks; one it holds, as a table or view, is left as it is.</summary>
     internal static void Install(SqliteConnection db)

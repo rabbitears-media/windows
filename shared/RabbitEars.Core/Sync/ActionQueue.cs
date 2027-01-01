@@ -49,7 +49,7 @@ public sealed class ActionQueue(
     public const string ReplayVersion = "0.60.0";
 
     /// <summary>What ReplayVersionTests computes from openapi.yaml for the requests of <see cref="Operations"/>; the spec of <see cref="ReplayVersion"/> gives the same.</summary>
-    internal const string ReplayFingerprint = "0d9fcadd4a38a24c695e0bbdb077e6467d5c703a4f43b4519138dd28f1954ee7";
+    internal const string ReplayFingerprint = "b1c99f5b70ab065f44f9eedeec1c28ba423ce297d8cbb23643a0e11aed2c72e7";
 
     /// <summary>SyncActionBatch's actions maxItems.</summary>
     internal const int BatchLimit = 100;
@@ -79,6 +79,8 @@ public sealed class ActionQueue(
         ["deleteFavorite"] = ("DELETE", "/profiles/{profileId}/favorites/{itemId}"),
         ["setAudience"] = ("PUT", "/items/{itemId}/audience"),
         ["clearAudience"] = ("DELETE", "/items/{itemId}/audience"),
+        ["recordPlay"] = ("POST", "/profiles/{profileId}/watch-state/{itemId}/plays"),
+        ["setProfilePreferences"] = ("PUT", "/profiles/{profileId}/preferences"),
     };
 
     /// <summary>putWatchStates' itemIds maxItems: a larger selection is queued as several actions.</summary>
