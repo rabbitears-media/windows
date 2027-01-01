@@ -18,8 +18,6 @@ public sealed partial class WhoPage : Page
 
     public string WhoTitle => WhoViewModel.Title;
 
-    public string PinHelp => WhoViewModel.PinHelp;
-
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         ViewModel = (WhoViewModel)e.Parameter;
@@ -34,8 +32,6 @@ public sealed partial class WhoPage : Page
     }
 
     public Visibility PadClosed(ProfileRow? pinProfile) => pinProfile is null ? Visibility.Visible : Visibility.Collapsed;
-
-    public Visibility NoPinError(string? error) => string.IsNullOrEmpty(error) ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnLoaded(object sender, RoutedEventArgs e) => FocusPrimary();
 

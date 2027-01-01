@@ -17,7 +17,6 @@ public sealed partial class WhoViewModel : ObservableObject
 {
     public const string Title = "Who’s watching?";
     public const int PinLength = 4;
-    public const string PinHelp = "Forgot it? An adult in your household can reset it.";
     private const string WrongPin = "Wrong PIN.";
     private const string PinLockedText = "Too many tries. Try again in 15 minutes.";
 

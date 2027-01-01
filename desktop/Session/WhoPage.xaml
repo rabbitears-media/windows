@@ -113,9 +113,8 @@
                 <TextBlock
                     HorizontalAlignment="Center"
                     Style="{StaticResource SessionError}"
-                    Text="{x:Bind ViewModel.PinError, Mode=OneWay}"
-                    TextAlignment="Center"
-                    Visibility="{x:Bind ui:Show.Text(ViewModel.PinError), Mode=OneWay}" />
+                    Text="{x:Bind ViewModel.PinError, Mode=OneWay, TargetNullValue='&#xA0;'}"
+                    TextAlignment="Center" />
                 <Grid HorizontalAlignment="Center">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -143,11 +142,6 @@
                         <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE750;" />
                     </Button>
                 </Grid>
-                <TextBlock
-                    HorizontalAlignment="Center"
-                    Style="{StaticResource SessionNote}"
-                    Text="{x:Bind PinHelp}"
-                    TextAlignment="Center" />
             </StackPanel>
         </Border>
     </Grid>
