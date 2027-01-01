@@ -140,6 +140,21 @@ public class StationsViewModelTests
     }
 
     [Fact]
+    public async Task AMusicTileTunesInToNowPlaying()
+    {
+        var signedIn = new FakeServer().SignIn(AdultMe(), time: At(Noon));
+        Guid id = default;
+        await WriteAsync(signedIn, (db, changes) => id = Station(db, changes, "Radio", "music"));
+        var trail = new Trail(signedIn);
+        var vm = new StationsViewModel(signedIn, new StationsRoute());
+        await vm.AppearAsync();
+
+        vm.TuneInCommand.Execute(vm.Music[0]);
+
+        Assert.Equal<Route>([new NowPlayingRoute(id)], trail.Routes);
+    }
+
+    [Fact]
     public void OnlyAnAdultMakesStations()
     {
         var server = new FakeServer();

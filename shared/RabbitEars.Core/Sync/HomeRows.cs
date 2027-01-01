@@ -29,7 +29,7 @@ internal static class HomeRows
     /// Every kind in the profile's order: those it placed by position, then each it placed none of,
     /// shown, in Home's own order; null for a profile the replica does not have.
     /// </summary>
-    private static List<HomeSetting>? Settings(SqliteConnection db, Guid profile)
+    internal static List<HomeSetting>? Settings(SqliteConnection db, Guid profile)
     {
         if (db.Long("SELECT 1 FROM account WHERE id = ?1", profile) is null) return null;
         var placed = db.Rows("SELECT kind, position, enabled FROM home_row WHERE account_id = ?1",

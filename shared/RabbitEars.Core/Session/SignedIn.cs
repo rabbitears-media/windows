@@ -14,6 +14,36 @@ public sealed class SignedIn
 
     public RabbitEarsApiClient Api => Server.Api;
 
+    /// <summary>What an action that needs the server says while <see cref="Offline"/> turns it off.</summary>
+    public const string NeedsServer = "Needs the server";
+
+    /// <summary>
+    /// Known offline: the last request to end got no answer. This alone turns off what needs the
+    /// server; before the server first answers nothing is known and everything stays on.
+    /// </summary>
+    public bool Offline => Server.Reached == false;
+
+    /// <summary>The server answered the last request to end: false before its first answer this launch, and offline.</summary>
+    public bool Answered => Server.Reached == true;
+
+    /// <summary>
+    /// Whether Play, Resume or Start over of item can start now: every Play asks this. Nothing plays
+    /// from this device yet, so none can while offline.
+    /// </summary>
+    public bool Plays(Guid item) => !Offline;
+
+    /// <summary>Calls changed, on the UI context, each time <see cref="Offline"/> or <see cref="Answered"/> changes, until disposed.</summary>
+    public IDisposable OnReach(Action changed)
+    {
+        Server.ReachedChanged += changed;
+        return new Unfollow(() => Server.ReachedChanged -= changed);
+    }
+
+    private sealed class Unfollow(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
     /// <summary>The server's replica, its queue and engine: screens read and write through it, as the active profile, its <see cref="Replica.Viewer"/>.</summary>
     public required SyncSession Sync { get; init; }
 

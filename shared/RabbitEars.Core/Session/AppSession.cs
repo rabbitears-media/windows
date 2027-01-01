@@ -472,20 +472,6 @@ public sealed partial class AppSession : ObservableObject
         ShowWho(null);
     }
 
-    /// <summary>
-    /// A profile saved in Settings, as setProfilePreferences answered it: replaced in Me, which
-    /// every screen following <see cref="SignedIn.MeChanged"/> takes.
-    /// </summary>
-    internal void UpdateProfile(Account profile)
-    {
-        if (me is null || SignedIn is not { } signedIn) return;
-        var at = me.Profiles?.FindIndex(p => p.Id == profile.Id) ?? -1;
-        if (at >= 0) me.Profiles![at] = profile;
-        if (me.Account?.Id == profile.Id) me.Account = profile;
-        KeepMe();
-        signedIn.Me = me;
-    }
-
     /// <summary>The device household renamed, as renameHousehold answered it: replaced in Me, which every screen following <see cref="SignedIn.MeChanged"/> takes.</summary>
     internal void UpdateHousehold(Household household)
     {
@@ -646,6 +632,7 @@ public sealed partial class AppSession : ObservableObject
             Phase = Phase.Mismatched;
             return;
         }
+        if (sync is { } replicated) await ProfileSettings.LayOverAsync(readable, replicated.Replica);
         me = readable;
         KeepMe();
         Store.Set(IdSetting, readable.ServerKey?.ServerId?.ToString());
@@ -877,12 +864,14 @@ public sealed partial class AppSession : ObservableObject
     }
 
     /// <summary>
-    /// A household live event: Me read again. The profile browsing goes on with it while the server
-    /// still has it active and unlocked here; otherwise Who's watching shows.
+    /// A household live event, or a save of this device's own: Me read again, and laid over the
+    /// replica's profile settings, which hold the changes not yet sent. A server that does not
+    /// answer leaves Me as it is, so the settings show alone. The profile browsing goes on with it
+    /// while the server still has it active and unlocked here; otherwise Who's watching shows.
     /// </summary>
-    private async Task RereadAsync()
+    internal async Task RereadAsync()
     {
-        if (Phase != Phase.Ready || connection is not { } signedIn) return;
+        if (Phase != Phase.Ready || connection is not { } signedIn || sync is not { } replicated) return;
         TellSwitched();
         await telling;
         Me? fresh;
@@ -893,9 +882,11 @@ public sealed partial class AppSession : ObservableObject
         catch (Exception)
         {
             // A refusal is handled as it is raised; anything else keeps what is shown.
-            return;
+            fresh = me;
         }
         if (signedIn != connection || Phase != Phase.Ready || Readable(fresh) is not { } readable) return;
+        await ProfileSettings.LayOverAsync(readable, replicated.Replica);
+        if (signedIn != connection || Phase != Phase.Ready) return;
         me = readable;
         KeepMe();
         KeepKey(readable);

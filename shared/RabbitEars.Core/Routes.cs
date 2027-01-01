@@ -31,8 +31,8 @@ public sealed record ArtistRoute(Guid ArtistId) : Route;
 
 public sealed record AlbumRoute(Guid AlbumId) : Route;
 
-/// <summary>The music queue and what plays now.</summary>
-public sealed record NowPlayingRoute : Route;
+/// <summary>The music queue and what plays now; with a music station's id, tunes it in first.</summary>
+public sealed record NowPlayingRoute(Guid? StationId = null) : Route;
 
 public sealed record YouTubeRoute : Route;
 

@@ -31,6 +31,9 @@ public sealed partial class FakeServer : HttpMessageHandler
 
     public List<Sent> Requests { get; } = [];
 
+    /// <summary>While set, no request gets an answer, as from a server the network cannot reach; each is still kept in <see cref="Requests"/>.</summary>
+    public bool Unreachable { get; set; }
+
     public static readonly ServerEndpoint Endpoint = new(new Uri("https://media.example.com"));
 
     public static readonly ClientInfo Client = new(ClientName.Windows, "0.1.0", "Test Device");
@@ -105,6 +108,24 @@ public sealed partial class FakeServer : HttpMessageHandler
         };
     }
 
+    /// <summary>
+    /// Makes signedIn know whether this server answers, as its next request does: false leaves the
+    /// server <see cref="Unreachable"/> until this is called with true.
+    /// </summary>
+    public async Task ReachAsync(SignedIn signedIn, bool reached)
+    {
+        Unreachable = !reached;
+        try
+        {
+            await signedIn.Api.Health.GetAsync(cancellationToken: TestContext.Current.CancellationToken);
+        }
+        catch (Exception e) when (e is HttpRequestException or ApiFailure)
+        {
+        }
+        for (var i = 0; i < 300 && signedIn.Server.Reached != reached; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+        Assert.Equal(reached, signedIn.Server.Reached);
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
     {
         var uri = request.RequestUri!;
@@ -112,6 +133,7 @@ public sealed partial class FakeServer : HttpMessageHandler
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancel);
         var sent = new Sent(request.Method.Method, path, uri.Query, body, request);
         lock (Requests) Requests.Add(sent);
+        if (Unreachable) throw new HttpRequestException(HttpRequestError.ConnectionError, "Connection refused.");
         var response = await Route(sent, path, cancel);
         // As a real handler does; handlers such as Kiota's retry read the request from it.
         response.RequestMessage = request;

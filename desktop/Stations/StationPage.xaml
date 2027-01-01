@@ -134,6 +134,7 @@
                             <Button
                                 Click="Rules"
                                 Content="{x:Bind ViewModel.RulesLabel, Mode=OneWay}"
+                                IsEnabled="{x:Bind ViewModel.Online, Mode=OneWay}"
                                 Visibility="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
                             <Button Content="Image" Visibility="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
                                 <Button.Flyout>

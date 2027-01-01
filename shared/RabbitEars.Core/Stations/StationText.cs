@@ -79,6 +79,9 @@ public static class StationText
         _ => "YouTube",
     };
 
+    /// <summary>Where tuning in goes: a music station plays in the music player and shows on Now playing, any other in the full-window player.</summary>
+    public static Route TuneIn(Guid station, bool music) => music ? new NowPlayingRoute(station) : new StationPlayerRoute(station);
+
     /// <summary>"Movies station"; "Station" for a kind this client does not know.</summary>
     public static string Kind(PlaylistKind? kind) => kind is { } k ? Plural(k) + " station" : "Station";
 

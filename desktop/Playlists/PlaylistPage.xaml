@@ -327,6 +327,7 @@
                                                 Visibility="{x:Bind ViewModel.CanManage, Mode=OneWay}" />
                                             <MenuFlyoutItem
                                                 Click="EditRules"
+                                                IsEnabled="{x:Bind ViewModel.Online, Mode=OneWay}"
                                                 Text="Smart rules"
                                                 Visibility="{x:Bind ViewModel.CanEditRules, Mode=OneWay}" />
                                             <MenuFlyoutSeparator Visibility="{x:Bind ViewModel.CanManage, Mode=OneWay}" />

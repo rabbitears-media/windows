@@ -18,6 +18,9 @@ public static partial class FriendsText
     public const string OfferSent = "If they’re on this server, they’ll get your offer.";
     public const string TooManyOffers = "You’ve sent a lot of offers today. Try again later.";
 
+    /// <summary>Where the server holds an adult's picture, which it answers not found for a kid and for an adult without one.</summary>
+    internal static string? Avatar(Sync.PersonCard person) => person.Adult ? $"/api/v2/profiles/{person.Id}/avatar" : null;
+
     public static string RemoveTitle(string name) => $"Remove {name}?";
 
     public static string OfferHelp(string name) =>

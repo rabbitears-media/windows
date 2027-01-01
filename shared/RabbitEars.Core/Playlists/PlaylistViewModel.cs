@@ -50,6 +50,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     {
         this.signedIn = signedIn;
         id = route.PlaylistId;
+        Follow(signedIn.OnReach(ReachChanged));
         FollowLive(signedIn.Live, EventKind.Playlist, e => e.PlaylistId is null || e.PlaylistId == id);
         Follow(signedIn.Live.On(EventKind.Progress, e =>
         {
@@ -119,6 +120,21 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     [ObservableProperty]
     public partial Guid? PlayItemId { get; private set; }
 
+    /// <summary>Play can start now: off while what it plays needs a server that doesn't answer.</summary>
+    public bool PlaysNow => signedIn.Plays(PlayItemId ?? id);
+
+    /// <summary>Not known offline: Smart rules, which need the server, are on.</summary>
+    public bool Online => !signedIn.Offline;
+
+    partial void OnPlayItemIdChanged(Guid? value) => ReachChanged();
+
+    private void ReachChanged()
+    {
+        OnPropertyChanged(nameof(PlaysNow));
+        OnPropertyChanged(nameof(Online));
+        PlayCommand.NotifyCanExecuteChanged();
+    }
+
     /// <summary>Being played and not finished: Start over, Skip to next and Clear progress apply.</summary>
     [ObservableProperty]
     public partial bool HasProgress { get; private set; }
@@ -172,9 +188,9 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     /// <summary>The Set image dialog, which reloads this screen once it changes the image; null for anyone but its owner.</summary>
     public PlaylistImageViewModel? CreateImageEditor() => CanManage ? new PlaylistImageViewModel(signedIn, id, HasImage, ReloadAsync) : null;
 
-    /// <summary>The dialog for the rules of an owner's smart playlist; null for any other.</summary>
+    /// <summary>The dialog for the rules of an owner's smart playlist; null for any other, and offline.</summary>
     public SmartRulesViewModel? CreateRulesEditor() =>
-        playlist is not null && CanEditRules ? new SmartRulesViewModel(signedIn, SmartRulesTarget.ForPlaylist(playlist)) : null;
+        playlist is not null && CanEditRules && Online ? new SmartRulesViewModel(signedIn, SmartRulesTarget.ForPlaylist(playlist)) : null;
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
@@ -367,7 +383,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(PlaysNow))]
     private Task PlayAsync() => Guarded(async () =>
     {
         if (IsMusic) await PlayMusicAsync(null, false);
@@ -421,7 +437,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
 
     private void PlayRow(PlaylistPlayOrderItem row, int index, long? positionMs)
     {
-        if (row.ItemId is not { } item) return;
+        if (row.ItemId is not { } item || !signedIn.Plays(item)) return;
         signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(item) { EditionId = row.EditionId, PlaylistId = id, Index = index, PositionMs = positionMs }));
     }
 
