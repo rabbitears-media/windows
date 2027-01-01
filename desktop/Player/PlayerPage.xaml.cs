@@ -28,7 +28,7 @@ public sealed partial class PlayerPage : ScreenPage
     {
         InitializeComponent();
         scrub = new Scrub(SeekBar, seconds => ViewModel.Seek(seconds), Scrubbed);
-        host = new PlayerHost(this, PlayerSurface, Controls, FullScreenIcon, PictureIcon, Back, () => scrub.Held);
+        host = new PlayerHost(this, PlayerSurface, Controls, FullScreenIcon, Back, () => scrub.Held);
         SeekBar.AddHandler(PointerMovedEvent, new PointerEventHandler(ShowPreview), true);
         SeekBar.PointerExited += (_, _) => Preview.Visibility = Visibility.Collapsed;
         SeekBar.SizeChanged += (_, _) => DrawTicks();
@@ -123,7 +123,7 @@ public sealed partial class PlayerPage : ScreenPage
 
     private void ToggleFullScreen(object sender, RoutedEventArgs e) => host.ToggleFullScreen();
 
-    private void TogglePictureInPicture(object sender, RoutedEventArgs e) => host.TogglePictureInPicture();
+    private void SetAside(object sender, RoutedEventArgs e) => host.SetAside();
 
     private void Cast(object sender, RoutedEventArgs e) => host.Cast((FrameworkElement)sender);
 
@@ -132,25 +132,7 @@ public sealed partial class PlayerPage : ScreenPage
     /// <summary>Back, Esc and the failure's Back: while others still watch together, it asks first, Keep Watching by default.</summary>
     private async void Back()
     {
-        if (ViewModel.Together?.StillWatching is not { } text)
-        {
-            ViewModel.CloseCommand.Execute(null);
-            return;
-        }
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = "Leaving the player",
-            Content = text,
-            CloseButtonText = "Keep Watching",
-            PrimaryButtonText = "Leave Watch Together",
-            SecondaryButtonText = "End for All",
-            DefaultButton = ContentDialogButton.Close,
-        };
-        var answer = await dialog.ShowAsync();
-        // End for All stops this device's sync first, so the close that follows leaves nothing more to send.
-        if (answer == ContentDialogResult.Secondary) ViewModel.Together?.EndForAllCommand.Execute(null);
-        if (answer != ContentDialogResult.None) ViewModel.CloseCommand.Execute(null);
+        if (await PlayerHost.ConfirmLeaveAsync(XamlRoot, ViewModel)) ViewModel.CloseCommand.Execute(null);
     }
 
     private void SeekToChapter(object sender, ItemClickEventArgs e)

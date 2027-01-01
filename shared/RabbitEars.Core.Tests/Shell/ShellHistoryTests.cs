@@ -102,6 +102,101 @@ public class ShellHistoryTests
     }
 
     [Fact]
+    public void APlayerSetAsidePlaysOnWhileTheWindowBrowses()
+    {
+        var history = History();
+        history.Show(Home);
+        history.Go(Twister);
+        history.Go(Player);
+        var player = history.Current!;
+        Assert.Empty(history.SetAside());
+        Assert.Same(player, history.Aside);
+        Assert.Equal(Twister, Shown(history));
+        Assert.False(history.PlayerShown);
+        Assert.False(history.CanGoForward);
+        Assert.Empty(history.Go(Paxton));
+        history.Back();
+        Assert.DoesNotContain(player.Screen, history.Show(Home));
+        Assert.Empty(history.Show(Movies));
+        Assert.Same(player, history.Aside);
+    }
+
+    [Fact]
+    public void OnlyAPlayerInViewIsSetAside()
+    {
+        var history = History();
+        history.Show(Home);
+        history.Go(Twister);
+        Assert.Empty(history.SetAside());
+        Assert.Null(history.Aside);
+        Assert.Equal(Twister, Shown(history));
+    }
+
+    [Fact]
+    public void AReturningPlayerCoversThePageInViewAndBackLeavesThatPage()
+    {
+        var history = History();
+        history.Show(Home);
+        history.Go(Twister);
+        history.Go(Player);
+        var player = history.Current!;
+        history.SetAside();
+        history.Show(Movies);
+        history.Go(Aliens);
+        var aliens = history.Current!.Screen;
+        history.Back();
+        Assert.Equal([aliens], history.Return());
+        Assert.Same(player, history.Current);
+        Assert.True(history.PlayerShown);
+        Assert.Null(history.Aside);
+        Assert.Equal([player.Screen], history.Back());
+        Assert.Equal(Movies, Shown(history));
+        Assert.Empty(history.Return());
+    }
+
+    [Fact]
+    public void EndingTheAsideDropsOnlyThePlayer()
+    {
+        var history = History();
+        history.Show(Home);
+        history.Go(Twister);
+        history.Go(Player);
+        var player = history.Current!.Screen;
+        history.SetAside();
+        history.Go(Paxton);
+        Assert.Equal([player], history.EndAside());
+        Assert.Null(history.Aside);
+        Assert.Equal(Paxton, Shown(history));
+        Assert.Empty(history.EndAside());
+    }
+
+    [Fact]
+    public void AnotherPlayerOpeningEndsTheOneSetAside()
+    {
+        var history = History();
+        history.Show(Home);
+        history.Go(Player);
+        var player = history.Current!.Screen;
+        history.SetAside();
+        var station = new StationPlayerRoute(Guid.NewGuid());
+        Assert.Equal([player], history.Go(station));
+        Assert.Null(history.Aside);
+        Assert.Equal(station, Shown(history));
+    }
+
+    [Fact]
+    public void ClearingTheHistoryEndsThePlayerSetAside()
+    {
+        var history = History();
+        history.Show(Home);
+        history.Go(Player);
+        var player = history.Current!.Screen;
+        history.SetAside();
+        Assert.Contains(player, history.Clear());
+        Assert.Null(history.Aside);
+    }
+
+    [Fact]
     public void APageThatClosesItselfTakesTheWayForwardWithIt()
     {
         var history = History();
