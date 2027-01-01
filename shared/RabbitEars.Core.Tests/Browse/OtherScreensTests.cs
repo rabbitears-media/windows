@@ -10,10 +10,6 @@ namespace RabbitEars.Core.Tests.Browse;
 
 public class OtherScreensTests
 {
-    private static FakeServer Base() => new FakeServer()
-        .Json("GET", "/profiles/{id}/watch-state", B.Page([]))
-        .Json("GET", "/profiles/{id}/show-progress", B.Page([]));
-
     // Person.
 
     /// <summary>A signed-in profile whose replica holds only the catalog seed writes.</summary>
@@ -258,34 +254,67 @@ public class OtherScreensTests
 
     // Occasions.
 
-    [Fact]
-    public async Task AnActiveOccasionListsItsMembersAndTheColorsItDrawsBehindThem()
+    /// <summary>Halloween, in season through October, holding movies; shown on the day at.</summary>
+    private static (SignedIn, OccasionViewModel) Halloween(DateTimeOffset at, string colors, params int[] movies)
     {
-        var server = Base()
-            .Json("GET", $"/occasions/{B.Id(500)}", $$"""{"id":"{{B.Id(500)}}","name":"Halloween","active":true,"colors":["#111111","#222222","#333333"],"wash":{"strength":200,"brightness":10,"sharpness":30,"reach":100} }""")
-            .Json("GET", "/items", B.Page([B.Movie(10, "Pumpkin")]));
-        var occasion = new OccasionViewModel(B.SignIn(server), new OccasionRoute(B.Id(500)));
+        var signedIn = R.SignIn(time: new ManualTime(at));
+        R.Write(signedIn, db =>
+        {
+            R.Clear(db);
+            db.Execute($"""
+                INSERT INTO occasion (id, name, month, day, days_before, days_after, color1, color2, color3, wash_strength, wash_brightness, wash_sharpness, wash_reach)
+                VALUES (?1, 'Halloween', 10, 31, 30, 1, {colors}, 200, 10, 30, 100)
+                """, B.Id(500));
+            foreach (var n in movies)
+            {
+                R.Movie(db, n, $"Movie {n - 100:00}");
+                db.Execute("INSERT INTO occasion_item VALUES (?1, ?2)", B.Id(500), B.Id(n));
+            }
+        }).Wait();
+        return (signedIn, new OccasionViewModel(signedIn, new OccasionRoute(B.Id(500))));
+    }
+
+    private static readonly DateTimeOffset October = new(2026, 10, 20, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task AnOccasionInSeasonListsItsMembersByTitleAndTheColorsItDrawsBehindThem()
+    {
+        var (signedIn, occasion) = Halloween(October, "'#111111', '#222222', '#333333'", [.. Enumerable.Range(100, 61)]);
         await occasion.AppearAsync();
         Assert.Equal("Halloween", occasion.Name);
         Assert.Equal(["#111111", "#222222", "#333333"], occasion.Look!.Colors);
         Assert.Equal((200, 10, 30, 100), (occasion.Look.Strength, occasion.Look.Brightness, occasion.Look.Sharpness, occasion.Look.Reach));
-        Assert.Equal(["Pumpkin"], occasion.Items.Select(c => c.Title));
-        Assert.Equal(B.Id(500).ToString(), B.Query(server.Requests.Last(r => r.Path == "/items"), "occasionId"));
+        Assert.Equal(60, occasion.Items.Count);
+        Assert.Equal("Movie 00", occasion.Items[0].Title);
+        Assert.True(occasion.HasMore);
+        await occasion.LoadMoreAsync();
+        Assert.Equal("Movie 60", occasion.Items.Last().Title);
+        Assert.False(occasion.HasMore);
+
+        // A title added to it shows.
+        await R.Write(signedIn, db =>
+        {
+            R.Movie(db, 99, "Apple");
+            db.Execute("INSERT INTO occasion_item VALUES (?1, ?2)", B.Id(500), B.Id(99));
+        }, ("occasion_item", [B.Id(500), B.Id(99)]));
+        await B.Until(() => occasion.Items.Count > 0 && occasion.Items[0].Title == "Apple");
     }
 
     [Fact]
     public async Task AnOccasionOutOfSeasonOrWithoutThreeColorsIsNotFoundOrPlain()
     {
-        var gone = new FakeServer().Json("GET", $"/occasions/{B.Id(500)}", $$"""{"id":"{{B.Id(500)}}","name":"Old","active":false}""");
-        var off = new OccasionViewModel(B.SignIn(gone), new OccasionRoute(B.Id(500)));
+        var (_, off) = Halloween(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero), "'#111111', '#222222', '#333333'", 100);
         await off.AppearAsync();
         Assert.Equal("This occasion isn’t in season.", off.Error);
 
-        var plain = Base().Json("GET", $"/occasions/{B.Id(500)}", $$"""{"id":"{{B.Id(500)}}","name":"Plain","active":true,"colors":["#111111"],"wash":{"strength":200} }""")
-            .Json("GET", "/items", B.Page([]));
-        var occasion = new OccasionViewModel(B.SignIn(plain), new OccasionRoute(B.Id(500)));
-        await occasion.AppearAsync();
-        Assert.Null(occasion.Look);
+        var (_, empty) = Halloween(October, "'#111111', '#222222', '#333333'");
+        await empty.AppearAsync();
+        Assert.Equal("This occasion isn’t in season.", empty.Error);
+
+        var (_, plain) = Halloween(October, "'#111111', NULL, NULL", 100);
+        await plain.AppearAsync();
+        Assert.Null(plain.Error);
+        Assert.Null(plain.Look);
     }
 
     // Favorites.
