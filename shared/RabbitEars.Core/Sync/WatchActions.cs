@@ -1,6 +1,17 @@
+using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 
 namespace RabbitEars.Core.Sync;
+
+/// <summary>A watch write refused here, before it is queued, as the server would answer it.</summary>
+public sealed class WatchRefusalException(string message) : Exception(message)
+{
+    /// <summary>An item the profile may not open, which the server answers as not found.</summary>
+    internal static WatchRefusalException NotFound => new("That title is no longer available.");
+
+    /// <summary>A kind the server does not mark, which it answers as invalid.</summary>
+    internal static WatchRefusalException NotWatchable => new("Only movies, shows, seasons, episodes, channels and videos are watched.");
+}
 
 /// <summary>
 /// Watch-state writes, each applied to the replica as the server's watch-state repository stores
@@ -32,6 +43,50 @@ public static class WatchActions
             });
 
     /// <summary>
+    /// putWatchStates: marks a selection with no position, a show or season as each episode of it
+    /// the profile may open and a channel as each of its videos. The episodes and videos are sent
+    /// themselves, in as many actions as the call's item limit needs. Nothing is queued when the
+    /// profile may not open an item or it is of a kind not watched
+    /// (<see cref="WatchRefusalException"/>). Answers the movies, episodes and videos marked.
+    /// </summary>
+    public static async Task<List<Guid>> PutWatchStatesAsync(this ActionQueue queue, bool watched, IReadOnlyList<Guid> items, Guid profileId)
+    {
+        var targets = await queue.Replica.ReadAsync(db => Targets(db, items, profileId)).ConfigureAwait(false);
+        foreach (var chunk in targets.Chunk(ActionQueue.ItemsLimit))
+            await queue.ActAsync(profileId, "putWatchStates",
+                at => queue.Api.Profiles[profileId].WatchState.Batch.ToPutRequestInformation(
+                    new WatchStateBatchInput { ItemIds = [.. chunk.Select(id => (Guid?)id)], Watched = watched, At = at }),
+                [.. chunk.Select(id => ActionQueue.Touch("watch_state", profileId, id))],
+                (db, at) =>
+                {
+                    foreach (var item in chunk)
+                    {
+                        object?[] args = [profileId, item, watched, at.ToUnixTimeMilliseconds()];
+                        db.Execute("""
+                            UPDATE watch_state SET position_ms = 0, watched = ?3, play_count = play_count + (?3 AND NOT watched),
+                                last_played_at = ?4, changed_at = ?4
+                            WHERE account_id = ?1 AND item_id = ?2 AND changed_at <= ?4
+                            """, args);
+                        db.Execute("""
+                            INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
+                            VALUES (?1, ?2, 0, ?3, ?3, ?4, ?4, NULL)
+                            """, args);
+                    }
+                }).ConfigureAwait(false);
+        return targets;
+    }
+
+    /// <summary>dismissWatchState: takes the item out of progress, keeping watched, plays and the cut, unless its state changed later or is not in progress.</summary>
+    public static Task DismissWatchStateAsync(this ActionQueue queue, Guid item, Guid profileId) =>
+        queue.ActAsync(profileId, "dismissWatchState",
+            at => queue.Api.Profiles[profileId].WatchState[item].Position.ToDeleteRequestInformation(q => q.QueryParameters.At = at),
+            [ActionQueue.Touch("watch_state", profileId, item)],
+            (db, at) => db.Execute("""
+                UPDATE watch_state SET position_ms = 0, changed_at = ?3
+                WHERE account_id = ?1 AND item_id = ?2 AND position_ms > 0 AND changed_at <= ?3
+                """, profileId, item, at.ToUnixTimeMilliseconds()));
+
+    /// <summary>
     /// edition.DefaultOf: the item's first untagged edition with a file on disk, else the first with
     /// one, else the same among those with files; NULL when none has a file.
     /// </summary>
@@ -41,4 +96,28 @@ public static class WatchActions
             ORDER BY NOT EXISTS (SELECT 1 FROM edition_file dp JOIN media_file dpf ON dpf.id = dp.media_file_id
                 WHERE dp.edition_id = de.id AND dpf.missing_at IS NULL), de.tag IS NOT NULL, de.id LIMIT 1)
         """;
+
+    /// <summary>The movies, episodes and videos a putWatchStates selection marks, each once, in order.</summary>
+    private static List<Guid> Targets(SqliteConnection db, IReadOnlyList<Guid> items, Guid profile)
+    {
+        var targets = new List<Guid>();
+        foreach (var id in items)
+        {
+            var kind = db.Text($"SELECT kind FROM item i WHERE i.id = ?2 AND {ReplicaRows.Seen("i.id")}", profile, id) ?? throw WatchRefusalException.NotFound;
+            List<Guid> Ids(string sql) => db.Rows(sql, r => Sql.Id((byte[])r.GetValue(0)), profile, id);
+            targets.AddRange(kind switch
+            {
+                "movie" or "episode" or "video" => [id],
+                "show" => Ids($"""
+                    SELECT e.id FROM item e JOIN item s ON s.id = e.parent_id
+                    WHERE s.parent_id = ?2 AND e.kind = 'episode' AND {ReplicaRows.Seen("e.id")} ORDER BY s.season_number, e.episode_number
+                    """),
+                "season" => Ids($"SELECT i.id FROM item i WHERE i.parent_id = ?2 AND i.kind = 'episode' AND {ReplicaRows.Seen("i.id")} ORDER BY {ReplicaRows.TitleOrder}"),
+                // Every video of it, as the server marks them whoever sees them.
+                "channel" => Ids("SELECT id FROM item WHERE parent_id = ?2 AND kind = 'video' ORDER BY id"),
+                _ => throw WatchRefusalException.NotWatchable,
+            });
+        }
+        return [.. targets.Distinct()];
+    }
 }
