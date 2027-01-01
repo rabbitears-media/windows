@@ -63,6 +63,9 @@ public sealed partial class AppSession : ObservableObject
     private const string PinSetting = "server-pin";
     private const string NameSetting = "server-name";
     private const string VersionSetting = "server-version";
+
+    /// <summary>The zone the stored server keeps station days and hours in, as its Health last named it.</summary>
+    private const string ZoneSetting = "server-zone";
     private const string TokenSecret = "token";
     private const string PlainSetting = "plain-http-servers";
 
@@ -809,6 +812,7 @@ public sealed partial class AppSession : ObservableObject
             Time = Time,
             Reporter = Reporter,
             Identity = Identity,
+            ServerZone = KeptZone(),
         };
         Who = null;
         Household = null;
@@ -1041,6 +1045,10 @@ public sealed partial class AppSession : ObservableObject
         Household = null;
         Reporter.Disconnect();
     }
+
+    /// <summary>The zone the server last named, else this device's.</summary>
+    private TimeZoneInfo KeptZone() =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(Store.Get(ZoneSetting) ?? "", out var zone) ? zone : Time.LocalTimeZone;
 
     private void ForgetToken() => Store.SetSecret(TokenSecret, null);
 

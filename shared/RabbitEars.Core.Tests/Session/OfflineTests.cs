@@ -45,6 +45,20 @@ public class OfflineTests
     }
 
     [Fact]
+    public async Task StationHoursAreInTheZoneTheServerLastNamedOfflineTooAndTheDevicesWhenItNamesNone()
+    {
+        var store = Kit.SignedInStore();
+        var health = Contract.Read("current", "getHealth.json");
+        await BrowsingAsync(Kit.Server().Json("GET", "/health", health.Replace("\"UTC\"", "\"America/Chicago\"")), store);
+
+        var offline = await LaunchedAsync(new Network(), store);
+        Assert.Equal("America/Chicago", offline.SignedIn!.ServerZone.Id);
+
+        var online = await LaunchedAsync(new Network().Serve(Kit.Https, Kit.Server().Json("GET", "/health", health.Replace(",\"timeZone\":\"UTC\"", ""))), store);
+        await Kit.Until(() => online.SignedIn!.ServerZone.Id == TimeZoneInfo.Local.Id);
+    }
+
+    [Fact]
     public async Task ALaunchOnTheKeptMeGoesBackToWhosWatchingWhenTheServerNoLongerHasTheProfile()
     {
         var store = Kit.SignedInStore();
