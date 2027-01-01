@@ -13,8 +13,6 @@ public static class SessionLook
     /// <summary>A profile's or palette color, `#RRGGBB`, as a brush.</summary>
     public static Brush Tile(string hex) => new SolidColorBrush(Rgb(hex) ?? Fallback);
 
-    public static string Shown(bool shown) => shown ? "Shown" : "Hidden";
-
     /// <summary>The dot of a PIN's digits at index, 1 to 4: gold once typed.</summary>
     public static Brush Dot(int typed, int index) =>
         index <= typed ? (Brush)Application.Current.Resources["GoldBrush"] : new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));

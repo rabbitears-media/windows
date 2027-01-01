@@ -84,25 +84,4 @@
         <Setter Property="Foreground" Value="{StaticResource SubtleTextBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
-    <Style x:Key="SettingsCombo" TargetType="ComboBox">
-        <Setter Property="FontSize" Value="28" />
-        <Setter Property="MinWidth" Value="480" />
-        <Setter Property="MinHeight" Value="64" />
-        <Setter Property="Padding" Value="20,8" />
-        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource GoldBrush}" />
-        <Setter Property="FocusVisualPrimaryThickness" Value="4" />
-    </Style>
-    <Style x:Key="SettingsSwitch" TargetType="ToggleSwitch">
-        <Setter Property="FontSize" Value="28" />
-        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource GoldBrush}" />
-        <Setter Property="FocusVisualPrimaryThickness" Value="4" />
-    </Style>
-    <Style x:Key="SettingsColorDisc" TargetType="Button" BasedOn="{StaticResource RootButton}">
-        <Setter Property="Width" Value="72" />
-        <Setter Property="Height" Value="72" />
-        <Setter Property="MinWidth" Value="72" />
-        <Setter Property="MinHeight" Value="72" />
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="CornerRadius" Value="36" />
-    </Style>
 </ResourceDictionary>

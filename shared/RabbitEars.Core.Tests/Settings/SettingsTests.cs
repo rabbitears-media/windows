@@ -302,7 +302,7 @@ public class SettingsTests
     }
 
     /// <summary>Answers each save with the adult's profile as it now stands, as the server does.</summary>
-    private static void Echo(FakeServer server)
+    internal static void Echo(FakeServer server)
     {
         var profile = JsonNode.Parse(Kit.Me())!["profiles"]![0]!.AsObject();
         server.On("PUT", "/profiles/{id}/preferences", sent =>
