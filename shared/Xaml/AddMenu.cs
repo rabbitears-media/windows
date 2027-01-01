@@ -86,6 +86,7 @@ public static partial class AddMenu
     {
         var menu = Browsing() is { } signedIn ? await ItemMenu.ReadAsync(signedIn, row, page.Screen) : null;
         var flyout = menu is not null ? Build(menu.Sections, Runner(page, menu, null), menu.NeedsServer) : Adds(page, row);
+        Lead(page, row, flyout);
         if (details is not null && page.Navigator is { } navigator)
         {
             if (flyout.Items.Count > 0) flyout.Items.Insert(0, new MenuFlyoutSeparator());
@@ -253,6 +254,9 @@ public static partial class AddMenu
     private static partial void Show(FrameworkElement at, AddToPlaylistViewModel add);
 
     private static partial void Show(FrameworkElement at, AddToStationViewModel add);
+
+    /// <summary>Rows the app puts at the head of a tile's menu, before its Go to details; the desktop adds Select.</summary>
+    static partial void Lead(ScreenPage page, object row, MenuFlyout flyout);
 
     /// <summary>Download or Remove download, where the app downloads; Xbox does not.</summary>
     static partial void Download(FrameworkElement at, KeepTarget target);

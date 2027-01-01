@@ -8,7 +8,7 @@ using RabbitEars.Ui;
 
 namespace RabbitEars.Desktop;
 
-public sealed partial class MusicPage : ScreenPage
+public sealed partial class MusicPage : ScreenPage, ISelectsTiles
 {
     private readonly List<SelectionSync> picks = [];
 
@@ -19,6 +19,10 @@ public sealed partial class MusicPage : ScreenPage
     }
 
     public MusicViewModel ViewModel => (MusicViewModel)Screen!;
+
+    LibrarySelection ISelectsTiles.Selection => ViewModel.Selection;
+
+    IEnumerable<ListViewBase> ISelectsTiles.Lists => [AlbumGrid, ArtistGrid, SongList];
 
     private const int BaseTabs = 3;
 
