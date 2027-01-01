@@ -22,7 +22,7 @@ namespace RabbitEars.Api.Models
         public Guid? Id { get; set; }
         /// <summary>The itemId property</summary>
         public Guid? ItemId { get; set; }
-        /// <summary>Required unless the batch&apos;s deprecated quality is given, and absent when it is.</summary>
+        /// <summary>original, a size of the picture by its height, or aac256 for music. See resolveDownloads.</summary>
         public global::RabbitEars.Api.Models.DownloadQuality? Quality { get; set; }
         /// <summary>
         /// Instantiates a new <see cref="global::RabbitEars.Api.Models.DownloadBatchTitle"/> and sets the default values.

@@ -3,7 +3,7 @@ using System.Runtime.Serialization;
 using System;
 namespace RabbitEars.Api.Models
 {
-    /// <summary>Always present.</summary>
+    /// <summary>only uses the source alone; under local only the server calls nometadata provider. preferred takes each field from the source andfills what it lacks from the other. Data stored from a source notin use is kept, not shown, and shown again at once when it is.</summary>
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
     public enum MetadataMode
     {

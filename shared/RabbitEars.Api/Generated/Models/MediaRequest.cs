@@ -14,7 +14,7 @@ namespace RabbitEars.Api.Models
     {
         /// <summary>Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.</summary>
         public IDictionary<string, object> AdditionalData { get; set; }
-        /// <summary>The movie&apos;s franchise collection, TMDB&apos;s when the request was made; absent for a show, a movie in none, and a request made before requests kept it until someone asks for its movie again.</summary>
+        /// <summary>A TMDB franchise collection of movies.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.TitleCollection? Collection { get; set; }

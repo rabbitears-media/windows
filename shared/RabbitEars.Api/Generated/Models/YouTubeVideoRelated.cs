@@ -14,7 +14,7 @@ namespace RabbitEars.Api.Models
     {
         /// <summary>Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.</summary>
         public IDictionary<string, object> AdditionalData { get; set; }
-        /// <summary>The video just after it, as previous; absent when none.</summary>
+        /// <summary>The next property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.YouTubeVideo? Next { get; set; }
@@ -22,7 +22,7 @@ namespace RabbitEars.Api.Models
 #else
         public global::RabbitEars.Api.Models.YouTubeVideo Next { get; set; }
 #endif
-        /// <summary>The channel&apos;s video just before it as sort oldest orders them; absent when none.</summary>
+        /// <summary>The previous property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.YouTubeVideo? Previous { get; set; }

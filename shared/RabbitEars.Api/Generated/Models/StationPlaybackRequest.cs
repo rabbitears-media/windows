@@ -18,7 +18,7 @@ namespace RabbitEars.Api.Models
         public Guid? AudioTrackId { get; set; }
         /// <summary>The client plays a movies or tv station as one continuous stream. Absent means false.</summary>
         public bool? Live { get; set; }
-        /// <summary>As PlaybackRequest&apos;s.</summary>
+        /// <summary>A Platform, or `chromecast`, which a stream plays on but no device signs in as.</summary>
         public global::RabbitEars.Api.Models.PlaybackPlatform? Platform { get; set; }
         /// <summary>Groups A to D on every play request, with the latest throughput when known.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER

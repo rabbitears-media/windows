@@ -24,7 +24,7 @@ namespace RabbitEars.Api.Models
         public int? Index { get; set; }
         /// <summary>The itemId property</summary>
         public Guid? ItemId { get; set; }
-        /// <summary>The platform the stream plays on when it is not the calling device: `chromecast` when a sender starts the session for a Cast receiver, whose capability snapshot it passes on. A chromecast player renders only WebVTT, so a bitmap subtitle is burned in whatever subtitleFormats says. Absent means the calling device.</summary>
+        /// <summary>A Platform, or `chromecast`, which a stream plays on but no device signs in as.</summary>
         public global::RabbitEars.Api.Models.PlaybackPlatform? Platform { get; set; }
         /// <summary>The playlist, the profile&apos;s own or shared with it, this item plays from, as a row of its play order; it stamps the playlist&apos;s lastPlayedAt for Recently played.</summary>
         public Guid? PlaylistId { get; set; }

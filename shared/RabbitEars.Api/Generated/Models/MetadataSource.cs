@@ -3,7 +3,7 @@ using System.Runtime.Serialization;
 using System;
 namespace RabbitEars.Api.Models
 {
-    /// <summary>Always present.</summary>
+    /// <summary>Where titles&apos; metadata and artwork come from, for every librarykind. local is what the files say: movies&apos; and episodes&apos; tags andattached pictures, else a frame of the video; music&apos;s tags andcovers; YouTube&apos;s sidecars and folder posters. remote is TMDB formovies and TV, MusicBrainz and the Cover Art Archive for music,and YouTube channel avatars. Every server starts local.</summary>
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
     public enum MetadataSource
     {

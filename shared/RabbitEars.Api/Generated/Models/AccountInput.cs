@@ -26,7 +26,7 @@ namespace RabbitEars.Api.Models
 #else
         public string Email { get; set; }
 #endif
-        /// <summary>Absent keeps the stored mode; ratings for a new account.</summary>
+        /// <summary>The filterMode property</summary>
         public global::RabbitEars.Api.Models.FilterMode? FilterMode { get; set; }
         /// <summary>On createAccount: the new account&apos;s id, a UUIDv7 the client chose; absent, the server chooses one. An id already in use answers 409. On replaceAccount, an id other than the path&apos;s answers 400.</summary>
         public Guid? Id { get; set; }
@@ -34,7 +34,7 @@ namespace RabbitEars.Api.Models
         public bool? IsAdmin { get; set; }
         /// <summary>The kind property</summary>
         public global::RabbitEars.Api.Models.AccountKind? Kind { get; set; }
-        /// <summary>Kids only. Absent under ratings is the ceiling suggested for the kid&apos;s age, when the kid has a birthday.</summary>
+        /// <summary>MPAA rating used as a kid&apos;s movie ceiling.</summary>
         public global::RabbitEars.Api.Models.MovieRating? MovieCeiling { get; set; }
         /// <summary>The name property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
@@ -46,7 +46,7 @@ namespace RabbitEars.Api.Models
 #endif
         /// <summary>True revokes the account and its devices, false restores the account, and absent keeps it as it is.</summary>
         public bool? Revoked { get; set; }
-        /// <summary>Kids only. Absent under ratings is the ceiling suggested for the kid&apos;s age, when the kid has a birthday.</summary>
+        /// <summary>TV Parental Guidelines rating used as a kid&apos;s TV ceiling.</summary>
         public global::RabbitEars.Api.Models.TvRating? TvCeiling { get; set; }
         /// <summary>Adults only; a kid&apos;s answers 400. Absent keeps the stored value, and a new adult has it true.</summary>
         public bool? UseGravatar { get; set; }

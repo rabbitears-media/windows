@@ -15,7 +15,7 @@ namespace RabbitEars.Api.Models
     {
         /// <summary>Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.</summary>
         public IDictionary<string, object> AdditionalData { get; set; }
-        /// <summary>The TMDB collection whose current movie item is, with collectionProgress: item plays there, startPlayback taking its collectionId.</summary>
+        /// <summary>The collection property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.Collection? Collection { get; set; }
@@ -31,7 +31,7 @@ namespace RabbitEars.Api.Models
 #else
         public global::RabbitEars.Api.Models.CollectionProgress CollectionProgress { get; set; }
 #endif
-        /// <summary>A movie, show or episode.</summary>
+        /// <summary>The item property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.Item? Item { get; set; }
@@ -39,7 +39,7 @@ namespace RabbitEars.Api.Models
 #else
         public global::RabbitEars.Api.Models.Item Item { get; set; }
 #endif
-        /// <summary>The playlist whose current item item or video is, with playlistProgress: it plays there, startPlayback taking its playlistId and playlistProgress.index.</summary>
+        /// <summary>The playlist property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.Playlist? Playlist { get; set; }
@@ -55,7 +55,7 @@ namespace RabbitEars.Api.Models
 #else
         public global::RabbitEars.Api.Models.PlaylistProgress PlaylistProgress { get; set; }
 #endif
-        /// <summary>An episode&apos;s show.</summary>
+        /// <summary>The show property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.Item? Show { get; set; }
@@ -63,7 +63,7 @@ namespace RabbitEars.Api.Models
 #else
         public global::RabbitEars.Api.Models.Item Show { get; set; }
 #endif
-        /// <summary>A show&apos;s, as listShowProgress has it.</summary>
+        /// <summary>The showProgress property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.ShowProgress? ShowProgress { get; set; }
@@ -71,7 +71,7 @@ namespace RabbitEars.Api.Models
 #else
         public global::RabbitEars.Api.Models.ShowProgress ShowProgress { get; set; }
 #endif
-        /// <summary>A station, with what is on air.</summary>
+        /// <summary>A station and what is on it. days and times are its schedule: bothempty is continuous; otherwise programs start only on those days(any day when days is empty) within those times (all day when timesis empty), and one still running when its window closes plays toits end. timing places each program after the one before ends.Hours, half hours, days and times are the server&apos;s local time,in Health.timeZone.The identity image is imageUrl when present, else the client&apos;sown, drawn from the name. Aclient offers Edit station, Reschedule now and Delete only whenmine, and shows visibility server as a read-only Server.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.Station? Station { get; set; }
@@ -79,7 +79,7 @@ namespace RabbitEars.Api.Models
 #else
         public global::RabbitEars.Api.Models.Station Station { get; set; }
 #endif
-        /// <summary>A video, with the profile&apos;s watch state.</summary>
+        /// <summary>The video property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.YouTubeVideo? Video { get; set; }
@@ -87,7 +87,7 @@ namespace RabbitEars.Api.Models
 #else
         public global::RabbitEars.Api.Models.YouTubeVideo Video { get; set; }
 #endif
-        /// <summary>The profile&apos;s state of item; absent when it has none.</summary>
+        /// <summary>The watchState property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.WatchState? WatchState { get; set; }

@@ -3,9 +3,10 @@ using System.Runtime.Serialization;
 using System;
 namespace RabbitEars.Api.Models
 {
-    /// <summary>The library kind a playlist holds. movies takes movies and collections; tv takes shows, seasons and episodes; music takes artists, albums and songs; youtube takes YouTube videos and channels, a channel standing for its videos by publish date, oldest first.</summary>
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
+    #pragma warning disable CS1591
     public enum PlaylistKind
+    #pragma warning restore CS1591
     {
         [EnumMember(Value = "movies")]
         #pragma warning disable CS1591

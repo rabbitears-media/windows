@@ -14,7 +14,7 @@ namespace RabbitEars.Api.Models
     {
         /// <summary>Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.</summary>
         public IDictionary<string, object> AdditionalData { get; set; }
-        /// <summary>What is on, with now the program tuned in to, and next.</summary>
+        /// <summary>What the station is doing when the server answered. A program the active profile may not see is left out, as if the station were between programs then. next is the first of upNext, absent when nothing more is scheduled, as for an empty playlist.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.StationOnAir? OnAir { get; set; }

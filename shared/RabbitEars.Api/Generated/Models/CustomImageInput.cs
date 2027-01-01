@@ -17,7 +17,7 @@ namespace RabbitEars.Api.Models
         public IDictionary<string, object> AdditionalData { get; set; }
         /// <summary>The itemId property</summary>
         public Guid? ItemId { get; set; }
-        /// <summary>With itemId, which of its artwork; poster when absent.</summary>
+        /// <summary>A poster is portrait, or an episode&apos;s still; a backdrop is landscape.</summary>
         public global::RabbitEars.Api.Models.ArtworkKind? Kind { get; set; }
         /// <summary>The url property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
