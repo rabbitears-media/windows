@@ -16,6 +16,7 @@ public class ResetTests
         var store = session.Store;
         store.Set("window", "800x600");
         Assert.NotNull(store.Get("server-id"));
+        Assert.NotNull(store.Get("server-version"));
         var troubleshooting = (TroubleshootingViewModel)Screens.Create(new TroubleshootingRoute(), session);
         await troubleshooting.AppearAsync();
         Assert.True(troubleshooting.OffersReset);
@@ -28,7 +29,7 @@ public class ResetTests
         Assert.Equal("", session.Server.Address);
         Assert.Equal(SessionText.ProductName, session.ServerName);
         Assert.Null(session.SignedIn);
-        Assert.All(["server", "server-id", "server-key", "server-name", "window"], key => Assert.Null(store.Get(key)));
+        Assert.All(["server", "server-id", "server-key", "server-name", "server-version", "window"], key => Assert.Null(store.Get(key)));
         Assert.Null(store.GetSecret("token"));
         Assert.Empty(session.Reporter.Recent());
         Assert.Equal("Bearer device-token", Assert.Single(server.Sent("POST", "/auth/sign-out")).Authorization()!.ToString());

@@ -68,7 +68,7 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         new("App", session.Client.AppVersion),
         new("Server", session.NameOf(endpoint)),
         new("Server address", endpoint.Encrypted ? endpoint.Display : $"{endpoint.Display} (not encrypted)"),
-        new("Server version", session.Known(endpoint)?.Version ?? "Unknown"),
+        new("Server version", session.VersionOf(endpoint) ?? "Unknown"),
         new("Built for API", ClientInfo.ApiVersion),
     ];
 

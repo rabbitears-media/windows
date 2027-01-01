@@ -57,6 +57,7 @@ public sealed partial class AppSession : ObservableObject
     private const string ServerSetting = "server";
     private const string PinSetting = "server-pin";
     private const string NameSetting = "server-name";
+    private const string VersionSetting = "server-version";
     private const string TokenSecret = "token";
     private const string PlainSetting = "plain-http-servers";
 

@@ -89,6 +89,10 @@ public sealed partial class AppSession
         : endpoint == StoredEndpoint() ? Store.Get(NameSetting) ?? SessionText.ProductName
         : SessionText.ProductName;
 
+    /// <summary>The server's version as last read, here or on an earlier launch, for what a page shows, never for a decision.</summary>
+    internal string? VersionOf(ServerEndpoint endpoint) =>
+        Known(endpoint)?.Version ?? (endpoint == StoredEndpoint() ? Store.Get(VersionSetting) : null);
+
     /// <summary>Health, or null when none comes: for what a page shows of the server, never for a decision.</summary>
     internal async Task<Health?> LearnAsync(ServerEndpoint endpoint, CancellationToken cancel = default)
     {
@@ -118,6 +122,7 @@ public sealed partial class AppSession
         Store.Set(ServerSetting, endpoint.BaseUri.ToString());
         Store.Set(PinSetting, endpoint.Pin);
         Store.Set(NameSetting, Known(endpoint)?.ServerName);
+        Store.Set(VersionSetting, Known(endpoint)?.Version);
         Store.Set(AddressSetting, null);
         Store.SetSecret(TokenSecret, token);
         if (Store.GetSecret(TokenSecret) != token)
@@ -382,6 +387,7 @@ public sealed partial class AppSession
         }
         if (string.IsNullOrEmpty(health?.Version)) throw new Shown(NotRabbitEars(endpoint.Display));
         healths[endpoint.BaseUri] = health;
+        if (endpoint == StoredEndpoint()) Store.Set(VersionSetting, health.Version);
         if (!string.IsNullOrWhiteSpace(health.ServerName))
         {
             if (endpoint == StoredEndpoint()) Store.Set(NameSetting, health.ServerName);

@@ -34,6 +34,7 @@ public class SignInTests
         Assert.Equal("new-token", store.GetSecret("token"));
         Assert.Equal("https://media.example.com/", store.Get("server"));
         Assert.Equal("Test", store.Get("server-name"));
+        Assert.Equal(set == "0.60.0" ? "0.60.0" : "0.63.0", store.Get("server-version"));
         var body = Assert.Single(server.Sent("POST", "/auth/sign-in")).Json;
         Assert.Equal("admin@example.test", body.GetProperty("email").GetString());
         Assert.Equal("Test Device", body.GetProperty("deviceName").GetString());
