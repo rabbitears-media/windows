@@ -81,6 +81,10 @@
                                 Content="Unwatched"
                                 IsChecked="{x:Bind ViewModel.Unwatched, Mode=TwoWay}" />
                             <CheckBox Content="Favorites only" IsChecked="{x:Bind ViewModel.FavoritesOnly, Mode=TwoWay}" />
+                            <CheckBox
+                                Content="Downloaded"
+                                IsChecked="{x:Bind ViewModel.DownloadedOnly, Mode=TwoWay}"
+                                Visibility="{x:Bind ui:Show.If(ViewModel.OffersDownloaded)}" />
                             <ComboBox
                                 HorizontalAlignment="Stretch"
                                 DisplayMemberPath="Name"
@@ -140,7 +144,7 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Foreground="{StaticResource SubtleTextBrush}"
-            Text="{x:Bind ViewModel.EmptyText}"
+            Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}"
             Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Items.Count), Mode=OneWay}" />
         <TextBlock
             Grid.Row="2"

@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Ui;
 
@@ -66,6 +67,11 @@ public sealed partial class PlaylistsPage : ScreenPage
             Item("Start over", () => menu.StartOverCommand.Execute(null));
             Item("Skip to next", () => Changed(menu, menu.SkipToNextCommand.ExecuteAsync(null)));
             Item("Clear progress", () => Changed(menu, menu.ClearProgressCommand.ExecuteAsync(null)));
+            Section();
+        }
+        if (DownloadMenu.Item(this, KeepTarget.Of(menu.Adds)) is { } download)
+        {
+            flyout.Items.Add(download);
             Section();
         }
         if (AddMenu.IsAdult && menu.Adds is { } adds)

@@ -35,6 +35,7 @@ public static class Pages
         [typeof(FriendsRoute)] = typeof(FriendsPage),
         [typeof(CreditsRoute)] = typeof(CreditsPage),
         [typeof(TroubleshootingRoute)] = typeof(TroubleshootingPage),
+        [typeof(DownloadsRoute)] = typeof(DownloadsPage),
         [typeof(WhatsNewRoute)] = typeof(WhatsNewPage),
     };
 
