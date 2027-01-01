@@ -3,9 +3,11 @@ using RabbitEars.Core.Live;
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Settings;
 using RabbitEars.Core.Stations;
 using RabbitEars.Core.Tests.Browse;
 using RabbitEars.Core.Tests.Music;
+using RabbitEars.Core.Tests.Settings;
 using RabbitEars.Core.YouTube;
 
 namespace RabbitEars.Core.Tests.Session;
@@ -183,5 +185,41 @@ public class NeedsServerTests
         Assert.True(playlist.PlayCommand.CanExecute(null));
         Assert.True(playlist.Online);
         Assert.True(station.Online);
+    }
+
+    [Fact]
+    public async Task FriendsIsOffOfflineAndSaysItNeedsTheServer()
+    {
+        var server = new FakeServer();
+        var signedIn = B.SignIn(server);
+        var friends = new FriendsViewModel(signedIn);
+        Assert.True(friends.Online);
+        Assert.Null(friends.ServerNote);
+
+        await server.ReachAsync(signedIn, false);
+        Assert.False(friends.Online);
+        Assert.Equal("Needs the server", friends.ServerNote);
+
+        await server.ReachAsync(signedIn, true);
+        Assert.True(friends.Online);
+        Assert.Null(friends.ServerNote);
+    }
+
+    [Fact]
+    public async Task RenamingTheHouseholdIsOffOfflineAndSaysItNeedsTheServer()
+    {
+        var (session, server, _) = await SettingsTests.Settings();
+        var household = (HouseholdSettingsViewModel)Screens.Create(new HouseholdSettingsRoute(), session);
+        household.NewName = "The Smiths";
+        Assert.True(household.RenameCommand.CanExecute(null));
+        Assert.Null(household.RenameNote);
+
+        await server.ReachAsync(session.SignedIn!, false);
+        Assert.False(household.RenameCommand.CanExecute(null));
+        Assert.Equal("Needs the server", household.RenameNote);
+
+        await server.ReachAsync(session.SignedIn!, true);
+        Assert.True(household.RenameCommand.CanExecute(null));
+        Assert.Null(household.RenameNote);
     }
 }

@@ -44,7 +44,18 @@ public sealed partial class FriendsViewModel : ScreenViewModel
     {
         this.signedIn = signedIn;
         FollowLive(signedIn.Live, EventKind.Household, _ => true);
+        Follow(signedIn.OnReach(() =>
+        {
+            OnPropertyChanged(nameof(Online));
+            OnPropertyChanged(nameof(ServerNote));
+        }));
     }
+
+    /// <summary>Not known offline: the page's actions are on.</summary>
+    public bool Online => !signedIn.Offline;
+
+    /// <summary>"Needs the server" over the page while offline turns it off; else null.</summary>
+    public string? ServerNote => signedIn.Offline ? SignedIn.NeedsServer : null;
 
     public ObservableCollection<FriendRequestRow> Received { get; } = [];
 
