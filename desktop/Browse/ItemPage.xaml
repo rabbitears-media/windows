@@ -6,6 +6,7 @@
     xmlns:ui="using:RabbitEars.Ui"
     xmlns:local="using:RabbitEars.Desktop"
     xmlns:browse="using:RabbitEars.Core.Browse"
+    xmlns:format="using:RabbitEars.Core.Format"
     xmlns:together="using:RabbitEars.Core.Together">
     <ui:ScreenPage.Resources>
         <!-- One horizontal row of cards. -->
@@ -70,6 +71,30 @@
 
         <DataTemplate x:Key="AudioTemplate" x:DataType="browse:AudioChoice">
             <TextBlock Text="{x:Bind Label}" />
+        </DataTemplate>
+
+        <!-- The show, season or collection a link opens. -->
+        <DataTemplate x:Key="LinkTemplate" x:DataType="browse:DetailLink">
+            <HyperlinkButton
+                Padding="0"
+                Click="OpenLink"
+                Content="{x:Bind Text}"
+                Tag="{x:Bind Route}" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="DetailRowTemplate" x:DataType="format:DetailRow">
+            <Grid ColumnSpacing="24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="96" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="{x:Bind Label}" />
+                <TextBlock
+                    Grid.Column="1"
+                    IsTextSelectionEnabled="True"
+                    Text="{x:Bind Value}"
+                    TextWrapping="Wrap" />
+            </Grid>
         </DataTemplate>
 
         <DataTemplate x:Key="EpisodeTemplate" x:DataType="browse:EpisodeRow">
@@ -188,11 +213,16 @@
                             Grid.Column="1"
                             VerticalAlignment="Bottom"
                             Spacing="8">
-                            <TextBlock
-                                FontWeight="SemiBold"
-                                Foreground="{StaticResource GoldBrush}"
-                                Text="{x:Bind ViewModel.Eyebrow, Mode=OneWay}"
-                                Visibility="{x:Bind ui:Show.Text(ViewModel.Eyebrow), Mode=OneWay}" />
+                            <ItemsControl
+                                ItemTemplate="{StaticResource LinkTemplate}"
+                                ItemsSource="{x:Bind ViewModel.EyebrowLinks, Mode=OneWay}"
+                                Visibility="{x:Bind ui:Show.Any(ViewModel.EyebrowLinks.Count), Mode=OneWay}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" Spacing="16" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
                             <TextBlock
                                 FontSize="34"
                                 FontWeight="SemiBold"
@@ -210,10 +240,24 @@
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind ui:Show.Text(ViewModel.Overview), Mode=OneWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="16" Visibility="{x:Bind ui:Show.Any(ViewModel.CollectionLinks.Count), Mode=OneWay}">
+                                <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="Collections" />
+                                <ItemsControl ItemTemplate="{StaticResource LinkTemplate}" ItemsSource="{x:Bind ViewModel.CollectionLinks, Mode=OneWay}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="16" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </StackPanel>
                             <TextBlock
                                 Foreground="{StaticResource GoldBrush}"
                                 Text="{x:Bind ViewModel.PlayLine, Mode=OneWay}"
                                 Visibility="{x:Bind ui:Show.Text(ViewModel.PlayLine), Mode=OneWay}" />
+                            <TextBlock
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind ViewModel.PlayabilityLine, Mode=OneWay}"
+                                Visibility="{x:Bind ui:Show.Text(ViewModel.PlayabilityLine), Mode=OneWay}" />
                             <TextBlock
                                 Foreground="{StaticResource SubtleTextBrush}"
                                 Text="Not available: no file on disk."
@@ -470,6 +514,20 @@
                         </StackPanel>
                     </Grid>
                 </Grid>
+
+                <StackPanel
+                    Margin="32,0"
+                    Spacing="8"
+                    Visibility="{x:Bind ui:Show.Any(ViewModel.Details.Count), Mode=OneWay}">
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Details" />
+                    <ItemsControl ItemTemplate="{StaticResource DetailRowTemplate}" ItemsSource="{x:Bind ViewModel.Details, Mode=OneWay}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
 
                 <!-- A show's or season's next episode. -->
                 <StackPanel
