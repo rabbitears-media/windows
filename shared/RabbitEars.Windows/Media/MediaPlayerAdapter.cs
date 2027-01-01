@@ -55,6 +55,12 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
         set => MediaPlayer.Volume = value;
     }
 
+    public bool Muted
+    {
+        get => MediaPlayer.IsMuted;
+        set => MediaPlayer.IsMuted = value;
+    }
+
     public event Action<long>? PositionChanged;
 
     public event Action<PlayerState>? StateChanged;

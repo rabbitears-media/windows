@@ -42,6 +42,9 @@ public interface IVideoPlayer
     /// <summary>0 to 1.</summary>
     double Volume { get; set; }
 
+    /// <summary>Silent whatever the volume.</summary>
+    bool Muted { get; set; }
+
     /// <summary>The player's own clock: raised while it plays, a few times a second at most, and after a seek.</summary>
     event Action<long>? PositionChanged;
 

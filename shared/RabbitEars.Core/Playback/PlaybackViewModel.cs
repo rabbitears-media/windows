@@ -134,6 +134,10 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     [ObservableProperty]
     public partial double Volume { get; set; }
 
+    /// <summary>Silent for as long as this player shows, whatever the volume.</summary>
+    [ObservableProperty]
+    public partial bool Muted { get; private set; }
+
     /// <summary>The subtitle menu shows: a live station's stream has no subtitles.</summary>
     [ObservableProperty]
     public partial bool OffersSubtitles { get; private set; }
@@ -163,6 +167,16 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         var clamped = Math.Clamp(value, 0, 1);
         player.Volume = clamped;
         values.Set(VolumeKey, clamped.ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Up or Down: a tenth louder or softer.</summary>
+    public void StepVolume(bool louder) => Volume = Math.Round(Math.Clamp(Volume + (louder ? 0.1 : -0.1), 0, 1), 2);
+
+    [RelayCommand]
+    private void ToggleMute()
+    {
+        Muted = !Muted;
+        if (player is not null) player.Muted = Muted;
     }
 
     /// <summary>The snapshot a session starts with, for the quality asked.</summary>
@@ -334,6 +348,15 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
             ShowSubtitles();
             Refresh();
         }
+    }
+
+    /// <summary>C: the subtitle menu's choice after the one shown, round again.</summary>
+    [RelayCommand]
+    private Task NextSubtitlesAsync()
+    {
+        if (!OffersSubtitles || SubtitleOptions.Count == 0) return Task.CompletedTask;
+        var at = SubtitleOptions.ToList().FindIndex(o => o.Selected);
+        return SelectSubtitlesAsync(SubtitleOptions[(at + 1) % SubtitleOptions.Count]);
     }
 
     /// <summary>

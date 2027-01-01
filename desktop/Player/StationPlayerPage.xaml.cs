@@ -44,7 +44,7 @@ public sealed partial class StationPlayerPage : ScreenPage
     private void OnKey(object sender, KeyRoutedEventArgs e)
     {
         host.Poke();
-        e.Handled = host.Key(e.Key);
+        if (!PlayerHost.Modified) e.Handled = host.Key(e.Key);
     }
 
     private void ToggleFullScreen(object sender, RoutedEventArgs e) => host.ToggleFullScreen();

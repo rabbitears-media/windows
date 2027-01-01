@@ -16,9 +16,9 @@ namespace RabbitEars.Desktop;
 /// <summary>
 /// What both player pages do around their view model: the music pauses, and only then does the view
 /// model get the platform player on the page's surface and first appear; leaving the page ends the
-/// session and releases the player; F and Esc work the window's full screen; and while the picture
-/// plays, the controls and the pointer hide after 3 s without pointer movement. Minimizing the window
-/// does not pause the picture.
+/// session and releases the player; F and Esc work the window's full screen, M mutes, Up and Down
+/// step the volume and C steps the subtitles; and while the picture plays, the controls and the
+/// pointer hide after 3 s without pointer movement. Minimizing the window does not pause the picture.
 /// </summary>
 internal sealed class PlayerHost
 {
@@ -29,16 +29,20 @@ internal sealed class PlayerHost
     private readonly UIElement controls;
     private readonly FontIcon fullScreenIcon;
     private readonly Action? back;
+    private readonly Func<bool>? holding;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer idle;
     private PlaybackViewModel? player;
     private MediaPlayerAdapter? adapter;
     private Point? pointer;
     private bool left;
 
-    /// <summary>back is what Esc does in place of the view model's Back, as a player that may ask first.</summary>
-    public PlayerHost(Page page, MediaPlayerElement surface, UIElement controls, FontIcon fullScreenIcon, Action? back = null)
+    /// <summary>
+    /// back is what Esc does in place of the view model's Back, as a player that may ask first;
+    /// holding says the controls stay, as while the seek bar is held.
+    /// </summary>
+    public PlayerHost(Page page, MediaPlayerElement surface, UIElement controls, FontIcon fullScreenIcon, Action? back = null, Func<bool>? holding = null)
     {
-        (this.page, this.surface, this.controls, this.fullScreenIcon, this.back) = (page, surface, controls, fullScreenIcon, back);
+        (this.page, this.surface, this.controls, this.fullScreenIcon, this.back, this.holding) = (page, surface, controls, fullScreenIcon, back, holding);
         idle = page.DispatcherQueue.CreateTimer();
         idle.Interval = HideAfter;
         idle.IsRepeating = false;
@@ -77,11 +81,29 @@ internal sealed class PlayerHost
         adapter = null;
     }
 
-    /// <summary>A key the page left: F and Esc; true when it was one.</summary>
+    /// <summary>Ctrl or Alt is held: the key belongs to the window's accelerators, not the player.</summary>
+    public static bool Modified => Down(VirtualKey.Control) || Down(VirtualKey.Menu);
+
+    public static bool Down(VirtualKey modifier) =>
+        Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(modifier).HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    /// <summary>A key the page left: F, Esc, M, Up, Down and C; true when it was one.</summary>
     public bool Key(VirtualKey key)
     {
         switch (key)
         {
+            case VirtualKey.M:
+                player?.ToggleMuteCommand.Execute(null);
+                return true;
+            case VirtualKey.Up:
+                player?.StepVolume(louder: true);
+                return true;
+            case VirtualKey.Down:
+                player?.StepVolume(louder: false);
+                return true;
+            case VirtualKey.C:
+                player?.NextSubtitlesCommand.Execute(null);
+                return true;
             case VirtualKey.F:
                 ToggleFullScreen();
                 return true;
@@ -128,8 +150,8 @@ internal sealed class PlayerHost
     private void Hide()
     {
         if (left || player is not { IsPlaying: true } || page.XamlRoot is not { } root) return;
-        // An open menu holds the controls.
-        if (VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > 0)
+        // An open menu or a held seek bar holds the controls.
+        if (VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > 0 || holding?.Invoke() == true)
         {
             idle.Start();
             return;

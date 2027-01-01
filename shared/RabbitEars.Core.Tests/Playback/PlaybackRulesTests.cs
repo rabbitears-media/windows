@@ -78,4 +78,16 @@ public class PlaybackRulesTests
         Assert.Null(chapters.Previous(2_000));
         Assert.Null(chapters.Next(700_000));
     }
+
+    [Fact]
+    public void AChapterStepGoesAChapterOrThirtySecondsWithoutChapters()
+    {
+        var chapters = new Chapters([new Chapter { StartMs = 0 }, new Chapter { StartMs = 600_000 }]);
+        Assert.Equal(600_000, chapters.Step(90_000, forward: true));
+        Assert.Equal(0, chapters.Step(601_000, forward: false));
+        Assert.Null(chapters.Step(700_000, forward: true));
+        Assert.Equal(120_000, Chapters.None.Step(90_000, forward: true));
+        Assert.Equal(60_000, Chapters.None.Step(90_000, forward: false));
+        Assert.Equal(0, Chapters.None.Step(10_000, forward: false));
+    }
 }

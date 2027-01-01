@@ -13,6 +13,8 @@ internal sealed class FakePlayer : IVideoPlayer
 
     public double Volume { get; set; } = 1;
 
+    public bool Muted { get; set; }
+
     public DecoderSupport Decoders { get; set; } = new(false, false, false, false, false);
 
     public PlayerTelemetry Measured { get; set; } = new(5_000_000, 20_000, null, null);

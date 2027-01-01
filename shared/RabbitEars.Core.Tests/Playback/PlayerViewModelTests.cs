@@ -341,6 +341,114 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task ChapterStepsMoveByChapterAndTheChevronsKnowWhereTheyCanGo()
+    {
+        var player = new FakePlayer();
+        var vm = await Open(Server().SignIn(Me()), player);
+        await Wait.Until(() => vm.ChapterRows.Count == 2);
+        player.Move(601_000);
+        Assert.True(vm.HasPreviousChapter);
+        Assert.False(vm.HasNextChapter);
+        vm.PreviousChapterCommand.Execute(null);
+        Assert.Equal(0, player.Seeks[^1]);
+        player.Move(1_000);
+        Assert.False(vm.HasPreviousChapter);
+        Assert.True(vm.HasNextChapter);
+    }
+
+    [Fact]
+    public async Task WithoutChaptersAChapterStepIsThirtySeconds()
+    {
+        var player = new FakePlayer();
+        var server = Server().Json("GET", "/media-files/{id}", $$"""{"id":"{{FileId}}","itemId":"{{Movie}}","durationMs":5400000,"tracks":[],"chapters":[],"segments":[]}""");
+        var vm = await Open(server.SignIn(Me()), player);
+        await Wait.Until(() => server.Sent("GET", "/media-files/{id}").Count == 1);
+        player.Move(90_000);
+        vm.NextChapterCommand.Execute(null);
+        Assert.Equal(120_000, player.Seeks[^1]);
+        player.Move(120_000);
+        vm.PreviousChapterCommand.Execute(null);
+        Assert.Equal(90_000, player.Seeks[^1]);
+    }
+
+    [Fact]
+    public async Task TheClockFollowsTheSeekBarWhileItIsHeld()
+    {
+        var player = new FakePlayer { DurationMs = 5400000 };
+        var vm = await Open(Server().SignIn(Me()), player);
+        await Wait.Until(() => vm.ChapterRows.Count == 2);
+        player.Move(5_000);
+        vm.Scrub(700);
+        player.Move(6_000);
+        Assert.Equal("11:40", vm.PositionText);
+        Assert.Equal("-1:18:20", vm.RemainingText);
+        Assert.Equal("2 · Lighthouse Keeper", vm.ChapterLine);
+        Assert.Empty(player.Seeks);
+        vm.Scrub(null);
+        Assert.Equal("0:06", vm.PositionText);
+        Assert.Equal("1 · Opening", vm.ChapterLine);
+    }
+
+    [Fact]
+    public async Task MuteSilencesThePlayerAndKeepsTheVolume()
+    {
+        var player = new FakePlayer();
+        var vm = await Open(Server().SignIn(Me()), player);
+        vm.Volume = 0.6;
+        vm.ToggleMuteCommand.Execute(null);
+        Assert.True(vm.Muted);
+        Assert.True(player.Muted);
+        Assert.Equal(0.6, player.Volume);
+        vm.ToggleMuteCommand.Execute(null);
+        Assert.False(player.Muted);
+    }
+
+    [Fact]
+    public async Task UpAndDownStepTheKeptVolumeByATenthWithinItsRange()
+    {
+        var signedIn = Server().SignIn(Me());
+        var player = new FakePlayer();
+        var vm = await Open(signedIn, player);
+        vm.StepVolume(louder: true);
+        Assert.Equal(1, vm.Volume);
+        vm.StepVolume(louder: false);
+        vm.StepVolume(louder: false);
+        Assert.Equal(0.8, vm.Volume);
+        Assert.Equal(0.8, player.Volume);
+        vm.Volume = 0.05;
+        vm.StepVolume(louder: false);
+        Assert.Equal(0, vm.Volume);
+        Assert.Equal(0, (await Open(signedIn, new FakePlayer())).Volume);
+    }
+
+    [Fact]
+    public async Task NextSubtitlesCyclesTheMenuInItsOrder()
+    {
+        var server = Server().Json("PUT", "/playback/sessions/{id}/tracks", Update("continue", Stream()));
+        var vm = await Open(server.SignIn(Me()), new FakePlayer());
+        await Wait.Until(() => vm.SubtitleOptions.Count == 4);
+        await vm.NextSubtitlesCommand.ExecuteAsync(null);
+        Assert.True(vm.SubtitleOptions[2].Selected);
+        Assert.Equal(Sdh, Body(server, "PUT", "/playback/sessions/{id}/tracks").GetProperty("subtitleTrackId").GetString());
+        await vm.NextSubtitlesCommand.ExecuteAsync(null);
+        await vm.NextSubtitlesCommand.ExecuteAsync(null);
+        Assert.True(vm.SubtitleOptions[0].Selected);
+        await vm.NextSubtitlesCommand.ExecuteAsync(null);
+        Assert.True(vm.SubtitleOptions[1].Selected);
+    }
+
+    [Theory]
+    [InlineData("episode", "Next episode")]
+    [InlineData("movie", "Next")]
+    public async Task NextIsNamedForWhatFollows(string kind, string label)
+    {
+        var server = Server().Json("GET", "/profiles/{id}/up-next/{id}", $$"""{"itemId":"{{Next}}","title":"Salt and Ember","kind":"{{kind}}"}""");
+        var vm = await Open(server.SignIn(Me()), new FakePlayer());
+        Assert.True(vm.HasNext);
+        Assert.Equal(label, vm.NextLabel);
+    }
+
+    [Fact]
     public async Task PreviewFramesAreTheNearestFrameWithinTheFile()
     {
         var vm = await Open(Server(Stream(more: ""","previews":{"intervalMs":5000,"count":100,"width":320,"height":180,"frameUrl":"/api/v2/streams/k1/0/previews/{n}.jpg","bifUrl":"/b"}""")).SignIn(Me()), new FakePlayer());
@@ -409,6 +517,7 @@ public class PlayerViewModelTests
         var player = new FakePlayer();
         var vm = await Open(server.SignIn(Me()), player, new PlayRequest(Guid.Parse(Movie)) { Queue = [Guid.Parse(Next), other] });
         Assert.True(vm.HasNext);
+        Assert.Equal("Next", vm.NextLabel);
         player.Move(700000);
         await vm.NextCommand.ExecuteAsync(null);
         Assert.Contains("positionMs=700000", server.Sent("DELETE", "/playback/sessions/{id}")[0].Query);

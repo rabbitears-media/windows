@@ -24,6 +24,10 @@ public static class PlayerLook
 
     public static string PlayName(bool playing) => playing ? "Pause" : "Play";
 
+    public static string VolumeGlyph(bool muted) => muted ? "\uE74F" : "\uE767";
+
+    public static string MuteName(bool muted) => muted ? "Unmute" : "Mute";
+
     /// <summary>A rung the network does not allow shows dimmed.</summary>
     public static double Dim(bool blocked) => blocked ? 0.4 : 1;
 

@@ -215,11 +215,16 @@
                         HorizontalAlignment="Left"
                         Orientation="Horizontal"
                         Spacing="6">
-                        <FontIcon
-                            VerticalAlignment="Center"
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="16"
-                            Glyph="&#xE767;" />
+                        <Button
+                            AutomationProperties.Name="{x:Bind local:PlayerLook.MuteName(ViewModel.Muted), Mode=OneWay}"
+                            Command="{x:Bind ViewModel.ToggleMuteCommand}"
+                            Style="{StaticResource PlayerButton}"
+                            ToolTipService.ToolTip="Mute (M)">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="16"
+                                Glyph="{x:Bind local:PlayerLook.VolumeGlyph(ViewModel.Muted), Mode=OneWay}" />
+                        </Button>
                         <Slider
                             Width="110"
                             VerticalAlignment="Center"
