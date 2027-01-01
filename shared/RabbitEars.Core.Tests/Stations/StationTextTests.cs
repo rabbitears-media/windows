@@ -1,4 +1,5 @@
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Browse;
 using RabbitEars.Core.Stations;
 
 namespace RabbitEars.Core.Tests.Stations;
@@ -69,6 +70,14 @@ public class StationTextTests
         var late = Movie("Alien", "2027-01-01T01:00:00Z", "2027-01-01T02:00:00Z");
         var eastern = TimeZoneInfo.CreateCustomTimeZone("e", TimeSpan.FromHours(-5), "e", "e");
         Assert.Equal("Back today at 8:00 PM", StationText.Waiting(OnAir(StationStatus.Off_schedule, next: late), eastern, Now));
+    }
+
+    [Fact]
+    public void HomesOnNowTileTunesAMusicStationIntoNowPlayingAndAnyOtherIntoThePlayer()
+    {
+        var id = Guid.NewGuid();
+        Assert.Equal(new NowPlayingRoute(id), Cards.Station(new Station { Id = id, Kind = PlaylistKind.Music })!.Route);
+        Assert.Equal(new StationPlayerRoute(id), Cards.Station(new Station { Id = id, Kind = PlaylistKind.Tv })!.Route);
     }
 
     [Fact]

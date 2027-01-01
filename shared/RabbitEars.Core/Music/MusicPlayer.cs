@@ -8,11 +8,12 @@ using RabbitEars.Core.Playback;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
+using RabbitEars.Core.Stations;
 
 namespace RabbitEars.Core.Music;
 
-/// <summary>A song of Up next, as Now playing lists it. Id is the queue entry's, for Jump and Remove.</summary>
-public sealed record QueueRow(int Id, string Number, string Title, string Artist, string Length, string? Artwork);
+/// <summary>A song of Up next, as Now playing lists it. Id is the queue entry's, for Jump and Remove; a station's songs are not removable.</summary>
+public sealed record QueueRow(int Id, string Number, string Title, string Artist, string Length, string? Artwork, bool Removable = true);
 
 /// <summary>The system's transport buttons: the media keys, the Xbox overlay, Windows' media flyout.</summary>
 public enum RemoteButton { Play, Pause, Toggle, Next, Previous, Stop }
@@ -21,7 +22,8 @@ public enum RemoteButton { Play, Pause, Toggle, Next, Previous, Stop }
 /// The music engine, one per sign-in: the mini player, Now playing and the system's transport
 /// controls all drive the same one, and it plays on while screens come and go. Each song is its
 /// own playback session, started with the device's capability snapshot; the server picks the
-/// quality. The queue lives here; the server sees one session per song.
+/// quality. The queue lives here; the server sees one session per song. A music station tuned in
+/// picks every song while the queue waits, and takes only Stop.
 /// </summary>
 public sealed partial class MusicPlayer : ObservableObject, IDisposable
 {
@@ -38,6 +40,7 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     private readonly Func<CancellationToken, Task<CapabilitySnapshot>> snapshot;
     private readonly ProfileValues values;
     private AudioQueue queue = new();
+    private StationTuner? tuner;
     private PlaybackStream? stream;
     private bool playing;
 
@@ -84,6 +87,14 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     /// <summary>A song is current: the mini player and Now playing show.</summary>
     [ObservableProperty]
     public partial bool HasSong { get; private set; }
+
+    /// <summary>A song is current or a station is tuned in, off the air or not: the mini player and Now playing show.</summary>
+    [ObservableProperty]
+    public partial bool Showing { get; private set; }
+
+    /// <summary>A music station is tuned in: the station picks the songs, and only Stop applies.</summary>
+    [ObservableProperty]
+    public partial bool Tuned { get; private set; }
 
     /// <summary>The current song's id, also while it has no stream.</summary>
     [ObservableProperty]
@@ -202,6 +213,12 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     /// <summary>Pauses, as a video starting asks first: a song still opening opens paused, so its session never ends the video's.</summary>
     public async Task PauseAsync()
     {
+        // A station cannot pause, so pausing one, as a video starting does, leaves it.
+        if (tuner is not null)
+        {
+            await LeaveStationAsync();
+            return;
+        }
         if (!playing)
         {
             await Settled();
@@ -222,6 +239,11 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     /// </summary>
     public async Task ResumeAsync()
     {
+        if (tuner is { } tuned)
+        {
+            await RetuneAsync(tuned);
+            return;
+        }
         if (stream?.SessionId is not { } session)
         {
             if (queue.Current is not null) await BeginAsync(queue, picked: true);
@@ -289,6 +311,7 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task JumpAsync(int entryId)
     {
+        if (tuner is not null) return;
         var jumped = queue.Clone();
         if (jumped.Jump(entryId)) await BeginAsync(jumped, picked: true);
     }
@@ -297,9 +320,63 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task StopAsync()
     {
-        attempt++;
         queue = new AudioQueue();
+        await LeaveStationAsync();
+    }
+
+    /// <summary>
+    /// Tunes a station in: it picks every song from now on, and the queue is left as it was, for
+    /// when the station is stopped. Off the air nothing plays until the tuner wakes the player.
+    /// </summary>
+    public async Task TuneAsync(Station station)
+    {
+        tuner?.Dispose();
+        var tuned = tuner = new StationTuner(signedIn, station);
+        tuned.OnWake = () => stream is null || playing ? RetuneAsync(tuned) : Task.CompletedTask;
+        tuned.Changed += Publish;
+        Publish();
+        await RetuneAsync(tuned);
+    }
+
+    /// <summary>Ends the station's session, or whatever plays; the listener's own queue is current again.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    public async Task LeaveStationAsync()
+    {
+        attempt++;
+        tuner?.Dispose();
+        tuner = null;
         await FinishAsync();
+    }
+
+    /// <summary>Ends the session playing and plays what the station has on now at its live position.</summary>
+    private async Task RetuneAsync(StationTuner tuned)
+    {
+        if (tuner != tuned) return;
+        var mine = ++attempt;
+        await EndSessionAsync();
+        try
+        {
+            var started = await tuned.AskAsync(new StationPlaybackRequest { Live = true, Snapshot = await snapshot(CancellationToken.None) });
+            if (mine != attempt || tuner != tuned)
+            {
+                if (started?.SessionId is { } stale) await EndAsync(stale, 0);
+                return;
+            }
+            if (started is null)
+            {
+                output.Stop();
+                playing = false;
+                Publish();
+                return;
+            }
+            Load(started, paused: false);
+        }
+        catch (Exception e)
+        {
+            if (mine != attempt) return;
+            Alert = ScreenViewModel.Describe(e);
+            await LeaveStationAsync();
+        }
     }
 
     public void SetShuffle(bool on)
@@ -330,6 +407,7 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     [RelayCommand]
     public void RemoveFromUpNext(int entryId)
     {
+        if (tuner is not null) return;
         queue.Remove(entryId);
         Publish();
     }
@@ -337,6 +415,7 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     [RelayCommand]
     public void ClearUpNext()
     {
+        if (tuner is not null) return;
         queue.ClearUpNext();
         Publish();
     }
@@ -347,8 +426,8 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     /// <summary>Shows why a screen's Play played nothing, as the player's own alerts show.</summary>
     internal void Tell(string alert) => Alert = alert;
 
-    /// <summary>A transport button of the system's. Stop pauses, so the queue stays for Play.</summary>
-    public Task HandleAsync(RemoteButton button) => button switch
+    /// <summary>A transport button of the system's. Stop pauses, so the queue stays for Play; a station takes only Stop.</summary>
+    public Task HandleAsync(RemoteButton button) => tuner is not null ? button == RemoteButton.Stop ? LeaveStationAsync() : Task.CompletedTask : button switch
     {
         RemoteButton.Play => ResumeAsync(),
         RemoteButton.Pause or RemoteButton.Stop => PauseAsync(),
@@ -376,6 +455,11 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
 
     internal async Task SongEndedAsync()
     {
+        if (tuner is { } tuned)
+        {
+            await RetuneAsync(tuned);
+            return;
+        }
         failures = 0;
         await EndSessionAsync();
         var next = queue.Clone();
@@ -409,7 +493,7 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     /// <summary>The player refused the stream: the server marks the entry bad and answers with the next; with none left the song cannot play.</summary>
     internal async Task OutputFailedAsync(string reason)
     {
-        if (stream?.SessionId is not { } session || queue.Current?.Song is not { } song) return;
+        if (stream?.SessionId is not { } session || CurrentSong is not { } song) return;
         var report = new PlaybackEvent { Kind = PlaybackEventKind.Client_failure, PositionMs = output.PositionMs, Reason = reason.Length > 500 ? reason[..500] : reason };
         try
         {
@@ -422,6 +506,12 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
         catch (Exception e) when (e is ApiFailure or HttpRequestException or TaskCanceledException)
         {
             if (stream?.SessionId != session) return;
+            if (tuner is not null)
+            {
+                Alert = $"“{song.Title}” can’t be played";
+                await LeaveStationAsync();
+                return;
+            }
             await FinishAsync();
             // With the server out of reach the song stays current, for Play to start it again.
             if (e is ApiFailure) await CannotPlayAsync(song, queue, picked);
@@ -473,6 +563,8 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
             await EndAsync(started.SessionId.Value, 0);
             return;
         }
+        tuner?.Dispose();
+        tuner = null;
         if (replacing || !queue.Settle(entry.Id, candidate, ShuffleOrder)) queue = candidate;
         this.picked = picked;
         Load(started, paused: wasPlaying && !playing);
@@ -588,37 +680,58 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
 
     private void OnFailed(string reason) => _ = OutputFailedAsync(reason);
 
+    /// <summary>The song playing: the station's on now while one is tuned in, else the queue's.</summary>
+    private MusicSong? CurrentSong => tuner is { } tuned ? tuned.Station.OnAir?.Now?.Song : queue.Current?.Song;
+
     private void Publish()
     {
-        var song = queue.Current?.Song;
+        var song = CurrentSong;
+        var station = tuner?.Station;
+        var waiting = station is null ? "" : station.OnAir is { } onAir ? StationText.Waiting(onAir, signedIn.Time.LocalTimeZone, signedIn.Time.GetUtcNow()) : "Off the air";
         // Ahead of the song's ids, so what OnSongChanged calls reads the new song's artist and album.
         ArtistId = song?.AlbumArtistId;
         AlbumId = song?.AlbumId;
         HasSong = song is not null;
+        Showing = song is not null || station is not null;
+        Tuned = station is not null;
         CurrentSongId = song?.Id;
         PlayingSongId = stream is null ? null : song?.Id;
-        Title = song?.Title ?? "";
+        Title = song?.Title ?? station?.Name ?? "";
         Artist = song?.ArtistName ?? "";
         Album = song?.AlbumTitle ?? "";
-        Subtitle = Words.Join(song?.ArtistName, song?.AlbumTitle);
-        Artwork = song?.PosterUrl;
+        Subtitle = song is null && station is not null ? waiting : Words.Join(song?.ArtistName, station?.Name ?? song?.AlbumTitle);
+        Artwork = song?.PosterUrl ?? station?.ImageUrl;
         IsPlaying = playing;
         PlayPauseLabel = playing ? "Pause" : "Play";
         Shuffled = queue.Shuffled;
         Repeat = queue.Repeat;
         RepeatLabel = queue.Repeat.Label();
-        var upNext = queue.UpNext;
-        UpNext.Patch([.. upNext.Select((e, i) => new QueueRow(e.Id, (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), e.Song.Title ?? "", e.Song.ArtistName ?? "", MusicText.Length(e.Song.DurationMs), e.Song.PosterUrl))], r => r.Id);
-        PlayingFrom = song is null ? "" : $"Playing from {queue.Source}";
-        UpNextLine = song is null ? "" : $"{PlayingFrom} · {MusicText.Songs(upNext.Count, upNext.Sum(e => e.Song.DurationMs ?? 0))}";
-        UpNextHint = upNext.Count > 0 && queue.Repeat == RepeatMode.Off ? $"Drag a song to reorder. The queue ends after {upNext[^1].Song.Title}." : null;
+        if (station is not null)
+        {
+            var coming = station.OnAir?.UpNext?.Select(p => p.Song).OfType<MusicSong>().ToList() ?? [];
+            UpNext.Patch([.. coming.Select((m, i) => Row(i, i, m, removable: false))], r => r.Id);
+            PlayingFrom = song is null ? waiting : $"On {station.Name}";
+            UpNextLine = $"On {station.Name}";
+            UpNextHint = "The station sets the order. Songs cannot be skipped, reordered or removed.";
+        }
+        else
+        {
+            var upNext = queue.UpNext;
+            UpNext.Patch([.. upNext.Select((e, i) => Row(e.Id, i, e.Song, removable: true))], r => r.Id);
+            PlayingFrom = song is null ? "" : $"Playing from {queue.Source}";
+            UpNextLine = song is null ? "" : $"{PlayingFrom} · {MusicText.Songs(upNext.Count, upNext.Sum(e => e.Song.DurationMs ?? 0))}";
+            UpNextHint = upNext.Count > 0 && queue.Repeat == RepeatMode.Off ? $"Drag a song to reorder. The queue ends after {upNext[^1].Song.Title}." : null;
+        }
         Details = stream?.Audio is { } audio ? MusicText.AudioDetails(audio) : [];
         PublishTime();
     }
 
+    private static QueueRow Row(int id, int index, MusicSong song, bool removable) =>
+        new(id, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), song.Title ?? "", song.ArtistName ?? "", MusicText.Length(song.DurationMs), song.PosterUrl, removable);
+
     private void PublishTime()
     {
-        var duration = (queue.Current?.Song.DurationMs ?? 0) / 1000.0;
+        var duration = (CurrentSong?.DurationMs ?? 0) / 1000.0;
         var position = stream is null ? 0 : output.PositionMs / 1000.0;
         if (duration > 0) position = Math.Min(position, duration);
         Position = position;
@@ -636,6 +749,7 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
         output.PositionChanged -= PublishTime;
         output.Ended -= OnEnded;
         output.Failed -= OnFailed;
+        tuner?.Dispose();
         if (stream?.SessionId is { } session) _ = EndAsync(session, output.PositionMs);
         stream = null;
         output.Stop();

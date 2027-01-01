@@ -101,7 +101,7 @@ public sealed partial class StationViewModel : ScreenViewModel
     public bool RulesNeedConfirmation => station?.Smart != true;
 
     [RelayCommand]
-    private void TuneIn() => signedIn.Navigator.Go(new StationPlayerRoute(id));
+    private void TuneIn() => signedIn.Navigator.Go(StationText.TuneIn(id, station?.Kind == PlaylistKind.Music));
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
     private void Edit() => signedIn.Navigator.Go(new StationEditRoute(id));
