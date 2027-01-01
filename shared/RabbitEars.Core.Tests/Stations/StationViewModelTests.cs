@@ -222,6 +222,12 @@ public class StationViewModelTests
         server.On("DELETE", "/stations/{id}/image", _ => FakeServer.Refusal(403, "forbidden", "Only the owner."));
         await vm.RemoveImageCommand.ExecuteAsync(null);
         Assert.Equal("Only the owner.", vm.ImageError);
+
+        server.Unreachable = true;
+        await vm.RemoveImageCommand.ExecuteAsync(null);
+        Assert.Equal("Can’t reach that server.", vm.ImageError);
+        await vm.SetImageFromLinkAsync("https://example.com/a.png");
+        Assert.Equal("Can’t reach that server.", vm.ImageError);
     }
 
     [Fact]

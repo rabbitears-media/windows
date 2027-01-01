@@ -220,7 +220,7 @@ public sealed partial class StationViewModel : ScreenViewModel
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            ImageError = Describe(e);
+            ImageError = Access.Say(e);
         }
     }
 }
