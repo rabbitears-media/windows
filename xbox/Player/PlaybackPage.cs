@@ -17,13 +17,13 @@ namespace RabbitEars.Xbox;
 /// <summary>
 /// A full-screen player over the shell. Before its screen appears it pauses the music and attaches
 /// the platform player with the display's facts; however it is left, it ends the session, disposes
-/// the player and shows the view model's notice. Its controls fade 5 s after the last press while
-/// they hold nothing open, and the first press after brings them back. B closes an open panel, else
-/// the player.
+/// the player and shows the view model's notice. Its controls fade 3 s after the last press while
+/// they hold nothing open, as the TV clients' do, and the first press after brings them back. B
+/// closes what is open, then gives focus back to the bar, then closes the player.
 /// </summary>
 public abstract class PlaybackPage : ScreenPage
 {
-    private readonly DispatcherTimer fade = new() { Interval = TimeSpan.FromSeconds(5) };
+    private readonly DispatcherTimer fade = new() { Interval = TimeSpan.FromSeconds(3) };
     private MediaPlayerAdapter? adapter;
     private bool left;
 
@@ -107,11 +107,18 @@ public abstract class PlaybackPage : ScreenPage
     private void OnBack(object? sender, BackRequestedEventArgs e)
     {
         e.Handled = true;
+        GoBack();
+    }
+
+    /// <summary>B: an open panel closes; focus away from the bar goes back to it; then the player closes.</summary>
+    protected virtual void GoBack()
+    {
         if (PanelOpen)
         {
             ClosePanel();
             Anchor.Focus(FocusState.Programmatic);
         }
+        else if (Controls.Visibility == Visibility.Visible && Anchor.FocusState == FocusState.Unfocused) Anchor.Focus(FocusState.Programmatic);
         else BackOut();
     }
 
@@ -160,6 +167,8 @@ public abstract class PlaybackPage : ScreenPage
     protected static bool IsRight(VirtualKey key) => key is VirtualKey.Right or VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight;
 
     protected static bool IsDown(VirtualKey key) => key is VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown;
+
+    protected static bool IsUp(VirtualKey key) => key is VirtualKey.Up or VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp;
 
     protected static bool IsSelect(VirtualKey key) => key is VirtualKey.GamepadA or VirtualKey.Enter or VirtualKey.Space;
 }

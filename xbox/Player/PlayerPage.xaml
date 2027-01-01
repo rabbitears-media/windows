@@ -214,14 +214,40 @@
                     </Button>
                 </StackPanel>
 
-                <!-- The seek bar: A plays or pauses, Left and Right skip, held they scrub; Down opens the panel. -->
+                <!-- The seek bar: A plays or pauses, Left and Right scrub; Down opens the panel. -->
                 <Canvas Height="0">
                     <StackPanel
                         x:Name="Preview"
-                        Canvas.Top="-300"
+                        Canvas.Top="-360"
                         Width="320"
                         Spacing="8"
                         Visibility="Collapsed">
+                        <!-- While scanning its speed and the total moved; while presses grow what the next one moves. -->
+                        <ItemsControl HorizontalAlignment="Center" ItemsSource="{x:Bind Scrub.Badges}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="playback:ScrubBadge">
+                                    <Border Padding="12,4" Background="#CC000000" CornerRadius="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock
+                                                FontSize="22"
+                                                Foreground="{StaticResource GoldBrush}"
+                                                Text="{x:Bind Dots}"
+                                                Visibility="{x:Bind ui:Show.Text(Dots)}" />
+                                            <TextBlock
+                                                FontSize="22"
+                                                FontWeight="SemiBold"
+                                                Foreground="{x:Bind local:MediaLook.Badge(Amber)}"
+                                                Text="{x:Bind Text}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                         <Image
                             x:Name="PreviewImage"
                             Width="320"
@@ -252,22 +278,40 @@
                     BorderThickness="0"
                     Command="{x:Bind ViewModel.TogglePlayCommand}"
                     GotFocus="OnSeekFocus"
-                    KeyDown="OnSeekKeyDown"
-                    KeyUp="OnSeekKeyUp">
-                    <ProgressBar
-                        x:Name="SeekTrack"
-                        Height="8"
-                        MinHeight="8"
-                        Background="#4DFFFFFF"
-                        Foreground="{StaticResource GoldBrush}"
-                        Maximum="{x:Bind ViewModel.Duration, Mode=OneWay}"
-                        Value="{x:Bind ViewModel.Position, Mode=OneWay}" />
+                    PreviewKeyDown="OnSeekKeyDown"
+                    PreviewKeyUp="OnSeekKeyUp">
+                    <Grid>
+                        <!-- While scrubbing the track shows the target, with a mark where the scrub began. -->
+                        <ProgressBar
+                            x:Name="SeekTrack"
+                            Height="8"
+                            MinHeight="8"
+                            Background="#4DFFFFFF"
+                            Foreground="{StaticResource GoldBrush}"
+                            Maximum="{x:Bind ViewModel.Duration, Mode=OneWay}"
+                            Value="{x:Bind local:MediaLook.Track(ViewModel.Position, Scrub.Target, Scrub.IsScrubbing), Mode=OneWay}" />
+                        <Canvas>
+                            <Rectangle
+                                x:Name="OriginMark"
+                                Canvas.Top="-6"
+                                Width="4"
+                                Height="20"
+                                Fill="#B3FFFFFF"
+                                Visibility="{x:Bind ui:Show.If(Scrub.IsScrubbing), Mode=OneWay}" />
+                        </Canvas>
+                    </Grid>
                 </Button>
                 <Grid>
                     <TextBlock
                         FontSize="26"
                         Foreground="{StaticResource TextBrush}"
                         Text="{x:Bind ViewModel.PositionText, Mode=OneWay}" />
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        FontSize="26"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind Scrub.Hint, Mode=OneWay}"
+                        Visibility="{x:Bind ui:Show.Text(Scrub.Hint), Mode=OneWay}" />
                     <TextBlock
                         HorizontalAlignment="Right"
                         FontSize="26"

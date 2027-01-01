@@ -13,13 +13,12 @@ using Windows.UI.Xaml.Navigation;
 namespace RabbitEars.Xbox;
 
 /// <summary>
-/// A movie, episode or YouTube video, full screen: the seek bar holds focus, A plays or pauses,
-/// Left and Right skip by the profile's seconds and, held, scrub with a preview frame; Down opens
-/// the Audio, Subtitles, Quality and Chapters panel.
+/// A movie, episode or YouTube video, full screen: the seek bar holds focus and A plays or pauses.
+/// Left and Right scrub as the TV clients do, paused, with the preview frame over the target: A
+/// plays from there, B goes back. Down opens the Audio, Subtitles, Quality and Chapters panel.
 /// </summary>
 public sealed partial class PlayerPage : PlaybackPage
 {
-    private double? scrub;
     private bool asking;
 
     public PlayerPage()
@@ -29,6 +28,9 @@ public sealed partial class PlayerPage : PlaybackPage
 
     public PlayerViewModel ViewModel => (PlayerViewModel)Screen!;
 
+    /// <summary>Made as the screen appears, before the page loads.</summary>
+    public PlayerScrub Scrub { get; private set; } = null!;
+
     protected override MediaPlayerElement Surface => PlayerSurface;
 
     protected override UIElement Controls => ControlsLayer;
@@ -37,7 +39,7 @@ public sealed partial class PlayerPage : PlaybackPage
 
     protected override bool PanelOpen => Panel.Visibility == Visibility.Visible;
 
-    protected override bool HoldsControls => base.HoldsControls || scrub is not null || asking;
+    protected override bool HoldsControls => base.HoldsControls || Scrub.IsScrubbing || asking;
 
     private Button FirstTab => new[] { AudioTab, SubtitlesTab, QualityTab, ChaptersTab }.First(t => t.Visibility == Visibility.Visible);
 
@@ -49,13 +51,24 @@ public sealed partial class PlayerPage : PlaybackPage
     {
         // Ahead of x:Bind's own handler, so a control is still focused as it hides.
         ViewModel.PropertyChanged += Changed;
+        Scrub = new PlayerScrub(ViewModel, App.Session.SignedIn!.Time);
+        Scrub.PropertyChanged += Scrubbed;
         base.Appear(screen);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         ViewModel.PropertyChanged -= Changed;
+        Scrub.PropertyChanged -= Scrubbed;
         base.OnNavigatedFrom(e);
+        // After the session ends, so a scrub under way stops its scan and plays nothing.
+        Scrub.Cancel();
+    }
+
+    /// <summary>B cancels a scrub before anything else it does.</summary>
+    protected override void GoBack()
+    {
+        if (!Scrub.Cancel()) base.GoBack();
     }
 
     // A prompt takes focus as it shows and gives it back to the seek bar as it goes; so does Skip.
@@ -110,34 +123,42 @@ public sealed partial class PlayerPage : PlaybackPage
 
     private void OnSeekFocus(object sender, RoutedEventArgs e) => ClosePanel();
 
+    // Before the seek bar's own handling, so A while scrubbing plays from the target instead of toggling; a held key's repeats are left to the scan.
     private void OnSeekKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (Scrub.IsScrubbing && (IsSelect(e.Key) || IsUp(e.Key) || IsDown(e.Key)))
+        {
+            e.Handled = true;
+            if (IsSelect(e.Key)) Scrub.Confirm();
+            return;
+        }
         if (IsDown(e.Key))
         {
             e.Handled = true;
             OpenPanel(FirstTab);
             return;
         }
-        var step = IsLeft(e.Key) ? -1 : IsRight(e.Key) ? 1 : 0;
-        if (step == 0) return;
+        var direction = IsLeft(e.Key) ? ScrubDirection.Back : IsRight(e.Key) ? ScrubDirection.Forward : (ScrubDirection?)null;
+        if (direction is not { } d) return;
         e.Handled = true;
-        if (!e.KeyStatus.WasKeyDown)
-        {
-            (step < 0 ? ViewModel.SkipBackCommand : ViewModel.SkipForwardCommand).Execute(null);
-            return;
-        }
-        // Held, it scrubs in steps of a 200th of the title, 10 s at least; the release seeks there.
-        if (ViewModel.Duration <= 0) return;
-        scrub = Math.Clamp((scrub ?? ViewModel.Position) + step * Math.Max(10, ViewModel.Duration / 200), 0, ViewModel.Duration);
-        ShowPreview(scrub.Value);
+        if (!e.KeyStatus.WasKeyDown) Scrub.Press(d);
     }
 
     private void OnSeekKeyUp(object sender, KeyRoutedEventArgs e)
     {
-        if (scrub is not { } at || !(IsLeft(e.Key) || IsRight(e.Key))) return;
-        scrub = null;
-        Preview.Visibility = Visibility.Collapsed;
-        ViewModel.Seek(at);
+        if (IsLeft(e.Key) || IsRight(e.Key)) Scrub.Release();
+    }
+
+    private void Scrubbed(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(PlayerScrub.Target) or nameof(PlayerScrub.IsScrubbing))) return;
+        if (!Scrub.IsScrubbing || ViewModel.Duration <= 0)
+        {
+            Preview.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ShowPreview(Scrub.Target);
+        Canvas.SetLeft(OriginMark, Scrub.Origin / ViewModel.Duration * SeekTrack.ActualWidth - OriginMark.Width / 2);
     }
 
     private void ShowPreview(double seconds)

@@ -1,6 +1,7 @@
 using RabbitEars.Core.Music;
 using RabbitEars.Core.YouTube;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Media;
 
 namespace RabbitEars.Xbox;
 
@@ -31,6 +32,12 @@ public static class MediaLook
     /// <summary>The station player's controls give way to its identity screen and a failure.</summary>
     public static Visibility StationControls(bool offAir, string? failure) =>
         !offAir && failure is null ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The seek track: the scrub's target while one is under way, else the position.</summary>
+    public static double Track(double position, double target, bool scrubbing) => scrubbing ? target : position;
+
+    /// <summary>A scrub badge in amber, else in the text color.</summary>
+    public static Brush Badge(bool amber) => (Brush)Application.Current.Resources[amber ? "GoldBrush" : "TextBrush"];
 
     public static string PlayGlyph(bool playing) => playing ? "\uE769" : "\uE768";
 
