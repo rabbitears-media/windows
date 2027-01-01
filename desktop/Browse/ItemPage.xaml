@@ -109,6 +109,14 @@
                             Foreground="{StaticResource GroundBrush}"
                             Glyph="&#xE73E;" />
                     </Border>
+                    <Border
+                        Margin="6"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        ui:Dim.Mark="{x:Bind Id}"
+                        Style="{StaticResource DownloadedMark}">
+                        <FontIcon Style="{StaticResource DownloadedGlyph}" />
+                    </Border>
                 </Grid>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                     <TextBlock

@@ -41,7 +41,7 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Art.Use(Session);
-        Dim.Use(id => Session.Downloads?.Dims(id) == true);
+        Dim.Use(id => Session.Downloads?.Dims(id) == true, id => Session.Downloads?.Mark(id));
         Session.Downloads!.Changed += Dim.Refresh;
         Session.Said += Toasts.Show;
         window = new MainWindow(Session);

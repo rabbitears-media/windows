@@ -58,6 +58,29 @@ public class DownloadStoreTests
     }
 
     [Fact]
+    public async Task TheDownloadedMarkNamesATitlesSizeAndAContainerAskedForOnceAllOfItIsHere()
+    {
+        await using var kit = new DownloadKit();
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        kit.Serve = async (item, _, file) =>
+        {
+            if (item == Second) await second.Task;
+            return Whole(file);
+        };
+        kit.Store.Attach(kit.SignedIn);
+        kit.Store.Keep(await kit.PlanAsync(KeepTarget.Title(Show, ItemKind.Show, "Alpha")));
+
+        await Until(() => kit.Store.OnDevice(Pilot, Admin) is not null);
+        var early = (kit.Store.Mark(Pilot), kit.Store.Mark(Second), kit.Store.Mark(Show));
+        // Let go first: the kit's detach waits for the held transfer.
+        second.SetResult();
+        Assert.Equal(("Downloaded (720p)", null, null), early);
+        await Until(() => kit.Store.OnDevice(Second, Admin) is not null);
+        // The season holds both but was not asked for itself.
+        Assert.Equal(("Downloaded", null), (kit.Store.Mark(Show), kit.Store.Mark(Season)));
+    }
+
+    [Fact]
     public async Task WhatATileAddsIsPlannedAsTheReplicaNamesIt()
     {
         await using var kit = new DownloadKit();

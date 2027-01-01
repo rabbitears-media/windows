@@ -81,6 +81,16 @@
                         Maximum="100"
                         Value="{x:Bind Progress}"
                         Visibility="{x:Bind ui:Show.If(HasProgress)}" />
+                    <Border
+                        Width="16"
+                        Height="16"
+                        Margin="2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        ui:Dim.Mark="{x:Bind Song}"
+                        Style="{StaticResource DownloadedMark}">
+                        <FontIcon FontSize="10" Style="{StaticResource DownloadedGlyph}" />
+                    </Border>
                 </Grid>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                     <TextBlock

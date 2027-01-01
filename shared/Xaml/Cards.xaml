@@ -50,6 +50,14 @@
                         Foreground="{StaticResource GroundBrush}"
                         Glyph="&#xE73E;" />
                 </Border>
+                <Border
+                    Margin="6"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    ui:Dim.Mark="{x:Bind Key}"
+                    Style="{StaticResource DownloadedMark}">
+                    <FontIcon Style="{StaticResource DownloadedGlyph}" />
+                </Border>
             </Grid>
             <TextBlock
                 Grid.Row="1"

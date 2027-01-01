@@ -44,6 +44,9 @@
                         VerticalAlignment="Top"
                         Orientation="Horizontal"
                         Spacing="4">
+                        <Border ui:Dim.Mark="{x:Bind Id}" Style="{StaticResource DownloadedMark}">
+                            <FontIcon Style="{StaticResource DownloadedGlyph}" />
+                        </Border>
                         <Border
                             Width="22"
                             Height="22"

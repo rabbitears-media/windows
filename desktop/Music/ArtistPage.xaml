@@ -31,6 +31,16 @@
                     Background="{StaticResource RaisedBrush}"
                     CornerRadius="4">
                     <Image ui:Art.Url="{x:Bind Artwork}" Stretch="UniformToFill" />
+                    <Border
+                        Width="16"
+                        Height="16"
+                        Margin="2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        ui:Dim.Mark="{x:Bind Id}"
+                        Style="{StaticResource DownloadedMark}">
+                        <FontIcon FontSize="10" Style="{StaticResource DownloadedGlyph}" />
+                    </Border>
                 </Grid>
                 <TextBlock
                     Grid.Column="2"

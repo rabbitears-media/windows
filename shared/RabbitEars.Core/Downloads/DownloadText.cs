@@ -22,6 +22,11 @@ public static class DownloadText
         _ => "AAC 256",
     };
 
+    /// <summary>"Downloaded (720p)" for a copy at a picture size; "Downloaded" for the original, audio or many titles.</summary>
+    public static string Downloaded(DownloadQuality? quality) =>
+        quality is DownloadQuality.OneZeroEightZerop or DownloadQuality.SevenTwoZerop or DownloadQuality.FourEightZerop or DownloadQuality.ThreeSixZerop
+            ? $"Downloaded ({Label(quality.Value)})" : "Downloaded";
+
     /// <summary>What a library's Quality offers: Original or AAC 256 for music, else the picture sizes.</summary>
     public static IReadOnlyList<DownloadQuality> Choices(bool music) => music
         ? [DownloadQuality.Original, DownloadQuality.Aac256]

@@ -80,6 +80,21 @@ public sealed partial class DownloadStore
     public bool Holds(Guid id) => link?.Me.ActiveProfileId is { } profile && Playable(profile).Contains(id);
 
     /// <summary>
+    /// The downloaded mark of a tile or row for the active profile, as its label: "Downloaded (720p)"
+    /// for a title on the device, "Downloaded" for a container or list the profile asked for itself
+    /// once every title of it is; null for no mark.
+    /// </summary>
+    public string? Mark(Guid id)
+    {
+        if (link?.Me.ActiveProfileId is not { } profile) return null;
+        if (OnDevice(id, profile) is { } title) return DownloadText.Downloaded(title.Quality);
+        lock (gate)
+            return ledger.Requests.FirstOrDefault(r => r.ProfileId == profile && r.Target.Id == id) is { Titles.Count: > 0 } request
+                && request.Titles.All(t => ledger.Titles.GetValueOrDefault(t)?.State == TitleState.OnDevice)
+                ? DownloadText.Downloaded(null) : null;
+    }
+
+    /// <summary>
     /// Plays a title kept on the device from its file when the profile prefers local copies or the
     /// server is not reached, and answers that play's session calls; a play the server does not
     /// answer falls back to a kept copy of any edition. Everything else goes to the server.
