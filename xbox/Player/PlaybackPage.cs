@@ -5,11 +5,13 @@ using RabbitEars.Ui;
 using RabbitEars.Windows.Media;
 using Windows.ApplicationModel;
 using Windows.Graphics.Display.Core;
+using Windows.Media.Playback;
 using Windows.System;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Navigation;
 
 namespace RabbitEars.Xbox;
@@ -17,13 +19,13 @@ namespace RabbitEars.Xbox;
 /// <summary>
 /// A full-screen player over the shell. Before its screen appears it pauses the music and attaches
 /// the platform player with the display's facts; however it is left, it ends the session, disposes
-/// the player and shows the view model's notice. Its controls fade 5 s after the last press while
-/// they hold nothing open, and the first press after brings them back. B closes an open panel, else
-/// the player.
+/// the player and shows the view model's notice. Its controls fade 3 s after the last press while
+/// they hold nothing open, as the TV clients' do, and the first press after brings them back. B
+/// closes an open list, then gives focus back to the bar, then closes the player.
 /// </summary>
 public abstract class PlaybackPage : ScreenPage
 {
-    private readonly DispatcherTimer fade = new() { Interval = TimeSpan.FromSeconds(5) };
+    private readonly DispatcherTimer fade = new() { Interval = TimeSpan.FromSeconds(3) };
     private MediaPlayerAdapter? adapter;
     private bool left;
 
@@ -48,7 +50,8 @@ public abstract class PlaybackPage : ScreenPage
 
     protected abstract bool PanelOpen { get; }
 
-    protected abstract void ClosePanel();
+    /// <summary>Closes what is open; the control focus goes back to.</summary>
+    protected abstract Control ClosePanel();
 
     /// <summary>The controls stay while this holds: paused, a panel open, a scrub under way.</summary>
     protected virtual bool HoldsControls => !Playback.IsPlaying || PanelOpen;
@@ -72,8 +75,14 @@ public abstract class PlaybackPage : ScreenPage
         if (left) return;
         adapter = new MediaPlayerAdapter(App.Session.SignedIn!.Server.GetBytesAsync);
         Surface.SetMediaPlayer(adapter.MediaPlayer);
+        Attached(adapter.MediaPlayer);
         Playback.Attach(adapter, Facts());
         await Playback.AppearAsync();
+    }
+
+    /// <summary>The platform player, before the session starts on it.</summary>
+    protected virtual void Attached(MediaPlayer player)
+    {
     }
 
     private static DeviceFacts Facts()
@@ -107,11 +116,14 @@ public abstract class PlaybackPage : ScreenPage
     private void OnBack(object? sender, BackRequestedEventArgs e)
     {
         e.Handled = true;
-        if (PanelOpen)
-        {
-            ClosePanel();
-            Anchor.Focus(FocusState.Programmatic);
-        }
+        GoBack();
+    }
+
+    /// <summary>B: an open list closes; focus away from the bar goes back to it; then the player closes.</summary>
+    protected virtual void GoBack()
+    {
+        if (PanelOpen) ClosePanel().Focus(FocusState.Programmatic);
+        else if (Controls.Visibility == Visibility.Visible && Anchor.FocusState == FocusState.Unfocused) Anchor.Focus(FocusState.Programmatic);
         else BackOut();
     }
 
@@ -155,11 +167,32 @@ public abstract class PlaybackPage : ScreenPage
     protected void FocusSoon(Control target) =>
         _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => target.Focus(FocusState.Programmatic));
 
+    /// <summary>Focuses a list's row once the list has been laid out.</summary>
+    protected void FocusRow(ItemsControl list, int index) =>
+        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+        {
+            // A ListView's row is its container; an ItemsControl's is the button its template makes.
+            var row = list.ContainerFromIndex(index);
+            var target = row as Control ?? (row is not null && VisualTreeHelper.GetChildrenCount(row) > 0 ? VisualTreeHelper.GetChild(row, 0) as Control : null);
+            target?.Focus(FocusState.Programmatic);
+        });
+
+    /// <summary>LosingFocus of an open list: the D-pad cannot take focus out of it, only B or a pick closes it.</summary>
+    protected static void KeepFocusIn(UIElement sender, LosingFocusEventArgs e)
+    {
+        if (sender.Visibility != Visibility.Visible || e.InputDevice is not (FocusInputDeviceKind.GameController or FocusInputDeviceKind.Keyboard)) return;
+        for (var at = e.NewFocusedElement; at is not null; at = VisualTreeHelper.GetParent(at))
+            if (at == sender) return;
+        e.Cancel = true;
+    }
+
     protected static bool IsLeft(VirtualKey key) => key is VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft;
 
     protected static bool IsRight(VirtualKey key) => key is VirtualKey.Right or VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight;
 
     protected static bool IsDown(VirtualKey key) => key is VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown;
+
+    protected static bool IsUp(VirtualKey key) => key is VirtualKey.Up or VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp;
 
     protected static bool IsSelect(VirtualKey key) => key is VirtualKey.GamepadA or VirtualKey.Enter or VirtualKey.Space;
 }

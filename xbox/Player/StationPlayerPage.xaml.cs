@@ -4,20 +4,23 @@ using RabbitEars.Core.Playback;
 using RabbitEars.Ui;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Navigation;
 
 namespace RabbitEars.Xbox;
 
 /// <summary>
 /// A station tuned in, full screen, with no pause or seek: what is on and its place in the
-/// schedule, the station's identity while it is off the air, and Down for Subtitles and Quality.
+/// schedule, the station's identity while it is off the air, and the quality pill and Subtitles
+/// above the bar opening their lists.
 /// </summary>
 public sealed partial class StationPlayerPage : PlaybackPage
 {
+    private Control? opener;
+
     public StationPlayerPage()
     {
         InitializeComponent();
+        Sheet.LosingFocus += KeepFocusIn;
     }
 
     public StationPlayerViewModel ViewModel => (StationPlayerViewModel)Screen!;
@@ -28,11 +31,14 @@ public sealed partial class StationPlayerPage : PlaybackPage
 
     protected override Control Anchor => ScheduleBar;
 
-    protected override bool PanelOpen => Panel.Visibility == Visibility.Visible;
+    protected override bool PanelOpen => Sheet.Visibility == Visibility.Visible;
 
-    private Button FirstTab => SubtitlesTab.Visibility == Visibility.Visible ? SubtitlesTab : QualityTab;
-
-    protected override void ClosePanel() => Panel.Visibility = Visibility.Collapsed;
+    // A list goes back to the button that opened it.
+    protected override Control ClosePanel()
+    {
+        Sheet.Visibility = Visibility.Collapsed;
+        return opener ?? ScheduleBar;
+    }
 
     protected override void Appear(ScreenViewModel screen)
     {
@@ -55,35 +61,27 @@ public sealed partial class StationPlayerPage : PlaybackPage
 
     private void OnBarFocus(object sender, RoutedEventArgs e) => ClosePanel();
 
-    private void OnBarKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (!IsDown(e.Key)) return;
-        e.Handled = true;
-        OpenPanel(FirstTab);
-    }
+    private void OnPill(object sender, RoutedEventArgs e) => OpenSheet(QualityList, QualityChoices, PlayerMenus.Start(ViewModel.QualityOptions), PillButton);
 
-    private void OnPill(object sender, RoutedEventArgs e) => OpenPanel(QualityTab);
+    private void OnSubtitlesButton(object sender, RoutedEventArgs e) => OpenSheet(SubtitlesList, SubtitlesList, PlayerMenus.Start(ViewModel.SubtitleOptions), SubtitlesButton);
 
-    private void OpenPanel(Control tab)
+    private void OpenSheet(FrameworkElement list, ItemsControl choices, int start, Control from)
     {
-        Panel.Visibility = Visibility.Visible;
-        FocusSoon(tab);
-    }
-
-    private void OnTab(object sender, RoutedEventArgs e)
-    {
-        SubtitlesList.Visibility = Show.If(ReferenceEquals(sender, SubtitlesTab));
-        QualityList.Visibility = Show.If(ReferenceEquals(sender, QualityTab));
+        opener = from;
+        SubtitlesList.Visibility = Show.If(ReferenceEquals(list, SubtitlesList));
+        QualityList.Visibility = Show.If(ReferenceEquals(list, QualityList));
+        Sheet.Visibility = Visibility.Visible;
+        FocusRow(choices, start);
     }
 
     private void OnSubtitles(object sender, RoutedEventArgs e) => Chose(ViewModel.SelectSubtitlesCommand, sender);
 
     private void OnQuality(object sender, RoutedEventArgs e) => Chose(ViewModel.SelectQualityCommand, sender);
 
+    // A pick closes the list, as the TV clients' do.
     private void Chose(System.Windows.Input.ICommand command, object sender)
     {
         command.Execute(((FrameworkElement)sender).Tag);
-        ClosePanel();
-        ScheduleBar.Focus(FocusState.Programmatic);
+        ClosePanel().Focus(FocusState.Programmatic);
     }
 }
