@@ -40,6 +40,21 @@ public class SettingsTests
     }
 
     [Fact]
+    public async Task TheAvatarPreviewShowsThePictureOrTheInitial()
+    {
+        var (_, _, settings) = await Settings(me: me =>
+        {
+            foreach (var p in me["profiles"]!.AsArray())
+                if ((string?)p!["name"] == "admin@example.test") p["avatarUrl"] = "/avatars/admin";
+        });
+        Assert.Equal("/avatars/admin", settings.AvatarUrl);
+        Assert.Equal("A", settings.Initial);
+        var (_, _, kid) = await Settings(kid: true);
+        Assert.Null(kid.AvatarUrl);
+        Assert.Equal("K", kid.Initial);
+    }
+
+    [Fact]
     public async Task AChangeTheServerRefusesIsSaidAndPutBack()
     {
         var (_, server, settings) = await Settings();

@@ -73,7 +73,14 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     ];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Initial))]
     public partial string ProfileName { get; private set; } = "";
+
+    /// <summary>The avatar preview's picture, server-relative; without one it shows Initial on Color.</summary>
+    [ObservableProperty]
+    public partial string? AvatarUrl { get; private set; }
+
+    public string Initial => SessionText.Initial(ProfileName);
 
     /// <summary>Hide kids' content, This device, Change password and Link a TV are an adult's.</summary>
     [ObservableProperty]
@@ -346,6 +353,7 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         try
         {
             ProfileName = profile.Name ?? "";
+            AvatarUrl = profile.AvatarUrl;
             IsAdult = profile.Kind == AccountKind.Adult;
             Autoplay = profile.Autoplay ?? true;
             HideKidsContent = profile.HideKidsContent == true;
