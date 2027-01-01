@@ -18,6 +18,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Spacing="12">
                 <TextBlock
@@ -102,6 +103,12 @@
                     </Flyout>
                 </DropDownButton.Flyout>
             </DropDownButton>
+
+            <Button
+                Grid.Column="3"
+                Click="BeginSelecting"
+                Content="Select"
+                Visibility="{x:Bind ui:Show.If(ViewModel.Selection.Offers), Mode=OneWay}" />
         </Grid>
 
         <StackPanel
@@ -125,15 +132,21 @@
         </StackPanel>
 
         <GridView
+            x:Name="CardGrid"
             Grid.Row="2"
-            Padding="32,8,32,32"
+            Padding="32,8,32,88"
             ui:Paging.Of="{x:Bind ViewModel}"
             IsItemClickEnabled="True"
-            ItemClick="OpenCard"
+            ItemClick="OpenOrPick"
             ItemContainerStyleSelector="{StaticResource CardSizes}"
             ItemTemplate="{StaticResource CardTemplate}"
             ItemsSource="{x:Bind ViewModel.Items}"
-            SelectionMode="None" />
+            SelectionMode="{x:Bind local:BrowseLook.Choosing(ViewModel.Selection.Active), Mode=OneWay}" />
+
+        <local:SelectionBar
+            Grid.Row="2"
+            Selection="{x:Bind ViewModel.Selection}"
+            Visibility="{x:Bind ui:Show.If(ViewModel.Selection.Active), Mode=OneWay}" />
 
         <TextBlock
             Grid.Row="2"

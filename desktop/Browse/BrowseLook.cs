@@ -14,6 +14,10 @@ public static class BrowseLook
 {
     public static bool Not(bool value) => !value;
 
+    /// <summary>A list's picks show as its own multiple selection while selecting; a click opens a card otherwise.</summary>
+    public static Microsoft.UI.Xaml.Controls.ListViewSelectionMode Choosing(bool selecting) =>
+        selecting ? Microsoft.UI.Xaml.Controls.ListViewSelectionMode.Multiple : Microsoft.UI.Xaml.Controls.ListViewSelectionMode.None;
+
     /// <summary>The playlists and the new-playlist box show until an edition is asked for or the add is done.</summary>
     public static Visibility ChoosesPlaylist(bool asksEdition, bool done) => Show.If(!asksEdition && !done);
 

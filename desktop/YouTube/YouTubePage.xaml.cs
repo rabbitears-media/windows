@@ -9,6 +9,8 @@ namespace RabbitEars.Desktop;
 
 public sealed partial class YouTubePage : ScreenPage
 {
+    private readonly List<SelectionSync> picks = [];
+
     public YouTubePage()
     {
         InitializeComponent();
@@ -21,6 +23,13 @@ public sealed partial class YouTubePage : ScreenPage
     {
         base.OnNavigatedTo(e);
         Tabs.SelectedItem = Tabs.Items[(int)ViewModel.Tab];
+        foreach (var list in new ListViewBase[] { VideoGrid, ChannelGrid }) picks.Add(new SelectionSync(list, ViewModel.Selection));
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        foreach (var sync in picks) sync.Dispose();
+        base.OnNavigatedFrom(e);
     }
 
     private void ChooseTab(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -36,4 +45,13 @@ public sealed partial class YouTubePage : ScreenPage
     }
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
+
+    private void BeginSelecting(object sender, RoutedEventArgs e) => ViewModel.Selection.Begin();
+
+    /// <summary>A click opens a card, except while selecting, when the list toggles it, and with Ctrl or Shift down, which starts selecting with it.</summary>
+    private void OpenOrPick(object sender, ItemClickEventArgs e)
+    {
+        if (ViewModel.Selection.Active || (e.ClickedItem is { } row && SelectionSync.Begin((ListViewBase)sender, ViewModel.Selection, row))) return;
+        OpenCard(sender, e);
+    }
 }
