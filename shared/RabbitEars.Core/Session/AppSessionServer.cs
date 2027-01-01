@@ -123,6 +123,7 @@ public sealed partial class AppSession
         Store.Set(PinSetting, endpoint.Pin);
         Store.Set(NameSetting, Known(endpoint)?.ServerName);
         Store.Set(VersionSetting, Known(endpoint)?.Version);
+        Store.Set(FeaturesSetting, Known(endpoint)?.Features is { } named ? string.Join(' ', named) : null);
         Store.Set(AddressSetting, null);
         Store.SetSecret(TokenSecret, token);
         if (Store.GetSecret(TokenSecret) != token)
@@ -388,7 +389,11 @@ public sealed partial class AppSession
         }
         if (string.IsNullOrEmpty(health?.Version)) throw new Shown(NotRabbitEars(endpoint.Display));
         healths[endpoint.BaseUri] = health;
-        if (endpoint == StoredEndpoint()) Store.Set(VersionSetting, health.Version);
+        if (endpoint == StoredEndpoint())
+        {
+            Store.Set(VersionSetting, health.Version);
+            Store.Set(FeaturesSetting, string.Join(' ', health.Features ?? []));
+        }
         if (!string.IsNullOrWhiteSpace(health.ServerName))
         {
             if (endpoint == StoredEndpoint()) Store.Set(NameSetting, health.ServerName);

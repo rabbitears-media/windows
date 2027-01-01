@@ -84,6 +84,15 @@ public sealed class ServerConnection : IDisposable
     public event Action<ApiFailure>? Refused;
 
     /// <summary>
+    /// Whether the last request that ended got an answer, the server's or not: null until one has
+    /// ended, false while the last got none, as offline. A caller that gave up changes nothing.
+    /// </summary>
+    public bool? Reached { get; private set; }
+
+    /// <summary>Raised on the context the connection was made on as <see cref="Reached"/> changes.</summary>
+    public event Action? ReachedChanged;
+
+    /// <summary>
     /// The bytes at a server-relative URL the data carries, as artwork's: sent as every API request
     /// is, with the token. Throws <see cref="ApiFailure"/> for an error answer.
     /// </summary>
@@ -108,6 +117,19 @@ public sealed class ServerConnection : IDisposable
     public Uri MediaUri(string relative) => new(Endpoint.MediaBase, relative);
 
     public void Dispose() => http.Dispose();
+
+    private void Heard(bool reached)
+    {
+        void Set()
+        {
+            if (Reached == reached) return;
+            Reached = reached;
+            ReachedChanged?.Invoke();
+        }
+
+        if (context is null) Set();
+        else context.Post(_ => Set(), null);
+    }
 
     // Raised on the context the connection was made on, the UI's in the apps.
     private void Report(ApiFailure failure)
@@ -204,7 +226,17 @@ public sealed class ServerConnection : IDisposable
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
         {
-            var response = await base.SendAsync(request, cancel).ConfigureAwait(false);
+            HttpResponseMessage response;
+            try
+            {
+                response = await base.SendAsync(request, cancel).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException && !cancel.IsCancellationRequested)
+            {
+                connection.Heard(false);
+                throw;
+            }
+            connection.Heard(true);
             if (response.IsSuccessStatusCode) return response;
             using (response)
             {

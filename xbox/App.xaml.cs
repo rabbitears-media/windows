@@ -49,6 +49,7 @@ public sealed partial class App : Application
         if (Window.Current.Content is null)
         {
             Art.Use(Session);
+            Session.Said += Toasts.Show;
             Window.Current.Content = root;
             Session.PropertyChanged += OnSessionChanged;
             SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
