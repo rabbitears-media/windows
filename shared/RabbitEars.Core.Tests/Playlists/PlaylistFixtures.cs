@@ -46,15 +46,10 @@ public static partial class PlaylistFixtures
     private static int Number(string query, string key, int fallback = 0) =>
         Regex.Match(query, $@"[?&]{key}=(\d+)") is { Success: true } m ? int.Parse(m.Groups[1].Value) : fallback;
 
-    /// <summary>
-    /// The replica rows a station's own playlists, a title of the given kind with one or two editions
-    /// (901, 902) and a collection (60) stand on, for tests of adding to one.
-    /// </summary>
-    public static void SeedStationPlaylists(SignedIn signedIn, string itemKind = "movie", int editions = 1, string newStationKind = "movies") =>
+    /// <summary>A title (50) of the given kind with one or two editions with files (901, 902) and a collection (60), for tests of adding.</summary>
+    public static void SeedTitle(SignedIn signedIn, string itemKind = "movie", int editions = 1) =>
         signedIn.Sync.Replica.WriteAsync(db =>
         {
-            foreach (var (n, kind) in new[] { (501, "movies"), (502, "movies"), (503, "movies"), (504, "tv"), (505, "movies"), (509, newStationKind) })
-                db.Execute("INSERT INTO playlist (id, account_id, owner_id, name, kind, station_owned) VALUES (?1, ?2, ?2, 'Station', ?3, 1)", P(n), Profile, kind);
             db.Execute("INSERT INTO item (id, library_id, kind, parsed_title) SELECT ?1, library_id, ?2, 'Alien' FROM item LIMIT 1", P(50), itemKind);
             for (var e = 0; e < editions; e++)
             {
@@ -66,8 +61,8 @@ public static partial class PlaylistFixtures
             return (0, ReplicaChanges.None);
         }).GetAwaiter().GetResult();
 
-    /// <summary>The entries of a playlist as (item, collection, edition).</summary>
-    public static List<(Guid? Item, Guid? Collection, Guid? Edition)> Added(SignedIn signedIn, Guid playlist) =>
-        signedIn.Sync.Replica.ReadAsync(db => db.Rows("SELECT item_id, collection_id, edition_id FROM playlist_entry WHERE playlist_id = ?1 ORDER BY rank",
-            r => ((Guid?)ReplicaRows.Id(r, "item_id"), (Guid?)ReplicaRows.Id(r, "collection_id"), (Guid?)ReplicaRows.Id(r, "edition_id")), playlist)).GetAwaiter().GetResult();
+    /// <summary>The entries of every playlist as (item, collection, edition).</summary>
+    public static List<(Guid? Item, Guid? Collection, Guid? Edition)> Added(SignedIn signedIn) =>
+        signedIn.Sync.Replica.ReadAsync(db => db.Rows("SELECT item_id, collection_id, edition_id FROM playlist_entry ORDER BY rank",
+            r => ((Guid?)ReplicaRows.Id(r, "item_id"), (Guid?)ReplicaRows.Id(r, "collection_id"), (Guid?)ReplicaRows.Id(r, "edition_id")))).GetAwaiter().GetResult();
 }

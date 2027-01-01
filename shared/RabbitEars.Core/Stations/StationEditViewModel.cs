@@ -315,7 +315,7 @@ public sealed partial class StationEditViewModel : ScreenViewModel
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            FormError = Describe(e);
+            FormError = Playlists.Access.Say(e);
         }
         finally
         {
