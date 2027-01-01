@@ -259,6 +259,30 @@ internal static class CatalogRows
             """, collection);
     }
 
+    /// <summary>
+    /// The profile's place in the collection from the replica's anchor, whose play order is movies:
+    /// the anchor's seq while that row still holds its movie, else the movie's row, else the rows
+    /// from its seq on; resuming while that movie has a position. Null with no anchor.
+    /// </summary>
+    internal static CollectionProgress? CollectionPlace(SqliteConnection db, Guid profile, Guid collection, IReadOnlyList<Guid> movies)
+    {
+        var anchor = db.Rows("SELECT seq, item_id FROM collection_progress WHERE account_id = ?1 AND collection_id = ?2",
+            r => (Seq: (int)r.GetInt64(0), Item: ReplicaRows.Id(r, "item_id")), profile, collection);
+        if (anchor.Count == 0) return null;
+        var (seq, item) = anchor[0];
+        var index = item is { } it && seq < movies.Count && movies[seq] == it ? seq
+            : item is { } moved && movies.ToList().IndexOf(moved) is >= 0 and var found ? found
+            : Math.Min(seq, movies.Count);
+        if (index >= movies.Count)
+            return new CollectionProgress { CollectionId = collection, Status = ContainerProgressStatus.Complete, Index = movies.Count, Count = movies.Count };
+        var position = db.Long("SELECT position_ms FROM watch_state WHERE account_id = ?1 AND item_id = ?2", profile, movies[index]) ?? 0;
+        return new CollectionProgress
+        {
+            CollectionId = collection, Status = position > 0 ? ContainerProgressStatus.Resuming : ContainerProgressStatus.Next,
+            Index = index, Count = movies.Count, ItemId = movies[index],
+        };
+    }
+
     /// <summary>A page of the occasion's titles the profile browses, by title, as listItems pages them.</summary>
     internal static List<Item> OccasionMembers(SqliteConnection db, Guid profile, Guid occasion, int limit, int offset) =>
         ReplicaRows.Items(db, profile,
