@@ -17,6 +17,7 @@
                     <ColumnDefinition Width="40" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Grid
                     Width="40"
@@ -42,6 +43,22 @@
                     VerticalAlignment="Center"
                     Foreground="{StaticResource SubtleTextBrush}"
                     Text="{x:Bind Length}" />
+                <Button
+                    Grid.Column="3"
+                    Padding="6"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="{x:Bind local:ListLook.StarName(Favorite)}"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="StarSong"
+                    Tag="{x:Bind}"
+                    ToolTipService.ToolTip="{x:Bind local:ListLook.StarName(Favorite)}">
+                    <FontIcon
+                        FontFamily="{StaticResource IconFont}"
+                        FontSize="13"
+                        Foreground="{x:Bind local:ListLook.StarBrush(Favorite)}"
+                        Glyph="{x:Bind local:ListLook.StarGlyph(Favorite)}" />
+                </Button>
             </Grid>
         </DataTemplate>
         <!-- Scrolls with each tab's list, which keeps the list virtualized. -->

@@ -129,6 +129,7 @@
                                 Style="{StaticResource AccentButtonStyle}"
                                 Visibility="{x:Bind Together.InSync, Mode=OneWay}" />
                             <Button Command="{x:Bind ViewModel.ToggleWatchedCommand}" Content="{x:Bind ViewModel.WatchLabel, Mode=OneWay}" />
+                            <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
                             <Button AutomationProperties.Name="More actions" Visibility="{x:Bind ui:AddMenu.IsAdult}">
                                 <FontIcon
                                     FontFamily="{StaticResource IconFont}"
