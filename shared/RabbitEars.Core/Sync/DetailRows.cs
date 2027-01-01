@@ -117,7 +117,7 @@ internal static class DetailRows
 
     private const string ShowEpisodesOf = "FROM item JOIN item se ON se.id = item.parent_id WHERE +item.kind = 'episode' AND se.parent_id = ?2";
 
-    /// <summary>The item's files with their tracks, by stream.</summary>
+    /// <summary>The item's files, largest first as listMediaFiles orders them, each with its tracks by stream and its chapters; the replica holds no path.</summary>
     internal static List<MediaFile> Files(SqliteConnection db, Guid item)
     {
         var tracks = db.Rows($"""
@@ -129,14 +129,42 @@ internal static class DetailRows
             Kind = ReplicaRows.Known<TrackKind>(ReplicaRows.Text(r, "kind")),
             StreamIndex = (int?)ReplicaRows.Long(r, "stream_index"),
             Codec = ReplicaRows.Text(r, "codec"),
+            Profile = ReplicaRows.Text(r, "profile"),
             Language = ReplicaRows.Text(r, "language"),
             Title = ReplicaRows.Text(r, "title"),
+            Width = (int?)ReplicaRows.Long(r, "width"),
+            Height = (int?)ReplicaRows.Long(r, "height"),
+            HdrFormat = ReplicaRows.Known<HdrFormat>(ReplicaRows.Text(r, "hdr_format")),
             Channels = (int?)ReplicaRows.Long(r, "channels"),
             IsDefault = ReplicaRows.Long(r, "is_default") == 1,
             Forced = ReplicaRows.Long(r, "is_forced") == 1,
         }), item).ToLookup(t => t.File, t => t.Track);
-        return [.. db.Rows($"SELECT f.id FROM media_file f WHERE f.id IN (SELECT media_file_id FROM {ReplicaRows.ItemFile} x WHERE x.item_id = ?1) ORDER BY f.id",
-            r => ReplicaRows.Id(r, "id")!.Value, item).Select(f => new MediaFile { Id = f, Tracks = [.. tracks[f]] })];
+        var chapters = db.Rows($"""
+            SELECT c.* FROM chapter c WHERE c.media_file_id IN (SELECT media_file_id FROM {ReplicaRows.ItemFile} x WHERE x.item_id = ?1)
+            ORDER BY c.media_file_id, c.position
+            """, r => (File: ReplicaRows.Id(r, "media_file_id")!.Value, Chapter: new Chapter
+        {
+            Id = ReplicaRows.Id(r, "id"),
+            Position = (int?)ReplicaRows.Long(r, "position"),
+            StartMs = ReplicaRows.Long(r, "start_ms"),
+            EndMs = ReplicaRows.Long(r, "end_ms"),
+            Title = ReplicaRows.Text(r, "title"),
+        }), item).ToLookup(c => c.File, c => c.Chapter);
+        return [.. db.Rows($"""
+            SELECT f.id, f.size_bytes, f.bitrate, f.duration_ms FROM media_file f
+            WHERE f.id IN (SELECT media_file_id FROM {ReplicaRows.ItemFile} x WHERE x.item_id = ?1) ORDER BY f.size_bytes DESC, f.id
+            """, r => new MediaFile
+        {
+            Id = ReplicaRows.Id(r, "id")!.Value,
+            SizeBytes = ReplicaRows.Long(r, "size_bytes"),
+            Bitrate = ReplicaRows.Long(r, "bitrate"),
+            DurationMs = ReplicaRows.Long(r, "duration_ms"),
+        }, item).Select(f =>
+        {
+            f.Tracks = [.. tracks[f.Id!.Value]];
+            f.Chapters = [.. chapters[f.Id!.Value]];
+            return f;
+        })];
     }
 
     /// <summary>

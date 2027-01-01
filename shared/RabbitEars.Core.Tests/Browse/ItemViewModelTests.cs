@@ -16,9 +16,9 @@ public class ItemViewModelTests
     private static readonly Guid Directors = B.Id(702);
 
     /// <summary>A signed-in admin whose replica holds only what seed writes, its queue held unsent.</summary>
-    private static SignedIn Seeded(Action<SqliteConnection> seed, bool kid = false)
+    private static SignedIn Seeded(Action<SqliteConnection> seed, bool kid = false, FakeServer? server = null)
     {
-        var signedIn = R.SignIn(kid: kid, time: new ManualTime());
+        var signedIn = R.SignIn(server, kid: kid, time: new ManualTime());
         R.Write(signedIn, db =>
         {
             R.Clear(db);
@@ -116,7 +116,8 @@ public class ItemViewModelTests
 
         Assert.Equal(Directors, vm.SelectedEdition!.Id);
         Assert.Equal("Resume", vm.PlayLabel);
-        Assert.Equal("1h 30m left", vm.PlayLine);
+        Assert.Equal("1h 40m · 2001 · 1h 30m left", vm.Line);
+        Assert.Equal("", vm.PlayLine);
         Assert.True(vm.CanStartOver);
         Assert.True(vm.CanDismiss);
         vm.PlayCommand.Execute(null);
@@ -647,6 +648,174 @@ public class ItemViewModelTests
         vm.GoToSeasonCommand.Execute(null);
         Assert.Equal<Route>([new ItemRoute(B.Id(20)), new ItemRoute(B.Id(21))], routes);
     }
+
+    // The details block.
+
+    /// <summary>A movie with one file of two audio tracks and a subtitle, its picture 4K HDR10.</summary>
+    private static void Detailed(SqliteConnection db, int item = 10)
+    {
+        R.Movie(db, item, "Lantern", 2001);
+        Cut(db, item, 701, 801, "Theatrical", 6_000_000, height: 2160);
+        db.Execute("UPDATE media_file SET size_bytes = 2854000000, bitrate = 38000000 WHERE id = ?1", B.Id(801));
+        db.Execute("UPDATE track SET hdr_format = 'hdr10', codec = 'hevc' WHERE media_file_id = ?1 AND kind = 'video'", B.Id(801));
+        Audio(db, 811, 801, 1, "audio", "eng", 6, isDefault: true);
+        Audio(db, 812, 801, 2, "audio", "fra", 2);
+        Audio(db, 813, 801, 3, "subtitle", "eng");
+        Audio(db, 814, 801, 4, "subtitle", "fra");
+        db.Execute("INSERT INTO chapter (id, media_file_id, position, start_ms) VALUES (?1, ?2, 0, 0)", B.Id(820), B.Id(801));
+    }
+
+    private static CapabilitySnapshot Snapshot() =>
+        RabbitEars.Core.Playback.Capabilities.Snapshot(new RabbitEars.Core.Playback.DecoderSupport(true, true, true, true, true), new RabbitEars.Core.Playback.DeviceFacts(ClientName.Windows, 1920, 1080), true,
+            RabbitEars.Core.Playback.QualityChoice.Auto);
+
+    [Fact]
+    public async Task AMoviesDetailsListItsFilesAudioSubtitlesVideoAndSize()
+    {
+        var vm = await Shown(Seeded(db => Detailed(db)), 10);
+
+        Assert.Equal(
+            [new("Audio", "English · 5.1"), new("Subtitles", "English, French"), new("Video", "4K HDR10 · HEVC · 38 Mb/s"), new("File", "2.85 GB")],
+            vm.Details);
+        Assert.Equal("4K · HDR10 · English · 5.1 · English, French", vm.FormatLine);
+
+        // Audio says the track Play starts.
+        vm.SelectedAudio = vm.AudioTracks[1];
+        Assert.Equal(new DetailRow("Audio", "French · Stereo"), vm.Details[0]);
+    }
+
+    [Fact]
+    public async Task AnEpisodesDetailsHaveNoFileAndNameItsFirstThreeGuestStars()
+    {
+        void Guest(SqliteConnection db, int person, string name, int position)
+        {
+            db.Execute("INSERT OR IGNORE INTO person (id, name) VALUES (?1, ?2)", B.Id(person), name);
+            db.Execute("INSERT INTO credit (id, item_id, person_id, kind, position) VALUES (?1, ?2, ?3, 'cast', ?4)", Guid.CreateVersion7(), B.Id(42), B.Id(person), position);
+        }
+        var vm = await Shown(Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 41, 42);
+            Cut(db, 42, 701, 801, null, 1_800_000);
+            Guest(db, 81, "Ada", 0);
+            Guest(db, 82, "Bo", 1);
+            Guest(db, 83, "Cy", 2);
+            Guest(db, 84, "Di", 3);
+        }), 42);
+
+        Assert.Equal("Ada, Bo, Cy", vm.GuestStars);
+        Assert.Equal(["Video"], vm.Details.Select(d => d.Label));
+        Assert.Equal("", (await Shown(Seeded(db => Detailed(db)), 10)).GuestStars);
+    }
+
+    [Fact]
+    public async Task ASeasonsAndEpisodesEyebrowLinksItsShowAndSeasonAndAMoviesCollectionsLinkToThem()
+    {
+        var shows = await Shown(Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 2, 41, 42);
+        }), 42);
+        Assert.Equal<DetailLink>([new("Alpha", new ItemRoute(B.Id(20))), new("Season 2", new ItemRoute(B.Id(21)))], shows.EyebrowLinks);
+
+        var season = await Shown(Seeded(db =>
+        {
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 2, 41, 42);
+        }), 21);
+        Assert.Equal<DetailLink>([new("Alpha", new ItemRoute(B.Id(20)))], season.EyebrowLinks);
+
+        var movie = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 9, "Part One", 2001);
+            R.Movie(db, 10, "Part Two", 2002);
+            db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Saga')", B.Id(600));
+            foreach (var n in new[] { 9, 10 }) db.Execute("INSERT INTO collection_movie VALUES (?1, ?2)", B.Id(600), B.Id(n));
+        }), 10);
+        Assert.Empty(movie.EyebrowLinks);
+        Assert.Equal<DetailLink>([new("Saga", new CollectionRoute(B.Id(600)))], movie.CollectionLinks);
+    }
+
+    [Fact]
+    public async Task PlayabilityIsAskedOnceAndSaysHowTheServerPlaysItOnThisDevice()
+    {
+        var server = new FakeServer().Json("POST", "/items/{id}/playability", """{"verdict":"remux"}""");
+        var signedIn = Seeded(db => Detailed(db), server: server);
+        var vm = new ItemViewModel(signedIn, new ItemRoute(B.Id(10)));
+        vm.Attach(() => Task.FromResult(Snapshot()));
+        await vm.AppearAsync();
+        await Until(() => vm.PlayabilityLine.Length > 0);
+
+        Assert.Equal("Remux on this device", vm.PlayabilityLine);
+        Assert.Equal("4K HDR10 · HEVC · 38 Mb/s", vm.Details.Single(d => d.Label == "Video").Value);
+        Assert.Equal("4K HDR10 · HEVC · 38 Mb/s · Remux on this device", vm.DetailsWithPlayability.Single(d => d.Label == "Video").Value);
+        await vm.ReloadAsync();
+        Assert.Single(server.Sent("POST", "/items/{id}/playability"));
+    }
+
+    [Fact]
+    public async Task PlayabilityIsNotAskedOfflineNorOfAShowAndIsAskedOnceTheServerAnswers()
+    {
+        var server = new FakeServer().Json("POST", "/items/{id}/playability", """{"verdict":"direct_play"}""");
+        var signedIn = Seeded(db =>
+        {
+            Detailed(db);
+            R.Show(db, 20, "Alpha");
+            Season(db, 21, 20, 1, 41);
+        }, server: server);
+        await server.ReachAsync(signedIn, false);
+        var vm = new ItemViewModel(signedIn, new ItemRoute(B.Id(10)));
+        vm.Attach(() => Task.FromResult(Snapshot()));
+        await vm.AppearAsync();
+        var show = new ItemViewModel(signedIn, new ItemRoute(B.Id(20)));
+        show.Attach(() => Task.FromResult(Snapshot()));
+        await show.AppearAsync();
+        Assert.Equal("", vm.PlayabilityLine);
+
+        await server.ReachAsync(signedIn, true);
+        await Until(() => vm.PlayabilityLine.Length > 0);
+        Assert.Equal("Direct play on this device", vm.PlayabilityLine);
+        Assert.Equal("", show.PlayabilityLine);
+        Assert.Single(server.Sent("POST", "/items/{id}/playability"));
+    }
+
+    [Fact]
+    public async Task APlayabilityTheServerRefusesLeavesTheLineOutAndABareDetailsPageAsksNothing()
+    {
+        var server = new FakeServer().Json("POST", "/items/{id}/playability", """{"code":"not_found","message":"No."}""", 404);
+        var signedIn = Seeded(db => Detailed(db), server: server);
+        var vm = new ItemViewModel(signedIn, new ItemRoute(B.Id(10)));
+        vm.Attach(() => Task.FromResult(Snapshot()));
+        await vm.AppearAsync();
+        await Until(() => server.Sent("POST", "/items/{id}/playability").Count == 1);
+        Assert.Equal("", vm.PlayabilityLine);
+        Assert.Null(vm.Error);
+
+        var bare = new FakeServer();
+        await Shown(Seeded(db => Detailed(db), server: bare), 10);
+        Assert.Empty(bare.Sent("POST", "/items/{id}/playability"));
+    }
+
+    [Fact]
+    public async Task ANeighborReplacesThePageInsteadOfOpeningOverIt()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 9, "Part One", 2001);
+            R.Movie(db, 10, "Part Two", 2002);
+            db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Saga')", B.Id(600));
+            foreach (var n in new[] { 9, 10 }) db.Execute("INSERT INTO collection_movie VALUES (?1, ?2)", B.Id(600), B.Id(n));
+        });
+        var (opened, replaced) = (B.Navigated(signedIn), new List<Route>());
+        signedIn.Navigator.ReplaceRequested += replaced.Add;
+        var vm = await Shown(signedIn, 10);
+
+        vm.ReplaceWithCommand.Execute(vm.Previous);
+        Assert.Equal<Route>([new ItemRoute(B.Id(9))], replaced);
+        Assert.Empty(opened);
+    }
+
+    private static Task Until(Func<bool> condition) => RabbitEars.Core.Tests.Sync.SyncKit.Until(condition);
 
     // Following the replica.
 
