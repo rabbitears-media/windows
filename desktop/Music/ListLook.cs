@@ -27,9 +27,6 @@ public static class ListLook
 
     public static string StarName(bool on) => on ? "Unfavorite" : "Favorite";
 
-    /// <summary>A collection's or channel's More shows while it has a row: Watch Together, or an adult's adds.</summary>
-    public static Visibility More(bool canOpen) => Show.If(canOpen || AddMenu.IsAdult);
-
     /// <summary>Clear shows while Up next has songs of the listener's own, which a station's are not.</summary>
     public static Visibility Clearable(int count, bool tuned) => Show.If(count > 0 && !tuned);
 

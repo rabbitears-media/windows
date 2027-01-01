@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using RabbitEars.Core;
 using RabbitEars.Core.Music;
 using RabbitEars.Ui;
 
@@ -23,7 +24,6 @@ public sealed partial class ArtistPage : ScreenPage
         if ((sender as FrameworkElement)?.Tag is SongRow row) ViewModel.StarSongCommand.Execute(row);
     }
 
-    private void AddToPlaylist(object sender, RoutedEventArgs e) => AddMenu.AddToPlaylist(this, ViewModel.Adds);
-
-    private void AddToStation(object sender, RoutedEventArgs e) => AddMenu.AddToStation(this, ViewModel.Adds);
+    private void OpenMore(object sender, RoutedEventArgs e) =>
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new ArtistRoute(ViewModel.ArtistId));
 }

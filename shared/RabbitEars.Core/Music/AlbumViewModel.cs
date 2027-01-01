@@ -45,6 +45,8 @@ public sealed partial class AlbumViewModel : ScreenViewModel
     /// <summary>What Add to playlist and Add to station add: the album.</summary>
     public AddTarget Adds { get; }
 
+    public Guid AlbumId => id;
+
     [ObservableProperty]
     public partial string Title { get; private set; } = "";
 

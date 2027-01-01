@@ -73,7 +73,7 @@ public static partial class AddMenu
         bool? inProgress = null, Func<MenuEntry, bool>? take = null)
     {
         if (Browsing() is not { } signedIn) return;
-        if (await ItemMenu.ReadAsync(signedIn, route, page.Screen, tile: false, watchTogether, inProgress) is { } menu)
+        if (await ItemMenu.ReadAsync(signedIn, route, page.Screen, tile: false, watchTogether, inProgress) is { Sections.Count: > 0 } menu)
             Show(Build(menu.Sections, Runner(page, menu, take), menu.NeedsServer), button, null);
     }
 

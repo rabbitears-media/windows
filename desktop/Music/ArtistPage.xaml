@@ -96,17 +96,11 @@
                                 Style="{StaticResource AccentButtonStyle}" />
                             <Button Command="{x:Bind ViewModel.ShuffleCommand}" Content="Shuffle" />
                             <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
-                            <Button AutomationProperties.Name="More actions" Visibility="{x:Bind ui:AddMenu.IsAdult}">
+                            <Button AutomationProperties.Name="More actions" Click="OpenMore">
                                 <FontIcon
                                     FontFamily="{StaticResource IconFont}"
                                     FontSize="14"
                                     Glyph="&#xE712;" />
-                                <Button.Flyout>
-                                    <MenuFlyout>
-                                        <MenuFlyoutItem Click="AddToPlaylist" Text="Add to playlist" />
-                                        <MenuFlyoutItem Click="AddToStation" Text="Add to station" />
-                                    </MenuFlyout>
-                                </Button.Flyout>
                             </Button>
                         </StackPanel>
                         <TextBlock

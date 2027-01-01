@@ -1,10 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Navigation;
-using RabbitEars.Api.Models;
 using RabbitEars.Core;
 using RabbitEars.Core.Browse;
-using RabbitEars.Core.Playlists;
-using RabbitEars.Core.Stations;
 using RabbitEars.Core.Together;
 using RabbitEars.Ui;
 
@@ -38,21 +35,21 @@ public sealed partial class CollectionPage : ScreenPage
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 
-    private async void AddToPlaylist(object sender, RoutedEventArgs e)
-    {
-        var dialog = new AddToPlaylistDialog(new AddToPlaylistViewModel(App.Session.SignedIn!, PlaylistKind.Movies, collectionId: ViewModel.CollectionId))
-        {
-            XamlRoot = XamlRoot,
-        };
-        await dialog.ShowAsync();
-    }
+    private void OpenMore(object sender, RoutedEventArgs e) =>
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new CollectionRoute(ViewModel.CollectionId), Together.CanOpen, take: Take);
 
-    private async void AddToStation(object sender, RoutedEventArgs e)
+    /// <summary>More's rows this page runs itself: its place's, which it shows, and Watch Together on what Play plays.</summary>
+    private bool Take(MenuEntry entry)
     {
-        var dialog = new AddToStationDialog(new AddToStationViewModel(App.Session.SignedIn!, PlaylistKind.Movies, collectionId: ViewModel.CollectionId))
+        System.Windows.Input.ICommand? command = entry.Action switch
         {
-            XamlRoot = XamlRoot,
+            MenuAction.StartOverProgress => ViewModel.StartOverProgressCommand,
+            MenuAction.SkipToNext => ViewModel.SkipToNextCommand,
+            MenuAction.ClearProgress => ViewModel.ClearProgressCommand,
+            MenuAction.WatchTogether => Together.OpenCommand,
+            _ => null,
         };
-        await dialog.ShowAsync();
+        command?.Execute(null);
+        return command is not null;
     }
 }
