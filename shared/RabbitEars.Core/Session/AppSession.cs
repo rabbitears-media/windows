@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
 using Microsoft.Kiota.Serialization.Json;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Artwork;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Sync;
@@ -108,6 +109,7 @@ public sealed partial class AppSession : ObservableObject
         Client = client;
         Store = store;
         ReplicaFolder = replicaFolder;
+        Shelf = new ArtworkShelf(Path.Combine(replicaFolder, "artwork"));
         this.transport = transport;
         Time = time ?? TimeProvider.System;
         Reporter = new ErrorReporter(client.AppVersion, Time);
@@ -123,6 +125,9 @@ public sealed partial class AppSession : ObservableObject
     public IAppStore Store { get; }
 
     public string ReplicaFolder { get; }
+
+    /// <summary>The signed-in server's artwork kept for when it can't send it; it goes with the replica.</summary>
+    public ArtworkShelf Shelf { get; }
 
     public TimeProvider Time { get; }
 

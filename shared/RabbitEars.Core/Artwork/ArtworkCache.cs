@@ -5,7 +5,8 @@ namespace RabbitEars.Core.Artwork;
 /// <summary>
 /// The artwork bytes of one server, kept in memory up to a bound on their total size, least
 /// recently used out first. Concurrent requests for one address share a single fetch, which is
-/// cancelled when no caller still waits for it. A failed fetch is not kept.
+/// cancelled when no caller still waits for it. A failed fetch is not kept. With a shelf, what
+/// is fetched is kept on disk too, and answers any failure but the server's 404, as offline.
 /// </summary>
 public sealed class ArtworkCache
 {
@@ -20,21 +21,23 @@ public sealed class ArtworkCache
 
     private readonly Func<string, CancellationToken, Task<byte[]>> fetch;
     private readonly long maxBytes;
+    private readonly ArtworkShelf? shelf;
     private readonly object gate = new();
     private readonly LinkedList<(string Url, byte[] Bytes)> recency = new();
     private readonly Dictionary<string, LinkedListNode<(string Url, byte[] Bytes)>> kept = [];
     private readonly Dictionary<string, Flight> flights = [];
     private long total;
 
-    public ArtworkCache(ServerConnection connection, long maxBytes = DefaultMaxBytes)
-        : this(connection.GetBytesAsync, maxBytes)
+    public ArtworkCache(ServerConnection connection, ArtworkShelf? shelf = null, long maxBytes = DefaultMaxBytes)
+        : this(connection.GetBytesAsync, maxBytes, shelf)
     {
     }
 
-    internal ArtworkCache(Func<string, CancellationToken, Task<byte[]>> fetch, long maxBytes)
+    internal ArtworkCache(Func<string, CancellationToken, Task<byte[]>> fetch, long maxBytes, ArtworkShelf? shelf = null)
     {
         this.fetch = fetch;
         this.maxBytes = maxBytes;
+        this.shelf = shelf;
     }
 
     /// <summary>The bytes already in memory, so a tile can show at once; false when it has to wait.</summary>
@@ -105,10 +108,20 @@ public sealed class ArtworkCache
     {
         try
         {
-            var bytes = await fetch(url, flight.Cancel.Token);
+            byte[] bytes;
+            try
+            {
+                bytes = await fetch(url, flight.Cancel.Token);
+            }
+            // The kept copy stands in until the server sends one again, so it is not kept in memory.
+            catch (Exception e) when (!flight.Cancel.IsCancellationRequested && e is not ApiFailure { NotFound: true } && shelf?.Read(url) is { } kept)
+            {
+                return kept;
+            }
             // A fetch nobody waits for any more is not kept, even when it finished regardless.
             flight.Cancel.Token.ThrowIfCancellationRequested();
             lock (gate) Keep(url, bytes);
+            shelf?.Write(url, bytes);
             return bytes;
         }
         finally
