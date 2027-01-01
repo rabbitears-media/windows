@@ -580,6 +580,8 @@ public class PlaylistViewModelTests
             for (var n = 0; n < 3; n++)
             {
                 movies[n] = SeedTitle(db, $"Saga {n + 1}");
+                // A collection plays in release order, which the year sets here.
+                db.Execute("UPDATE item SET parsed_year = ?1 WHERE id = ?2", 2000 + n, movies[n]);
                 db.Execute("INSERT INTO collection_movie (collection_id, item_id) VALUES (?1, ?2)", P(70), movies[n]);
             }
             // The last watched is the last movie: nothing comes after it, so Play starts at the first, watched or not.
