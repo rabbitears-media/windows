@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Stations;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Playlists;
 
@@ -61,11 +62,8 @@ public sealed partial class PlaylistImageViewModel : ScreenViewModel
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var entries = await Access.AllAsync(async offset =>
-        {
-            var page = await Playlist.Entries.GetAsync(q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
-            return (page?.Items, page?.NextOffset);
-        });
+        var profile = signedIn.ProfileId;
+        var entries = await signedIn.Sync.Replica.ReadAsync(db => PlaylistRows.Entries(db, profile, playlistId));
         Choices.Patch(ChoicesOf(entries), c => (c.ItemId, c.Kind));
         ChoicesNote = Choices.Count == 0 ? "Nothing in it has artwork to pick." : "";
     }
@@ -93,18 +91,18 @@ public sealed partial class PlaylistImageViewModel : ScreenViewModel
 
     private RabbitEars.Api.Profiles.Item.Playlists.Item.WithPlaylistItemRequestBuilder Playlist => signedIn.Api.Profiles[signedIn.ProfileId].Playlists[playlistId];
 
-    // The change is the owner's own: its echo would only reload what changed reloads.
+    // The server makes the change, and the replica follows once it catches up.
     private async Task<bool> Change(Func<Task> write)
     {
         (ChangeError, IsIdle) = (null, false);
-        signedIn.Live.Hold(EventKind.Playlist, playlistId);
         try
         {
             await write();
+            signedIn.Sync.Engine.Wake();
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            ChangeError = Describe(e);
+            ChangeError = Access.Say(e);
             return false;
         }
         finally

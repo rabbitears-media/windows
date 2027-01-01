@@ -3,12 +3,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Playlists;
 
 /// <summary>
-/// The profile's playlists, and those shared with it, a list per kind. A kid has only those shared
-/// with them and the smart ones the server made. The lists are few, so every page is read.
+/// The profile's playlists, and those shared with it, a list per kind, read from the replica. A kid
+/// has only those shared with them and the smart ones the server made.
 /// </summary>
 public sealed partial class PlaylistsViewModel : ScreenViewModel
 {
@@ -18,10 +19,10 @@ public sealed partial class PlaylistsViewModel : ScreenViewModel
     {
         _ = route;
         this.signedIn = signedIn;
-        FollowLive(signedIn.Live, EventKind.Playlist, _ => true);
-        // A tile's watch mark counts titles this screen does not list, so any change of them or of a place may move one.
-        Follow(signedIn.Live.On(EventKind.Watch_state, _ => Changed()));
-        Follow(signedIn.Live.On(EventKind.Progress, _ => Changed()));
+        var replica = signedIn.Sync.Replica;
+        FollowReplica(replica, ReplicaGroup.Playlists);
+        // A tile's watch mark counts titles this screen does not list, so any change of them may move one.
+        FollowReplicaPaced(replica, ReplicaGroup.Watched, TimeSpan.FromSeconds(60), signedIn.Time);
     }
 
     public ObservableCollection<PlaylistTile> Movies { get; } = [];
@@ -61,12 +62,11 @@ public sealed partial class PlaylistsViewModel : ScreenViewModel
         if (string.IsNullOrWhiteSpace(name)) return false;
         try
         {
-            await signedIn.Api.Profiles[signedIn.ProfileId].Playlists.PostAsync(
-                new PlaylistInput { Name = Access.Truncate(name.Trim(), 100), Kind = kind }, cancellationToken: cancel);
+            await signedIn.Sync.Queue.CreatePlaylistAsync(signedIn.ProfileId, Guid.CreateVersion7(), Access.Truncate(name.Trim(), 100), kind);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            CreateError = Describe(e);
+            CreateError = Access.Say(e);
             return false;
         }
         await ReloadAsync();
@@ -82,12 +82,9 @@ public sealed partial class PlaylistsViewModel : ScreenViewModel
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var playlists = await Access.AllAsync(async offset =>
-        {
-            var page = await signedIn.Api.Profiles[signedIn.ProfileId].Playlists.GetAsync(
-                q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; }, cancel);
-            return (page?.Items, page?.NextOffset);
-        });
+        var profile = signedIn.ProfileId;
+        var playlists = await signedIn.Sync.Replica.ReadAsync(db => PlaylistRows.Listing(db, profile));
+        cancel.ThrowIfCancellationRequested();
         var tiles = playlists.Select(PlaylistTile.Of).OfType<PlaylistTile>().ToList();
         List<PlaylistTile> Of(PlaylistKind kind) => [.. tiles.Where(t => t.Kind == kind)];
         Movies.Patch(Of(PlaylistKind.Movies), t => t.Id);

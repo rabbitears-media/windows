@@ -6,6 +6,7 @@ using RabbitEars.Core.Browse;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Playlists;
 
@@ -27,38 +28,34 @@ public sealed record EntryRow(Guid Id, string Number, string Title, string Detai
 public sealed record MusicPlaylistPlay(Guid PlaylistId, string Name, IReadOnlyList<MusicSong> Songs, int Start, bool Shuffled);
 
 /// <summary>
-/// A playlist: its entries, paged; Play or Resume, Shuffle, playing from an entry, the profile's
+/// A playlist: its entries; Play or Resume, Shuffle, playing from an entry, the profile's
 /// place in it, Watched and Favorite, and for those who may, renaming, deleting, reordering and
 /// removing entries.
 /// </summary>
-public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
+public sealed partial class PlaylistViewModel : ScreenViewModel
 {
-    private const int PageSize = 100;
-
     private readonly SignedIn signedIn;
     private readonly Guid id;
     private readonly List<PlaylistEntry> entries = [];
+    private List<PlaylistPlayOrderItem> order = [];
     private Playlist? playlist;
     private PlaylistProgress? place;
     private PlaylistPlayOrderItem? playRow;
-    private int? nextOffset;
-    private bool loadingMore;
     private HashSet<Guid> itemIds = [];
-    private Dictionary<Guid, WatchState>? states;
+    private Dictionary<Guid, WatchState> states = [];
 
     public PlaylistViewModel(SignedIn signedIn, PlaylistRoute route)
     {
         this.signedIn = signedIn;
         id = route.PlaylistId;
-        FollowLive(signedIn.Live, EventKind.Playlist, e => e.PlaylistId is null || e.PlaylistId == id);
-        Follow(signedIn.Live.On(EventKind.Progress, e =>
-        {
-            if (e.PlaylistId is null || e.PlaylistId == id) Changed();
-        }));
-        Follow(signedIn.Live.On(EventKind.Watch_state, e =>
-        {
-            if (e.ItemId is null || itemIds.Contains(e.ItemId.Value)) Changed();
-        }));
+        var replica = signedIn.Sync.Replica;
+        var mine = new RowKey(signedIn.ProfileId, id);
+        FollowReplica(replica, ReplicaGroup.Playlists);
+        FollowReplica(replica, ReplicaGroup.Progress, c => c.Names("playlist_progress", mine));
+        FollowReplica(replica, ReplicaGroup.Favorites, c => c.Names("favorite_playlist", mine));
+        // What a smart playlist lists is decided by rules over any title, so any watch mark may move its totals.
+        FollowReplica(replica, ReplicaGroup.Watched, c => !IsSmart && c.Ids?.Overlaps(itemIds) == true);
+        FollowReplicaPaced(replica, ReplicaGroup.Watched, TimeSpan.FromSeconds(60), signedIn.Time, _ => IsSmart);
     }
 
     /// <summary>The music player takes this; raised by Play, Shuffle and playing from an entry of a music playlist.</summary>
@@ -127,11 +124,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     [ObservableProperty]
     public partial string EmptyNote { get; private set; } = "";
 
-    /// <summary>More entries wait; <see cref="LoadMoreAsync"/> reads them.</summary>
-    [ObservableProperty]
-    public partial bool HasMore { get; private set; }
-
-    /// <summary>A movies, TV or YouTube playlist whose watch step the server sends: Watched applies.</summary>
+    /// <summary>A movies, TV or YouTube playlist: Watched applies.</summary>
     [ObservableProperty]
     public partial bool CanMarkWatched { get; private set; }
 
@@ -178,70 +171,42 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var api = signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id];
-        var favorite = signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].GetAsync(cancellationToken: cancel).OrNoneAsync();
-        var read = await api.GetAsync(cancellationToken: cancel) ?? throw new InvalidOperationException("The server sent no playlist.");
-        var want = Math.Max(PageSize, entries.Count);
-        var loaded = new List<PlaylistEntry>();
-        int? next = 0;
-        while (next is { } at && loaded.Count < want)
+        var profile = signedIn.ProfileId;
+        var read = await signedIn.Sync.Replica.ReadAsync(db =>
         {
-            var page = await api.Entries.GetAsync(q => { q.QueryParameters.Limit = PageSize; q.QueryParameters.Offset = at; }, cancel);
-            loaded.AddRange(page?.Items ?? []);
-            next = page?.NextOffset is { } n && n > at ? n : null;
-        }
-        var music = read.Kind == PlaylistKind.Music;
-        var progress = music ? null : await ReadProgressAsync(cancel);
+            if (PlaylistRows.One(db, profile, id) is not { } found) return null;
+            var all = PlaylistRows.Entries(db, profile, id);
+            var rows = PlaylistRows.PlayOrder(db, profile, id);
+            var watched = ReplicaRows.WatchStates(db, profile, rows.Where(r => r.Item is not null).Select(r => r.ItemId).OfType<Guid>().Distinct().ToList());
+            return new Loaded(found, all, rows, watched, CatalogRows.IsFavorite(db, profile, id), PlaylistRows.Anchor(db, profile, id, rows));
+        }) ?? throw new InvalidOperationException("This playlist isn’t available.");
+        var music = read.Playlist.Kind == PlaylistKind.Music;
+        var progress = music ? null : await ReadProgressAsync(read.Anchor, cancel);
         var resumes = progress is { Status: not ContainerProgressStatus.Complete, Index: { } i, Count: { } c } && i < c;
-        var count = read.ItemCount ?? 0;
-        var index = resumes ? Math.Min(progress!.Index!.Value, Math.Max(0, count - 1)) : 0;
-        var row = music || count == 0 ? null : await ReadPlayRowAsync(index, cancel);
-        var marks = await ReadStatesAsync(loaded, cancel);
-        IsFavorite = await favorite is not null;
-        (playlist, place, playRow, states) = (read, resumes ? progress : null, row, marks);
+        var index = resumes ? Math.Min(progress!.Index!.Value, Math.Max(0, read.Order.Count - 1)) : 0;
+        var row = music || read.Order.Count == 0 ? null : read.Order[index];
+        IsFavorite = read.Favorite;
+        (playlist, place, playRow, order) = (read.Playlist, resumes ? progress : null, row, read.Order);
+        states = read.States.Where(s => s.ItemId is not null).GroupBy(s => s.ItemId!.Value).ToDictionary(g => g.Key, g => g.First());
         entries.Clear();
-        entries.AddRange(loaded);
-        nextOffset = next;
+        entries.AddRange(read.Entries);
         Render(index);
     }
 
-    private async Task<PlaylistProgress?> ReadProgressAsync(CancellationToken cancel)
+    private sealed record Loaded(Playlist Playlist, List<PlaylistEntry> Entries, List<PlaylistPlayOrderItem> Order, List<WatchState> States, bool Favorite, PlaylistProgress? Anchor);
+
+    /// <summary>The server's place, where it answers: none on a 404; the replica's anchor on any other failure or a status this client does not know.</summary>
+    private async Task<PlaylistProgress?> ReadProgressAsync(PlaylistProgress? anchor, CancellationToken cancel)
     {
         try
         {
-            return await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Progress.GetAsync(cancellationToken: cancel);
+            var answer = await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Progress.GetAsync(cancellationToken: cancel).OrNoneAsync();
+            return answer is null || answer.Status is not null ? answer : anchor;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            return null;
+            return anchor;
         }
-    }
-
-    // Only a server that filters watch states by id is asked: the whole watch state is too much for a few bars.
-    private async Task<Dictionary<Guid, WatchState>?> ReadStatesAsync(IEnumerable<PlaylistEntry> of, CancellationToken cancel)
-    {
-        if (!signedIn.Features.Has(ServerFeatures.WatchStateFilters)) return null;
-        var ids = of.Where(e => e.Kind is PlaylistEntryKind.Movie or PlaylistEntryKind.Episode).Select(e => e.ItemId).OfType<Guid>().Distinct();
-        try
-        {
-            var pages = await Task.WhenAll(ids.Chunk(100).Select(chunk => signedIn.Api.Profiles[signedIn.ProfileId].WatchState.GetAsync(q =>
-            {
-                q.QueryParameters.ItemIds = [.. chunk.Select(i => (Guid?)i)];
-                q.QueryParameters.Limit = 100;
-            }, cancel)));
-            return pages.SelectMany(p => p?.Items ?? []).Where(s => s.ItemId is not null).GroupBy(s => s.ItemId!.Value).ToDictionary(g => g.Key, g => g.First());
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            return null;
-        }
-    }
-
-    private async Task<PlaylistPlayOrderItem?> ReadPlayRowAsync(int index, CancellationToken cancel)
-    {
-        var page = await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].PlayOrder.GetAsync(
-            q => { q.QueryParameters.Limit = 1; q.QueryParameters.Offset = index; }, cancel);
-        return page?.Items?.FirstOrDefault();
     }
 
     private int PlayIndex => place is { Index: { } i } ? i : 0;
@@ -267,11 +232,10 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         CanPlay = IsMusic ? (p.ItemCount ?? 0) > 0 : playRow is not null;
         PlayItemId = IsMusic ? null : playRow?.ItemId;
         PlaySpan = playRow is { } r && !IsMusic ? $"{index + 1} of {p.ItemCount ?? 0} · {RowTitle(r)}" : null;
-        itemIds = [.. entries.Select(e => e.ItemId).OfType<Guid>()];
+        itemIds = [.. entries.Select(e => e.ItemId).Concat(order.Select(r => r.ItemId)).OfType<Guid>()];
         OnPropertyChanged(nameof(Kind));
         OnPropertyChanged(nameof(DeleteQuestion));
         RenderEntries();
-        HasMore = nextOffset is not null;
         EmptyNote = entries.Count == 0 ? (IsSmart ? "No title matches the rules yet." : "Nothing here yet.") : "";
     }
 
@@ -325,7 +289,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     {
         if (e.Kind == PlaylistEntryKind.Video)
             return e.Video is { PositionMs: > 0 and var at, DurationMs: > 0 and var length } ? Math.Min(100, at * 100.0 / length) : 0;
-        if (e.Kind is PlaylistEntryKind.Movie or PlaylistEntryKind.Episode && states is not null)
+        if (e.Kind is PlaylistEntryKind.Movie or PlaylistEntryKind.Episode)
         {
             var length = e.DurationMs is > 0 and var ms ? ms : e.Item?.Metadata?.RuntimeMinutes * 60_000L ?? 0;
             return e.ItemId is { } item && states.TryGetValue(item, out var s) && s.PositionMs is > 0 and var at
@@ -337,35 +301,6 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     }
 
     private static string RowTitle(PlaylistPlayOrderItem row) => row.Item is { } item ? Titles.Title(item) : row.Video?.Title ?? row.Song?.Title ?? "";
-
-    /// <summary>Reads the next page of entries; does nothing while one is being read or none remain.</summary>
-    Task IPaged.LoadMoreAsync() => LoadMoreAsync();
-
-    public async Task LoadMoreAsync(CancellationToken cancel = default)
-    {
-        if (loadingMore || nextOffset is not { } at) return;
-        loadingMore = true;
-        try
-        {
-            var page = await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Entries.GetAsync(
-                q => { q.QueryParameters.Limit = PageSize; q.QueryParameters.Offset = at; }, cancel);
-            entries.AddRange(page?.Items ?? []);
-            nextOffset = page?.NextOffset is { } n && n > at ? n : null;
-            itemIds = [.. entries.Select(e => e.ItemId).OfType<Guid>()];
-            if (states is not null && await ReadStatesAsync(page?.Items ?? [], cancel) is { } more)
-                foreach (var (item, state) in more) states[item] = state;
-            RenderEntries();
-            HasMore = nextOffset is not null;
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            ActionError = Describe(e);
-        }
-        finally
-        {
-            loadingMore = false;
-        }
-    }
 
     [RelayCommand]
     private Task PlayAsync() => Guarded(async () =>
@@ -382,7 +317,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
             await PlayMusicAsync(null, true);
             return;
         }
-        var heads = (await ReadPlayOrderAsync()).Where(r => r.ItemId is not null && (r.Item is not null || r.Video is not null)).ToArray();
+        var heads = order.Where(r => r.ItemId is not null && (r.Item is not null || r.Video is not null)).ToArray();
         if (heads.Length == 0) return;
         Random.Shuffle(heads);
         signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(heads[0].ItemId!.Value)
@@ -404,7 +339,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
             await PlayMusicAsync(entries[at].Id, false);
             return;
         }
-        if (await StartOfEntryAsync(entries[at], at) is { } start && await ReadPlayRowAsync(start, default) is { } play) PlayRow(play, start, null);
+        if (StartOfEntry(entries[at].Id!.Value) is { } start) PlayRow(order[start], start, null);
     });
 
     /// <summary>Opens what the row names, or plays from it when it names a page of no kind (a song or video).</summary>
@@ -425,41 +360,39 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(item) { EditionId = row.EditionId, PlaylistId = id, Index = index, PositionMs = positionMs }));
     }
 
-    // The entries before this one have played rows that add up to its start, when each entry's count is what plays now.
-    private async Task<int?> StartOfEntryAsync(PlaylistEntry entry, int at)
+    /// <summary>
+    /// The play-order row Play on an entry starts from, where Play on what it holds would start
+    /// among its rows: for movies and episodes the one in progress played last, else the one after
+    /// the last watched, else the first unwatched; else its first row. Null when it has no rows.
+    /// </summary>
+    private int? StartOfEntry(Guid entry)
     {
-        var guess = entries.Take(at).Sum(e => e.ItemCount ?? 0);
-        if ((entry.ItemCount ?? 0) == 0) return null;
-        if ((await ReadPlayRowAsync(guess, default))?.EntryId == entry.Id) return guess;
-        var rows = await ReadPlayOrderAsync();
-        var found = rows.FindIndex(r => r.EntryId == entry.Id);
-        return found < 0 ? null : found;
+        var own = Enumerable.Range(0, order.Count).Where(i => order[i].EntryId == entry).ToList();
+        if (own.Count == 0) return null;
+        if (order[own[0]].Kind is not (PlaylistEntryKind.Movie or PlaylistEntryKind.Episode)) return own[0];
+        WatchState? State(int row) => order[row].ItemId is { } item && states.TryGetValue(item, out var state) ? state : null;
+        var going = own.Where(i => State(i)?.PositionMs > 0).OrderByDescending(i => State(i)?.LastPlayedAt ?? DateTimeOffset.MinValue).Cast<int?>().FirstOrDefault();
+        if (going is { } resume) return resume;
+        var last = own.Where(i => State(i)?.Watched == true).OrderByDescending(i => State(i)?.LastPlayedAt ?? DateTimeOffset.MinValue).Cast<int?>().FirstOrDefault();
+        if (last is { } watched && own.IndexOf(watched) + 1 < own.Count) return own[own.IndexOf(watched) + 1];
+        return own.Cast<int?>().FirstOrDefault(i => State(i!.Value)?.Watched != true) ?? own[0];
     }
 
-    private Task<List<PlaylistPlayOrderItem>> ReadPlayOrderAsync() => Access.AllAsync(async offset =>
+    private Task PlayMusicAsync(Guid? fromEntry, bool shuffled)
     {
-        var page = await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].PlayOrder.GetAsync(
-            q => { q.QueryParameters.Limit = 200; q.QueryParameters.Offset = offset; });
-        return (page?.Items, page?.NextOffset);
-    });
-
-    private async Task PlayMusicAsync(Guid? fromEntry, bool shuffled)
-    {
-        var rows = await ReadPlayOrderAsync();
-        var songs = rows.Where(r => r.Song is not null).ToList();
+        var songs = order.Where(r => r.Song is not null).ToList();
         var start = fromEntry is { } entry ? songs.FindIndex(r => r.EntryId == entry) : 0;
-        if (songs.Count == 0 || start < 0) return;
+        if (songs.Count == 0 || start < 0) return Task.CompletedTask;
         MusicPlayRequested?.Invoke(new MusicPlaylistPlay(id, Name, [.. songs.Select(r => r.Song!)], shuffled ? 0 : start, shuffled));
+        return Task.CompletedTask;
     }
 
     /// <summary>Plays from the first row, which it also makes the profile's place.</summary>
     [RelayCommand]
     private Task StartOverAsync() => Guarded(async () =>
     {
-        if (await ReadPlayRowAsync(0, default) is not { ItemId: { } first } row) return;
-        signedIn.Live.Hold(EventKind.Progress, id);
-        await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Progress.PutAsync(
-            new ContainerProgressInput { Index = 0, ItemId = first, Restart = true });
+        if (order.FirstOrDefault() is not { ItemId: { } first } row) return;
+        await signedIn.Sync.Queue.MovePlaylistProgressAsync(signedIn.ProfileId, id, 0, first, restart: true);
         PlayRow(row, 0, 0);
     });
 
@@ -468,17 +401,15 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     private Task SkipToNextAsync() => Guarded(async () =>
     {
         if (place is not { Index: { } index } || playRow?.ItemId is not { } item) return;
-        signedIn.Live.Hold(EventKind.Progress, id);
-        await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Progress.PutAsync(
-            new ContainerProgressInput { Index = index, ItemId = item, Skip = true });
+        (int, Guid)? landing = order.ElementAtOrDefault(index + 1)?.ItemId is { } next ? (index + 1, next) : null;
+        await signedIn.Sync.Queue.MovePlaylistProgressAsync(signedIn.ProfileId, id, index, item, skip: true, landing: landing);
         await ReloadAsync();
     });
 
     [RelayCommand]
     private Task ClearProgressAsync() => Guarded(async () =>
     {
-        signedIn.Live.Hold(EventKind.Progress, id);
-        await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Progress.DeleteAsync();
+        await signedIn.Sync.Queue.ClearPlaylistProgressAsync(signedIn.ProfileId, id);
         await ReloadAsync();
     });
 
@@ -486,8 +417,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     [RelayCommand]
     private Task ToggleWatchedAsync() => Guarded(async () =>
     {
-        await signedIn.Api.Profiles[signedIn.ProfileId].WatchState.Batch.PutAsync(
-            new WatchStateBatchInput { ItemIds = [id], Watched = WatchSteps.Toggled(WatchStep) });
+        var rows = order.Where(r => r.Kind is PlaylistEntryKind.Movie or PlaylistEntryKind.Episode or PlaylistEntryKind.Video).Select(r => r.ItemId).OfType<Guid>().Distinct().ToList();
+        await signedIn.Sync.Queue.PutWatchStatesAsync(WatchSteps.Toggled(WatchStep), rows, signedIn.ProfileId);
         await ReloadAsync();
     });
 
@@ -495,17 +426,17 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     private Task ToggleFavoriteAsync() => Guarded(async () =>
     {
         var on = !IsFavorite;
-        if (on) await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].PutAsync();
-        else await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].DeleteAsync();
+        if (on) await signedIn.Sync.Queue.PutFavoriteAsync(id, signedIn.ProfileId);
+        else await signedIn.Sync.Queue.DeleteFavoriteAsync(id, signedIn.ProfileId);
         IsFavorite = on;
     });
 
-    /// <summary>Removes the owner's image, so its first title's poster shows again.</summary>
+    /// <summary>Removes the owner's image, so its first title's poster shows again; the server does it and the replica follows.</summary>
     [RelayCommand]
     private Task RemoveImageAsync() => Guarded(async () =>
     {
-        signedIn.Live.Hold(EventKind.Playlist, id);
         await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Image.DeleteAsync();
+        signedIn.Sync.Engine.Wake();
         await ReloadAsync();
     });
 
@@ -513,8 +444,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     [RelayCommand]
     private Task RemoveEntryAsync(EntryRow row) => Guarded(async () =>
     {
-        signedIn.Live.Hold(EventKind.Playlist, id);
-        await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Entries[row.Id].DeleteAsync();
+        await signedIn.Sync.Queue.RemovePlaylistEntryAsync(signedIn.ProfileId, id, row.Id);
         await ReloadAsync();
     });
 
@@ -527,14 +457,14 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         entries.RemoveAt(from);
         entries.Insert(toIndex, entry);
         RenderEntries();
+        // The entry lands after the one shown above it, whatever entries hidden from this profile lie between.
+        var after = toIndex > 0 ? entries[toIndex - 1].Id : null;
         await Guarded(async () =>
         {
             try
             {
-                signedIn.Live.Hold(EventKind.Playlist, id);
-                // The server needs the entry's own title named again with its new place.
-                await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].Entries[row.Id].PutAsync(
-                    new PlaylistEntryInput { ItemId = entry.ItemId, CollectionId = entry.CollectionId, EditionId = entry.EditionId, Position = toIndex });
+                var rank = await signedIn.Sync.Replica.ReadAsync(db => PlaylistRows.RankAfter(db, id, row.Id, after));
+                await signedIn.Sync.Queue.RankPlaylistEntryAsync(signedIn.ProfileId, id, row.Id, entry.ItemId, entry.CollectionId, rank);
             }
             catch
             {
@@ -550,8 +480,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         if (string.IsNullOrWhiteSpace(name) || playlist?.Kind is not { } kind) return false;
         return await Guarded(async () =>
         {
-            await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].PutAsync(
-                new PlaylistInput { Name = Access.Truncate(name.Trim(), 100), Kind = kind }, cancellationToken: cancel);
+            await signedIn.Sync.Queue.RenamePlaylistAsync(signedIn.ProfileId, id, Access.Truncate(name.Trim(), 100), kind);
             await ReloadAsync();
         });
     }
@@ -563,8 +492,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
     [RelayCommand]
     private Task DeleteAsync() => Guarded(async () =>
     {
-        signedIn.Live.Hold(EventKind.Playlist, id);
-        await signedIn.Api.Profiles[signedIn.ProfileId].Playlists[id].DeleteAsync();
+        await signedIn.Sync.Queue.DeletePlaylistAsync(signedIn.ProfileId, id);
         if (IsShown) signedIn.Navigator.Back();
     });
 
@@ -578,7 +506,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel, IPaged
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            ActionError = Describe(e);
+            ActionError = Access.Say(e);
             return false;
         }
     }

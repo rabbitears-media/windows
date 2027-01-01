@@ -1,5 +1,11 @@
 [
   {
+    "date": "2027-01-01",
+    "changes": [
+      "Playlists open and change even when the server is away."
+    ]
+  },
+  {
     "date": "2026-12-31",
     "changes": [
       "Settings shows the server’s last known version when it doesn’t answer.",
