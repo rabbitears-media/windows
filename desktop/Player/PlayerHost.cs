@@ -105,13 +105,10 @@ internal sealed class PlayerHost
         left = true;
         idle.Stop();
         Present(window => window.FullScreen = false);
-        if (aside)
-        {
-            // Picture in picture's surface takes the platform player this one lets go of.
-            surface.SetMediaPlayer(null);
-            return;
-        }
-        if (player is not { } vm) return;
+        // Let go before the platform player closes, or moves to picture in picture's surface: an
+        // element still showing a closed player takes the app down.
+        surface.SetMediaPlayer(null);
+        if (aside || player is not { } vm) return;
         if (vm.Notice is { Length: > 0 } notice) Toasts.Show(notice);
         await vm.LeaveAsync();
         output?.Dispose();
