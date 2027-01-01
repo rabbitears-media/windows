@@ -28,6 +28,7 @@ FINGERPRINTS = {
     "MIT": r"Permission is hereby granted, free of charge, to any person obtaining a copy",
     "BSD-3-Clause": r"Redistribution and use in source and binary forms.*?The name of Microsoft Corporation",
     "Microsoft Software License Terms": r"MICROSOFT SOFTWARE LICENSE TERMS",
+    "Public Domain": r"\bis Public Domain\b",
 }
 
 
