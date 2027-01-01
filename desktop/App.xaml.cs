@@ -22,6 +22,9 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        // What took the app down, kept where Troubleshooting's folder is: nothing else survives the crash.
+        UnhandledException += (_, e) => File.AppendAllText(
+            Path.Combine(ApplicationData.Current.LocalFolder.Path, "crash.log"), $"{DateTimeOffset.UtcNow:o} {e.Message}\n{e.Exception}\n\n");
     }
 
     /// <summary>The one window, once launched.</summary>
