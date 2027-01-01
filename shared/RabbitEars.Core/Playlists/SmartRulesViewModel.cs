@@ -344,7 +344,7 @@ public sealed partial class SmartRulesViewModel : ObservableObject
     /// <summary>Reschedule now, for a station's owner who answered the question with Now.</summary>
     public async Task RescheduleAsync(CancellationToken cancel = default)
     {
-        if (Target.StationId is { } id) await signedIn.Api.Stations[id].Reschedule.PostAsync(cancellationToken: cancel);
+        if (Target.StationId is { } id) await signedIn.Sync.Queue.RescheduleStationAsync(id, signedIn.ProfileId);
     }
 
     /// <summary>A 400's fields name rows as groups.i.conditions.j.text, .number, .field or .operator.</summary>

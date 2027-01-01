@@ -204,12 +204,14 @@ public class SmartRulesViewModelTests
     {
         var station = new Station { Id = P(5), PlaylistId = P(505), Kind = PlaylistKind.Movies, Smart = false };
         var (vm, server, _) = Editor(SmartRulesTarget.ForStation(station));
-        server.Json("PUT", $"{Base}/{{id}}/rules", Rules).Json("POST", "/stations/{id}/reschedule", "{}");
+        server.Json("PUT", $"{Base}/{{id}}/rules", Rules);
         vm.Groups[0].Conditions[0].Value = "x";
         Assert.Equal(("Station rules", false, true), (vm.Title, vm.NamesList, vm.AsksReschedule));
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Contains(Id(505), Assert.Single(server.Sent("PUT", $"{Base}/{{id}}/rules")).Path);
         await vm.RescheduleAsync();
-        Assert.Contains(Id(5), Assert.Single(server.Sent("POST", "/stations/{id}/reschedule")).Path);
+        await session!.Sync.Queue.FlushAsync();
+        var queued = Assert.Single(server.Sent("POST", "/sync/actions").SelectMany(s => s.Json.GetProperty("actions").EnumerateArray()), a => a.GetProperty("operationId").GetString() == "rescheduleStation");
+        Assert.Contains(Id(5), queued.GetProperty("path").GetString());
     }
 }
