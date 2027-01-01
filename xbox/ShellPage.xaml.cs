@@ -11,7 +11,7 @@ using Windows.UI.Xaml.Navigation;
 
 namespace RabbitEars.Xbox;
 
-/// <summary>The signed-in screen: the sections as tabs along the top, the screen below; B goes back.</summary>
+/// <summary>The signed-in screen: Now Playing, the tabs and the profile along the top, the screen below; B goes back.</summary>
 public sealed partial class ShellPage : ScreenPage
 {
     private readonly DispatcherTimer toast = new() { Interval = TimeSpan.FromSeconds(4) };
@@ -70,18 +70,11 @@ public sealed partial class ShellPage : ScreenPage
         if (e.ClickedItem is ShellSection section) navigation?.Start(section.Route);
     }
 
-    // Search and Settings are not tabs, so no tab stays marked while they show.
-    private void OnSearch(object sender, RoutedEventArgs e)
-    {
-        Tabs.SelectedItem = null;
-        navigation?.Start(new SearchRoute());
-    }
+    private void OnSwitchProfile(object sender, RoutedEventArgs e) => App.Session.SwitchProfileCommand.Execute(null);
 
-    private void OnSettings(object sender, RoutedEventArgs e)
-    {
-        Tabs.SelectedItem = null;
-        navigation?.Start(new SettingsRoute());
-    }
+    private void OnSettings(object sender, RoutedEventArgs e) => navigation?.Go(new SettingsRoute());
+
+    private void OnSignOut(object sender, RoutedEventArgs e) => App.Session.SignOutCommand.Execute(null);
 
     private void OnNowPlaying(object sender, RoutedEventArgs e) => navigation?.Go(new NowPlayingRoute());
 

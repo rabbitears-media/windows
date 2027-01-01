@@ -334,17 +334,6 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-
-            <StackPanel Margin="0,48,0,0" Orientation="Horizontal" Spacing="28">
-                <Button
-                    Command="{x:Bind ViewModel.SwitchProfileCommand}"
-                    Content="Switch profile"
-                    Style="{StaticResource RootButton}" />
-                <Button
-                    Command="{x:Bind ViewModel.SignOutCommand}"
-                    Content="Sign out"
-                    Style="{StaticResource RootButton}" />
-            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </ui:ScreenPage>
