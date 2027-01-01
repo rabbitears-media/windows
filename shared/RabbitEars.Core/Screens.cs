@@ -2,6 +2,7 @@ using RabbitEars.Core.Browse;
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Playback;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Requests;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
 using RabbitEars.Core.Stations;
@@ -50,6 +51,9 @@ public static class Screens
         PlayerRoute r => new PlayerViewModel(signedIn, r),
         StationPlayerRoute r => new StationPlayerViewModel(signedIn, r),
         FriendsRoute => new FriendsViewModel(signedIn),
+        RequestsRoute => new RequestsBrowseViewModel(signedIn),
+        MyRequestsRoute => new MyRequestsViewModel(signedIn),
+        RequestTitleRoute r => new RequestTitleViewModel(signedIn, r),
         _ => throw new NotSupportedException($"No screen for {route}."),
     };
 

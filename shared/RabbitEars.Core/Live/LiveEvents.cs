@@ -12,7 +12,7 @@ namespace RabbitEars.Core.Live;
 public sealed class LiveEvents(RabbitEarsApiClient api, TimeProvider? time = null)
 {
     /// <summary>The later kinds this app follows besides the five every client hears.</summary>
-    private static readonly EventKind[] Later = [EventKind.Library, EventKind.Household, EventKind.Progress];
+    private static readonly EventKind[] Later = [EventKind.Library, EventKind.Household, EventKind.Progress, EventKind.Request];
 
     private static readonly TimeSpan MaxDelay = TimeSpan.FromMinutes(1);
 

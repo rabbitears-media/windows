@@ -98,6 +98,15 @@ public sealed record HouseholdSettingsRoute : Route;
 /// <summary>Settings' Friends: the adult's friends and friend requests.</summary>
 public sealed record FriendsRoute : Route;
 
+/// <summary>Requests' Browse: TMDB's rows of titles to ask for, or what a typed search finds.</summary>
+public sealed record RequestsRoute : Route;
+
+/// <summary>Requests' My requests: the titles the profile asked for, newest first.</summary>
+public sealed record MyRequestsRoute : Route;
+
+/// <summary>A TMDB title's page in Requests, where a title outside the library is asked for.</summary>
+public sealed record RequestTitleRoute(TitleKind Kind, long TmdbId) : Route;
+
 /// <summary>Settings' Credits: the services the server uses.</summary>
 public sealed record CreditsRoute : Route;
 

@@ -16,6 +16,9 @@ public sealed class ServerFeatures(IEnumerable<string>? names)
     /// <summary>0.63.0: listWatchStates itemIds and kind, listShowProgress showIds.</summary>
     public const string WatchStateFilters = "watch-state-filters";
 
+    /// <summary>0.64.0: DELETE /requests/{id}?withdraw=true takes back the active profile's own ask.</summary>
+    public const string RequestWithdraw = "request-withdraw";
+
     public static readonly ServerFeatures None = new(null);
 
     private readonly HashSet<string> names = names is null ? [] : [.. names];

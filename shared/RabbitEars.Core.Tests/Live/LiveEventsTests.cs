@@ -46,6 +46,7 @@ public class LiveEventsTests
         Assert.Equal(["", "c1", "c2"], afters);
         Assert.Equal(Guid.Parse(Item), Assert.Single(heard).ItemId);
         Assert.Contains("kinds=library", server.Requests[0].Query);
+        Assert.Contains("kinds=request", server.Requests[0].Query);
     }
 
     [Fact]
