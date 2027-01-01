@@ -14,7 +14,11 @@ namespace RabbitEars.Core.Browse;
 public enum LibrarySort { RecentlyAdded, Title, Released, LastWatched }
 
 /// <summary>One entry of the sort menu; <see cref="Selected"/> marks the current one.</summary>
-public sealed record SortChoice(LibrarySort Sort, string Title, bool Selected);
+public sealed record SortChoice(LibrarySort Sort, string Title, bool Selected)
+{
+    // The container's screen-reader name comes from ToString.
+    public override string ToString() => Title;
+}
 
 public sealed record GenreChoice(Guid Id, string Name);
 
@@ -92,6 +96,9 @@ public sealed partial class LibraryViewModel : PagedViewModel
 
     /// <summary>"Movies" or "TV".</summary>
     public string Title { get; }
+
+    /// <summary>The first tab, the library's titles: "Movies" or "Shows".</summary>
+    public string TitlesTab => tv ? "Shows" : "Movies";
 
     public LibrarySelection Selection { get; }
 

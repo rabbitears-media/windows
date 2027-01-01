@@ -29,7 +29,7 @@
                     x:Name="Tabs"
                     VerticalAlignment="Center"
                     SelectionChanged="ChooseView">
-                    <SelectorBarItem Text="Titles" />
+                    <SelectorBarItem Text="{x:Bind ViewModel.TitlesTab}" />
                     <SelectorBarItem Text="Collections" Visibility="{x:Bind ui:Show.Some(ViewModel.Views.Collections)}" />
                     <SelectorBarItem Text="Playlists" Visibility="{x:Bind ViewModel.Views.OffersPlaylists, Mode=OneWay}" />
                     <SelectorBarItem Text="Stations" />

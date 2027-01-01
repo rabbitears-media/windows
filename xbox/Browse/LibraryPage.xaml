@@ -68,7 +68,7 @@
                     SelectionChanged="OnViewChanged"
                     Style="{StaticResource TabList}">
                     <ListViewItem>
-                        <TextBlock Style="{StaticResource TabText}" Text="Titles" />
+                        <TextBlock Style="{StaticResource TabText}" Text="{x:Bind ViewModel.TitlesTab}" />
                     </ListViewItem>
                     <ListViewItem Visibility="{x:Bind ui:Show.If(ViewModel.OffersCollections)}">
                         <TextBlock Style="{StaticResource TabText}" Text="Collections" />
