@@ -13,7 +13,7 @@ namespace RabbitEars.Core.Tests.Downloads;
 /// A server of the contract's catalog that answers downloads: resolve, claim, file, describe,
 /// release and sync, of titles the test lists with their sizes.
 /// </summary>
-internal sealed class DownloadKit : IDisposable
+internal sealed class DownloadKit : IAsyncDisposable
 {
     public static readonly Guid Movie = SyncKit.Started;
     public static readonly Guid LanternEdition = Guid.Parse("01a2cbfa-621d-7a8e-b1f4-32e8b1503b7d");
@@ -83,9 +83,9 @@ internal sealed class DownloadKit : IDisposable
         return Store.OnDevice(item, SyncKit.Admin)!;
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        Store.Detach();
+        await Store.DetachAsync();
         scratch.Dispose();
     }
 

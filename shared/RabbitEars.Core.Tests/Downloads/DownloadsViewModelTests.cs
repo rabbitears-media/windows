@@ -12,7 +12,7 @@ public class DownloadsViewModelTests
     [Fact]
     public async Task ListsEachRequestAndSetsHowTheProfileKeepsThem()
     {
-        using var kit = new DownloadKit();
+        await using var kit = new DownloadKit();
         var movie = KeepTarget.Title(Movie, ItemKind.Movie, "Lantern");
         await kit.KeptAsync(movie, Movie);
         var page = new DownloadsViewModel(kit.SignedIn);
