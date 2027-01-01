@@ -33,9 +33,6 @@ internal sealed record LibraryFilters(bool Unwatched, bool FavoritesOnly, Guid? 
 /// </summary>
 public sealed partial class LibraryViewModel : PagedViewModel
 {
-    /// <summary>How often watching elsewhere re-reads a list ordered or filtered by it.</summary>
-    internal static readonly TimeSpan WatchPace = TimeSpan.FromSeconds(60);
-
     private static readonly AudienceChoice[] Audiences =
     [
         new(null, "Anyone"), new(Api.Models.Audience.Adults, "Adults"), new(Api.Models.Audience.Everyone, "Everyone"), new(Api.Models.Audience.Kids, "Kids"),
@@ -47,18 +44,18 @@ public sealed partial class LibraryViewModel : PagedViewModel
     private readonly ProfileValues values;
     private readonly bool tv;
     private readonly bool ready;
+    private readonly WatchPacer pacer;
     private List<Item> titles = [];
     private HashSet<Guid> apart = [];
     private Dictionary<Guid, Mark> marks = [];
     private HashSet<Guid> favorites = [];
     private List<Item> arranged = [];
-    private DateTimeOffset readAt;
-    private bool paced;
 
     public LibraryViewModel(SignedIn signedIn, LibraryRoute route)
     {
         this.signedIn = signedIn;
         values = new ProfileValues(signedIn);
+        pacer = new WatchPacer(signedIn.Time, Changed);
         tv = route.Kind == LibraryKind.Tv;
         Title = tv ? "TV" : "Movies";
         EmptyText = tv ? "No shows match." : "No movies match.";
@@ -194,7 +191,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
     /// <summary>Arranges again what was read, from the first page; before the first read there is nothing to arrange.</summary>
     private void Rearrange()
     {
-        if (readAt == default) return;
+        if (pacer.ReadAt == default) return;
         arranged = Arranged();
         Restart();
     }
@@ -222,7 +219,8 @@ public sealed partial class LibraryViewModel : PagedViewModel
             return (browsed, kids, ReplicaMarks.Read(db, profile, [.. browsed, .. kids], everything: true), CatalogRows.Favorites(db, profile));
         });
         cancel.ThrowIfCancellationRequested();
-        (titles, apart, marks, favorites, readAt) = ([.. read, .. held], held.Select(i => i.Id!.Value).ToHashSet(), all, stars, signedIn.Time.GetUtcNow());
+        (titles, apart, marks, favorites) = ([.. read, .. held], held.Select(i => i.Id!.Value).ToHashSet(), all, stars);
+        pacer.Read();
         // A genre no title carries any longer is dropped.
         Genres.Patch(read.SelectMany(i => i.Genres ?? []).Where(g => g.Id is not null && !string.IsNullOrEmpty(g.Name))
             .DistinctBy(g => g.Id).Select(g => new GenreChoice(g.Id!.Value, g.Name!))
@@ -248,14 +246,11 @@ public sealed partial class LibraryViewModel : PagedViewModel
     private async Task WatchedAsync(IReadOnlySet<Guid> ids)
     {
         var all = titles.Select(i => i.Id!.Value).ToHashSet();
-        var named = await signedIn.Sync.Replica.ReadAsync(db => db.Rows($"""
-            SELECT COALESCE(sh.id, se.id, i.id) AS id FROM item i LEFT JOIN item se ON se.id = i.parent_id LEFT JOIN item sh ON sh.id = se.parent_id
-            WHERE {ReplicaRows.InIds("i.id", "?1")}
-            """, r => ReplicaRows.Id(r, "id")!.Value, ReplicaRows.Json(ids)).Where(all.Contains).ToHashSet());
+        var named = (await signedIn.Sync.Replica.ReadAsync(db => ReplicaMarks.Moved(db, ids))).Where(all.Contains).ToHashSet();
         if (FollowsWatching)
         {
             if (arranged.Any(i => named.Contains(i.Id!.Value))) Changed();
-            else await PacedAsync();
+            else await pacer.HeardAsync();
             return;
         }
         if (named.Count == 0) return;
@@ -272,17 +267,6 @@ public sealed partial class LibraryViewModel : PagedViewModel
             var at = Items.ToList().FindIndex(c => c.Key == item.Id!.Value.ToString());
             if (at >= 0 && Cards.Item(item, marks) is { } card) Items[at] = card;
         }
-    }
-
-    /// <summary>Reads the whole list again a pace after the last read, once however many changes wait for it.</summary>
-    private async Task PacedAsync()
-    {
-        if (paced) return;
-        paced = true;
-        var wait = readAt + WatchPace - signedIn.Time.GetUtcNow();
-        if (wait > TimeSpan.Zero) await Task.Delay(wait, signedIn.Time);
-        paced = false;
-        Changed();
     }
 
     /// <summary>The titles passing the filters, in the sort's order, and the count beside them.</summary>

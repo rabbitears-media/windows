@@ -89,5 +89,20 @@ internal static class R
     public static void Favorite(SqliteConnection db, int item, Guid? profile = null) =>
         db.Execute($"INSERT INTO {ReplicaPeople.Stored("favorite")} VALUES (?1, ?2, 1)", profile ?? Admin, B.Id(item));
 
+    /// <summary>Person n, in the cast of each of items.</summary>
+    public static void Person(SqliteConnection db, int n, string name, string? headshot, params int[] items)
+    {
+        db.Execute("INSERT INTO person (id, tmdb_id, name, headshot_url) VALUES (?1, ?2, ?3, ?4)", B.Id(n), n, name, headshot);
+        foreach (var item in items)
+            db.Execute("INSERT INTO credit (id, item_id, person_id, kind, position) VALUES (?1, ?2, ?3, 'cast', 0)", Guid.CreateVersion7(), B.Id(item), B.Id(n));
+    }
+
+    /// <summary>Collection n holding movies.</summary>
+    public static void Collection(SqliteConnection db, int n, string name, params int[] movies)
+    {
+        db.Execute("INSERT INTO collection (id, tmdb_id, name, overview) VALUES (?1, ?2, ?3, ?4)", B.Id(n), n, name, $"About {name}.");
+        foreach (var movie in movies) db.Execute("INSERT INTO collection_movie VALUES (?1, ?2)", B.Id(n), B.Id(movie));
+    }
+
     private static long Added(int n) => new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddMinutes(n).ToUnixTimeMilliseconds();
 }

@@ -1,6 +1,9 @@
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Browse;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Session;
+using RabbitEars.Core.Tests.Session;
+using static RabbitEars.Core.Tests.Sync.SyncKit;
 
 namespace RabbitEars.Core.Tests.Browse;
 
@@ -12,41 +15,106 @@ public class OtherScreensTests
 
     // Person.
 
-    [Fact]
-    public async Task APersonShowsTheirNameAndFilmographyAPageAtATime()
+    /// <summary>A signed-in profile whose replica holds only the catalog seed writes.</summary>
+    private static SignedIn Seeded(Action<Microsoft.Data.Sqlite.SqliteConnection> seed, bool kid = false, FakeServer? server = null)
     {
-        var server = Base().Json("GET", $"/people/{B.Id(80)}", $$"""{"id":"{{B.Id(80)}}","name":"Ada Lovelace","headshotUrl":"/artwork/people/a.jpg"}""")
-            .Json("GET", "/items", B.Page([B.Movie(10, "Lantern"), B.Show(20, "Alpha")], 2));
-        var person = new PersonViewModel(B.SignIn(server), new PersonRoute(B.Id(80)));
+        var signedIn = R.SignIn(server, kid: kid);
+        R.Write(signedIn, db =>
+        {
+            R.Clear(db);
+            seed(db);
+        }).Wait();
+        return signedIn;
+    }
+
+    [Fact]
+    public async Task APersonShowsTheirNameAndEveryTitleTheProfileBrowsesCreditingThemByTitle()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            R.Show(db, 20, "Alpha");
+            R.Movie(db, 11, "Bravo", audience: "kids");
+            for (var i = 0; i < 70; i++) R.Movie(db, 100 + i, $"Zed {i:00}");
+            R.Person(db, 80, "Ada Lovelace", "/artwork/people/a.jpg", [10, 20, 11, .. Enumerable.Range(100, 70)]);
+        }, kid: true);
+        var person = new PersonViewModel(signedIn, new PersonRoute(B.Id(80)));
         await person.AppearAsync();
 
         Assert.Equal("Ada Lovelace", person.Name);
         Assert.Equal("/artwork/people/a.jpg", person.Headshot);
-        Assert.Equal(["Lantern", "Alpha"], person.Items.Select(c => c.Title));
-        Assert.True(person.HasMore);
-        Assert.Equal(B.Id(80).ToString(), B.Query(server.Requests.Last(r => r.Path == "/items"), "personId"));
+        // The kid opens no adults' title.
+        Assert.Equal(["Bravo"], person.Items.Select(c => c.Title));
+        Assert.False(person.HasMore);
+
+        var admin = new PersonViewModel(Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            R.Show(db, 20, "Alpha");
+            for (var i = 0; i < 70; i++) R.Movie(db, 100 + i, $"Zed {i:00}");
+            R.Person(db, 80, "Ada Lovelace", null, [10, 20, .. Enumerable.Range(100, 70)]);
+        }), new PersonRoute(B.Id(80)));
+        await admin.AppearAsync();
+        Assert.Equal(["Alpha", "Lantern", "Zed 00"], admin.Items.Take(3).Select(c => c.Title));
+        Assert.Equal(72, admin.Items.Count);
+        Assert.False(admin.HasMore);
     }
 
     [Fact]
-    public async Task AnUnknownPersonShowsTheError()
+    public async Task APersonTheProfileDoesNotMeetIsNotAvailable()
     {
-        var person = new PersonViewModel(B.SignIn(new FakeServer()), new PersonRoute(B.Id(80)));
+        var person = new PersonViewModel(Seeded(db => R.Person(db, 80, "Stranger", null)), new PersonRoute(B.Id(81)));
         await person.AppearAsync();
-        Assert.NotNull(person.Error);
+        Assert.Equal("Not available.", person.Error);
     }
 
     // Collections.
 
     [Fact]
-    public async Task CollectionsListByNameWithTheirMovieCount()
+    public async Task CollectionsListByNameWithTheMoviesTheProfileBrowses()
     {
-        var server = new FakeServer().Json("GET", "/collections",
-            $$"""{"items":[{"id":"{{B.Id(600)}}","name":"Saga","movieCount":3,"watchStep":40},{"id":"{{B.Id(601)}}","name":"Duo","movieCount":1}],"nextOffset":2,"total":9}""");
-        var collections = new CollectionsViewModel(B.SignIn(server), new CollectionsRoute());
+        var signedIn = Seeded(db =>
+        {
+            foreach (var n in new[] { 10, 11, 12, 13 }) R.Movie(db, n, $"Movie {n}", audience: n == 13 ? "adults" : "kids", rating: "G");
+            R.Collection(db, 600, "Saga", 10, 11, 12);
+            R.Collection(db, 601, "Duo", 12, 13);
+            R.Collection(db, 602, "Grown", 13, 13 + 1);
+            R.State(db, 10, watched: true, profile: Kid);
+        }, kid: true);
+        var collections = new CollectionsViewModel(signedIn, new CollectionsRoute());
         await collections.AppearAsync();
-        Assert.Equal([("Saga", "3 movies", 40), ("Duo", "1 movie", 0)], collections.Items.Select(c => (c.Title, c.Subtitle!, c.WatchStep)));
-        Assert.Equal(new CollectionRoute(B.Id(600)), collections.Items[0].Route);
-        Assert.True(collections.HasMore);
+
+        // A kid sees one only while it browses a movie of it, and counts what it browses.
+        Assert.Equal([("Duo", "1 movie"), ("Saga", "3 movies")], collections.Items.Select(c => (c.Title, c.Subtitle!)));
+        Assert.Equal(new CollectionRoute(B.Id(601)), collections.Items[0].Route);
+        Assert.Equal(Core.Format.WatchSteps.Container(3, 1, false), collections.Items[1].WatchStep);
+        Assert.False(collections.HasMore);
+    }
+
+    [Fact]
+    public async Task AWatchChangeReadsTheCollectionsAgainAtMostOnceAMinute()
+    {
+        var time = new ManualTime();
+        var signedIn = R.SignIn(time: time);
+        await R.Write(signedIn, db =>
+        {
+            R.Clear(db);
+            R.Movie(db, 10, "One");
+            R.Movie(db, 11, "Two");
+            R.Collection(db, 600, "Saga", 10, 11);
+        });
+        var collections = new CollectionsViewModel(signedIn, new CollectionsRoute());
+        await collections.AppearAsync();
+        Assert.Equal(Core.Format.WatchSteps.Unwatched, collections.Items.Single().WatchStep);
+
+        await R.Write(signedIn, db => R.State(db, 10, watched: true), ("watch_state", [Admin, B.Id(10)]));
+        await B.Until(() => time.HasTimerAt(WatchPacer.Pace));
+        Assert.Equal(Core.Format.WatchSteps.Unwatched, collections.Items.Single().WatchStep);
+        time.Advance(WatchPacer.Pace);
+        await B.Until(() => collections.Items.Single().WatchStep == Core.Format.WatchSteps.Container(2, 1, false));
+
+        await R.Write(signedIn, db => R.Collection(db, 601, "Duo", 10, 11), ("collection", [B.Id(601)]));
+        await B.Until(() => collections.Items.Count == 2);
     }
 
     // One collection.

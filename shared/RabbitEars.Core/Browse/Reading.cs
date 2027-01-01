@@ -60,6 +60,41 @@ internal static class ReplicaMarks
         }
         return marks;
     }
+
+    /// <summary>The titles whose marks a watch change naming ids moves: each it names, and an episode's season and show.</summary>
+    public static HashSet<Guid> Moved(SqliteConnection db, IReadOnlySet<Guid> ids) =>
+        db.Rows($"""
+            SELECT i.id AS a, se.id AS b, sh.id AS c FROM item i LEFT JOIN item se ON se.id = i.parent_id LEFT JOIN item sh ON sh.id = se.parent_id
+            WHERE {ReplicaRows.InIds("i.id", "?1")}
+            """, r => new[] { ReplicaRows.Id(r, "a"), ReplicaRows.Id(r, "b"), ReplicaRows.Id(r, "c") }, ReplicaRows.Json(ids))
+            .SelectMany(found => found).OfType<Guid>().ToHashSet();
+}
+
+/// <summary>
+/// Paces the re-reads of a list whose order, membership or counts derive from watching: once a pace
+/// after the last read, however many watch changes wait for it.
+/// </summary>
+internal sealed class WatchPacer(TimeProvider time, Action reread)
+{
+    /// <summary>How often watching elsewhere re-reads such a list.</summary>
+    public static readonly TimeSpan Pace = TimeSpan.FromSeconds(60);
+
+    private bool waiting;
+
+    /// <summary>When the list was last read; default before the first read.</summary>
+    public DateTimeOffset ReadAt { get; private set; }
+
+    public void Read() => ReadAt = time.GetUtcNow();
+
+    public async Task HeardAsync()
+    {
+        if (waiting) return;
+        waiting = true;
+        var wait = ReadAt + Pace - time.GetUtcNow();
+        if (wait > TimeSpan.Zero) await Task.Delay(wait, time);
+        waiting = false;
+        reread();
+    }
 }
 
 internal static class Pages

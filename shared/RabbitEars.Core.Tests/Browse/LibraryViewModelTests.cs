@@ -310,9 +310,9 @@ public class LibraryViewModelTests
 
         // One it no longer shows waits a minute from the last read.
         await R.Write(signedIn, db => R.State(db, 11), ("watch_state", [Admin, B.Id(11)]));
-        await B.Until(() => time.HasTimerAt(LibraryViewModel.WatchPace));
+        await B.Until(() => time.HasTimerAt(WatchPacer.Pace));
         Assert.Equal(["Bravo"], Titles(library));
-        time.Advance(LibraryViewModel.WatchPace);
+        time.Advance(WatchPacer.Pace);
         await B.Until(() => Titles(library).SequenceEqual(["Bravo", "Alpha"]));
     }
 }
