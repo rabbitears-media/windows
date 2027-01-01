@@ -14,6 +14,9 @@ public static class BrowseLook
 {
     public static bool Not(bool value) => !value;
 
+    /// <summary>Select shows while the kind offers it and the page shows its own titles, not a playlists, stations or collections view.</summary>
+    public static Visibility Selects(bool offers, ListsView? view) => Show.If(offers && view is null);
+
     /// <summary>A list's picks show as its own multiple selection while selecting; a click opens a card otherwise.</summary>
     public static Microsoft.UI.Xaml.Controls.ListViewSelectionMode Choosing(bool selecting) =>
         selecting ? Microsoft.UI.Xaml.Controls.ListViewSelectionMode.Multiple : Microsoft.UI.Xaml.Controls.ListViewSelectionMode.None;

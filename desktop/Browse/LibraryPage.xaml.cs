@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -34,16 +35,42 @@ public sealed partial class LibraryPage : ScreenPage
 
     public LibraryViewModel ViewModel => (LibraryViewModel)Screen!;
 
+    // The view each tab shows, in tab order; null is the page's own titles.
+    private static readonly ListsView?[] TabViews = [null, ListsView.Collections, ListsView.Playlists, ListsView.Stations];
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        Lists.ViewModel = ViewModel.Views;
+        ViewModel.Views.PropertyChanged += OnViewsChanged;
+        ShowTab();
         picks = new SelectionSync(CardGrid, ViewModel.Selection);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         picks?.Dispose();
+        ViewModel.Views.PropertyChanged -= OnViewsChanged;
         base.OnNavigatedFrom(e);
+    }
+
+    private void OnViewsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(KindViews.Current)) ShowTab();
+    }
+
+    private void ShowTab()
+    {
+        var item = Tabs.Items[Array.IndexOf(TabViews, ViewModel.Views.Current)];
+        if (Tabs.SelectedItem != item) Tabs.SelectedItem = item;
+    }
+
+    // A view the page refuses (Playlists once none is offered) leaves the tab on the view in place.
+    private void ChooseView(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (sender.Items.IndexOf(sender.SelectedItem) is not (var index and >= 0)) return;
+        ViewModel.Views.Choose(TabViews[index]);
+        ShowTab();
     }
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();

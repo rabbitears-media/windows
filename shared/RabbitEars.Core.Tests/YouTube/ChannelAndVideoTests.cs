@@ -1,4 +1,6 @@
 using System.Text.Json;
+using RabbitEars.Api.Models;
+using RabbitEars.Core.Playback;
 using RabbitEars.Core.Sync;
 using RabbitEars.Core.Tests.Music;
 using RabbitEars.Core.YouTube;
@@ -154,6 +156,80 @@ public class ChannelAndVideoTests
         Assert.Null(video.Alert);
         Assert.Equal([$"/profiles/{Profile}/favorites/{ChannelId}", $"/profiles/{Profile}/favorites/{Id(72)}", $"/profiles/{Profile}/favorites/{Id(72)}"],
             Queued(rig.SignedIn.Sync.Replica.Folder).Select(q => q.Path.Split('?')[0]));
+    }
+
+    private static async Task Detailed(MusicRig rig)
+    {
+        var added = rig.SignedIn.Time.GetUtcNow().ToUnixTimeMilliseconds();
+        await rig.Write(db =>
+        {
+            const string file = "(SELECT media_file_id FROM edition_file WHERE edition_id = (SELECT id FROM edition WHERE item_id = ?1))";
+            db.Execute("UPDATE item SET added_at = ?2 WHERE id = ?1", Id(72), added);
+            db.Execute("UPDATE item_metadata SET external_id = 'dQw4w9WgXcQ' WHERE item_id = ?1", Id(72));
+            db.Execute($"UPDATE media_file SET bitrate = 4000000 WHERE id = {file}", Id(72));
+            db.Execute($"UPDATE track SET width = 1920 WHERE media_file_id = {file}", Id(72));
+            db.Execute($"INSERT INTO track (id, media_file_id, stream_index, kind, language) VALUES (?2, {file}, 1, 'subtitle', 'eng')", Id(72), Id(720));
+            db.Execute($"INSERT INTO chapter (id, media_file_id, position, start_ms) VALUES (?2, {file}, 0, 0), (?3, {file}, 1, 60000)", Id(72), Id(721), Id(722));
+        }, "item", Id(72));
+    }
+
+    private static CapabilitySnapshot Snapshot() =>
+        Capabilities.Snapshot(new DecoderSupport(true, true, true, true, true), new DeviceFacts(ClientName.Windows, 1920, 1080), true, QualityChoice.Auto);
+
+    [Fact]
+    public async Task AVideoDetailsListItsChaptersSubtitlesVideoAndWhenItWasAddedWithALinkToYouTube()
+    {
+        var (rig, _) = await YouTubeKit.Rig();
+        await Detailed(rig);
+        var vm = new VideoViewModel(rig.SignedIn, Id(72));
+
+        await vm.AppearAsync();
+
+        Assert.Equal(["Chapters", "Subtitles", "Video", "Added"], vm.Details.Select(d => d.Label));
+        Assert.Equal(["2", "English", "1080p · H264 · 4 Mb/s"], vm.Details.Take(3).Select(d => d.Value));
+        Assert.StartsWith("Today, ", vm.Details[3].Value);
+        Assert.Equal("https://www.youtube.com/watch?v=dQw4w9WgXcQ", vm.SourceUri?.AbsoluteUri);
+
+        var bare = new VideoViewModel(rig.SignedIn, Id(73));
+        await bare.AppearAsync();
+        Assert.Equal(["Video", "Added"], bare.Details.Select(d => d.Label));
+        Assert.Null(bare.SourceUri);
+    }
+
+    [Fact]
+    public async Task AVideoAsksHowItPlaysOnceWhileTheServerAnswersAndSaysIt()
+    {
+        var (rig, _) = await YouTubeKit.Rig();
+        rig.Server.Json("POST", "/items/{id}/playability", """{"verdict":"remux"}""");
+        await rig.Server.ReachAsync(rig.SignedIn, false);
+        var vm = new VideoViewModel(rig.SignedIn, Id(72));
+        vm.Attach(() => Task.FromResult(Snapshot()));
+        await vm.AppearAsync();
+        Assert.Equal("", vm.PlayabilityLine);
+
+        await rig.Server.ReachAsync(rig.SignedIn, true);
+        await Until(() => vm.PlayabilityLine.Length > 0);
+        await vm.ReloadAsync();
+
+        Assert.Equal("Remux on this device", vm.PlayabilityLine);
+        Assert.Single(rig.Server.Sent("POST", "/items/{id}/playability"));
+    }
+
+    [Fact]
+    public async Task ANeighborReplacesTheVideoPageAndABareVideoPageAsksNothing()
+    {
+        var (rig, _) = await YouTubeKit.Rig();
+        var vm = new VideoViewModel(rig.SignedIn, Id(72));
+        List<Route> replaced = [];
+        rig.SignedIn.Navigator.ReplaceRequested += replaced.Add;
+        await vm.AppearAsync();
+
+        vm.ReplaceWithCommand.Execute(vm.Next);
+
+        Assert.Equal([vm.Next!.Route], replaced);
+        Assert.Empty(rig.Routes);
+        Assert.Equal("", vm.PlayabilityLine);
+        Assert.Empty(rig.Server.Sent("POST", "/items/{id}/playability"));
     }
 
     private static Task Until(Func<bool> done) => MusicPlayerTests.Until(done);

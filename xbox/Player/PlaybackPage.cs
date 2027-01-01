@@ -87,7 +87,7 @@ public abstract class PlaybackPage : ScreenPage
     {
     }
 
-    private static DeviceFacts Facts()
+    internal static DeviceFacts Facts()
     {
         var mode = HdmiDisplayInformation.GetForCurrentView()?.GetCurrentDisplayMode();
         return mode is null

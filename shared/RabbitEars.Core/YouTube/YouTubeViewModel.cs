@@ -61,6 +61,11 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
         Videos.PropertyChanged += (_, _) => ShowCaption();
         Tab = Enum.TryParse<YouTubeTab>(values.Get(TabKey), out var tab) ? tab : YouTubeTab.Videos;
         UseSelection();
+        Views = new KindViews(signedIn, PlaylistKind.Youtube, false);
+        Views.PropertyChanged += (sender, e) =>
+        {
+            if (e.PropertyName == nameof(KindViews.Current) && Views.Current is not null) Selection.End();
+        };
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
         Follow(signedIn.Sync.Replica.OnChange(Watched));
     }
@@ -68,6 +73,24 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Sort), nameof(Filters))]
     public partial YouTubeTab Tab { get; set; }
+
+    /// <summary>The Playlists and Stations views beside the tabs.</summary>
+    public KindViews Views { get; }
+
+    public override Task AppearAsync() => Task.WhenAll(base.AppearAsync(), Views.AppearAsync());
+
+    public override void Disappear()
+    {
+        Selection.End();
+        base.Disappear();
+        Views.Disappear();
+    }
+
+    public override void Dispose()
+    {
+        Views.Dispose();
+        base.Dispose();
+    }
 
     /// <summary>Each card plays its video.</summary>
     public PagedList<Card> Videos { get; } = new(c => c.Key);
@@ -101,12 +124,6 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
         values.Set(TabKey, value.ToString());
         UseSelection();
         Changed();
-    }
-
-    public override void Disappear()
-    {
-        Selection.End();
-        base.Disappear();
     }
 
     private void UseSelection() => Selection.Use(

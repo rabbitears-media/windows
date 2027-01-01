@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -74,12 +75,14 @@ public sealed partial class ShellPage : ScreenPage
         Banner.PropertyChanged += OnBannerChanged;
         _ = Banner.RefreshAsync();
         navigation.Show(new HomeRoute());
+        ViewModel.Sidebar.CollectionChanged += OnSidebarChanged;
         App.Session.PropertyChanged += OnSessionChanged;
         _ = FollowLinkAsync();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
+        ViewModel.Sidebar.CollectionChanged -= OnSidebarChanged;
         App.Session.PropertyChanged -= OnSessionChanged;
         Toasts.Shown -= ShowToast;
         Banner.PropertyChanged -= OnBannerChanged;
@@ -216,6 +219,7 @@ public sealed partial class ShellPage : ScreenPage
     {
         if (args.IsSettingsInvoked) navigation?.Show(new SettingsRoute());
         else if (args.InvokedItemContainer?.Tag is ShellSection section) navigation?.Show(section.Route);
+        else if (args.InvokedItemContainer?.Tag is SidebarList list) navigation?.Show(list.Route);
         else if (Destination(args.InvokedItemContainer?.Tag) is { } route) navigation?.Show(route);
     }
 
@@ -229,7 +233,33 @@ public sealed partial class ShellPage : ScreenPage
         Navigation.SelectedItem = section is SettingsRoute
             ? Navigation.SettingsItem
             : (object?)ViewModel.Sections.FirstOrDefault(s => s.Route == section)
+                ?? (object?)ViewModel.Sidebar.OfType<SidebarList>().FirstOrDefault(l => l.Route == section)
                 ?? Navigation.FooterMenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Destination(i.Tag) == section);
+        GoHomeIfGone();
+    }
+
+    private void OnSidebarChanged(object? sender, NotifyCollectionChangedEventArgs e) => GoHomeIfGone();
+
+    // A playlist or station in view that the sidebar no longer lists has been deleted: Home shows instead, as on macOS.
+    private void GoHomeIfGone()
+    {
+        if (Browsing && ViewModel.Vanished(navigation?.History.Section) is { } home) navigation?.Show(home);
+    }
+
+    // Right-click or Shift+F10 on a sidebar playlist opens the playlist's More, as on a tile; a station has no menu.
+    private async void OnSidebarMenu(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (!Browsing || ItemOf(e.OriginalSource) is not { Tag: SidebarList { Route: PlaylistRoute } list } item) return;
+        e.Handled = true;
+        var pointed = e.TryGetPosition(item, out var point);
+        await PlaylistMenu.ShowAsync(this, ViewModel.ReadMenuAsync(list), item, pointed ? point : null, () => Task.CompletedTask);
+    }
+
+    private static NavigationViewItem? ItemOf(object source)
+    {
+        for (var node = source as DependencyObject; node is not null; node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
+            if (node is NavigationViewItem item) return item;
+        return null;
     }
 
     /// <summary>Whether the window takes navigation, which a player covering it does not.</summary>

@@ -1,11 +1,9 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
-using RabbitEars.Api.Models;
 using RabbitEars.Core;
 using RabbitEars.Core.Browse;
-using RabbitEars.Core.Downloads;
-using RabbitEars.Core.Playlists;
-using RabbitEars.Core.Stations;
 using RabbitEars.Core.Together;
 using RabbitEars.Ui;
 
@@ -39,25 +37,32 @@ public sealed partial class CollectionPage : ScreenPage
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 
-    private void MoreOpening(object sender, object e) => DownloadMenu.Set(DownloadEntry, KeepTarget.Collection(ViewModel.CollectionId, ViewModel.Name));
+    private void OpenMore(object sender, RoutedEventArgs e) =>
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new CollectionRoute(ViewModel.CollectionId), Together.CanOpen, take: Take);
 
-    private void Download(object sender, RoutedEventArgs e) => DownloadMenu.Choose(this, KeepTarget.Collection(ViewModel.CollectionId, ViewModel.Name));
-
-    private async void AddToPlaylist(object sender, RoutedEventArgs e)
+    private void PlayRow(object sender, ItemClickEventArgs e)
     {
-        var dialog = new AddToPlaylistDialog(new AddToPlaylistViewModel(App.Session.SignedIn!, PlaylistKind.Movies, collectionId: ViewModel.CollectionId))
-        {
-            XamlRoot = XamlRoot,
-        };
-        await dialog.ShowAsync();
+        if (e.ClickedItem is CollectionRow row) ViewModel.PlayRowCommand.Execute(row);
     }
 
-    private async void AddToStation(object sender, RoutedEventArgs e)
+    // A click plays, so the menu leads with Go to details.
+    private void RowMenu(UIElement sender, ContextRequestedEventArgs e)
     {
-        var dialog = new AddToStationDialog(new AddToStationViewModel(App.Session.SignedIn!, PlaylistKind.Movies, collectionId: ViewModel.CollectionId))
+        if (((FrameworkElement)sender).Tag is CollectionRow row) AddMenu.Open(this, (FrameworkElement)sender, row.Card, e, row.Card.Route);
+    }
+
+    /// <summary>More's rows this page runs itself: its place's, which it shows, and Watch Together on what Play plays.</summary>
+    private bool Take(MenuEntry entry)
+    {
+        System.Windows.Input.ICommand? command = entry.Action switch
         {
-            XamlRoot = XamlRoot,
+            MenuAction.StartOverProgress => ViewModel.StartOverProgressCommand,
+            MenuAction.SkipToNext => ViewModel.SkipToNextCommand,
+            MenuAction.ClearProgress => ViewModel.ClearProgressCommand,
+            MenuAction.WatchTogether => Together.OpenCommand,
+            _ => null,
         };
-        await dialog.ShowAsync();
+        command?.Execute(null);
+        return command is not null;
     }
 }

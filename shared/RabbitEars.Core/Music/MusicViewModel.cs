@@ -70,6 +70,11 @@ public sealed partial class MusicViewModel : ScreenViewModel
         Tab = Enum.TryParse<MusicTab>(values.Get(TabKey), out var tab) ? tab : MusicTab.Albums;
         UseSelection();
         heardAlbum = player.AlbumId;
+        Views = new KindViews(signedIn, PlaylistKind.Music, false);
+        Views.PropertyChanged += (sender, e) =>
+        {
+            if (e.PropertyName == nameof(KindViews.Current) && Views.Current is not null) Selection.End();
+        };
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Favorites, _ => Filters.Favorites);
         Follow(signedIn.Sync.Replica.OnChange(c =>
@@ -82,6 +87,24 @@ public sealed partial class MusicViewModel : ScreenViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Sort), nameof(Filters))]
     public partial MusicTab Tab { get; set; }
+
+    /// <summary>The Playlists and Stations views beside the tabs.</summary>
+    public KindViews Views { get; }
+
+    public override Task AppearAsync() => Task.WhenAll(base.AppearAsync(), Views.AppearAsync());
+
+    public override void Disappear()
+    {
+        Selection.End();
+        base.Disappear();
+        Views.Disappear();
+    }
+
+    public override void Dispose()
+    {
+        Views.Dispose();
+        base.Dispose();
+    }
 
     /// <summary>Albums and music playlists the profile played last, newest first.</summary>
     public ObservableCollection<Card> Recent { get; } = [];
@@ -163,12 +186,6 @@ public sealed partial class MusicViewModel : ScreenViewModel
         UseSelection();
         Caption = CaptionOf(value);
         Changed();
-    }
-
-    public override void Disappear()
-    {
-        Selection.End();
-        base.Disappear();
     }
 
     private void UseSelection() => Selection.Use(

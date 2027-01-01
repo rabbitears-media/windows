@@ -115,16 +115,19 @@
                 <SelectorBarItem Text="Albums" />
                 <SelectorBarItem Text="Artists" />
                 <SelectorBarItem Text="Songs" />
+                <SelectorBarItem Text="Playlists" Visibility="{x:Bind ViewModel.Views.OffersPlaylists, Mode=OneWay}" />
+                <SelectorBarItem Text="Stations" />
             </SelectorBar>
             <TextBlock
                 Grid.Column="2"
                 VerticalAlignment="Center"
                 Foreground="{StaticResource SubtleTextBrush}"
-                Text="{x:Bind ViewModel.Caption, Mode=OneWay}" />
+                Text="{x:Bind ViewModel.Caption, Mode=OneWay}"
+                Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}" />
             <DropDownButton
                 Grid.Column="3"
                 AutomationProperties.Name="Sort"
-                Visibility="{x:Bind ui:Show.Some(ViewModel.Sort), Mode=OneWay}">
+                Visibility="{x:Bind local:ListLook.Sortable(ViewModel.Sort, ViewModel.Views.Current), Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock Text="{x:Bind ViewModel.Sort.Chosen.Title, Mode=OneWay}" />
                     <FontIcon
@@ -140,7 +143,8 @@
             <DropDownButton
                 Grid.Column="4"
                 AutomationProperties.Name="Filter"
-                Content="{x:Bind ViewModel.Filters.Label, Mode=OneWay}">
+                Content="{x:Bind ViewModel.Filters.Label, Mode=OneWay}"
+                Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}">
                 <DropDownButton.Flyout>
                     <Flyout Placement="BottomEdgeAlignedRight">
                         <StackPanel Width="260" Spacing="12">
@@ -181,7 +185,7 @@
                 Grid.Column="5"
                 Click="BeginSelecting"
                 Content="Select"
-                Visibility="{x:Bind ui:Show.If(ViewModel.Selection.Offers), Mode=OneWay}" />
+                Visibility="{x:Bind local:BrowseLook.Selects(ViewModel.Selection.Offers, ViewModel.Views.Current), Mode=OneWay}" />
         </Grid>
 
         <GridView
@@ -197,7 +201,7 @@
             ItemTemplate="{StaticResource CardTemplate}"
             ItemsSource="{x:Bind ViewModel.Albums.Items}"
             SelectionMode="{x:Bind local:BrowseLook.Choosing(ViewModel.Selection.Active), Mode=OneWay}"
-            Visibility="{x:Bind local:ListLook.On(ViewModel.Tab, 'Albums'), Mode=OneWay}" />
+            Visibility="{x:Bind local:ListLook.TabOn(ViewModel.Tab, 'Albums', ViewModel.Views.Current), Mode=OneWay}" />
         <GridView
             x:Name="ArtistGrid"
             Grid.Row="1"
@@ -211,7 +215,7 @@
             ItemTemplate="{StaticResource CardTemplate}"
             ItemsSource="{x:Bind ViewModel.Artists.Items}"
             SelectionMode="{x:Bind local:BrowseLook.Choosing(ViewModel.Selection.Active), Mode=OneWay}"
-            Visibility="{x:Bind local:ListLook.On(ViewModel.Tab, 'Artists'), Mode=OneWay}" />
+            Visibility="{x:Bind local:ListLook.TabOn(ViewModel.Tab, 'Artists', ViewModel.Views.Current), Mode=OneWay}" />
         <ListView
             x:Name="SongList"
             Grid.Row="1"
@@ -225,7 +229,7 @@
             ItemTemplate="{StaticResource SongLine}"
             ItemsSource="{x:Bind ViewModel.Songs.Items}"
             SelectionMode="{x:Bind local:BrowseLook.Choosing(ViewModel.Selection.Active), Mode=OneWay}"
-            Visibility="{x:Bind local:ListLook.On(ViewModel.Tab, 'Songs'), Mode=OneWay}" />
+            Visibility="{x:Bind local:ListLook.TabOn(ViewModel.Tab, 'Songs', ViewModel.Views.Current), Mode=OneWay}" />
 
         <local:SelectionBar
             Grid.Row="1"
@@ -238,13 +242,14 @@
             Height="48"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
-            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+            Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}" />
         <StackPanel
             Grid.Row="1"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Spacing="12"
-            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+            Visibility="{x:Bind local:ListLook.Text(ViewModel.Views.Current, ViewModel.Error), Mode=OneWay}">
             <TextBlock
                 HorizontalAlignment="Center"
                 Foreground="{StaticResource DangerBrush}"
@@ -255,5 +260,10 @@
                 Click="Retry"
                 Content="Retry" />
         </StackPanel>
+
+        <local:KindListsView
+            x:Name="Lists"
+            Grid.Row="1"
+            Visibility="{x:Bind local:ListLook.Lists(ViewModel.Views.Current), Mode=OneWay}" />
     </Grid>
 </ui:ScreenPage>

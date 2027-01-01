@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using RabbitEars.Core.Browse;
 using RabbitEars.Core.Music;
 using RabbitEars.Ui;
 using Windows.System;
@@ -17,6 +18,29 @@ public static class ListLook
     /// <summary>The list of a tab shows while its tab is chosen: <c>On(ViewModel.Tab, 'Albums')</c>.</summary>
     public static Visibility On(object tab, string name) => tab.ToString() == name ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>A tab's list shows while its tab is chosen and no Playlists, Stations or Collections view is in place of the titles.</summary>
+    public static Visibility TabOn(object tab, string name, ListsView? view) => view is null ? On(tab, name) : Visibility.Collapsed;
+
+    /// <summary>What belongs to the page's own titles (sort, filters, counts) shows while no list view is in place of them.</summary>
+    public static Visibility Titles(ListsView? view) => Show.If(view is null);
+
+    public static Visibility Sortable(object? sort, ListsView? view) => Show.If(sort is not null && view is null);
+
+    public static Visibility Busy(ListsView? view, bool loading) => Show.If(view is null && loading);
+
+    public static Visibility Text(ListsView? view, string? text) => view is null ? Show.Text(text) : Visibility.Collapsed;
+
+    public static Visibility Empty(ListsView? view, bool loading, string? error, int count) =>
+        view is null ? ScreenState.Empty(loading, error, count) : Visibility.Collapsed;
+
+    public static Visibility Filters(ListsView? view, int count) => view is null ? Show.Any(count) : Visibility.Collapsed;
+
+    /// <summary>The lists host shows while a view is in place of the titles.</summary>
+    public static Visibility Lists(ListsView? view) => Show.If(view is not null);
+
+    /// <summary>One of the lists host's views shows while it is the one chosen: <c>Shows(Current, 'Stations')</c>.</summary>
+    public static Visibility Shows(ListsView? view, string name) => Show.If(view?.ToString() == name);
+
     /// <summary>Gold for the song playing, or a control that is on.</summary>
     public static Brush Accent(bool on) => (Brush)Application.Current.Resources[on ? "GoldBrush" : "TextBrush"];
 
@@ -26,9 +50,6 @@ public static class ListLook
     public static Brush StarBrush(bool on) => (Brush)Application.Current.Resources[on ? "GoldBrush" : "SubtleTextBrush"];
 
     public static string StarName(bool on) => on ? "Unfavorite" : "Favorite";
-
-    /// <summary>A collection's or channel's More shows while it has a row: Watch Together, or an adult's adds.</summary>
-    public static Visibility More(bool canOpen) => Show.If(canOpen || AddMenu.IsAdult);
 
     /// <summary>Clear shows while Up next has songs of the listener's own, which a station's are not.</summary>
     public static Visibility Clearable(int count, bool tuned) => Show.If(count > 0 && !tuned);
