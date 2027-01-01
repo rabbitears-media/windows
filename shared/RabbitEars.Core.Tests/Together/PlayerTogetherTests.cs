@@ -1,7 +1,10 @@
+using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Playback;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 using RabbitEars.Core.Tests.Playback;
+using RabbitEars.Core.Tests.Sync;
 
 namespace RabbitEars.Core.Tests.Together;
 
@@ -18,14 +21,12 @@ public class PlayerTogetherTests
         """;
 
     private static readonly string File = $$"""
-        {"id":"{{FileId}}","itemId":"{{Room.Item}}","durationMs":5400000,"tracks":[],"chapters":[],
-         "segments":[{"id":"01a2cbfa-0000-7000-8000-00000000000a","kind":"intro","startMs":60000,"endMs":120000}]}
+        {"id":"{{FileId}}","itemId":"{{Room.Item}}","durationMs":5400000,"tracks":[],"chapters":[],"segments":[]}
         """;
 
     private sealed record Setup(PlayerViewModel Vm, FakePlayer Player, FakeServer Server, SharedState Room, SignedIn SignedIn);
 
     private static FakeServer Server() => new FakeServer()
-        .Json("GET", "/items/{id}", Contract.Read("current", "getItem-movie.json"))
         .Json("POST", "/playback/sessions", Stream, 201)
         .Json("GET", "/media-files/{id}", File)
         .On("PUT", "/playback/sessions/{id}/position", _ => FakeServer.Answer(204))
@@ -33,13 +34,17 @@ public class PlayerTogetherTests
         .Json("POST", "/playback/sessions/{id}/events", """{"action":"continue"}""");
 
     /// <summary>The player opened for a Watch together that plays from 60 s, as details open it.</summary>
-    private static async Task<Setup> Open(string state, Action<Account>? profile = null)
+    private static async Task<Setup> Open(string state, Action<SqliteConnection>? replica = null)
     {
         var server = Server();
         var room = new SharedState(server, state, 1);
-        var me = Room.Profile();
-        profile?.Invoke(me.Profiles![0]);
-        var signedIn = server.SignIn(me, time: new ManualTime(Room.Start));
+        var signedIn = server.SignIn(Room.Profile(), time: new ManualTime(Room.Start));
+        await CatalogRowsTests.Seed(signedIn.Sync.Replica, db =>
+        {
+            db.Execute("INSERT INTO media_segment (id, media_file_id, kind, start_ms, end_ms, source) VALUES (?2, ?1, 'intro', 60000, 120000, 'chapter')",
+                Guid.Parse(FileId), Guid.CreateVersion7());
+            replica?.Invoke(db);
+        });
         var vm = new PlayerViewModel(signedIn, new PlayerRoute(new PlayRequest(Guid.Parse(Room.Item)) { WatchTogetherId = Guid.Parse(Room.Id), PositionMs = 60_000 }));
         var player = new FakePlayer();
         vm.Attach(player, new DeviceFacts(ClientName.Windows, 1920, 1080));
@@ -49,9 +54,9 @@ public class PlayerTogetherTests
     }
 
     /// <summary>The platform player opens paused, as it does once its stream is loaded.</summary>
-    private static async Task<Setup> Loaded(string state, Action<Account>? profile = null)
+    private static async Task<Setup> Loaded(string state, Action<SqliteConnection>? replica = null)
     {
-        var s = await Open(state, profile);
+        var s = await Open(state, replica);
         s.Player.Pause();
         return s;
     }
@@ -91,7 +96,7 @@ public class PlayerTogetherTests
     [Fact]
     public async Task AutoShowsTheSkipControlAndASkipIsASeekEveryMemberFollows()
     {
-        var s = await Loaded(Room.State(1, playing: true, positionMs: 60_000), p => p.IntroSkip = SkipMode.Auto);
+        var s = await Loaded(Room.State(1, playing: true, positionMs: 60_000), db => db.Execute("UPDATE account SET intro_skip = 'auto' WHERE id = ?1", Room.Me));
         await Wait.Until(() => s.Player.State == PlayerState.Playing);
         await Wait.Until(() => s.Server.Requests.Any(r => r.Path.StartsWith("/media-files/", StringComparison.Ordinal)));
         await Task.Delay(50, TestContext.Current.CancellationToken);

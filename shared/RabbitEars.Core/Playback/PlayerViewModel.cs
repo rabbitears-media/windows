@@ -7,6 +7,7 @@ using RabbitEars.Api.WatchTogether.Item;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 using RabbitEars.Core.Together;
 
 namespace RabbitEars.Core.Playback;
@@ -33,7 +34,6 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
 
     private PlayRequest request;
     private Api.Models.PlaybackSession? elsewhere;
-    private MediaFile? file;
     private IReadOnlyList<Track> audioTracks = [];
     private Chapters chapters = Chapters.None;
     private SegmentSkips? skips;
@@ -42,6 +42,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     private long? runtimeMs;
     private Following? following;
     private Following? upNext;
+    private PlayerSettings settings = new(true, null, null, null);
     private CancellationTokenSource? countdown;
     private PlayerState lastState;
     private DateTimeOffset? pausedAt;
@@ -55,6 +56,10 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         AudioTrackId = request.AudioTrackId;
         if (request.WatchTogetherId is { } id) Together = new WatchTogetherSync(signedIn, id, this);
         Follow(signedIn.Live.On(EventKind.Watch_together, Asked));
+        Follow(signedIn.Sync.Replica.OnChange(c =>
+        {
+            if (c.Group == ReplicaGroup.Household && c.Names("account", new RowKey(signedIn.ProfileId))) Run(ReadSettingsAsync);
+        }));
     }
 
     /// <summary>
@@ -159,6 +164,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
+        await ReadSettingsAsync();
         // Polls from the start, so a hold hears this device is starting while the server prepares the stream.
         Together?.Start();
         if (request.PositionMs is null && request.WatchTogetherId is null && await ElsewhereAsync(cancel) is { } other)
@@ -270,8 +276,6 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     private async Task PlayTogetherAsync(Guid id, long? ms)
     {
         Together = new WatchTogetherSync(SignedIn, id, this);
-        // Auto skips show the Skip control in it.
-        FileRead(file);
         Together.Start();
         await PlayAsync(new PlayRequest(request.ItemId) { PositionMs = ms, WatchTogetherId = id });
     }
@@ -279,7 +283,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     private async Task BeginAsync(CancellationToken cancel)
     {
         var current = request;
-        var named = NameAsync(current, cancel);
+        var named = NameAsync(current);
         var session = Session = new PlaybackSession(SignedIn.Api, async (ms, c) =>
             await SignedIn.Api.Playback.Sessions.PostAsync(new PlaybackRequest
             {
@@ -310,124 +314,54 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         // A member waits for Watch together, which starts it on the server's clock.
         Load(stream, paused: Together is not null);
         Together?.Follow();
-        var next = Together is null ? await FollowingAsync(current, cancel) : null;
+        var next = Together is null ? await FollowingAsync(current) : null;
         if (session != Session || over) return;
         following = next;
         HasNext = next is not null;
         NextLabel = next?.Episode == true ? "Next episode" : "Next";
     }
 
-    /// <summary>The title, the line under it and its runtime; a failure leaves them empty, as playback goes on without.</summary>
-    private async Task NameAsync(PlayRequest r, CancellationToken cancel)
+    /// <summary>The title, the line under it and its runtime; none leaves them empty, as playback goes on without.</summary>
+    private async Task NameAsync(PlayRequest r)
     {
         try
         {
-            var (title, subtitle, _, runtime, poster) = await DescribeAsync(r, cancel);
-            Title = title;
-            Subtitle = subtitle;
-            Poster = poster;
-            runtimeMs = runtime;
+            if (await SignedIn.Sync.Replica.ReadAsync(db => PlayerRows.Title(db, SignedIn.ProfileId, r.ItemId, r.EditionId)) is not { } named) return;
+            Title = named.Title;
+            Subtitle = named.Subtitle;
+            Poster = named.Poster;
+            runtimeMs = named.RuntimeMs;
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (ReplicaException)
         {
         }
     }
 
-    /// <summary>
-    /// How the player and the Up next card name a title: an episode as its show, with "S1 E2 · Title"
-    /// under it and "Show · S1 E2 · Title" on the card; a movie's edition when it has several; a
-    /// video with its channel. getItem answers 404 for a YouTube video.
-    /// </summary>
-    private async Task<(string Title, string? Subtitle, string Card, long? RuntimeMs, string? Poster)> DescribeAsync(PlayRequest r, CancellationToken cancel)
-    {
-        Item? item;
-        try
-        {
-            item = await SignedIn.Api.Items[r.ItemId].GetAsync(cancellationToken: cancel);
-        }
-        catch (ApiFailure f) when (f.NotFound)
-        {
-            var video = await SignedIn.Api.Youtube.Videos[r.ItemId].GetAsync(cancellationToken: cancel);
-            return (video?.Title ?? "", video?.ChannelTitle, video?.Title ?? "", video?.DurationMs, video?.PosterUrl);
-        }
-        if (item is null) return ("", null, "", null, null);
-        var edition = item.Editions?.FirstOrDefault(e => r.EditionId is { } id ? e.Id == id : e.IsDefault == true);
-        var runtime = edition?.RuntimeMs ?? item.Metadata?.RuntimeMinutes * 60_000L;
-        if (item.Kind == ItemKind.Episode)
-        {
-            var line = Words.Join(Titles.EpisodeCode(item), Titles.EpisodeTitle(item));
-            return (item.ShowTitle ?? Titles.Title(item), line, Words.Join(item.ShowTitle, line), runtime, item.PosterUrl);
-        }
-        var name = item.Editions is { Count: > 1 } && r.EditionId is not null ? Words.Join(Titles.Title(item), edition?.Name) : Titles.Title(item);
-        return (name, null, name, runtime, item.PosterUrl);
-    }
-
-    /// <summary>
-    /// What follows cur: a shuffle's next item, else what getUpNext names in cur's playlist,
-    /// collection or show, from its start; null for nothing, or when the server can't say.
-    /// </summary>
-    private async Task<Following?> FollowingAsync(PlayRequest cur, CancellationToken cancel)
+    /// <summary>What follows cur, named as the Up next card names it; null for nothing, or before the replica's first snapshot.</summary>
+    private async Task<Following?> FollowingAsync(PlayRequest cur)
     {
         try
         {
-            if (cur.Queue is { } queue)
-            {
-                if (queue.Count == 0) return null;
-                var shuffled = new PlayRequest(queue[0]) { PositionMs = 0, Queue = [.. queue.Skip(1)] };
-                return new Following(shuffled, (await DescribeAsync(shuffled, cancel)).Card, null);
-            }
-            var up = await SignedIn.Api.Profiles[SignedIn.ProfileId].UpNext[cur.ItemId].GetAsync(q =>
-            {
-                q.QueryParameters.PlaylistId = cur.PlaylistId;
-                q.QueryParameters.Index = cur.PlaylistId is null ? null : cur.Index;
-                q.QueryParameters.CollectionId = cur.CollectionId;
-            }, cancel);
-            if (up?.ItemId is not { } id) return null;
-            var next = new PlayRequest(id)
-            {
-                PositionMs = 0,
-                EditionId = up.EditionId,
-                PlaylistId = cur.PlaylistId,
-                Index = up.Index,
-                CollectionId = up.CollectionId ?? cur.CollectionId,
-            };
-            return new Following(next, up.Title ?? "", await LineAsync(cur, next, cancel), up.Kind == VideoTitleKind.Episode);
+            return await SignedIn.Sync.Replica.ReadAsync(db =>
+                PlayerRows.Next(db, SignedIn.ProfileId, cur) is { } next && PlayerRows.Title(db, SignedIn.ProfileId, next.Request.ItemId, next.Request.EditionId) is { } title
+                    ? new Following(next.Request, title.Card, next.Line, title.Episode)
+                    : null);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (ReplicaException)
         {
             return null;
         }
     }
 
-    /// <summary>"5 of 27 in MCU Chronological", or "in Name" where the place is unknown; null outside a playlist or collection.</summary>
-    private async Task<string?> LineAsync(PlayRequest cur, PlayRequest next, CancellationToken cancel)
+    /// <summary>The profile's Autoplay, audio language and skip modes as the replica holds them, this device's changes among them.</summary>
+    private async Task ReadSettingsAsync()
     {
         try
         {
-            if (cur.PlaylistId is { } playlistId)
-            {
-                var playlist = await SignedIn.Api.Profiles[SignedIn.ProfileId].Playlists[playlistId].GetAsync(cancellationToken: cancel);
-                return next.Index is { } i ? $"{i + 1} of {playlist?.ItemCount ?? 0} in {playlist?.Name}" : $"in {playlist?.Name}";
-            }
-            if (next.CollectionId is not { } collectionId) return null;
-            var collection = await SignedIn.Api.Collections[collectionId].GetAsync(cancellationToken: cancel);
-            List<Guid?> movies = [];
-            for (int? offset = 0; offset is { } at;)
-            {
-                var page = await SignedIn.Api.Collections[collectionId].Movies.GetAsync(q =>
-                {
-                    q.QueryParameters.Limit = 200;
-                    q.QueryParameters.Offset = at;
-                }, cancel);
-                movies.AddRange(page?.Items?.Select(m => m.Id) ?? []);
-                offset = page?.NextOffset;
-            }
-            var n = movies.IndexOf(next.ItemId);
-            return n < 0 ? $"in {collection?.Name}" : $"{n + 1} of {movies.Count} in {collection?.Name}";
+            settings = await SignedIn.Sync.Replica.ReadAsync(db => PlayerRows.Settings(db, SignedIn.ProfileId));
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (ReplicaException)
         {
-            return null;
         }
     }
 
@@ -440,12 +374,11 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     /// <summary>The file's audio tracks, chapters, segments and length: the audio menu, the chapter list and the Skip control.</summary>
     protected override void FileRead(MediaFile? file)
     {
-        this.file = file;
         audioTracks = [.. (file?.Tracks ?? []).Where(t => t.Kind == TrackKind.Audio).OrderBy(t => t.StreamIndex ?? 0)];
         fileMs = file?.DurationMs;
         chapters = file is null ? Chapters.None : new Chapters(file.Chapters ?? []);
         ChapterRows.Patch(chapters.Rows, r => r.Key);
-        skips = file is null ? null : new SegmentSkips(file.Segments ?? [], Skip(SignedIn.Profile.IntroSkip), Skip(SignedIn.Profile.CreditsSkip));
+        skips = file is null ? null : new SegmentSkips(file.Segments ?? []);
         PickAudio();
         RefreshAudio();
     }
@@ -457,7 +390,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     private Track? AudioPlaying()
     {
         if (AudioTrackId is { } id && audioTracks.FirstOrDefault(t => t.Id == id) is { } picked) return picked;
-        var language = SignedIn.Profile.AudioLanguage;
+        var language = settings.AudioLanguage;
         return (MediaText.HasLanguage(language) ? audioTracks.FirstOrDefault(t => MediaText.Language(t.Language) == MediaText.Language(language)) : null)
             ?? MediaText.DefaultAudio(audioTracks);
     }
@@ -501,8 +434,9 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         Position = ms / 1000.0;
         Duration = (duration ?? 0) / 1000.0;
         ShowClock();
+        Echo();
         if (skips is null || over) return;
-        var (show, skip) = skips.Check(ms, duration);
+        var (show, skip) = skips.Check(ms, duration, Skip(settings.IntroSkip), Skip(settings.CreditsSkip));
         segment = show;
         SkipLabel = show is null ? null : SegmentSkips.Label(show);
         if (skip is not null) SkipTo(skip);
@@ -530,6 +464,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     {
         var was = lastState;
         lastState = state;
+        Echo();
         // The viewer's own play or pause goes to every member; one that only follows the shared state is not sent.
         if (state is PlayerState.Playing or PlayerState.Paused && !Adjusting && !over && !IsClosed) Together?.Local();
         Together?.Ready();
@@ -678,6 +613,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     {
         if (IsClosed || over || Session is not { } session) return;
         over = true;
+        Echo();
         segment = null;
         SkipLabel = null;
         try
@@ -688,7 +624,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         {
             // The server ends a session nobody reports on after 30 minutes.
         }
-        var next = Together is null ? await FollowingAsync(request, Closing) : null;
+        var next = Together is null ? await FollowingAsync(request) : null;
         if (IsClosed || session != Session) return;
         if (next is null)
         {
@@ -699,7 +635,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         upNext = next;
         UpNextTitle = $"Up next: {next.Title}";
         UpNextLine = next.Line;
-        Autoplay = SignedIn.Profile.Autoplay ?? true;
+        Autoplay = settings.Autoplay;
         ShowsUpNext = true;
         if (Autoplay) StartCountdown();
     }
@@ -739,8 +675,8 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         SetAutoplay(on);
         try
         {
-            var profile = await SignedIn.Api.Profiles[SignedIn.ProfileId].Preferences.PutAsync(new ProfilePreferences { Autoplay = on }, cancellationToken: Closing);
-            SignedIn.Profile.Autoplay = profile?.Autoplay ?? on;
+            await SignedIn.Sync.Queue.SetAutoplayAsync(SignedIn.ProfileId, on, SignedIn.ProfileId);
+            SignedIn.Profile.Autoplay = on;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -800,8 +736,13 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     protected override void Shutdown()
     {
         base.Shutdown();
+        SignedIn.Sync.Replica.PlayingHere(null);
         _ = Together?.QuitAsync(DeleteScopeQueryParameterType.Self);
     }
+
+    /// <summary>Tells the replica what plays here, so the echoes of its own reports wait while it does.</summary>
+    private void Echo() => SignedIn.Sync.Replica.PlayingHere(
+        !IsClosed && !over && Stream is not null && Player.State is PlayerState.Playing or PlayerState.Buffering ? request.ItemId : null, ReportMs);
 
     bool ISyncPlayer.Paused => Player.State is not (PlayerState.Playing or PlayerState.Buffering);
 
