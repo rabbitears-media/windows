@@ -53,17 +53,7 @@ public sealed partial class StationPlayerPage : ScreenPage
 
     private void Cast(object sender, RoutedEventArgs e) => host.Cast((FrameworkElement)sender);
 
-    private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
+    private void FillQuality(object sender, object e) => PlayerFlyouts.Quality((MenuFlyout)sender, ViewModel);
 
-    private void SelectQuality(object sender, ItemClickEventArgs e)
-    {
-        QualityFlyout.Hide();
-        ViewModel.SelectQualityCommand.Execute(e.ClickedItem);
-    }
-
-    private void SelectSubtitles(object sender, ItemClickEventArgs e)
-    {
-        SubtitleFlyout.Hide();
-        ViewModel.SelectSubtitlesCommand.Execute(e.ClickedItem);
-    }
+    private void FillSubtitles(object sender, object e) => PlayerFlyouts.Subtitles((MenuFlyout)sender, ViewModel);
 }

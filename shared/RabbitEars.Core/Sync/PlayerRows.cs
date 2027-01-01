@@ -5,7 +5,7 @@ using RabbitEars.Core.Format;
 namespace RabbitEars.Core.Sync;
 
 /// <summary>How the player and the Up next card name a title, and its length.</summary>
-internal sealed record PlayerTitle(string Title, string? Subtitle, string Card, long? RuntimeMs, string? Poster, bool Episode);
+internal sealed record PlayerTitle(string Title, string? Subtitle, string Card, long? RuntimeMs, string? Poster, bool Episode, bool Video = false);
 
 /// <summary>The active profile's settings the video player goes by; a setting never chosen is null.</summary>
 internal sealed record PlayerSettings(bool Autoplay, string? AudioLanguage, SkipMode? IntroSkip, SkipMode? CreditsSkip);
@@ -46,8 +46,8 @@ internal static class PlayerRows
 
     /// <summary>
     /// An episode as its show, with "S1 E2 · Title" under it and "Show · S1 E2 · Title" on the card;
-    /// a movie with its edition's name when it has several and edition names one; a video with its
-    /// channel. Null for an item the profile may not open, or none.
+    /// a movie with its edition's name when it has several and edition names one; a video by its own
+    /// title alone. Null for an item the profile may not open, or none.
     /// </summary>
     internal static PlayerTitle? Title(SqliteConnection db, Guid profile, Guid id, Guid? edition)
     {
@@ -68,12 +68,12 @@ internal static class PlayerRows
 
     private static PlayerTitle? Video(SqliteConnection db, Guid profile, Guid id) =>
         db.Rows($"""
-            SELECT v.parsed_title, c.parsed_title AS channel, {ReplicaRows.Art("poster_url", "v.id")} AS poster_url,
+            SELECT v.parsed_title, {ReplicaRows.Art("poster_url", "v.id")} AS poster_url,
                 (SELECT f.duration_ms FROM {ReplicaRows.ItemFile} x JOIN media_file f ON f.id = x.media_file_id
                     WHERE x.item_id = v.id ORDER BY f.id LIMIT 1) AS duration_ms
             FROM item v JOIN item c ON c.id = v.parent_id WHERE v.id = ?2 AND v.kind = 'video'
-            """, r => new PlayerTitle(r.GetString(0), ReplicaRows.Text(r, "channel"), r.GetString(0), ReplicaRows.Long(r, "duration_ms"),
-            ReplicaRows.Text(r, "poster_url"), false), profile, id).FirstOrDefault();
+            """, r => new PlayerTitle(r.GetString(0), null, r.GetString(0), ReplicaRows.Long(r, "duration_ms"),
+            ReplicaRows.Text(r, "poster_url"), false, true), profile, id).FirstOrDefault();
 
     internal static PlayerSettings Settings(SqliteConnection db, Guid profile) =>
         db.Rows("SELECT no_autoplay, audio_language, intro_skip, credits_skip FROM account WHERE id = ?1", r => new PlayerSettings(

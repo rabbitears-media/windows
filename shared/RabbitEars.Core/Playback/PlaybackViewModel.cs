@@ -135,7 +135,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string Pill { get; private set; } = "";
 
-    /// <summary>The pill is green: the file plays directly.</summary>
+    /// <summary>The pill is green: the plan's entry in play is a direct play.</summary>
     [ObservableProperty]
     public partial bool DirectPlay { get; private set; }
 
@@ -150,6 +150,9 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     /// <summary>Silent for as long as this player shows, whatever the volume.</summary>
     [ObservableProperty]
     public partial bool Muted { get; private set; }
+
+    /// <summary>The menu lists the file's subtitle tracks after Off and "Only for non-English"; false for a YouTube video, whose menu lists those two only.</summary>
+    protected bool OffersTracks { get; set; } = true;
 
     /// <summary>The subtitle menu shows: a live station's stream has no subtitles.</summary>
     [ObservableProperty]
@@ -321,7 +324,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     {
         if (Stream is not { } s) return;
         Pill = Playback.Quality.Pill(s, rung);
-        DirectPlay = s.Auto != true && s.Negotiated?.Verdict == Verdict.Direct_play;
+        DirectPlay = s.Entry?.Verdict == Verdict.Direct_play;
         QualityCaption = s.Away == true ? "Away from home" : $"Playing on this {DeviceName}";
         QualityOptions.Patch(Playback.Quality.Options(s, Quality, rung), o => o.Key);
         OffersSubtitles = s.Live != true;
@@ -330,7 +333,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
             new("off", null, "Off", null, subtitles.Off),
             new("forced", null, "Only for non-English", "Shows the forced track when another language is spoken", !subtitles.Off && subtitles.TrackId is null),
         ];
-        options.AddRange(subtitleTracks.Select(t =>
+        options.AddRange((OffersTracks ? subtitleTracks : []).Select(t =>
         {
             var label = MediaText.TrackLabel(t);
             return new TrackOption(t.Id!.Value.ToString(), t.Id, label, label.Contains("SDH", StringComparison.OrdinalIgnoreCase) ? "Includes sound cues" : null,

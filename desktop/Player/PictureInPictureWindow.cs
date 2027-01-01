@@ -16,7 +16,7 @@ namespace RabbitEars.Desktop;
 /// Picture in picture: a player set aside plays on in a small window Windows keeps above every other,
 /// its compact overlay, while the main window browses. Back to window (or Esc) shows the player there
 /// again; closing this window is the player's Back, and closing the main window closes it. Its buttons
-/// show while the pointer is over it or the keys reach them; Space or K plays and pauses a video. A
+/// show while the pointer is over it or the keys reach them; Space plays and pauses a video. A
 /// station tunes in again as the PC wakes, as on its page.
 /// </summary>
 internal sealed class PictureInPictureWindow
@@ -60,7 +60,7 @@ internal sealed class PictureInPictureWindow
         root.KeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Escape) back();
-            else if (e.Key is VirtualKey.Space or VirtualKey.K && player is PlayerViewModel v) v.TogglePlayCommand.Execute(null);
+            else if (e.Key == VirtualKey.Space && player is PlayerViewModel v) v.TogglePlayCommand.Execute(null);
             else return;
             e.Handled = true;
         };

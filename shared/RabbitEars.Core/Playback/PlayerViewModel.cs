@@ -334,6 +334,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
             if (await SignedIn.Sync.Replica.ReadAsync(db => PlayerRows.Title(db, SignedIn.ProfileId, r.ItemId, r.EditionId)) is not { } named) return;
             Title = named.Title;
             Subtitle = named.Subtitle;
+            OffersTracks = !named.Video;
             Poster = named.Poster;
             runtimeMs = named.RuntimeMs;
         }

@@ -294,6 +294,15 @@ public class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task ThePillIsGreenWhileThePlansEntryInPlayIsADirectPlay()
+    {
+        await UiThread.Enter();
+        var direct = Stream().Replace("""{"position":0,"verdict":"video_transcode"}""", """{"position":0,"verdict":"direct_play"}""", StringComparison.Ordinal);
+        Assert.True((await Open(Server(direct).SignIn(Me()), new FakePlayer())).DirectPlay);
+        Assert.False((await Open(Server().SignIn(Me()), new FakePlayer())).DirectPlay);
+    }
+
+    [Fact]
     public async Task TheSubtitleMenuListsTheFilesTracksAndSendsAPick()
     {
         await UiThread.Enter();
@@ -671,7 +680,7 @@ public class PlayerViewModelTests
     }
 
     [Fact]
-    public async Task AYouTubeVideoIsNamedWithItsChannel()
+    public async Task AYouTubeVideoIsNamedByItsTitleAloneAndItsSubtitleMenuListsNoTracks()
     {
         await UiThread.Enter();
         var (channel, video) = (Guid.CreateVersion7(), Guid.CreateVersion7());
@@ -681,8 +690,10 @@ public class PlayerViewModelTests
             db.Execute("INSERT INTO item (id, library_id, parent_id, kind, parsed_title) SELECT ?1, library_id, ?2, 'video', 'Building a Canoe' FROM item WHERE id = ?3", video, channel, Guid.Parse(Movie));
         });
         var vm = await Open(signedIn, new FakePlayer(), new PlayRequest(video));
+        await Wait.Until(() => vm.ChapterRows.Count == 2);
         Assert.Equal("Building a Canoe", vm.Title);
-        Assert.Equal("Woodworks", vm.Subtitle);
+        Assert.Null(vm.Subtitle);
+        Assert.Equal(["Off", "Only for non-English"], vm.SubtitleOptions.Select(o => o.Title));
     }
 
     [Fact]

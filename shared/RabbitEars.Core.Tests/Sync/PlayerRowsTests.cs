@@ -54,7 +54,7 @@ public class PlayerRowsTests
     }
 
     [Fact]
-    public async Task AVideoIsNamedWithItsChannelAndItsFilesLength()
+    public async Task AVideoIsNamedByItsTitleAloneAndItsFilesLength()
     {
         using var scratch = new Scratch();
         using var replica = Adopted(scratch.Folder);
@@ -67,7 +67,7 @@ public class PlayerRowsTests
 
         var title = await replica.ReadAsync(db => PlayerRows.Title(db, Admin, video, null));
 
-        Assert.Equal(new PlayerTitle("Building a Canoe", "Woodworks", "Building a Canoe", null, null, false), title);
+        Assert.Equal(new PlayerTitle("Building a Canoe", null, "Building a Canoe", null, null, false, true), title);
     }
 
     [Fact]

@@ -10,6 +10,7 @@ using RabbitEars.Core;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Playback;
 using RabbitEars.Ui;
+using Windows.Foundation;
 using Windows.System;
 
 namespace RabbitEars.Desktop;
@@ -17,7 +18,7 @@ namespace RabbitEars.Desktop;
 /// <summary>The video player: a movie, an episode or a YouTube video, full window or full screen.</summary>
 public sealed partial class PlayerPage : ScreenPage
 {
-    private const double PreviewWidth = 192;
+    private const double PreviewWidth = 260;
 
     private readonly SolidColorBrush tickBrush = new(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x0B, 0x0F, 0x14));
     private readonly PlayerHost host;
@@ -30,8 +31,11 @@ public sealed partial class PlayerPage : ScreenPage
         scrub = new Scrub(SeekBar, seconds => ViewModel.Seek(seconds), Scrubbed);
         host = new PlayerHost(this, PlayerSurface, Controls, FullScreenIcon, Back, () => scrub.Held);
         SeekBar.AddHandler(PointerMovedEvent, new PointerEventHandler(ShowPreview), true);
-        SeekBar.PointerExited += (_, _) => Preview.Visibility = Visibility.Collapsed;
+        SeekBar.PointerExited += (_, _) => Preview.Visibility = ChapterSpan.Visibility = Visibility.Collapsed;
         SeekBar.SizeChanged += (_, _) => DrawTicks();
+        // The skip control keeps clear of the controls while they show.
+        Controls.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
+            SkipButton.Margin = new Thickness(0, 0, 20, Controls.Visibility == Visibility.Visible ? 150 : 40));
     }
 
     public PlayerViewModel ViewModel => (PlayerViewModel)Screen!;
@@ -87,7 +91,7 @@ public sealed partial class PlayerPage : ScreenPage
         var shift = PlayerHost.Down(VirtualKey.Shift);
         switch (e.Key)
         {
-            case VirtualKey.Space or VirtualKey.K:
+            case VirtualKey.Space:
                 ViewModel.TogglePlayCommand.Execute(null);
                 e.Handled = true;
                 break;
@@ -135,31 +139,13 @@ public sealed partial class PlayerPage : ScreenPage
         if (await PlayerHost.ConfirmLeaveAsync(XamlRoot, ViewModel)) ViewModel.CloseCommand.Execute(null);
     }
 
-    private void SeekToChapter(object sender, ItemClickEventArgs e)
-    {
-        ChapterFlyout.Hide();
-        ViewModel.SeekToChapterCommand.Execute(e.ClickedItem);
-    }
+    private void FillChapters(object sender, object e) => PlayerFlyouts.Chapters((MenuFlyout)sender, ViewModel);
 
-    private void SelectQuality(object sender, ItemClickEventArgs e)
-    {
-        QualityFlyout.Hide();
-        ViewModel.SelectQualityCommand.Execute(e.ClickedItem);
-    }
+    private void FillQuality(object sender, object e) => PlayerFlyouts.Quality((MenuFlyout)sender, ViewModel);
 
-    private void SelectAudio(object sender, ItemClickEventArgs e)
-    {
-        AudioFlyout.Hide();
-        ViewModel.SelectAudioCommand.Execute(e.ClickedItem);
-    }
+    private void FillSubtitles(object sender, object e) => PlayerFlyouts.Subtitles((MenuFlyout)sender, ViewModel);
 
-    private void SelectSubtitles(object sender, ItemClickEventArgs e)
-    {
-        SubtitleFlyout.Hide();
-        ViewModel.SelectSubtitlesCommand.Execute(e.ClickedItem);
-    }
-
-    /// <summary>The frame, chapter and time under the pointer, over the bar where it points.</summary>
+    /// <summary>The frame, time and chapter under the pointer, over the bar where it points, and that chapter's span on the bar.</summary>
     private void ShowPreview(object sender, PointerRoutedEventArgs e)
     {
         var width = SeekBar.ActualWidth;
@@ -175,9 +161,27 @@ public sealed partial class PlayerPage : ScreenPage
         PreviewImage.Visibility = frame is null ? Visibility.Collapsed : Visibility.Visible;
         var chapter = ViewModel.PreviewChapter(seconds);
         PreviewChapter.Text = chapter ?? "";
-        PreviewChapter.Visibility = Show.Text(chapter);
         PreviewTime.Text = TimeText.Clock(seconds);
+        Preview.Measure(new Size(PreviewWidth, double.PositiveInfinity));
+        // Clear of the chapter line above the bar when there is one.
+        Canvas.SetTop(Preview, -Preview.DesiredSize.Height - (chapter is null ? 6 : 46));
         Canvas.SetLeft(Preview, Math.Max(0, Math.Min(x - PreviewWidth / 2, width - PreviewWidth)));
         Preview.Visibility = Visibility.Visible;
+        ShowChapterSpan(seconds, width);
+    }
+
+    private void ShowChapterSpan(double seconds, double width)
+    {
+        var rows = ViewModel.ChapterRows;
+        var at = rows.ToList().FindLastIndex(r => r.Start <= seconds);
+        if (at < 0)
+        {
+            ChapterSpan.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var end = at + 1 < rows.Count ? rows[at + 1].Start : ViewModel.Duration;
+        ChapterSpan.Margin = new Thickness(width * rows[at].Start / ViewModel.Duration, 0, 0, 0);
+        ChapterSpan.Width = width * (end - rows[at].Start) / ViewModel.Duration;
+        ChapterSpan.Visibility = Visibility.Visible;
     }
 }

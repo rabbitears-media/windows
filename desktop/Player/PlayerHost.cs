@@ -37,13 +37,13 @@ internal sealed class PlayerOutput(MediaPlayerAdapter adapter) : IDisposable
 /// model get the platform player on the page's surface and first appear; leaving the page ends the
 /// session and releases the player, unless picture in picture has set it aside, and a player back from
 /// there plays on as it was; F and Esc work the window's full screen, M mutes, Up and Down step the volume
-/// and C steps the subtitles; and while the picture plays, the controls and the pointer hide after 3 s
+/// and C steps the subtitles; and while the picture plays, the controls and the pointer hide after 2 s
 /// without pointer movement. Minimizing the window does not pause the picture. Cast hands the platform
 /// player to a device Windows' cast picker offers.
 /// </summary>
 internal sealed class PlayerHost
 {
-    private static readonly TimeSpan HideAfter = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan HideAfter = TimeSpan.FromSeconds(2);
 
     private readonly Page page;
     private readonly MediaPlayerElement surface;
@@ -213,7 +213,7 @@ internal sealed class PlayerHost
         if (status != CastingConnectionErrorStatus.Succeeded) Toasts.Show($"Couldn’t cast to {device.FriendlyName}.");
     }
 
-    /// <summary>Shows the controls, which hide again once the pointer rests 3 s while the picture plays.</summary>
+    /// <summary>Shows the controls, which hide again once the pointer rests 2 s while the picture plays.</summary>
     public void Poke()
     {
         controls.Visibility = Visibility.Visible;
