@@ -226,8 +226,7 @@ internal static class PlaylistRows
         var albums = Albums(db, profile, itemIds);
         var artists = Artists(db, profile, itemIds);
         var videos = Videos(db, profile, itemIds);
-        var channels = Channels(db, profile, itemIds);
-        var collections = Collections(db, profile, rows.Select(s => s.CollectionId).OfType<Guid>());
+        var collections = CatalogRows.CollectionsByIds(db, profile, rows.Select(s => s.CollectionId).OfType<Guid>());
         var entries = new List<PlaylistEntry>();
         foreach (var row in rows)
         {
@@ -271,7 +270,7 @@ internal static class PlaylistRows
                 case PlaylistEntryKind.Album: entry.Album = albums.GetValueOrDefault(itemId); break;
                 case PlaylistEntryKind.Artist: entry.Artist = artists.GetValueOrDefault(itemId); break;
                 case PlaylistEntryKind.Video: entry.Video = videos.GetValueOrDefault(itemId); break;
-                case PlaylistEntryKind.Channel: entry.Channel = channels.GetValueOrDefault(itemId); break;
+                case PlaylistEntryKind.Channel: entry.Channel = YouTubeRows.Channels(db, profile, id: itemId).FirstOrDefault(); break;
                 default:
                     if (items.TryGetValue(itemId, out var found)) (entry.Item, entry.Show) = found;
                     break;
@@ -344,151 +343,46 @@ internal static class PlaylistRows
         return all.Values.ToDictionary(i => i.Id!.Value, i => (i, shows.TryGetValue(i.Id!.Value, out var s) ? all.GetValueOrDefault(s) : null));
     }
 
+    /// <summary>Songs by id, as the server's music listings read them with nothing left out.</summary>
     private static Dictionary<Guid, MusicSong> Songs(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid> ids) =>
         ids.Count == 0 ? [] : db.Rows($"""
-            SELECT {ReplicaRows.Art("poster_url", "s.id")} AS poster_url, s.id, s.library_id, s.parent_id, s.parsed_title,
-                s.disc_number, s.track_number, m.album_title, m.album_artist_id, m.performer_id, m.artist_name,
-                m.duration_ms, m.year, m.codec, m.unavailable
-            FROM music_song m JOIN item s ON s.id = m.item_id WHERE {ReplicaRows.InIds("m.item_id", "?2")}
-            """, r =>
-        {
-            var codec = ReplicaRows.Text(r, "codec");
-            return new MusicSong
-            {
-                Id = ReplicaRows.Id(r, "id"),
-                LibraryId = ReplicaRows.Id(r, "library_id"),
-                AlbumId = ReplicaRows.Id(r, "parent_id"),
-                AlbumTitle = ReplicaRows.Text(r, "album_title"),
-                AlbumArtistId = ReplicaRows.Id(r, "album_artist_id"),
-                ArtistId = ReplicaRows.Id(r, "performer_id"),
-                ArtistName = ReplicaRows.Text(r, "artist_name"),
-                Title = r.GetString(r.GetOrdinal("parsed_title")),
-                DiscNumber = (int?)ReplicaRows.Long(r, "disc_number"),
-                TrackNumber = (int?)ReplicaRows.Long(r, "track_number"),
-                DurationMs = ReplicaRows.Long(r, "duration_ms"),
-                Year = (int?)ReplicaRows.Long(r, "year"),
-                Codec = codec,
-                Lossless = codec is not null && (codec is "flac" or "alac" or "wavpack" || codec.StartsWith("pcm_", StringComparison.Ordinal)),
-                Unavailable = ReplicaRows.Long(r, "unavailable") == 1 ? true : null,
-                PosterUrl = ReplicaRows.Text(r, "poster_url"),
-            };
-        }, profile, ReplicaRows.Json(ids)).ToDictionary(s => s.Id!.Value);
+            SELECT {MusicRows.SongColumns} FROM {MusicRows.SongTable} m JOIN item s ON s.id = m.item_id WHERE {ReplicaRows.InIds("m.item_id", "?2")}
+            """, MusicRows.Song, profile, ReplicaRows.Json(ids)).ToDictionary(s => s.Id!.Value);
 
-    private static Dictionary<Guid, MusicAlbum> Albums(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid> ids) =>
-        ids.Count == 0 ? [] : db.Rows($"""
+    /// <summary>Albums by id, counting every song.</summary>
+    private static Dictionary<Guid, MusicAlbum> Albums(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid> ids)
+    {
+        if (ids.Count == 0) return [];
+        var albums = db.Rows($"""
             SELECT al.id, al.library_id, al.parent_id, al.parsed_title, al.parsed_year, al.added_at, ma.artist_name,
                 ma.song_count, ma.duration_ms, ma.lossless, {ReplicaRows.Art("poster_url", "al.id")} AS poster_url
-            FROM music_album ma JOIN item al ON al.id = ma.item_id WHERE {ReplicaRows.InIds("ma.item_id", "?2")}
-            """, r => new MusicAlbum
-        {
-            Id = ReplicaRows.Id(r, "id"),
-            LibraryId = ReplicaRows.Id(r, "library_id"),
-            ArtistId = ReplicaRows.Id(r, "parent_id"),
-            ArtistName = ReplicaRows.Text(r, "artist_name"),
-            Title = r.GetString(r.GetOrdinal("parsed_title")),
-            Year = (int?)ReplicaRows.Long(r, "parsed_year"),
-            SongCount = (int?)ReplicaRows.Long(r, "song_count"),
-            DurationMs = ReplicaRows.Long(r, "duration_ms"),
-            Lossless = ReplicaRows.Long(r, "lossless") == 1,
-            AddedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "added_at")),
-            PosterUrl = ReplicaRows.Text(r, "poster_url"),
-            Genres = [],
-        }, profile, ReplicaRows.Json(ids)).ToDictionary(a => a.Id!.Value);
+            FROM {MusicRows.AlbumTable} ma JOIN item al ON al.id = ma.item_id WHERE {ReplicaRows.InIds("ma.item_id", "?2")}
+            """, MusicRows.Album, profile, ReplicaRows.Json(ids));
+        var extras = MusicRows.Extras(db, albums.Select(a => a.Id!.Value));
+        foreach (var album in albums)
+            (album.Overview, album.Genres) = (extras.Overviews.GetValueOrDefault(album.Id!.Value), extras.Genres(album.Id.Value));
+        return albums.ToDictionary(a => a.Id!.Value);
+    }
 
-    private static Dictionary<Guid, MusicArtist> Artists(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid> ids) =>
-        ids.Count == 0 ? [] : db.Rows($"""
+    /// <summary>Artists by id, counting every album and song.</summary>
+    private static Dictionary<Guid, MusicArtist> Artists(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid> ids)
+    {
+        if (ids.Count == 0) return [];
+        var artists = db.Rows($"""
             SELECT a.id, a.library_id, a.parsed_title, a.sort_title, a.added_at, mr.album_count, mr.song_count,
                 {ReplicaRows.Art("poster_url", "a.id")} AS poster_url
-            FROM music_artist mr JOIN item a ON a.id = mr.item_id WHERE {ReplicaRows.InIds("mr.item_id", "?2")}
-            """, r => new MusicArtist
-        {
-            Id = ReplicaRows.Id(r, "id"),
-            LibraryId = ReplicaRows.Id(r, "library_id"),
-            Name = r.GetString(r.GetOrdinal("parsed_title")),
-            SortName = ReplicaRows.Text(r, "sort_title") ?? r.GetString(r.GetOrdinal("parsed_title")),
-            AlbumCount = (int?)ReplicaRows.Long(r, "album_count"),
-            SongCount = (int?)ReplicaRows.Long(r, "song_count"),
-            AddedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "added_at")),
-            PosterUrl = ReplicaRows.Text(r, "poster_url"),
-            Genres = [],
-        }, profile, ReplicaRows.Json(ids)).ToDictionary(a => a.Id!.Value);
+            FROM {MusicRows.ArtistTable} mr JOIN item a ON a.id = mr.item_id WHERE {ReplicaRows.InIds("mr.item_id", "?2")}
+            """, MusicRows.Artist, profile, ReplicaRows.Json(ids));
+        var extras = MusicRows.Extras(db, artists.Select(a => a.Id!.Value));
+        foreach (var artist in artists)
+            (artist.Overview, artist.Genres) = (extras.Overviews.GetValueOrDefault(artist.Id!.Value), extras.Genres(artist.Id.Value));
+        return artists.ToDictionary(a => a.Id!.Value);
+    }
 
     /// <summary>YouTube videos by id with the profile's watch state; one the profile may not open is left out.</summary>
     private static Dictionary<Guid, YouTubeVideo> Videos(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid> ids) =>
-        ids.Count == 0 ? [] : db.Rows($"""
-            SELECT v.id, v.library_id, v.parent_id, c.parsed_title AS channel_title, v.parsed_title, v.added_at,
-                {ReplicaRows.Art("poster_url", "v.id")} AS poster_url, {ReplicaRows.Art("poster_url", "c.id")} AS channel_poster_url,
-                (SELECT f.duration_ms FROM {ReplicaRows.ItemFile} x JOIN media_file f ON f.id = x.media_file_id
-                    WHERE x.item_id = v.id ORDER BY f.id LIMIT 1) AS dur,
-                COALESCE(w.watched, 0) AS watched, COALESCE(w.position_ms, 0) AS position_ms, w.last_played_at,
-                {ReplicaRows.Unavailable("v.id")} AS unavailable
-            FROM item v JOIN item c ON c.id = v.parent_id
-                LEFT JOIN watch_state w ON w.item_id = v.id AND w.account_id = ?1
-            WHERE v.kind = 'video' AND {ReplicaRows.InIds("v.id", "?2")} AND {ReplicaRows.Seen("v.id")}
-            """, r =>
-        {
-            var (watched, position, duration) = (r.GetInt64(r.GetOrdinal("watched")) == 1, r.GetInt64(r.GetOrdinal("position_ms")), ReplicaRows.Long(r, "dur"));
-            return new YouTubeVideo
-            {
-                Id = ReplicaRows.Id(r, "id"),
-                LibraryId = ReplicaRows.Id(r, "library_id"),
-                ChannelId = ReplicaRows.Id(r, "parent_id"),
-                ChannelTitle = ReplicaRows.Text(r, "channel_title"),
-                Title = r.GetString(r.GetOrdinal("parsed_title")),
-                DurationMs = duration,
-                Watched = watched,
-                PositionMs = position,
-                WatchStep = WatchSteps.Title(watched, position, duration),
-                LastPlayedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "last_played_at")),
-                AddedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "added_at")),
-                Unavailable = ReplicaRows.Long(r, "unavailable") == 1 ? true : null,
-                PosterUrl = ReplicaRows.Text(r, "poster_url"),
-                ChannelPosterUrl = ReplicaRows.Text(r, "channel_poster_url"),
-            };
-        }, profile, ReplicaRows.Json(ids)).ToDictionary(v => v.Id!.Value);
-
-    private static Dictionary<Guid, YouTubeChannel> Channels(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid> ids) =>
-        ids.Count == 0 ? [] : db.Rows($"""
-            SELECT c.id, c.library_id, c.parsed_title, c.added_at, {ReplicaRows.Art("poster_url", "c.id")} AS poster_url,
-                (SELECT COUNT(*) FROM item v WHERE v.parent_id = c.id) AS video_count
-            FROM item c WHERE c.kind = 'channel' AND {ReplicaRows.InIds("c.id", "?2")} AND {ReplicaRows.Seen("c.id")}
-            """, r => new YouTubeChannel
-        {
-            Id = ReplicaRows.Id(r, "id"),
-            LibraryId = ReplicaRows.Id(r, "library_id"),
-            Title = r.GetString(r.GetOrdinal("parsed_title")),
-            VideoCount = (int?)ReplicaRows.Long(r, "video_count"),
-            AddedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "added_at")),
-            PosterUrl = ReplicaRows.Text(r, "poster_url"),
-        }, profile, ReplicaRows.Json(ids)).ToDictionary(c => c.Id!.Value);
-
-    /// <summary>The collections by id, whoever may see them, with the art and progress the profile is shown, for a playlist entry to fill in.</summary>
-    private static Dictionary<Guid, Collection> Collections(SqliteConnection db, Guid profile, IEnumerable<Guid> ids)
-    {
-        var list = ids.Distinct().ToList();
-        return list.Count == 0 ? [] : db.Rows($"""
-            SELECT c.id, c.name, c.overview, c.tmdb_id, c.created_at, c.modified_at,
-                (SELECT COUNT(*) FROM collection_movie cm WHERE cm.collection_id = c.id AND {Seen("cm.item_id")}
-                    AND NOT EXISTS (SELECT 1 FROM watch_state w WHERE w.account_id = ?1 AND w.item_id = cm.item_id AND w.watched)) AS unwatched_count,
-                EXISTS (SELECT 1 FROM collection_movie cm JOIN watch_state w ON w.item_id = cm.item_id AND w.account_id = ?1
-                    WHERE cm.collection_id = c.id AND {Seen("cm.item_id")} AND w.position_ms > 0) AS in_progress,
-                (SELECT poster_url FROM profile_collection_art WHERE account_id = ?1 AND collection_id = c.id) AS poster_url,
-                (SELECT backdrop_url FROM profile_collection_art WHERE account_id = ?1 AND collection_id = c.id) AS backdrop_url
-            FROM collection c WHERE {ReplicaRows.InIds("c.id", "?2")}
-            """, r => new Collection
-        {
-            Id = ReplicaRows.Id(r, "id"),
-            Name = r.GetString(r.GetOrdinal("name")),
-            Overview = ReplicaRows.Text(r, "overview"),
-            TmdbId = ReplicaRows.Long(r, "tmdb_id"),
-            UnwatchedCount = (int?)ReplicaRows.Long(r, "unwatched_count"),
-            InProgress = ReplicaRows.Long(r, "in_progress") == 1,
-            PosterUrl = ReplicaRows.Text(r, "poster_url"),
-            BackdropUrl = ReplicaRows.Text(r, "backdrop_url"),
-            CreatedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "created_at")),
-            ModifiedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "modified_at")),
-        }, profile, ReplicaRows.Json(list)).ToDictionary(c => c.Id!.Value);
-    }
+        ids.Count == 0 ? [] : YouTubeRows.Videos(db, profile, new VideoFilter { Only = ids, Limit = ids.Count, Open = true }).Rows
+            .DistinctBy(v => v.Id).ToDictionary(v => v.Id!.Value);
 
     /// <summary>
     /// The profile's place in the playlist from the replica's anchor, whose play order is items:

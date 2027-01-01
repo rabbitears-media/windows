@@ -230,36 +230,50 @@ internal static class CatalogRows
     {
         var browsed = "(SELECT COUNT(*) FROM collection_movie cm WHERE cm.collection_id = c.id AND cm.item_id IN (SELECT item_id FROM profile_item WHERE account_id = ?1))";
         return db.Rows($"""
-            SELECT c.*, {browsed} AS movie_count,
-                (SELECT COUNT(*) FROM collection_movie cm WHERE cm.collection_id = c.id AND {ReplicaRows.Browsed("cm.item_id")}
-                    AND NOT EXISTS (SELECT 1 FROM watch_state w WHERE w.account_id = ?1 AND w.item_id = cm.item_id AND w.watched)) AS unwatched_count,
-                EXISTS (SELECT 1 FROM collection_movie cm JOIN watch_state w ON w.item_id = cm.item_id AND w.account_id = ?1
-                    WHERE cm.collection_id = c.id AND {ReplicaRows.Browsed("cm.item_id")} AND w.position_ms > 0) AS in_progress,
-                (SELECT poster_url FROM profile_collection_art WHERE account_id = ?1 AND collection_id = c.id) AS poster_url,
-                (SELECT backdrop_url FROM profile_collection_art WHERE account_id = ?1 AND collection_id = c.id) AS backdrop_url
+            SELECT c.*, {browsed} AS movie_count, {CollectionShown}
             FROM collection c, (SELECT browse_mode AS mode FROM profile_audience WHERE account_id = ?1) a
             WHERE {ReplicaShown.UsesRemote} AND (SELECT COUNT(*) FROM collection_movie n WHERE n.collection_id = c.id) >= 2
                 AND (a.mode = 0 OR {browsed} > 0) AND (?2 IS NULL OR c.id = ?2)
             ORDER BY c.name COLLATE NOCASE, c.id
-            """, r =>
+            """, ReadCollection, profile, only);
+    }
+
+    /// <summary>
+    /// The collections by id, whoever may see them, with the art and progress the profile is shown,
+    /// for a playlist entry to fill in: its MovieCount is the entry's, so the entry sets it and the step.
+    /// </summary>
+    internal static Dictionary<Guid, Collection> CollectionsByIds(SqliteConnection db, Guid profile, IEnumerable<Guid> ids) =>
+        db.Rows($"SELECT c.*, 0 AS movie_count, {CollectionShown} FROM collection c WHERE {ReplicaRows.InIds("c.id", "?2")}",
+            ReadCollection, profile, ReplicaRows.Json(ids.Distinct())).ToDictionary(c => c.Id!.Value);
+
+    /// <summary>unwatched_count and in_progress of collection `c` over the movies the profile at ?1 browses, and the art it is shown.</summary>
+    private static readonly string CollectionShown = $"""
+        (SELECT COUNT(*) FROM collection_movie cm WHERE cm.collection_id = c.id AND {ReplicaRows.Browsed("cm.item_id")}
+            AND NOT EXISTS (SELECT 1 FROM watch_state w WHERE w.account_id = ?1 AND w.item_id = cm.item_id AND w.watched)) AS unwatched_count,
+        EXISTS (SELECT 1 FROM collection_movie cm JOIN watch_state w ON w.item_id = cm.item_id AND w.account_id = ?1
+            WHERE cm.collection_id = c.id AND {ReplicaRows.Browsed("cm.item_id")} AND w.position_ms > 0) AS in_progress,
+        (SELECT poster_url FROM profile_collection_art WHERE account_id = ?1 AND collection_id = c.id) AS poster_url,
+        (SELECT backdrop_url FROM profile_collection_art WHERE account_id = ?1 AND collection_id = c.id) AS backdrop_url
+        """;
+
+    private static Collection ReadCollection(SqliteDataReader r)
+    {
+        var (count, unwatched, going) = ((int)(ReplicaRows.Long(r, "movie_count") ?? 0), (int)(ReplicaRows.Long(r, "unwatched_count") ?? 0), ReplicaRows.Long(r, "in_progress") == 1);
+        return new Collection
         {
-            var (count, unwatched, going) = ((int)(ReplicaRows.Long(r, "movie_count") ?? 0), (int)(ReplicaRows.Long(r, "unwatched_count") ?? 0), ReplicaRows.Long(r, "in_progress") == 1);
-            return new Collection
-            {
-                Id = ReplicaRows.Id(r, "id"),
-                Name = r.GetString(r.GetOrdinal("name")),
-                Overview = ReplicaRows.Text(r, "overview"),
-                TmdbId = ReplicaRows.Long(r, "tmdb_id"),
-                MovieCount = count,
-                UnwatchedCount = unwatched,
-                InProgress = going,
-                WatchStep = WatchSteps.Container(count, count - unwatched, going),
-                PosterUrl = ReplicaRows.Text(r, "poster_url"),
-                BackdropUrl = ReplicaRows.Text(r, "backdrop_url"),
-                CreatedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "created_at")),
-                ModifiedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "modified_at")),
-            };
-        }, profile, only);
+            Id = ReplicaRows.Id(r, "id"),
+            Name = r.GetString(r.GetOrdinal("name")),
+            Overview = ReplicaRows.Text(r, "overview"),
+            TmdbId = ReplicaRows.Long(r, "tmdb_id"),
+            MovieCount = count,
+            UnwatchedCount = unwatched,
+            InProgress = going,
+            WatchStep = WatchSteps.Container(count, count - unwatched, going),
+            PosterUrl = ReplicaRows.Text(r, "poster_url"),
+            BackdropUrl = ReplicaRows.Text(r, "backdrop_url"),
+            CreatedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "created_at")),
+            ModifiedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "modified_at")),
+        };
     }
 
     /// <summary>The collection's movies the profile browses, as listCollectionMovies answers them: by release date (a bare year before full dates of that year, undated last), then sort title.</summary>

@@ -63,7 +63,7 @@ internal static class MusicRows
     /// Each artist by `item_id`, with its albums and songs, and those a kid hears; a song of the
     /// artist on another artist's album counts. A table to read FROM under an alias.
     /// </summary>
-    private static readonly string ArtistTable = $"""
+    internal static readonly string ArtistTable = $"""
         (SELECT a.id AS item_id,
             {ArtistAlbums("a", clean: false)} AS album_count, {ArtistSongs("a", clean: false)} AS song_count,
             {ArtistAlbums("a", clean: true)} AS clean_album_count, {ArtistSongs("a", clean: true)} AS clean_song_count
@@ -74,7 +74,7 @@ internal static class MusicRows
     /// Each album by `item_id`, with its artist's name, its songs and their length, those a kid
     /// hears, and whether every song has a lossless audio track. A table to read FROM under an alias.
     /// </summary>
-    private static readonly string AlbumTable = $"""
+    internal static readonly string AlbumTable = $"""
         (SELECT al.id AS item_id, ar.parsed_title AS artist_name,
             (SELECT COUNT(*) FROM item s WHERE s.parent_id = al.id) AS song_count,
             {AlbumLength("al", clean: false)} AS duration_ms,
@@ -94,7 +94,7 @@ internal static class MusicRows
     /// first file's length, its year or its album's, its first audio codec and whether every file
     /// is missing. A table to read FROM under an alias.
     /// </summary>
-    private static readonly string SongTable = $"""
+    internal static readonly string SongTable = $"""
         (SELECT s.id AS item_id, al.parsed_title AS album_title, al.parent_id AS album_artist_id,
             COALESCE(s.artist_id, al.parent_id) AS performer_id,
             COALESCE(pa.parsed_title, ar.parsed_title) AS artist_name,
@@ -277,7 +277,8 @@ internal static class MusicRows
     /// <summary>mediafile.Lossless.</summary>
     private static bool Lossless(string codec) => codec is "flac" or "alac" or "wavpack" || codec.StartsWith("pcm_", StringComparison.Ordinal);
 
-    private static MusicArtist Artist(SqliteDataReader r)
+    /// <summary>An artist row: id, library_id, parsed_title, sort_title, added_at, album_count, song_count, poster_url.</summary>
+    internal static MusicArtist Artist(SqliteDataReader r)
     {
         var sortTitle = ReplicaRows.Text(r, "sort_title");
         var title = r.GetString(r.GetOrdinal("parsed_title"));
@@ -294,7 +295,8 @@ internal static class MusicRows
         };
     }
 
-    private static MusicAlbum Album(SqliteDataReader r) => new()
+    /// <summary>An album row: id, library_id, parent_id, parsed_title, parsed_year, added_at, artist_name, song_count, duration_ms, lossless, poster_url.</summary>
+    internal static MusicAlbum Album(SqliteDataReader r) => new()
     {
         Id = ReplicaRows.Id(r, "id"),
         LibraryId = ReplicaRows.Id(r, "library_id"),
@@ -373,7 +375,7 @@ internal static class MusicRows
         (int)(db.Long($"SELECT COUNT(*) {from}", f.Args(profile)) ?? 0);
 
     /// <summary>The overviews and genres the server adds to artists and albums, by item.</summary>
-    private static (Dictionary<Guid, string> Overviews, Func<Guid, List<Genre>> Genres) Extras(SqliteConnection db, IEnumerable<Guid> ids)
+    internal static (Dictionary<Guid, string> Overviews, Func<Guid, List<Genre>> Genres) Extras(SqliteConnection db, IEnumerable<Guid> ids)
     {
         var json = ReplicaRows.Json(ids);
         var overviews = db.Rows($"SELECT item_id, overview FROM shown_metadata WHERE {ReplicaRows.InIds("item_id", "?1")}",
