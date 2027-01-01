@@ -57,6 +57,11 @@ public sealed partial class PlaylistPage : ScreenPage
         if ((sender as FrameworkElement)?.Tag is EntryRow row) ViewModel.RemoveEntryCommand.Execute(row);
     }
 
+    private void StarSong(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is EntryRow row) ViewModel.StarSongCommand.Execute(row);
+    }
+
     private void AddToPlaylist(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is EntryRow { Add: { } target }) AddMenu.AddToPlaylist(this, target);

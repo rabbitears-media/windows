@@ -22,6 +22,13 @@ public sealed record EntryRow(Guid Id, string Number, string Title, string Detai
 
     /// <summary>What its menu's Add to playlist and Add to station add: what the entry stands for, in the edition the server chooses; null for a kind this client does not know.</summary>
     public AddTarget? Add { get; init; }
+
+    /// <summary>The song a song entry plays, which its star marks; null for any other entry.</summary>
+    public Guid? Song { get; init; }
+
+    public bool IsSong => Song is not null;
+
+    public bool Favorite { get; init; }
 }
 
 /// <summary>A music playlist to play: Screens hands it to the session's music player.</summary>
@@ -43,6 +50,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
     private PlaylistPlayOrderItem? playRow;
     private HashSet<Guid> itemIds = [];
     private Dictionary<Guid, WatchState> states = [];
+    private HashSet<Guid> starred = [];
 
     /// <summary>
     /// The view model of playlist id, read now, for a menu that offers what the playlist's page does. It is
@@ -66,7 +74,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         // An entry or share change names no playlist, so it may be this one's; a playlist's own row names it.
         FollowReplica(replica, ReplicaGroup.Playlists, c => c.Rows is null || c.Rows.Keys.Any(t => t != "playlist") || c.Names("playlist", new RowKey(id)));
         FollowReplica(replica, ReplicaGroup.Progress, c => c.Names("playlist_progress", mine));
-        FollowReplica(replica, ReplicaGroup.Favorites, c => c.Names("favorite_playlist", mine));
+        // A music list's songs show their stars, so any star may be one of them.
+        FollowReplica(replica, ReplicaGroup.Favorites, c => IsMusic || c.Names("favorite_playlist", mine));
         // What a smart playlist lists is decided by rules over any title, so any watch mark may move its totals.
         FollowReplica(replica, ReplicaGroup.Watched, c => !IsSmart && c.Ids?.Overlaps(itemIds) == true);
         FollowReplicaPaced(replica, ReplicaGroup.Watched, TimeSpan.FromSeconds(60), signedIn.Time, _ => IsSmart);
@@ -207,14 +216,15 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
             var all = PlaylistRows.Entries(db, profile, id);
             var rows = PlaylistRows.PlayOrder(db, profile, id);
             var watched = ReplicaRows.WatchStates(db, profile, rows.Where(r => r.Item is not null).Select(r => r.ItemId).OfType<Guid>().Distinct().ToList());
-            return new Loaded(found, all, rows, watched, CatalogRows.IsFavorite(db, profile, id), PlaylistRows.Anchor(db, profile, id, rows));
+            return new Loaded(found, all, rows, watched, CatalogRows.Favorites(db, profile), PlaylistRows.Anchor(db, profile, id, rows));
         }) ?? throw new InvalidOperationException("This playlist isn’t available.");
         var music = read.Playlist.Kind == PlaylistKind.Music;
         var progress = music ? null : await ReadProgressAsync(read.Anchor, cancel);
         var resumes = progress is { Status: not ContainerProgressStatus.Complete, Index: { } i, Count: { } c } && i < c;
         var index = resumes ? Math.Min(progress!.Index!.Value, Math.Max(0, read.Order.Count - 1)) : 0;
         var row = music || read.Order.Count == 0 ? null : read.Order[index];
-        IsFavorite = read.Favorite;
+        starred = read.Starred;
+        IsFavorite = starred.Contains(id);
         (playlist, place, playRow, order) = (read.Playlist, resumes ? progress : null, row, read.Order);
         states = read.States.Where(s => s.ItemId is not null).GroupBy(s => s.ItemId!.Value).ToDictionary(g => g.Key, g => g.First());
         entries.Clear();
@@ -222,7 +232,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         Render(index);
     }
 
-    private sealed record Loaded(Playlist Playlist, List<PlaylistEntry> Entries, List<PlaylistPlayOrderItem> Order, List<WatchState> States, bool Favorite, PlaylistProgress? Anchor);
+    private sealed record Loaded(Playlist Playlist, List<PlaylistEntry> Entries, List<PlaylistPlayOrderItem> Order, List<WatchState> States, HashSet<Guid> Starred, PlaylistProgress? Anchor);
 
     /// <summary>The server's place, where it answers: none on a 404; the replica's anchor on any other failure or a status this client does not know.</summary>
     private async Task<PlaylistProgress?> ReadProgressAsync(PlaylistProgress? anchor, CancellationToken cancel)
@@ -301,6 +311,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
             string.IsNullOrEmpty(art) ? null : art, shape, e.WatchStep ?? 0, Progress(e), place?.EntryId is { } current && current == entryId, route)
         {
             Add = AddOf(e),
+            Song = e.Kind == PlaylistEntryKind.Song ? e.ItemId : null,
+            Favorite = e.Kind == PlaylistEntryKind.Song && e.ItemId is { } song && starred.Contains(song),
         };
     }
 
@@ -466,6 +478,15 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         if (on) await signedIn.Sync.Queue.PutFavoriteAsync(id, signedIn.ProfileId);
         else await signedIn.Sync.Queue.DeleteFavoriteAsync(id, signedIn.ProfileId);
         IsFavorite = on;
+    });
+
+    /// <summary>Stars or unstars a song entry's song; the replica's change marks its row.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task StarSongAsync(EntryRow row) => Guarded(async () =>
+    {
+        if (row.Song is not { } song) return;
+        var queue = signedIn.Sync.Queue;
+        await (row.Favorite ? queue.DeleteFavoriteAsync(song, signedIn.ProfileId) : queue.PutFavoriteAsync(song, signedIn.ProfileId));
     });
 
     /// <summary>Removes the owner's image, so its first title's poster shows again; the server does it and the replica follows.</summary>
