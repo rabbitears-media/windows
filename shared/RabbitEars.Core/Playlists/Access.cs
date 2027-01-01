@@ -32,7 +32,7 @@ internal static class Access
         return runes.Count <= max ? text : string.Concat(runes.Take(max));
     }
 
-    /// <summary>A failure as a playlist screen says it: a refusal made before queuing in its own words, an unanswered call as the references say it.</summary>
+    /// <summary>A failure as a screen that writes says it: a refusal made before queuing in its own words, an unanswered call as the references say it.</summary>
     public static string Say(Exception e) => e switch
     {
         PlaylistRefusalException or WatchRefusalException => e.Message,

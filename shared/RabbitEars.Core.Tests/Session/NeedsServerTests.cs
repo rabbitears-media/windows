@@ -226,6 +226,12 @@ public class NeedsServerTests
         await server.ReachAsync(session.SignedIn!, true);
         Assert.True(household.RenameCommand.CanExecute(null));
         Assert.Null(household.RenameNote);
+
+        // The rename that finds no server says so.
+        server.Unreachable = true;
+        await household.RenameCommand.ExecuteAsync(null);
+        Assert.Equal("Can’t reach that server.", household.RenameError);
+        Assert.False(household.RenameCommand.CanExecute(null));
     }
 
     [Fact]

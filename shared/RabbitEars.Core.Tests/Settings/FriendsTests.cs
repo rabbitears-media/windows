@@ -91,6 +91,11 @@ public class FriendsTests
 
         Assert.Equal("Broken.", friends.ActionError);
         Assert.Single(friends.Received);
+
+        server.Unreachable = true;
+        await friends.AcceptCommand.ExecuteAsync(friends.Received[0]);
+        Assert.Equal("Can’t reach that server.", friends.ActionError);
+        Assert.Single(friends.Received);
     }
 
     [Fact]

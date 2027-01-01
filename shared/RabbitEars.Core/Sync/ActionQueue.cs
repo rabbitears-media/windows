@@ -130,6 +130,8 @@ public sealed class ActionQueue(
 
     private bool unsupported;
 
+    private volatile bool stopped;
+
     /// <summary>
     /// The last flush ended offline, its call failing in transport: an action then waits for a flush
     /// asked outright, as a catch-up's, rather than trying the server on its own. A server that
@@ -226,6 +228,16 @@ public sealed class ActionQueue(
         }
     }
 
+    /// <summary>
+    /// Ends every drain and scheduled flush for good, as a session ends: nothing more is sent once a
+    /// batch in flight is answered. Completes once the drain in flight has ended.
+    /// </summary>
+    public Task StopAsync()
+    {
+        stopped = true;
+        lock (gate) return draining ?? Task.CompletedTask;
+    }
+
     /// <summary>The first action of a burst starts the wait; the rest ride on it.</summary>
     private void Schedule()
     {
@@ -292,7 +304,7 @@ public sealed class ActionQueue(
     {
         var limit = BatchLimit;
         var removed = false;
-        while (!unsupported)
+        while (!unsupported && !stopped)
         {
             try
             {
@@ -343,7 +355,7 @@ public sealed class ActionQueue(
                 return (FlushResult.Offline, removed);
             }
         }
-        return (FlushResult.Unsupported, removed);
+        return (unsupported ? FlushResult.Unsupported : FlushResult.Offline, removed);
     }
 
     /// <summary>Whether the batch's request body, as the client encodes it, is over <see cref="BodyLimit"/>.</summary>
