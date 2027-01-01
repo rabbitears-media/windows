@@ -166,6 +166,44 @@ public class OtherScreensTests
         Assert.Equal((B.Id(11), (Guid?)B.Id(600), (Guid?)B.Id(5)), (request.ItemId, request.CollectionId, request.EditionId));
     }
 
+    [Fact]
+    public async Task EachRowIsNumberedMarksTheCurrentMovieAndPlaysTheCollectionFromItself()
+    {
+        var (_, collection, routes) = Saga(Placed("resuming"), db => R.State(db, 11, positionMs: 600_000, edition: B.Id(5)));
+        await collection.AppearAsync();
+
+        Assert.Equal([(1, "One", false), (2, "Two", true), (3, "Three", false)], collection.Rows.Select(r => (r.Number, r.Card.Title, r.Current)));
+        // The current row resumes in its saved edition; another starts where its own place is.
+        collection.PlayRowCommand.Execute(collection.Rows[2]);
+        Assert.Empty(routes);
+        collection.PlayRowCommand.Execute(collection.Rows[0]);
+        var first = Assert.IsType<PlayerRoute>(routes[^1]).Request;
+        Assert.Equal((B.Id(10), (Guid?)B.Id(600), (Guid?)null), (first.ItemId, first.CollectionId, first.EditionId));
+        collection.PlayRowCommand.Execute(collection.Rows[1]);
+        Assert.Equal((Guid?)B.Id(5), Assert.IsType<PlayerRoute>(routes[^1]).Request.EditionId);
+
+        // A menu's Play on a row plays it there too.
+        Assert.True(collection.Plays(collection.Rows[0].Card));
+        Assert.False(collection.Plays(new Card("other", "Other", null, null, CardShape.Poster, 0, new ItemRoute(B.Id(10)))));
+        collection.PlayChosen(collection.Rows[0].Card);
+        Assert.Equal(B.Id(10), Assert.IsType<PlayerRoute>(routes[^1]).Request.ItemId);
+        Assert.Equal(3, routes.Count);
+    }
+
+    [Fact]
+    public async Task ARowPlaysOnlyWhileTheServerAnswers()
+    {
+        var server = Placed("resuming");
+        var (signedIn, collection, routes) = Saga(server);
+        await collection.AppearAsync();
+        await server.ReachAsync(signedIn, false);
+        collection.PlayRowCommand.Execute(collection.Rows[0]);
+        Assert.Empty(routes);
+        await server.ReachAsync(signedIn, true);
+        collection.PlayRowCommand.Execute(collection.Rows[0]);
+        Assert.Single(routes);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("complete")]
