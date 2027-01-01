@@ -153,6 +153,12 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
 
     public ObservableCollection<QualityOption> QualityOptions { get; } = [];
 
+    /// <summary>
+    /// Set while picture in picture holds the player with no page showing it: the player's own close calls this in
+    /// place of going back, so the page in view stays.
+    /// </summary>
+    public Action? CloseAside { get; set; }
+
     /// <summary>Off, "Only for non-English", then each subtitle track of the file.</summary>
     public ObservableCollection<TrackOption> SubtitleOptions { get; } = [];
 
@@ -601,8 +607,11 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         Notice = notice;
         closed = Task.CompletedTask;
         Shutdown();
-        SignedIn.Navigator.Back();
+        GoBack();
     }
+
+    /// <summary>The player is done: its page goes back, or picture in picture ends.</summary>
+    protected void GoBack() => (CloseAside ?? SignedIn.Navigator.Back)();
 
     /// <summary>The app goes to the background or is suspended: the player pauses, and nothing polls until it resumes.</summary>
     public virtual void Suspend()
@@ -621,7 +630,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     private async Task CloseAsync()
     {
         await LeaveAsync();
-        SignedIn.Navigator.Back();
+        GoBack();
     }
 
     /// <summary>
