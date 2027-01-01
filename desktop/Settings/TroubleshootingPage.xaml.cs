@@ -41,6 +41,10 @@ public sealed partial class TroubleshootingPage : ScreenPage
 
     public string ClearButton => TroubleshootingViewModel.ClearButton;
 
+    public string ClearAllTitle => TroubleshootingViewModel.ClearAllTitle;
+
+    public string ClearAllButton => TroubleshootingViewModel.ClearAllButton;
+
     // The screen and decoders a play request would declare now, for the capability rows and the report.
     protected override void Appear(ScreenViewModel screen)
     {
@@ -58,6 +62,9 @@ public sealed partial class TroubleshootingPage : ScreenPage
 
     private void OnClear(object sender, RoutedEventArgs e) =>
         _ = ConfirmAsync(TroubleshootingViewModel.ClearQuestion, ViewModel.ClearMessage, TroubleshootingViewModel.ConfirmClear, ViewModel.ClearCommand);
+
+    private void OnClearAll(object sender, RoutedEventArgs e) =>
+        _ = ConfirmAsync(TroubleshootingViewModel.ClearAllQuestion, ViewModel.ClearAllMessage, TroubleshootingViewModel.ConfirmClearAll, ViewModel.ClearAllCommand);
 
     private void OnReset(object sender, RoutedEventArgs e) =>
         _ = ConfirmAsync(ViewModel.ResetQuestion, ViewModel.ResetMessage, TroubleshootingViewModel.ConfirmReset, ViewModel.ResetCommand);

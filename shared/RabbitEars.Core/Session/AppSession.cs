@@ -429,11 +429,13 @@ public sealed partial class AppSession : ObservableObject
     /// <summary>
     /// Troubleshooting's Clear cached data: the replica, its unsent actions and the artwork kept go,
     /// and browsing opens again, on Home, once the server's snapshot is in or could not be had, which
-    /// the follow loop then tries again for. The sign-in, the profile browsing and preferences stay.
+    /// the follow loop then tries again for. The sign-in, the profile browsing and preferences stay,
+    /// and the downloads unless Clear all local data asks for them too.
     /// </summary>
-    public async Task ClearCachedAsync()
+    public async Task ClearCachedAsync(bool downloads = false)
     {
         if (Phase != Phase.Ready || connection is not { } signedIn) return;
+        if (downloads) Downloads?.Wipe();
         Launching.Start(LaunchStage.Updating);
         Launching.Begin(LaunchStage.Updating);
         Phase = Phase.Starting;
