@@ -7,6 +7,9 @@ using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Stations;
 
+/// <summary>One kind's heading and stations on the Stations page; CanCreate shows its New station.</summary>
+public sealed record StationSection(string Title, PlaylistKind Kind, ObservableCollection<StationTile> Tiles, bool CanCreate);
+
 /// <summary>
 /// The stations the profile may see, a list per kind with what is on each, read from the replica; a
 /// route that names a kind lists only that kind's, in <see cref="Tiles"/>. A change to a station's
@@ -24,6 +27,13 @@ public sealed partial class StationsViewModel : ScreenViewModel
         this.signedIn = signedIn;
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Stations);
         Follow(wake = new ProgramWake(signedIn.Time, Changed));
+        Sections =
+        [
+            new("Movies", PlaylistKind.Movies, Movies, CanCreate),
+            new("TV", PlaylistKind.Tv, Tv, CanCreate),
+            new("Music", PlaylistKind.Music, Music, CanCreate),
+            new("YouTube", PlaylistKind.Youtube, YouTube, CanCreate),
+        ];
     }
 
     /// <summary>The stations of the route's kind; empty when the route names none.</summary>
@@ -37,11 +47,18 @@ public sealed partial class StationsViewModel : ScreenViewModel
 
     public ObservableCollection<StationTile> YouTube { get; } = [];
 
+    /// <summary>Every kind's section in the order the page shows them, empty ones too.</summary>
+    public IReadOnlyList<StationSection> Sections { get; }
+
     /// <summary>An adult makes stations; a kid only watches.</summary>
     public bool CanCreate => signedIn.IsAdult();
 
     [RelayCommand]
     private void Create() => signedIn.Navigator.Go(new StationEditRoute(null, Kind: kind));
+
+    /// <summary>A section's New station: the editor, for a station of that kind.</summary>
+    [RelayCommand]
+    private void CreateOf(PlaylistKind of) => signedIn.Navigator.Go(new StationEditRoute(null, Kind: of));
 
     [RelayCommand]
     private void Open(StationTile tile) => signedIn.Navigator.Go(tile.Card.Route);

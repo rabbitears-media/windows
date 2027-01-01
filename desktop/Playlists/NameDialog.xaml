@@ -18,12 +18,14 @@
             HorizontalAlignment="Stretch"
             DisplayMemberPath="Label"
             Header="Kind"
-            Visibility="{x:Bind IsNew}" />
+            Visibility="{x:Bind AsksKind}" />
         <StackPanel Spacing="4" Visibility="{x:Bind IsNew}">
-            <CheckBox
+            <ToggleSwitch
                 x:Name="SmartBox"
-                Content="Smart"
-                IsEnabled="{x:Bind Online}" />
+                Header="Smart"
+                IsEnabled="{x:Bind Online}"
+                OffContent=""
+                OnContent="" />
             <TextBlock
                 FontSize="12"
                 Foreground="{StaticResource SubtleTextBrush}"

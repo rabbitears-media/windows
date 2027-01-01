@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The playlist and station tiles the Playlists and Stations pages and the Movies, TV, Music and YouTube views list. -->
+<!-- The playlist and station tiles the Playlists and Stations pages and the Movies, TV, Music and YouTube views list; a TileGrid's tiles fill its rows as the poster grids' cards do (PosterFill), the art filling what the lines leave. -->
 <ResourceDictionary
     x:Class="RabbitEars.Desktop.TileStyles"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -10,16 +10,13 @@
     xmlns:stations="using:RabbitEars.Core.Stations">
         <!-- A playlist: its art with its marks, then its name and the two lines under it. -->
         <DataTemplate x:Key="TileTemplate" x:DataType="playlists:PlaylistTile">
-            <Grid Width="{x:Bind local:PlaylistLook.TileWidth(Card.Shape)}" RowSpacing="4">
+            <Grid RowSpacing="4">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Grid
-                    Height="{x:Bind local:PlaylistLook.ArtHeight(Card.Shape)}"
-                    Background="{StaticResource RaisedBrush}"
-                    CornerRadius="6">
+                <Grid Background="{StaticResource RaisedBrush}" CornerRadius="6">
                     <FontIcon
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
@@ -66,6 +63,7 @@
                 </Grid>
                 <TextBlock
                     Grid.Row="1"
+                    FontSize="12"
                     FontWeight="SemiBold"
                     MaxLines="2"
                     Text="{x:Bind Card.Title}"
@@ -73,7 +71,7 @@
                     TextWrapping="Wrap" />
                 <TextBlock
                     Grid.Row="2"
-                    FontSize="12"
+                    FontSize="11"
                     Foreground="{StaticResource SubtleTextBrush}"
                     MaxLines="2"
                     Text="{x:Bind Card.Subtitle}"
@@ -92,6 +90,7 @@
         <Style x:Key="TileGrid" TargetType="GridView">
             <Setter Property="ItemTemplate" Value="{StaticResource TileTemplate}" />
             <Setter Property="ItemContainerStyle" Value="{StaticResource TileItem}" />
+            <Setter Property="local:PosterFill.On" Value="True" />
             <Setter Property="IsItemClickEnabled" Value="True" />
             <Setter Property="SelectionMode" Value="None" />
             <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
@@ -107,24 +106,11 @@
             </Setter>
         </Style>
 
-        <!-- A station's tile: its image, else its name; what is on and next; and Tune in. -->
+        <!-- A station's tile: its image, else its name; its name and what is on and next. -->
         <DataTemplate x:Key="StationTileTemplate" x:DataType="stations:StationTile">
             <Grid RowSpacing="4">
-                <Grid.ContextFlyout>
-                    <MenuFlyout>
-                        <MenuFlyoutItem
-                            Click="TuneIn"
-                            Tag="{x:Bind}"
-                            Text="Tune in" />
-                        <MenuFlyoutItem
-                            Click="OpenFromMenu"
-                            Tag="{x:Bind}"
-                            Text="Open" />
-                    </MenuFlyout>
-                </Grid.ContextFlyout>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
@@ -143,22 +129,24 @@
                         Visibility="{x:Bind local:StationLook.NoArt(Card.Artwork)}" />
                     <Image ui:Art.Url="{x:Bind Card.Artwork}" Stretch="UniformToFill" />
                     <Border
+                        Width="22"
+                        Height="22"
                         Margin="6"
-                        Padding="6,2"
                         HorizontalAlignment="Right"
-                        VerticalAlignment="Top"
-                        Background="{StaticResource GoldBrush}"
+                        VerticalAlignment="Bottom"
+                        Background="#B3000000"
                         CornerRadius="4"
+                        ToolTipService.ToolTip="Smart"
                         Visibility="{x:Bind IsSmart}">
-                        <TextBlock
-                            FontSize="11"
-                            FontWeight="SemiBold"
-                            Foreground="{StaticResource GroundBrush}"
-                            Text="Smart" />
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="12"
+                            Glyph="&#xE945;" />
                     </Border>
                 </Grid>
                 <TextBlock
                     Grid.Row="1"
+                    FontSize="12"
                     FontWeight="SemiBold"
                     Foreground="{StaticResource TextBrush}"
                     MaxLines="1"
@@ -166,24 +154,11 @@
                     TextTrimming="CharacterEllipsis" />
                 <TextBlock
                     Grid.Row="2"
-                    Height="34"
-                    FontSize="12"
+                    FontSize="11"
                     Foreground="{StaticResource SubtleTextBrush}"
                     MaxLines="2"
                     Text="{x:Bind Card.Subtitle}"
                     TextTrimming="CharacterEllipsis" />
-                <Button
-                    Grid.Row="3"
-                    Click="TuneIn"
-                    Tag="{x:Bind}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="12"
-                            Glyph="&#xE768;" />
-                        <TextBlock Text="Tune in" />
-                    </StackPanel>
-                </Button>
             </Grid>
         </DataTemplate>
 
@@ -207,7 +182,7 @@
 
         <Style x:Key="LandscapeStation" TargetType="GridViewItem">
             <Setter Property="Width" Value="260" />
-            <Setter Property="Height" Value="250" />
+            <Setter Property="Height" Value="210" />
             <Setter Property="Margin" Value="0,0,12,12" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
@@ -215,7 +190,7 @@
 
         <Style x:Key="SquareStation" TargetType="GridViewItem">
             <Setter Property="Width" Value="170" />
-            <Setter Property="Height" Value="274" />
+            <Setter Property="Height" Value="236" />
             <Setter Property="Margin" Value="0,0,12,12" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Stretch" />

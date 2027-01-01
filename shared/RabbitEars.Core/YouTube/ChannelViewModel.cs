@@ -37,10 +37,11 @@ public sealed partial class ChannelViewModel : ScreenViewModel
         VideoSort = new(signedIn, null,
         [
             new("Newest", YouTubeVideoSort.Newest), new("Oldest", YouTubeVideoSort.Oldest),
-            new("Title", YouTubeVideoSort.Title), new("Length", YouTubeVideoSort.Length),
-            new("Recently played", YouTubeVideoSort.Played),
+            new("Title", YouTubeVideoSort.Title), new("Channel", YouTubeVideoSort.Channel),
+            new("Length", YouTubeVideoSort.Length), new("Recently played", YouTubeVideoSort.Played),
         ]);
         VideoSort.Changed += Changed;
+        Videos.PropertyChanged += (_, _) => OnPropertyChanged(nameof(CanShuffle));
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Library);
         FollowReplica(signedIn.Sync.Replica, ReplicaGroup.Favorites, c => c.Ids?.Contains(id) != false);
         Follow(signedIn.Sync.Replica.OnChange(Watched));
@@ -53,6 +54,10 @@ public sealed partial class ChannelViewModel : ScreenViewModel
     /// <summary>"212 videos · 3 unwatched · Last video yesterday".</summary>
     [ObservableProperty]
     public partial string Line { get; private set; } = "";
+
+    /// <summary>The parts of <see cref="Line"/>, each its own text.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<string> Facts { get; private set; } = [];
 
     [ObservableProperty]
     public partial string? Overview { get; private set; }
@@ -87,11 +92,15 @@ public sealed partial class ChannelViewModel : ScreenViewModel
     /// <summary>Play can start now: off while what it plays needs a server that doesn't answer.</summary>
     public bool PlaysNow => PlayItemId is not { } video || signedIn.Plays(video);
 
+    /// <summary>Shuffle has something to play: a listed video the server has a file for, or pages not yet read.</summary>
+    public bool CanShuffle => Videos.HasMore || Videos.Items.Any(c => videos.TryGetValue(Guid.Parse(c.Key), out var video) && video.Unavailable != true && signedIn.Plays(video.Id!.Value));
+
     partial void OnPlayItemIdChanged(Guid? value) => PlaysChanged();
 
     private void PlaysChanged()
     {
         OnPropertyChanged(nameof(PlaysNow));
+        OnPropertyChanged(nameof(CanShuffle));
         PlayCommand.NotifyCanExecuteChanged();
     }
 
@@ -184,7 +193,9 @@ public sealed partial class ChannelViewModel : ScreenViewModel
         listed = query;
         channelVideos = ids;
         Title = shown.Title ?? "";
-        Line = YouTubeCards.ChannelLine(shown, YouTubeCards.Today(signedIn.Time));
+        var today = YouTubeCards.Today(signedIn.Time);
+        Line = YouTubeCards.ChannelLine(shown, today);
+        Facts = YouTubeCards.ChannelFacts(shown, today);
         Overview = shown.Overview;
         Artwork = shown.PosterUrl;
         WatchStep = YouTubeCards.Step(shown);

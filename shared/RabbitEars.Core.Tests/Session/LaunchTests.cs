@@ -134,8 +134,7 @@ public class LaunchTests
         Assert.Equal("Den", session.LaunchServer);
 
         var plain = Kit.Session(new Network(), Kit.SignedInStore("http://192.168.1.5:8477/"));
-        Assert.Equal(("192.168.1.5 (not encrypted)", false), (plain.ServerAddressLine, plain.ServerEncrypted));
-        Assert.Equal("media.example.com", session.ServerAddressLine);
+        Assert.Equal(("192.168.1.5", false), (plain.ServerAddress, plain.ServerEncrypted));
     }
 
     [Fact]

@@ -168,6 +168,6 @@ public sealed partial class WhoViewModel : ObservableObject
     {
         var name = p.Name!;
         var hasPin = p.HasPin == true;
-        return new ProfileRow(p.Id!.Value, name, SessionText.Initial(name), SessionText.Color(p), p.AvatarUrl, hasPin, hasPin ? $"{name}, has a PIN" : name);
+        return new ProfileRow(p.Id!.Value, name, SessionText.Initial(name), SessionText.Color(p), p.AvatarUrl, hasPin, hasPin ? $"{name}, PIN required" : name);
     }
 }

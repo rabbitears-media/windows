@@ -116,6 +116,14 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string Caption { get; private set; } = "";
 
+    /// <summary>The count as Caption says it, though an empty Downloaded list says its note in Caption.</summary>
+    [ObservableProperty]
+    public partial string CountText { get; private set; } = "";
+
+    /// <summary>"No videos match." (or "Nothing downloaded here yet.") for an empty Videos list; "" otherwise.</summary>
+    [ObservableProperty]
+    public partial string EmptyText { get; private set; } = "";
+
     [RelayCommand]
     private void Open(Card card) => signedIn.Navigator.Go(card.Route);
 
@@ -167,10 +175,15 @@ public sealed partial class YouTubeViewModel : ScreenViewModel
         ShowCaption();
     }
 
-    private void ShowCaption() => Caption = Tab == YouTubeTab.Channels
-        ? MusicText.Count(Channels.Count, channels.Count, "channel", ChannelFilters.IsOn)
-        : listedVideos is null ? "" : Videos.Count == 0 && VideoFilters.DownloadedEmpty is { } nothing ? nothing
-        : MusicText.Count(Videos.Count, videoTotal, "video", VideoFilters.IsOn);
+    private void ShowCaption()
+    {
+        var none = Tab == YouTubeTab.Videos && listedVideos is not null && Videos.Count == 0;
+        CountText = Tab == YouTubeTab.Channels
+            ? MusicText.Count(Channels.Count, channels.Count, "channel", ChannelFilters.IsOn)
+            : listedVideos is null ? "" : MusicText.Count(Videos.Count, videoTotal, "video", VideoFilters.IsOn);
+        EmptyText = none ? VideoFilters.DownloadedEmpty ?? "No videos match." : "";
+        Caption = none && VideoFilters.DownloadedEmpty is { } nothing ? nothing : CountText;
+    }
 
     /// <summary>
     /// A watch change moves a list that watching orders, filters or counts (the Channels tab, the

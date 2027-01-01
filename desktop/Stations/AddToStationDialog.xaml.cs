@@ -31,6 +31,7 @@ public sealed partial class AddToStationDialog : ContentDialog
     private void OnChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AddToStationViewModel.AsksReschedule) && ViewModel.AsksReschedule) Now.Focus(FocusState.Programmatic);
+        else if (e.PropertyName == nameof(AddToStationViewModel.IsDone) && ViewModel.IsDone) Hide();
     }
 
     private void ChooseStation(object sender, ItemClickEventArgs e)

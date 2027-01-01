@@ -84,7 +84,7 @@ public sealed partial class AlbumViewModel : ScreenViewModel
 
     public ObservableCollection<SongRow> Tracks { get; } = [];
 
-    /// <summary>The artist's other albums, newest first, as the desktop shows them under the songs.</summary>
+    /// <summary>The artist's other albums, newest first, each captioned by its year, as the desktop shows them under the songs.</summary>
     public ObservableCollection<Card> MoreByArtist { get; } = [];
 
     [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(PlaysNow))]
@@ -161,6 +161,6 @@ public sealed partial class AlbumViewModel : ScreenViewModel
         Artwork = album.PosterUrl;
         MoreTitle = $"More by {ArtistName}";
         Tracks.Patch(MusicCards.Tracks(songs, player.PlayingSongId, starred), r => r.Key);
-        MoreByArtist.Patch(more.Where(a => a.Id != id).Take(MoreCount).Select(a => MusicCards.Album(a)).ToList(), c => c.Key);
+        MoreByArtist.Patch(more.Where(a => a.Id != id).Take(MoreCount).Select(a => MusicCards.Album(a, a.Year?.ToString(CultureInfo.InvariantCulture))).ToList(), c => c.Key);
     }
 }

@@ -361,6 +361,14 @@ internal static class PlaylistRows
         return all.Values.ToDictionary(i => i.Id!.Value, i => (i, shows.TryGetValue(i.Id!.Value, out var s) ? all.GetValueOrDefault(s) : null));
     }
 
+    /// <summary>How many seasons each of shows has that the profile may open, specials aside.</summary>
+    internal static Dictionary<Guid, int> SeasonCounts(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid> shows) =>
+        shows.Count == 0 ? [] : db.Rows($"""
+            SELECT se.parent_id, COUNT(*) FROM item se
+            WHERE +se.kind = 'season' AND se.season_number IS NOT 0 AND {ReplicaRows.InIds("se.parent_id", "?2")} AND {Seen("se.id")}
+            GROUP BY se.parent_id
+            """, r => (Show: ReplicaRows.Id(r, "parent_id")!.Value, Count: (int)r.GetInt64(1)), profile, ReplicaRows.Json(shows)).ToDictionary(t => t.Show, t => t.Count);
+
     /// <summary>Songs by id, as the server's music listings read them with nothing left out.</summary>
     private static Dictionary<Guid, MusicSong> Songs(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid> ids) =>
         ids.Count == 0 ? [] : db.Rows($"""

@@ -5,87 +5,52 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:RabbitEars.Desktop"
     xmlns:ui="using:RabbitEars.Ui">
-    <Border Style="{StaticResource SessionCard}">
-        <StackPanel Spacing="16">
-            <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ui:Show.If(ViewModel.IsBusy), Mode=OneWay}" />
-            <StackPanel Spacing="16" Visibility="{x:Bind OnPassword(ViewModel.Step), Mode=OneWay}">
-                <StackPanel Spacing="4">
-                    <TextBlock Style="{StaticResource SessionTitle}"><Run Text="Sign in to " /><Run Text="{x:Bind ViewModel.ServerName, Mode=OneWay}" /></TextBlock>
-                    <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ViewModel.ServerAddress}" />
-                    <TextBlock
-                        Style="{StaticResource SessionError}"
-                        Text="Not encrypted. Use it only on a network you trust."
-                        Visibility="{x:Bind ui:Show.Unless(ViewModel.Encrypted)}" />
+    <ScrollViewer>
+        <Border Style="{StaticResource AccountCard}">
+            <StackPanel Spacing="18">
+                <TextBlock Style="{StaticResource AccountTitle}"><Run Text="Sign in to " /><Run Text="{x:Bind ViewModel.ServerName, Mode=OneWay}" /></TextBlock>
+                <local:ServerField
+                    Current="{x:Bind ViewModel.ServerAddress}"
+                    Encrypted="{x:Bind ViewModel.Encrypted}"
+                    Model="{x:Bind ViewModel.Server}" />
+                <StackPanel Spacing="6">
+                    <TextBlock Style="{StaticResource AccountLabel}" Text="Email" />
+                    <TextBox
+                        x:Name="EmailBox"
+                        AutomationProperties.Name="Email"
+                        Style="{StaticResource AccountTextBox}"
+                        local:Submit.To="{x:Bind ViewModel.SignInCommand}"
+                        Text="{x:Bind ViewModel.Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
-                <TextBox
-                    x:Name="EmailBox"
-                    Header="Email"
-                    AutomationProperties.Name="Email"
-                    local:Submit.To="{x:Bind ViewModel.SignInCommand}"
-                    Text="{x:Bind ViewModel.Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <PasswordBox
-                    Header="Password"
-                    AutomationProperties.Name="Password"
-                    local:Submit.To="{x:Bind ViewModel.SignInCommand}"
-                    Password="{x:Bind ViewModel.Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <StackPanel Spacing="6">
+                    <TextBlock Style="{StaticResource AccountLabel}" Text="Password" />
+                    <PasswordBox
+                        AutomationProperties.Name="Password"
+                        Style="{StaticResource AccountPasswordBox}"
+                        local:Submit.To="{x:Bind ViewModel.SignInCommand}"
+                        Password="{x:Bind ViewModel.Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
                 <TextBlock
-                    Style="{StaticResource SessionError}"
+                    Style="{StaticResource AccountNote}"
                     Text="{x:Bind ViewModel.Error, Mode=OneWay}"
                     Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}" />
-                <Button
-                    HorizontalAlignment="Stretch"
-                    Command="{x:Bind ViewModel.SignInCommand}"
-                    Content="Sign in"
-                    Style="{StaticResource AccentButtonStyle}" />
-                <StackPanel Spacing="4">
-                    <HyperlinkButton
-                        Command="{x:Bind ViewModel.ForgotPasswordCommand}"
-                        Content="Forgot password?"
-                        Style="{StaticResource SessionLink}"
-                        Visibility="{x:Bind ui:Show.If(ViewModel.OffersPasswordReset), Mode=OneWay}" />
-                    <HyperlinkButton
-                        Command="{x:Bind ViewModel.JoinCommand}"
-                        Content="Have an invite code?"
-                        Style="{StaticResource SessionLink}"
-                        Visibility="{x:Bind ui:Show.If(ViewModel.OffersJoin)}" />
-                    <HyperlinkButton
-                        Command="{x:Bind ViewModel.ChangeServerCommand}"
-                        Content="Change server"
-                        Style="{StaticResource SessionLink}" />
-                </StackPanel>
-            </StackPanel>
-            <StackPanel Spacing="16" Visibility="{x:Bind OnForgot(ViewModel.Step), Mode=OneWay}">
-                <TextBlock Style="{StaticResource SessionTitle}" Text="{x:Bind ResetTitle}" />
-                <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind ResetDetail}" />
-                <TextBox
-                    x:Name="ResetEmailBox"
-                    Header="Email"
-                    AutomationProperties.Name="Email"
-                    local:Submit.To="{x:Bind ViewModel.SendResetCommand}"
-                    Text="{x:Bind ViewModel.Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <TextBlock
-                    Style="{StaticResource SessionError}"
-                    Text="{x:Bind ViewModel.Error, Mode=OneWay}"
-                    Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}" />
-                <Button
-                    HorizontalAlignment="Stretch"
-                    Command="{x:Bind ViewModel.SendResetCommand}"
-                    Content="Send reset link"
-                    Style="{StaticResource AccentButtonStyle}" />
+                <Button Command="{x:Bind ViewModel.SignInCommand}" Style="{StaticResource AccountPrimary}">
+                    <Grid>
+                        <TextBlock Text="Sign in" Visibility="{x:Bind ui:Show.Unless(ViewModel.IsBusy), Mode=OneWay}" />
+                        <ProgressRing
+                            Width="16"
+                            Height="16"
+                            MinWidth="16"
+                            MinHeight="16"
+                            Foreground="{StaticResource GroundBrush}"
+                            IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                    </Grid>
+                </Button>
                 <HyperlinkButton
-                    Command="{x:Bind ViewModel.BackToSignInCommand}"
-                    Content="Back to sign in"
-                    Style="{StaticResource SessionLink}" />
+                    Command="{x:Bind ViewModel.JoinCommand}"
+                    Content="Have an invite code?"
+                    Style="{StaticResource AccountLink}" />
             </StackPanel>
-            <StackPanel Spacing="16" Visibility="{x:Bind OnSent(ViewModel.Step), Mode=OneWay}">
-                <TextBlock Style="{StaticResource SessionTitle}" Text="{x:Bind SentTitle}" />
-                <TextBlock Style="{StaticResource SessionNote}" Text="{x:Bind SentDetail}" />
-                <Button
-                    HorizontalAlignment="Stretch"
-                    Command="{x:Bind ViewModel.BackToSignInCommand}"
-                    Content="Back to sign in"
-                    Style="{StaticResource AccentButtonStyle}" />
-            </StackPanel>
-        </StackPanel>
-    </Border>
+        </Border>
+    </ScrollViewer>
 </local:SessionPage>

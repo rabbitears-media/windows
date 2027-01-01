@@ -28,6 +28,13 @@ public sealed partial class JoinViewModel(AppSession session, ServerEndpoint end
 
     public string ServerName => session.NameOf(endpoint);
 
+    public string ServerAddress => endpoint.Display;
+
+    public bool Encrypted => endpoint.Encrypted;
+
+    /// <summary>The desktop's editable server field, which checks a changed address before a code is looked up.</summary>
+    public ServerViewModel Server => session.Server;
+
     /// <summary>The code as typed, or an invite link pasted whole.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LookUpCommand))]
@@ -73,6 +80,11 @@ public sealed partial class JoinViewModel(AppSession session, ServerEndpoint end
     public async Task LookUpAsync()
     {
         Error = null;
+        if (!string.Equals(session.Server.Address.Trim(), endpoint.Display, StringComparison.OrdinalIgnoreCase))
+        {
+            await session.Server.CheckAsync();
+            return;
+        }
         var link = JoinCode.ParseLink(Code);
         // An invite to another server is that server's to check, as the Server page checks a link pasted there.
         if (link is { } elsewhere && !string.Equals(elsewhere.Server.Display, endpoint.Display, StringComparison.OrdinalIgnoreCase))

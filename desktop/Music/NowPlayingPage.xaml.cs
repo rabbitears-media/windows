@@ -11,13 +11,11 @@ namespace RabbitEars.Desktop;
 
 public sealed partial class NowPlayingPage : ScreenPage
 {
-    private readonly Scrub scrub;
     private int dragFrom = -1;
 
     public NowPlayingPage()
     {
         InitializeComponent();
-        scrub = new Scrub(SeekBar, seconds => ViewModel.Player.Seek(seconds));
     }
 
     public NowPlayingViewModel ViewModel => (NowPlayingViewModel)Screen!;
@@ -26,7 +24,6 @@ public sealed partial class NowPlayingPage : ScreenPage
     {
         base.OnNavigatedTo(e);
         ViewModel.Player.PropertyChanged += Follow;
-        scrub.Follow(ViewModel.Player.Position, ViewModel.Player.Duration);
         Tuned();
     }
 
@@ -38,9 +35,7 @@ public sealed partial class NowPlayingPage : ScreenPage
 
     private void Follow(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MusicPlayer.Position) or nameof(MusicPlayer.Duration))
-            scrub.Follow(ViewModel.Player.Position, ViewModel.Player.Duration);
-        else if (e.PropertyName == nameof(MusicPlayer.Tuned)) Tuned();
+        if (e.PropertyName == nameof(MusicPlayer.Tuned)) Tuned();
     }
 
     // A station's songs are the station's to order: no jumping to one, dragging or removing.

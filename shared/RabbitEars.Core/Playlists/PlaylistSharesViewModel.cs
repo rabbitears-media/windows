@@ -38,8 +38,12 @@ public sealed partial class PlaylistSharesViewModel : ScreenViewModel
     {
         this.signedIn = signedIn;
         this.playlistId = playlistId;
+        Name = name;
         Title = $"Share “{name}”";
     }
+
+    /// <summary>The playlist's name, shown under the dialog's "Share".</summary>
+    public string Name { get; }
 
     /// <summary>Share “Name”.</summary>
     public string Title { get; }

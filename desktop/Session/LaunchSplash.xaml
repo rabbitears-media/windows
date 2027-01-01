@@ -56,7 +56,7 @@
             <DoubleAnimation
                 Storyboard.TargetName="RowsOffset"
                 Storyboard.TargetProperty="Y"
-                From="26"
+                From="24"
                 To="0"
                 Duration="0:0:0.15">
                 <DoubleAnimation.EasingFunction>
@@ -69,12 +69,18 @@
         x:Name="Cover"
         AutomationProperties.Name="{x:Bind Launching.Announcement, Mode=OneWay}"
         Background="{StaticResource GroundBrush}">
+        <!-- The brand stays where it is whichever shows beneath it: the third of the free height is above it. -->
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="2*" />
+        </Grid.RowDefinitions>
         <StackPanel
             x:Name="Brand"
+            Grid.Row="1"
+            Margin="32,0"
             HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            RenderTransformOrigin="0.5,0.5"
-            Spacing="14">
+            RenderTransformOrigin="0.5,0.5">
             <StackPanel.RenderTransform>
                 <ScaleTransform x:Name="BrandScale" />
             </StackPanel.RenderTransform>
@@ -90,77 +96,109 @@
                 StrokeStartLineCap="Round"
                 StrokeThickness="4" />
             <TextBlock
+                Margin="0,14,0,0"
                 HorizontalAlignment="Center"
-                FontSize="34"
-                FontWeight="SemiBold"
-                Foreground="{StaticResource TextBrush}"
+                FontSize="20"
+                FontWeight="Bold"
+                Foreground="{StaticResource AccountPrimaryTextBrush}"
                 Text="Rabbit Ears" />
             <!-- The server it opens: green locked over TLS, red open over plain http. -->
             <StackPanel
-                Margin="0,-8,0,0"
+                Margin="0,5,0,0"
                 HorizontalAlignment="Center"
+                Opacity="{x:Bind ServerOpacity(Launching.HasRows), Mode=OneWay}"
                 Orientation="Horizontal"
-                Spacing="6"
-                Visibility="{x:Bind ui:Show.If(Launching.HasRows), Mode=OneWay}">
+                Spacing="5">
                 <FontIcon
                     VerticalAlignment="Center"
                     AutomationProperties.Name="{x:Bind LockName(Session.ServerEncrypted), Mode=OneWay}"
                     FontFamily="{StaticResource IconFont}"
-                    FontSize="12"
+                    FontSize="9"
                     Foreground="{x:Bind LockBrush(Session.ServerEncrypted), Mode=OneWay}"
                     Glyph="{x:Bind LockGlyph(Session.ServerEncrypted), Mode=OneWay}" />
                 <TextBlock
                     VerticalAlignment="Center"
-                    Foreground="{StaticResource SubtleTextBrush}"
-                    Text="{x:Bind Session.LaunchServer, Mode=OneWay}" />
+                    FontSize="12"
+                    Foreground="{StaticResource AccountSecondaryBrush}"
+                    MaxLines="1"
+                    Text="{x:Bind Session.LaunchServer, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis" />
             </StackPanel>
-            <!-- The row last done, the current one and the next, clipped to their three slots as they slide. -->
-            <Grid
-                Width="200"
-                Height="78"
-                Margin="0,8,0,0"
-                Visibility="{x:Bind ui:Show.If(Launching.HasRows), Mode=OneWay}">
-                <Grid.Clip>
-                    <RectangleGeometry Rect="0,0,200,78" />
-                </Grid.Clip>
-                <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Launching.Rows, Mode=OneWay}">
-                    <ItemsControl.RenderTransform>
-                        <TranslateTransform x:Name="RowsOffset" />
-                    </ItemsControl.RenderTransform>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="session:LaunchRow">
-                            <StackPanel
-                                Height="26"
-                                Opacity="{x:Bind Opacity}"
-                                Orientation="Horizontal"
-                                Spacing="9">
-                                <Grid Width="14" Height="14" VerticalAlignment="Center">
-                                    <Ellipse Stroke="{StaticResource RaisedBrush}" StrokeThickness="1.5" />
-                                    <ProgressRing
-                                        Width="14"
-                                        Height="14"
-                                        MinWidth="14"
-                                        MinHeight="14"
-                                        Foreground="{StaticResource GoldBrush}"
-                                        IsActive="{x:Bind Spinning}" />
-                                    <Grid Visibility="{x:Bind ui:Show.If(Done)}">
-                                        <Ellipse Fill="{StaticResource GoldBrush}" />
-                                        <FontIcon
-                                            FontFamily="{StaticResource IconFont}"
-                                            FontSize="8"
-                                            Foreground="{StaticResource GroundBrush}"
-                                            Glyph="&#xE73E;" />
+            <Grid Height="140" Margin="0,14,0,0">
+                <!-- The row last done, the current one and the next, clipped to their three slots as they slide. -->
+                <Grid
+                    Width="186"
+                    Height="72"
+                    VerticalAlignment="Top"
+                    Visibility="{x:Bind ShowRows(Launching.HasRows, Session.LibraryHeld, Session.Phase), Mode=OneWay}">
+                    <Grid.Clip>
+                        <RectangleGeometry Rect="0,0,186,72" />
+                    </Grid.Clip>
+                    <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Launching.Rows, Mode=OneWay}">
+                        <ItemsControl.RenderTransform>
+                            <TranslateTransform x:Name="RowsOffset" />
+                        </ItemsControl.RenderTransform>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="session:LaunchRow">
+                                <StackPanel
+                                    Height="24"
+                                    Opacity="{x:Bind Opacity}"
+                                    Orientation="Horizontal"
+                                    Spacing="9">
+                                    <Grid Width="14" Height="14" VerticalAlignment="Center">
+                                        <Ellipse Stroke="#24FFFFFF" StrokeThickness="1.5" />
+                                        <ProgressRing
+                                            Width="14"
+                                            Height="14"
+                                            MinWidth="14"
+                                            MinHeight="14"
+                                            Foreground="{StaticResource GoldBrush}"
+                                            IsActive="{x:Bind Spinning}" />
+                                        <Grid Visibility="{x:Bind ui:Show.If(Done)}">
+                                            <Ellipse Fill="{StaticResource GoldBrush}" />
+                                            <FontIcon
+                                                FontFamily="{StaticResource IconFont}"
+                                                FontSize="7"
+                                                Foreground="{StaticResource GroundBrush}"
+                                                Glyph="&#xE73E;" />
+                                        </Grid>
                                     </Grid>
-                                </Grid>
-                                <TextBlock
-                                    VerticalAlignment="Center"
-                                    FontSize="12.5"
-                                    Foreground="{StaticResource TextBrush}"
-                                    Text="{x:Bind Label}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontSize="12.5"
+                                        Foreground="{StaticResource AccountPrimaryTextBrush}"
+                                        MaxLines="1"
+                                        Text="{x:Bind Label}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+                <!-- A library held for an update the server can't send. -->
+                <StackPanel
+                    MaxWidth="380"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Top"
+                    Spacing="14"
+                    Visibility="{x:Bind ShowHeld(Session.LibraryHeld, Session.Phase), Mode=OneWay}">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        FontSize="13"
+                        Foreground="{StaticResource AccountSecondaryBrush}"
+                        Text="Your library needs an update, and the server can’t be reached."
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                    <Button
+                        HorizontalAlignment="Center"
+                        Command="{x:Bind Session.LaunchCommand}"
+                        Content="Try Again"
+                        Style="{StaticResource AccountSecondary}" />
+                    <HyperlinkButton
+                        HorizontalAlignment="Center"
+                        Command="{x:Bind Session.SignOutCommand}"
+                        Content="Sign out"
+                        Style="{StaticResource AccountQuiet}" />
+                </StackPanel>
             </Grid>
         </StackPanel>
     </Grid>

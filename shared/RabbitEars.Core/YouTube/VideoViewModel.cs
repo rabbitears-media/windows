@@ -62,6 +62,10 @@ public sealed partial class VideoViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string Line { get; private set; } = "";
 
+    /// <summary>"12m 5s · 3 days ago · 7m left": <see cref="Line"/> with the time left while the video is in progress.</summary>
+    [ObservableProperty]
+    public partial string Facts { get; private set; } = "";
+
     /// <summary>The channel's title, a link to its page.</summary>
     [ObservableProperty]
     public partial string ChannelTitle { get; private set; } = "";
@@ -75,6 +79,14 @@ public sealed partial class VideoViewModel : ScreenViewModel
     /// <summary>"1080p", or null when the server does not know.</summary>
     [ObservableProperty]
     public partial string? Quality { get; private set; }
+
+    /// <summary>What the file plays as: resolution, HDR, the default audio, the subtitle languages, each with its glyph.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<FormatPart> FormatParts { get; private set; } = [];
+
+    /// <summary>Whether the server plays it as is, which its line says in green rather than gold.</summary>
+    [ObservableProperty]
+    public partial bool PlayabilityDirect { get; private set; }
 
     /// <summary>"Direct play on this device", as the server answers; "" until it does, and when it can't.</summary>
     [ObservableProperty]
@@ -194,6 +206,8 @@ public sealed partial class VideoViewModel : ScreenViewModel
         channelId = video.ChannelId;
         Title = video.Title ?? "";
         Line = Titles.VideoLine(video, inChannel: true, today);
+        Facts = Words.Join(Line, video.PositionMs is > 0 and var position ? TimeText.Left(Math.Max(0, (video.DurationMs ?? 0) - position)) : null);
+        FormatParts = MediaText.FormatParts(file);
         ChannelTitle = video.ChannelTitle ?? "";
         Overview = video.Overview;
         Artwork = video.PosterUrl;
@@ -241,5 +255,6 @@ public sealed partial class VideoViewModel : ScreenViewModel
             asking = false;
         }
         PlayabilityLine = MediaText.Playability(verdict);
+        PlayabilityDirect = verdict == Verdict.Direct_play;
     }
 }

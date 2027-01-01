@@ -40,7 +40,11 @@ public sealed partial class ListSort : ObservableObject
     public IReadOnlyList<SortOption> Options { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Label))]
     public partial SortOption Chosen { get; private set; }
+
+    /// <summary>"Sort: Title", the Sort menu's button.</summary>
+    public string Label => $"Sort: {Chosen.Title}";
 
     [ObservableProperty]
     public partial bool Reversed { get; private set; }

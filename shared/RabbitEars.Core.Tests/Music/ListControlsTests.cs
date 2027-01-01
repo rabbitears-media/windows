@@ -27,6 +27,9 @@ public class ListControlsTests
         Assert.Equal((true, 4), (sort.Reversed, changes));
         sort.Choose(Options[0]);
         Assert.Equal((Options[0], false), (sort.Chosen, sort.Reversed));
+        Assert.Equal("Sort: Title", sort.Label);
+        sort.Choose(Options[1]);
+        Assert.Equal("Sort: Year", sort.Label);
     }
 
     [Fact]

@@ -10,32 +10,39 @@
     <ui:ScreenPage.Resources>
         <!-- A day of the week the schedule may keep to. -->
         <DataTemplate x:Key="DayTemplate" x:DataType="stations:DayChoice">
-            <ToggleButton Content="{x:Bind Label}" IsChecked="{x:Bind IsOn, Mode=TwoWay}" />
+            <ToggleButton
+                Content="{x:Bind Label}"
+                FontSize="12"
+                FontWeight="SemiBold"
+                IsChecked="{x:Bind IsOn, Mode=TwoWay}" />
         </DataTemplate>
 
         <!-- One range of the server's day. -->
         <DataTemplate x:Key="TimeRangeTemplate" x:DataType="stations:TimeRangeDraft">
-            <StackPanel Orientation="Horizontal" Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="8">
                 <TimePicker
+                    MinWidth="120"
                     AutomationProperties.Name="From"
                     ClockIdentifier="24HourClock"
                     MinuteIncrement="1"
                     Time="{x:Bind FromTime, Mode=TwoWay}" />
                 <TextBlock VerticalAlignment="Center" Text="to" />
                 <TimePicker
+                    MinWidth="120"
                     AutomationProperties.Name="To"
                     ClockIdentifier="24HourClock"
                     MinuteIncrement="1"
                     Time="{x:Bind ToTime, Mode=TwoWay}" />
                 <Button
                     VerticalAlignment="Center"
-                    AutomationProperties.Name="Remove range"
+                    AutomationProperties.Name="Remove this time range"
                     Click="RemoveRange"
-                    Tag="{x:Bind}">
+                    Tag="{x:Bind}"
+                    ToolTipService.ToolTip="Remove this time range">
                     <FontIcon
                         FontFamily="{StaticResource IconFont}"
                         FontSize="14"
-                        Glyph="&#xE74D;" />
+                        Glyph="&#xE711;" />
                 </Button>
             </StackPanel>
         </DataTemplate>
@@ -44,131 +51,185 @@
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{x:Bind local:StationLook.FormShown(ViewModel.IsLoading, ViewModel.Error), Mode=OneWay}">
             <StackPanel
-                MaxWidth="640"
+                MaxWidth="880"
                 Margin="32,24,32,32"
                 Spacing="20">
-                <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="{x:Bind ViewModel.Title}" />
+                <TextBlock
+                    FontSize="20"
+                    FontWeight="Bold"
+                    Text="{x:Bind ViewModel.Title}" />
 
-                <StackPanel Spacing="4">
-                    <TextBox
-                        Header="Name"
-                        MaxLength="100"
-                        Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                </StackPanel>
+                <Grid ColumnSpacing="28">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-                <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsNew}">
-                    <ComboBox
-                        HorizontalAlignment="Stretch"
-                        DisplayMemberPath="Label"
-                        Header="Kind"
-                        ItemsSource="{x:Bind Kinds}"
-                        SelectedItem="{x:Bind local:StationLook.PickKind(Kinds, ViewModel.Kind), Mode=OneWay}"
-                        SelectionChanged="ChooseKind" />
-                    <TextBlock
-                        FontSize="12"
-                        Foreground="{StaticResource SubtleTextBrush}"
-                        Text="{x:Bind KindNote}"
-                        TextWrapping="Wrap" />
-                </StackPanel>
-                <StackPanel Spacing="4" Visibility="{x:Bind ui:Show.Unless(ViewModel.IsNew)}">
-                    <TextBlock Text="Kind" />
-                    <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="{x:Bind ViewModel.KindLabel, Mode=OneWay}" />
-                </StackPanel>
+                    <StackPanel Spacing="14">
+                        <TextBox
+                            Header="Name"
+                            MaxLength="100"
+                            Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-                <ComboBox
-                    HorizontalAlignment="Stretch"
-                    DisplayMemberPath="Label"
-                    Header="Order"
-                    ItemsSource="{x:Bind Orders}"
-                    SelectedItem="{x:Bind local:StationLook.PickOrder(Orders, ViewModel.Order), Mode=OneWay}"
-                    SelectionChanged="ChooseOrder" />
-
-                <ComboBox
-                    HorizontalAlignment="Stretch"
-                    DisplayMemberPath="Label"
-                    Header="Visibility"
-                    ItemsSource="{x:Bind Visibilities}"
-                    SelectedItem="{x:Bind local:StationLook.PickVisibility(Visibilities, ViewModel.Visibility), Mode=OneWay}"
-                    SelectionChanged="ChooseVisibility"
-                    Visibility="{x:Bind ui:Show.Unless(ViewModel.IsServerWide), Mode=OneWay}" />
-                <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsServerWide, Mode=OneWay}">
-                    <TextBlock Text="Visibility" />
-                    <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="Server" />
-                </StackPanel>
-
-                <StackPanel Spacing="4">
-                    <ComboBox
-                        HorizontalAlignment="Stretch"
-                        DisplayMemberPath="Label"
-                        Header="Timing"
-                        ItemsSource="{x:Bind Timings}"
-                        SelectedItem="{x:Bind local:StationLook.PickTiming(Timings, ViewModel.Timing), Mode=OneWay}"
-                        SelectionChanged="ChooseTiming" />
-                    <TextBlock
-                        FontSize="12"
-                        Foreground="{StaticResource SubtleTextBrush}"
-                        Text="{x:Bind TimingNote}"
-                        TextWrapping="Wrap" />
-                </StackPanel>
-
-                <StackPanel Spacing="4">
-                    <TextBlock Text="Rating" />
-                    <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="{x:Bind ViewModel.RatingLabel, Mode=OneWay}" />
-                    <TextBlock
-                        FontSize="12"
-                        Foreground="{StaticResource SubtleTextBrush}"
-                        Text="{x:Bind RatingNote}"
-                        TextWrapping="Wrap" />
-                </StackPanel>
-
-                <StackPanel Spacing="8">
-                    <TextBlock Text="Schedule" />
-                    <RadioButton
-                        Checked="ChooseContinuous"
-                        Content="Continuous"
-                        GroupName="Schedule"
-                        IsChecked="{x:Bind local:StationLook.Not(ViewModel.ScheduleChosen), Mode=OneWay}" />
-                    <RadioButton
-                        Checked="ChooseChosen"
-                        Content="Chosen days and times"
-                        GroupName="Schedule"
-                        IsChecked="{x:Bind ViewModel.ScheduleChosen, Mode=OneWay}" />
-
-                    <StackPanel
-                        Margin="0,8,0,0"
-                        Spacing="12"
-                        Visibility="{x:Bind ViewModel.ScheduleChosen, Mode=OneWay}">
-                        <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="Days" />
-                        <ItemsControl ItemTemplate="{StaticResource DayTemplate}" ItemsSource="{x:Bind ViewModel.Days}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" Spacing="6" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                        </ItemsControl>
-
-                        <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="Times" />
-                        <ItemsControl ItemTemplate="{StaticResource TimeRangeTemplate}" ItemsSource="{x:Bind ViewModel.Times}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Spacing="8" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                        </ItemsControl>
-                        <Button Command="{x:Bind ViewModel.AddTimeRangeCommand}" Content="Add range" />
+                        <StackPanel Spacing="6">
+                            <TextBlock
+                                FontSize="13"
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="Kind" />
+                            <RadioButtons
+                                MaxColumns="4"
+                                SelectedIndex="{x:Bind local:StationLook.KindIndex(Kinds, ViewModel.Kind), Mode=OneWay}"
+                                SelectionChanged="ChooseKind"
+                                Visibility="{x:Bind ViewModel.IsNew}">
+                                <x:String>Movies</x:String>
+                                <x:String>TV</x:String>
+                                <x:String>Music</x:String>
+                                <x:String>YouTube</x:String>
+                            </RadioButtons>
+                            <TextBlock Text="{x:Bind ViewModel.KindLabel, Mode=OneWay}" Visibility="{x:Bind ui:Show.Unless(ViewModel.IsNew)}" />
+                        </StackPanel>
                         <TextBlock
                             FontSize="12"
                             Foreground="{StaticResource SubtleTextBrush}"
-                            Text="{x:Bind TimesNote}"
+                            Text="{x:Bind KindNote}"
                             TextWrapping="Wrap" />
+
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox
+                                HorizontalAlignment="Stretch"
+                                DisplayMemberPath="Label"
+                                Header="Order"
+                                ItemsSource="{x:Bind Orders}"
+                                SelectedItem="{x:Bind local:StationLook.PickOrder(Orders, ViewModel.Order), Mode=OneWay}"
+                                SelectionChanged="ChooseOrder" />
+                            <ComboBox
+                                Grid.Column="1"
+                                HorizontalAlignment="Stretch"
+                                DisplayMemberPath="Label"
+                                Header="Visibility"
+                                ItemsSource="{x:Bind Visibilities}"
+                                SelectedItem="{x:Bind local:StationLook.PickVisibility(Visibilities, ViewModel.Visibility), Mode=OneWay}"
+                                SelectionChanged="ChooseVisibility"
+                                Visibility="{x:Bind ui:Show.Unless(ViewModel.IsServerWide), Mode=OneWay}" />
+                            <StackPanel
+                                Grid.Column="1"
+                                Spacing="6"
+                                Visibility="{x:Bind ViewModel.IsServerWide, Mode=OneWay}">
+                                <TextBlock
+                                    FontSize="13"
+                                    Foreground="{StaticResource SubtleTextBrush}"
+                                    Text="Visibility" />
+                                <TextBlock Text="Server" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{StaticResource SubtleTextBrush}"
+                            Text="{x:Bind VisibilityNote}"
+                            TextWrapping="Wrap" />
+
+                        <Grid
+                            Padding="12"
+                            Background="{StaticResource RaisedBrush}"
+                            ColumnSpacing="12"
+                            CornerRadius="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock FontSize="14" FontWeight="SemiBold" Text="Rating" />
+                                <TextBlock
+                                    FontSize="12"
+                                    Foreground="{StaticResource SubtleTextBrush}"
+                                    Text="{x:Bind RatingNote}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Border
+                                Grid.Column="1"
+                                Padding="6,2"
+                                VerticalAlignment="Center"
+                                Background="#24FFFFFF"
+                                CornerRadius="4">
+                                <TextBlock
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Text="{x:Bind ViewModel.RatingLabel, Mode=OneWay}" />
+                            </Border>
+                        </Grid>
                     </StackPanel>
 
-                    <TextBlock
-                        Foreground="{StaticResource DangerBrush}"
-                        Text="{x:Bind ViewModel.ScheduleError, Mode=OneWay}"
-                        TextWrapping="Wrap"
-                        Visibility="{x:Bind ui:Show.Text(ViewModel.ScheduleError), Mode=OneWay}" />
-                </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="12">
+                        <TextBlock
+                            FontSize="13"
+                            Foreground="{StaticResource SubtleTextBrush}"
+                            Text="Schedule" />
+                        <StackPanel Spacing="4">
+                            <RadioButton
+                                Checked="ChooseContinuous"
+                                Content="Continuous"
+                                GroupName="Schedule"
+                                IsChecked="{x:Bind local:StationLook.Not(ViewModel.ScheduleChosen), Mode=OneWay}" />
+                            <RadioButton
+                                Checked="ChooseChosen"
+                                Content="Chosen days and times"
+                                GroupName="Schedule"
+                                IsChecked="{x:Bind ViewModel.ScheduleChosen, Mode=OneWay}" />
+                        </StackPanel>
+
+                        <StackPanel
+                            Margin="24,0,0,0"
+                            Spacing="10"
+                            Visibility="{x:Bind ViewModel.ScheduleChosen, Mode=OneWay}">
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="{StaticResource SubtleTextBrush}"
+                                Text="{x:Bind TimesNote}"
+                                TextWrapping="Wrap" />
+                            <ItemsControl ItemTemplate="{StaticResource DayTemplate}" ItemsSource="{x:Bind ViewModel.Days}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <ItemsControl ItemTemplate="{StaticResource TimeRangeTemplate}" ItemsSource="{x:Bind ViewModel.Times}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Spacing="8" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <HyperlinkButton
+                                Padding="0"
+                                Command="{x:Bind ViewModel.AddTimeRangeCommand}"
+                                Content="Add a time range" />
+                        </StackPanel>
+
+                        <TextBlock
+                            Foreground="{StaticResource DangerBrush}"
+                            Text="{x:Bind ViewModel.ScheduleError, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind ui:Show.Text(ViewModel.ScheduleError), Mode=OneWay}" />
+
+                        <ComboBox
+                            HorizontalAlignment="Stretch"
+                            DisplayMemberPath="Label"
+                            Header="Timing"
+                            ItemsSource="{x:Bind Timings}"
+                            SelectedItem="{x:Bind local:StationLook.PickTiming(Timings, ViewModel.Timing), Mode=OneWay}"
+                            SelectionChanged="ChooseTiming" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{StaticResource SubtleTextBrush}"
+                            Text="{x:Bind TimingNote}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
 
                 <TextBlock
                     Foreground="{StaticResource DangerBrush}"
@@ -191,18 +252,24 @@
                     </ListView>
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <Button
-                        Click="Save"
-                        Content="Save"
-                        IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
-                        Style="{StaticResource AccentButtonStyle}" />
+                <Grid>
                     <Button
                         Click="Delete"
-                        Content="Delete"
+                        Content="Delete station"
                         Foreground="{StaticResource DangerBrush}"
                         Visibility="{x:Bind ViewModel.CanDelete, Mode=OneWay}" />
-                </StackPanel>
+                    <StackPanel
+                        HorizontalAlignment="Right"
+                        Orientation="Horizontal"
+                        Spacing="10">
+                        <Button Command="{x:Bind ViewModel.CancelCommand}" Content="Cancel" />
+                        <Button
+                            Click="Save"
+                            Content="Save"
+                            IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
+                            Style="{StaticResource AccentButtonStyle}" />
+                    </StackPanel>
+                </Grid>
             </StackPanel>
         </ScrollViewer>
 

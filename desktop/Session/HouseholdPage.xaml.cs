@@ -19,6 +19,8 @@ public sealed partial class HouseholdPage : SessionPage
 
     public HouseholdViewModel ViewModel => (HouseholdViewModel)Parameter!;
 
+    private bool Idle(bool busy) => !busy;
+
     private void OnContinue(object sender, RoutedEventArgs e)
     {
         if (Households.SelectedItem is HouseholdRow row) Submit.Run(ViewModel.ChooseCommand, row);

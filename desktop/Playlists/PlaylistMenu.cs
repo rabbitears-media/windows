@@ -1,13 +1,15 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Together;
 using RabbitEars.Ui;
 using Point = Windows.Foundation.Point;
 
 namespace RabbitEars.Desktop;
 
-/// <summary>A playlist's right-click menu, its More as macOS draws it, wherever the playlist shows: a tile, or the sidebar.</summary>
+/// <summary>A playlist's menu, as macOS draws it: its right-click menu wherever the playlist shows (a tile, or the sidebar), and its page's More.</summary>
 public static class PlaylistMenu
 {
     /// <summary>
@@ -24,13 +26,22 @@ public static class PlaylistMenu
             Toasts.Show(error);
             return;
         }
-        var flyout = Of(owner, menu, reload);
+        var flyout = Of(owner, menu, reload, tile: true, together: null);
         flyout.Closed += (_, _) => menu.Dispose();
         if (point is { } pointed) flyout.ShowAt(at, pointed);
         else flyout.ShowAt(at);
     }
 
-    private static MenuFlyout Of(FrameworkElement owner, PlaylistViewModel menu, Func<Task> reload)
+    /// <summary>The page's More under <paramref name="button"/>: the tile's menu less Play, Watched and Favorite, which the page shows as buttons, and with Watch Together. The page follows its own changes.</summary>
+    public static void ShowMore(FrameworkElement owner, FrameworkElement button, PlaylistViewModel page, TitleTogether together)
+    {
+        var flyout = Of(owner, page, () => Task.CompletedTask, tile: false, together);
+        if (flyout.Items.Count == 0) return;
+        flyout.Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft;
+        flyout.ShowAt(button);
+    }
+
+    private static MenuFlyout Of(FrameworkElement owner, PlaylistViewModel menu, Func<Task> reload, bool tile, TitleTogether? together)
     {
         var flyout = new MenuFlyout();
         void Item(string text, Action choose, bool enabled = true)
@@ -52,10 +63,13 @@ public static class PlaylistMenu
         }
         var root = owner.XamlRoot;
 
-        if (menu.CanPlay) Item(menu.PlayLabel, () => menu.PlayCommand.Execute(null), menu.PlaysNow);
-        if (menu.CanMarkWatched) Item(menu.WatchedLabel, () => Changed(menu.ToggleWatchedCommand.ExecuteAsync(null)));
-        Item(menu.FavoriteLabel, () => Changed(menu.ToggleFavoriteCommand.ExecuteAsync(null)));
-        Section();
+        if (tile)
+        {
+            if (menu.CanPlay) Item(menu.PlayLabel, () => menu.PlayCommand.Execute(null), menu.PlaysNow);
+            if (menu.CanMarkWatched) Item(menu.WatchedLabel, () => Changed(menu.ToggleWatchedCommand.ExecuteAsync(null)));
+            Item(menu.FavoriteLabel, () => Changed(menu.ToggleFavoriteCommand.ExecuteAsync(null)));
+            Section();
+        }
         if (menu.HasProgress)
         {
             Item("Start over", () => menu.StartOverCommand.Execute(null));
@@ -63,11 +77,9 @@ public static class PlaylistMenu
             Item("Clear progress", () => Changed(menu.ClearProgressCommand.ExecuteAsync(null)));
             Section();
         }
-        if (DownloadMenu.Item(owner, KeepTarget.Of(menu.Adds)) is { } download)
-        {
-            flyout.Items.Add(download);
-            Section();
-        }
+        if (together?.CanOpen == true) Item("Watch Together", () => together.OpenCommand.Execute(null));
+        if (DownloadMenu.Item(owner, KeepTarget.Of(menu.Adds)) is { } download) flyout.Items.Add(download);
+        Section();
         if (AddMenu.IsAdult && menu.Adds is { } adds)
         {
             Item("Add to playlist", () => AddMenu.AddToPlaylist(owner, adds));

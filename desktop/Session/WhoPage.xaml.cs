@@ -2,14 +2,18 @@ using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using RabbitEars.Core.Session;
 using Windows.System;
+using Windows.UI;
 
 namespace RabbitEars.Desktop;
 
-/// <summary>Who's watching: the household's profiles, and the PIN pad of one that has a PIN.</summary>
+/// <summary>Who's watching: the household's profiles, and the PIN sheet of one that has a PIN.</summary>
 public sealed partial class WhoPage : SessionPage
 {
+    private static readonly Brush Empty = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
+
     public WhoPage()
     {
         InitializeComponent();
@@ -25,17 +29,17 @@ public sealed partial class WhoPage : SessionPage
 
     public string Heading => WhoViewModel.Title;
 
-    private Visibility ShowProfiles(ProfileRow? pin) => pin is null ? Visibility.Visible : Visibility.Collapsed;
-
-    // One dot per PIN digit; the entered ones are solid.
-    private double Dot(int entered, int position) => entered >= position ? 1 : 0.25;
+    // One dot per PIN digit; the entered ones are gold.
+    private Brush Dot(int entered, int position) => entered >= position ? (Brush)Application.Current.Resources["GoldBrush"] : Empty;
 
     private void OnChoose(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is ProfileRow row) Submit.Run(ViewModel.ChooseCommand, row);
     }
 
-    // The keyboard types the PIN, wherever focus is on the pad.
+    private void OnForgot(object sender, RoutedEventArgs e) => ForgotButton.Content = "An adult in your household can reset it.";
+
+    // The keyboard types the PIN, wherever focus is on the sheet.
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (ViewModel.PinProfile is null) return;
@@ -56,6 +60,13 @@ public sealed partial class WhoPage : SessionPage
         if (e.PropertyName == nameof(WhoViewModel.PinProfile)) DispatcherQueue.TryEnqueue(FocusStep);
     }
 
-    private void FocusStep() =>
-        (ViewModel.PinProfile is null ? (Control)ProfilesView : FirstKey).Focus(FocusState.Programmatic);
+    private void FocusStep()
+    {
+        if (ViewModel.PinProfile is null) ProfilesView.Focus(FocusState.Programmatic);
+        else
+        {
+            ForgotButton.Content = "Forgot PIN?";
+            CancelButton.Focus(FocusState.Programmatic);
+        }
+    }
 }

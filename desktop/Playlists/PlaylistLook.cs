@@ -12,40 +12,16 @@ namespace RabbitEars.Desktop;
 /// <summary>What the playlist pages and dialogs bind that a view model holds only as data: x:Bind functions.</summary>
 public static class PlaylistLook
 {
-    private static SolidColorBrush? gold;
-    private static SolidColorBrush? text;
-
     public static Visibility Several(int count) => Show.If(count > 1);
 
-    public static Visibility Both(bool first, bool second) => Show.If(first && second);
-
-    /// <summary>A playlist's More shows while it has a row: Watch Together, the adds, or its owner's.</summary>
-    public static Visibility More(bool canOpen, AddTarget? adds, bool manage) => Show.If(canOpen || manage || (AddMenu.IsAdult && adds is not null));
-
-    /// <summary>The owner's rows follow a divider when rows show above them.</summary>
-    public static Visibility OwnerBreak(bool canOpen, AddTarget? adds, bool manage) => Show.If(manage && (canOpen || (AddMenu.IsAdult && adds is not null)));
-
-    public static double TileWidth(CardShape shape) => shape == CardShape.Landscape ? 260 : 150;
-
-    public static double ArtHeight(CardShape shape) => shape switch
-    {
-        CardShape.Poster => 225,
-        CardShape.Landscape => 146,
-        _ => 150,
-    };
-
-    public static double ThumbWidth(CardShape shape) => shape switch
-    {
-        CardShape.Landscape => 64,
-        CardShape.Poster => 40,
-        _ => 48,
-    };
+    /// <summary>An entry's art: 64 wide for a video, else 36, in its own shape.</summary>
+    public static double ThumbWidth(CardShape shape) => shape == CardShape.Landscape ? 64 : 36;
 
     public static double ThumbHeight(CardShape shape) => shape switch
     {
         CardShape.Landscape => 36,
-        CardShape.Poster => 60,
-        _ => 48,
+        CardShape.Poster => 54,
+        _ => 36,
     };
 
     public static double HeaderArtWidth(PlaylistKind? kind) => kind == PlaylistKind.Youtube ? 240 : 150;
@@ -57,11 +33,6 @@ public static class PlaylistLook
         _ => 225,
     };
 
-    /// <summary>The current entry's title is gold, as the app's accent.</summary>
-    public static Brush TitleBrush(bool current) => current
-        ? gold ??= new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0xF2, 0xB3, 0x3D))
-        : text ??= new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0xF5, 0xF5, 0xF7));
-
     /// <summary>The circle behind an initial: the profile's "#RRGGBB", else a neutral gray.</summary>
     public static Brush AvatarFill(string? color) => new SolidColorBrush(
         color is { Length: 7 } && color[0] == '#' && int.TryParse(color.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb)
@@ -72,11 +43,6 @@ public static class PlaylistLook
         choices.FirstOrDefault(c => c.Value == access);
 
     // The rule editor.
-
-    /// <summary>Waiting for an existing list's rules.</summary>
-    public static bool IsReading(bool ready, string? error) => !ready && string.IsNullOrEmpty(error);
-
-    public static Visibility Reading(bool ready, string? error) => Show.If(IsReading(ready, error));
 
     public static bool Editable(bool ready, bool busy) => ready && !busy;
 

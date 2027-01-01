@@ -5,37 +5,51 @@ using RabbitEars.Core.Session;
 
 namespace RabbitEars.Desktop;
 
-/// <summary>The server's address, the servers found on the network, and the warning for one that answers only over plain http.</summary>
+/// <summary>The sign-in card before a server is found, and the alert for one that answers only over plain http.</summary>
 public sealed partial class ServerPage : SessionPage
 {
+    private bool asking;
+
     public ServerPage()
     {
         InitializeComponent();
         Loaded += (_, _) =>
         {
             ViewModel.PropertyChanged += OnChanged;
-            FocusStep();
+            Step();
         };
         Unloaded += (_, _) => ViewModel.PropertyChanged -= OnChanged;
     }
 
     public ServerViewModel ViewModel => (ServerViewModel)Parameter!;
 
-    public string WarningTitle => ServerViewModel.WarningTitle;
-
-    private Visibility ShowForm(string? warning) => string.IsNullOrEmpty(warning) ? Visibility.Visible : Visibility.Collapsed;
-
-    private void OnPick(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is FoundServerRow row) Submit.Run(ViewModel.PickCommand, row);
-    }
-
     private void OnChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ServerViewModel.WarningDetail)) DispatcherQueue.TryEnqueue(FocusStep);
+        if (e.PropertyName == nameof(ServerViewModel.WarningDetail)) DispatcherQueue.TryEnqueue(Step);
     }
 
-    // Cancel is the default of the warning, as on macOS.
-    private void FocusStep() =>
-        (string.IsNullOrEmpty(ViewModel.WarningDetail) ? (Control)AddressBox : DeclineButton).Focus(FocusState.Programmatic);
+    private void Step()
+    {
+        if (string.IsNullOrEmpty(ViewModel.WarningDetail)) AddressField.FocusAddress();
+        else _ = AskAsync();
+    }
+
+    // Only its buttons close it, each by changing what the check holds; Cancel is the default, as on macOS.
+    private async Task AskAsync()
+    {
+        if (asking) return;
+        asking = true;
+        var result = await new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = ServerViewModel.WarningTitle,
+            Content = new TextBlock { Text = ViewModel.WarningDetail, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "Connect without encryption",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        }.ShowAsync();
+        asking = false;
+        if (result == ContentDialogResult.Primary) ViewModel.ConnectCommand.Execute(null);
+        else ViewModel.DeclineCommand.Execute(null);
+    }
 }

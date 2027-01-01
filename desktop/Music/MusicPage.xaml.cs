@@ -72,9 +72,16 @@ public sealed partial class MusicPage : ScreenPage, ISelectsTiles
 
     private void FillSort(object sender, object e) => ListLook.FillSort((MenuFlyout)sender, ViewModel.Sort);
 
-    private void ChoosePick(object sender, SelectionChangedEventArgs e)
+    private void FillGenres(object sender, object e)
     {
-        if (((ComboBox)sender).SelectedItem is ListChoice choice) ViewModel.Filters.Picked = choice;
+        var menu = (MenuFlyout)sender;
+        menu.Items.Clear();
+        foreach (var choice in ViewModel.Filters.Choices)
+        {
+            var item = new RadioMenuFlyoutItem { Text = choice.Name, IsChecked = choice == ViewModel.Filters.Picked, GroupName = "pick" };
+            item.Click += (_, _) => ViewModel.Filters.Picked = choice;
+            menu.Items.Add(item);
+        }
     }
 
     private void BeginSelecting(object sender, RoutedEventArgs e) => ViewModel.Selection.Begin();

@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core.Browse;
-using RabbitEars.Core.Music;
 using RabbitEars.Core.YouTube;
 using RabbitEars.Ui;
 
@@ -73,9 +72,17 @@ public sealed partial class YouTubePage : ScreenPage, ISelectsTiles
 
     private void FillSort(object sender, object e) => ListLook.FillSort((MenuFlyout)sender, ViewModel.Sort);
 
-    private void ChoosePick(object sender, SelectionChangedEventArgs e)
+    // Any channel, then each channel, the one picked marked.
+    private void FillPicks(object sender, object e)
     {
-        if (((ComboBox)sender).SelectedItem is ListChoice choice) ViewModel.Filters.Picked = choice;
+        var menu = (MenuFlyout)sender;
+        menu.Items.Clear();
+        foreach (var choice in ViewModel.Filters.Choices)
+        {
+            var item = new RadioMenuFlyoutItem { Text = choice.Name, IsChecked = choice == ViewModel.Filters.Picked, GroupName = "pick" };
+            item.Click += (_, _) => ViewModel.Filters.Picked = choice;
+            menu.Items.Add(item);
+        }
     }
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();

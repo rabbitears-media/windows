@@ -104,6 +104,14 @@ public sealed partial class StationViewModel : ScreenViewModel
     /// <summary>Titles of the station's playlist whose artwork may be its image; read by <see cref="LoadArtChoicesAsync"/>.</summary>
     public ObservableCollection<ArtChoice> ArtChoices { get; } = [];
 
+    /// <summary>"Nothing in it has artwork to pick." once <see cref="LoadArtChoicesAsync"/> has read and found none, else "".</summary>
+    [ObservableProperty]
+    public partial string ArtNote { get; private set; } = "";
+
+    /// <summary>No image change is under way: the image dialog's controls take input.</summary>
+    [ObservableProperty]
+    public partial bool ImageIdle { get; private set; } = true;
+
     /// <summary>Asked first when the station does not use rules yet, as they replace its titles.</summary>
     public const string UseRulesQuestion = "Use rules for this station?";
 
@@ -174,21 +182,23 @@ public sealed partial class StationViewModel : ScreenViewModel
             TimeText.Runtime(minutes), starts <= now && now < ends, ends <= now);
     }
 
-    /// <summary>Sets the station's image to the one a link names, which the server fetches once.</summary>
-    public Task SetImageFromLinkAsync(string link, CancellationToken cancel = default) =>
-        ChangeImage(() => signedIn.Api.Stations[id].Image.PutAsync(new CustomImageInput { Url = link.Trim() }, cancellationToken: cancel));
+    /// <summary>Sets the station's image to the one a link names, which the server fetches once. False, sending nothing, for a blank link.</summary>
+    public Task<bool> SetImageFromLinkAsync(string link, CancellationToken cancel = default) =>
+        string.IsNullOrWhiteSpace(link)
+            ? Task.FromResult(false)
+            : ChangeImage(() => signedIn.Api.Stations[id].Image.PutAsync(new CustomImageInput { Url = link.Trim() }, cancellationToken: cancel));
 
     /// <summary>Sets the station's image to a title's artwork, as <see cref="ArtChoices"/> lists.</summary>
-    public Task SetImageFromChoiceAsync(ArtChoice choice, CancellationToken cancel = default) =>
+    public Task<bool> SetImageFromChoiceAsync(ArtChoice choice, CancellationToken cancel = default) =>
         ChangeImage(() => signedIn.Api.Stations[id].Image.PutAsync(new CustomImageInput { ItemId = choice.ItemId, Kind = choice.Kind }, cancellationToken: cancel));
 
     /// <summary>Sets the station's image to a file's bytes; the server takes a JPEG, PNG, GIF or WebP image. Null is a file that could not be read.</summary>
-    public Task SetImageFromFileAsync(byte[]? bytes, string contentType, CancellationToken cancel = default)
+    public Task<bool> SetImageFromFileAsync(byte[]? bytes, string contentType, CancellationToken cancel = default)
     {
         if (bytes is null)
         {
             ImageError = "That file is not an image.";
-            return Task.CompletedTask;
+            return Task.FromResult(false);
         }
         return ChangeImage(async () =>
         {
@@ -205,30 +215,42 @@ public sealed partial class StationViewModel : ScreenViewModel
     });
 
     /// <summary>
-    /// Reads the artwork the station's playlist offers, as <see cref="PlaylistImageViewModel.ChoicesOf"/>
-    /// lists it; none from a playlist the profile does not reach.
+    /// Starts the image dialog afresh: forgets the last error and reads the artwork the station's
+    /// playlist offers, as <see cref="PlaylistImageViewModel.ChoicesOf"/> lists it; none from a
+    /// playlist the profile does not reach.
     /// </summary>
     public async Task LoadArtChoicesAsync(CancellationToken cancel = default)
     {
-        if (station?.PlaylistId is not { } playlist) return;
-        var profile = signedIn.ProfileId;
-        var entries = await signedIn.Sync.Replica.ReadAsync(db =>
-            PlaylistRows.Reaches(db, profile, playlist) ? PlaylistRows.Entries(db, profile, playlist) : []);
-        ArtChoices.Patch(PlaylistImageViewModel.ChoicesOf(entries), c => (c.ItemId, c.Kind));
+        ImageError = null;
+        if (station?.PlaylistId is { } playlist)
+        {
+            var profile = signedIn.ProfileId;
+            var entries = await signedIn.Sync.Replica.ReadAsync(db =>
+                PlaylistRows.Reaches(db, profile, playlist) ? PlaylistRows.Entries(db, profile, playlist) : []);
+            ArtChoices.Patch(PlaylistImageViewModel.ChoicesOf(entries), c => (c.ItemId, c.Kind));
+        }
+        ArtNote = ArtChoices.Count == 0 ? "Nothing in it has artwork to pick." : "";
     }
 
     // The new cover arrives by sync, which reads the station again.
-    private async Task ChangeImage(Func<Task<Station?>> change)
+    // True once the server has done it; a refusal is said in ImageError.
+    private async Task<bool> ChangeImage(Func<Task<Station?>> change)
     {
-        ImageError = null;
+        (ImageError, ImageIdle) = (null, false);
         try
         {
             await change();
             await ReloadAsync();
+            return true;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             ImageError = Access.Say(e);
+            return false;
+        }
+        finally
+        {
+            ImageIdle = true;
         }
     }
 }

@@ -87,6 +87,17 @@ public class StationEditViewModelTests
     }
 
     [Fact]
+    public void CancelLeavesTheEditorWithoutSavingAnything()
+    {
+        var (vm, _, trail, _) = New();
+        vm.Name = "Marvel";
+
+        vm.CancelCommand.Execute(null);
+
+        Assert.Equal((1, 0), (trail.Backs, trail.Routes.Count));
+    }
+
+    [Fact]
     public async Task ContinuousKeepsNoDaysOrTimesAndChosenKeepsTheSelectedDaysInWeekOrderWithRangeIds()
     {
         var (vm, server, _, signedIn) = New();

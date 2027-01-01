@@ -204,8 +204,13 @@ public class StationViewModelTests
         Assert.Equal("image/jpeg", upload.Request.Content!.Headers.ContentType!.MediaType);
         Assert.Null(vm.ImageError);
 
-        await vm.SetImageFromFileAsync(null, "image/jpeg");
+        Assert.False(await vm.SetImageFromFileAsync(null, "image/jpeg"));
         Assert.Equal(("That file is not an image.", 2), (vm.ImageError, server.Sent("PUT", "/stations/{id}/image").Count));
+
+        Assert.False(await vm.SetImageFromLinkAsync("  "));
+        Assert.Equal(2, server.Sent("PUT", "/stations/{id}/image").Count);
+        Assert.True(await vm.SetImageFromLinkAsync("https://example.com/a.png"));
+        Assert.Equal((null, true), (vm.ImageError, vm.ImageIdle));
     }
 
     [Fact]
@@ -258,6 +263,7 @@ public class StationViewModelTests
             [("Iron Man, poster", ArtworkKind.Poster), ("Iron Man, backdrop", ArtworkKind.Backdrop), ("Alien, poster", ArtworkKind.Poster), ("Alien, backdrop", ArtworkKind.Backdrop)],
             owner.ArtChoices.Select(c => (c.Label, c.Kind)));
         Assert.Empty(shared.ArtChoices);
+        Assert.Equal(("", "Nothing in it has artwork to pick."), (owner.ArtNote, shared.ArtNote));
         Assert.DoesNotContain(server.Requests, r => r.Path.Contains("/entries"));
     }
 }

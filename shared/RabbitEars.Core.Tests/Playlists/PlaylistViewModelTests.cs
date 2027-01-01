@@ -642,5 +642,53 @@ public class PlaylistViewModelTests
         Assert.Equal(movies[1], Played(rig.Trail).ItemId);
     }
 
+    [Fact]
+    public async Task AShowEntryCountsItsSeasonsSpecialsAside()
+    {
+        var rig = await Open(titles: 0, seed: (db, list, _) =>
+        {
+            var show = SeedTitle(db, "Lost", "show");
+            foreach (var number in new[] { 0, 1, 2 }) db.Execute("UPDATE item SET season_number = ?2 WHERE id = ?1", SeedTitle(db, $"Season {number}", "season", parent: show), number);
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, item_id, rank, added_at) VALUES (?1, ?2, ?3, 'a0', 1)", Guid.CreateVersion7(), list, show);
+        });
+        await rig.Vm.AppearAsync();
+        Assert.Equal("2 seasons", Assert.Single(rig.Vm.Entries).Detail);
+    }
+
+    [Fact]
+    public async Task OnlyASongEpisodeOrVideoRowShowsItsLength()
+    {
+        var movies = await Open(titles: 2, seed: (db, _, items) => db.Execute("UPDATE item SET kind = 'episode' WHERE id = ?1", items[1]));
+        await movies.Vm.AppearAsync();
+        Assert.Equal(["", "1:40:00"], movies.Vm.Entries.Select(r => r.Length));
+
+        var youtube = await Open("youtube", titles: 0, seed: (db, list, _) =>
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, item_id, rank, added_at) VALUES (?1, ?2, ?3, 'a0', 1)", Guid.CreateVersion7(), list,
+                SeedTitle(db, "Clip", "video", parent: SeedTitle(db, "Chan", "channel"))));
+        await youtube.Vm.AppearAsync();
+        var clip = Assert.Single(youtube.Vm.Entries);
+        Assert.Equal(clip.Add!.ItemId, clip.Video);
+        Assert.NotEqual("", clip.Length);
+    }
+
+    [Fact]
+    public async Task ARowsMenuPlaysFromThatRowInThePlaylistAndACollectionRowHasNone()
+    {
+        var rig = await Open(titles: 2, seed: (db, list, _) =>
+        {
+            db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Set')", P(4));
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, collection_id, rank, added_at) VALUES (?1, ?2, ?3, 'a9', 1)", Guid.CreateVersion7(), list, P(4));
+        });
+        await rig.Vm.AppearAsync();
+
+        var menu = await ItemMenu.ReadAsync(rig.SignedIn, rig.Vm.Entries[1], rig.Vm);
+
+        Assert.Equal(["Play", "Mark as Watched", "Favorite"], menu!.Sections[0].Select(e => e.Title));
+        Assert.Null(await menu.RunAsync(menu.Sections[0][0]));
+        var play = Played(rig.Trail);
+        Assert.Equal((rig.Items[1], rig.List, 1), (play.ItemId, play.PlaylistId, play.Index));
+        Assert.False(ItemMenu.Has(rig.Vm.Entries[2], rig.Vm));
+    }
+
     private static Task Until(Func<bool> condition) => RabbitEars.Core.Tests.Sync.SyncKit.Until(condition);
 }

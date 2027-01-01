@@ -4,6 +4,7 @@ using RabbitEars.Core.Browse;
 using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Music;
+using RabbitEars.Core.Playlists;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
 using RabbitEars.Core.YouTube;
@@ -45,7 +46,7 @@ public sealed class ItemMenu
 
     /// <summary>
     /// The menu of <paramref name="row"/>: a <see cref="Card"/>, <see cref="EpisodeRow"/>,
-    /// <see cref="SongRow"/>, <see cref="HomeHero"/> or a page's <see cref="Route"/>; null for one
+    /// <see cref="SongRow"/>, <see cref="HomeHero"/>, a playlist's <see cref="EntryRow"/> (none for a collection's) or a page's <see cref="Route"/>; null for one
     /// without a menu, or gone from the replica.
     /// </summary>
     /// <param name="screen">The screen the row is on: its Play plays the row where it does (Home's in a playlist or collection, an album's song in its album), and its page's Go to is left out.</param>
@@ -183,6 +184,10 @@ public sealed class ItemMenu
         HomeHero hero => Of(hero.Details, screen),
         EpisodeRow episode => (Kind.Title, episode.Id),
         SongRow song => (Kind.Song, song.Id),
+        EntryRow { Song: { } song } => (Kind.Song, song),
+        EntryRow { Video: { } video } => (Kind.Video, video),
+        EntryRow { Route: CollectionRoute } => null,
+        EntryRow { Route: { } route } => Of(route, screen),
         ItemRoute r => (Kind.Title, r.ItemId),
         CollectionRoute r => (Kind.Collection, r.CollectionId),
         VideoRoute r => (Kind.Video, r.VideoId),
@@ -199,6 +204,7 @@ public sealed class ItemMenu
         (_, HomeHero hero) => () => Played(signedIn, hero.Resume),
         ({ } shown, Card card) when shown.Plays(card) => () => PlayChosen(shown, card),
         (_, EpisodeRow episode) => () => Played(signedIn, episode.Play),
+        (PlaylistViewModel playlist, EntryRow entry) => () => playlist.PlayEntryCommand.ExecuteAsync(entry),
         (AlbumViewModel album, SongRow song) => () => album.PlaySongCommand.ExecuteAsync(song),
         (ArtistViewModel artist, SongRow song) => () => artist.PlaySongCommand.ExecuteAsync(song),
         (MusicViewModel music, SongRow song) => () => music.PlaySongCommand.ExecuteAsync(song),

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A YouTube channel: Play or Resume, Shuffle, the watched toggle, and its videos in the order picked here. -->
+<!-- A YouTube channel: Play or Resume, Shuffle, the watched toggle, the star, More, and its videos in the order picked here. -->
 <ui:ScreenPage
     x:Class="RabbitEars.Desktop.ChannelPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -9,7 +9,7 @@
     xmlns:ui="using:RabbitEars.Ui">
     <Grid>
         <GridView
-            Padding="32,24,32,32"
+            Padding="22,18,22,24"
             ui:Paging.Of="{x:Bind ViewModel.Videos}"
             IsItemClickEnabled="True"
             ItemClick="OpenCard"
@@ -20,30 +20,41 @@
             Visibility="{x:Bind ui:Show.Unless(ViewModel.IsLoading), Mode=OneWay}">
             <!-- Scrolls with the videos, which keeps the list virtualized. -->
             <GridView.Header>
-                <StackPanel Margin="0,0,0,16" Spacing="20">
+                <StackPanel Margin="0,0,0,22" Spacing="22">
                     <Grid ColumnSpacing="24">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid
-                            Width="160"
-                            Height="160"
+                            Width="130"
+                            Height="130"
                             VerticalAlignment="Top"
                             Background="{StaticResource RaisedBrush}"
-                            CornerRadius="80">
+                            CornerRadius="65">
                             <Image ui:Art.Url="{x:Bind ViewModel.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
                         </Grid>
-                        <StackPanel
-                            Grid.Column="1"
-                            VerticalAlignment="Center"
-                            Spacing="10">
+                        <StackPanel Grid.Column="1" Spacing="14">
                             <TextBlock
-                                FontSize="30"
-                                FontWeight="SemiBold"
+                                FontSize="26"
+                                FontWeight="Bold"
                                 Text="{x:Bind ViewModel.Title, Mode=OneWay}"
                                 TextWrapping="Wrap" />
-                            <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="{x:Bind ViewModel.Line, Mode=OneWay}" />
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.Facts, Mode=OneWay}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" Spacing="10" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock
+                                            FontSize="13"
+                                            Foreground="{StaticResource SubtleTextBrush}"
+                                            Text="{x:Bind}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
                             <!-- Watch Together: who is in the lobby while nobody has pressed play. -->
                             <Border
@@ -113,25 +124,60 @@
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button
                                     Command="{x:Bind ViewModel.PlayCommand}"
-                                    Content="{x:Bind ViewModel.PlayLabel, Mode=OneWay}"
                                     IsEnabled="{x:Bind ViewModel.CanPlay, Mode=OneWay}"
                                     Style="{StaticResource AccentButtonStyle}"
-                                    Visibility="{x:Bind ui:Show.Unless(Together.InSync), Mode=OneWay}" />
+                                    Visibility="{x:Bind ui:Show.Unless(Together.InSync), Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE768;" />
+                                        <TextBlock Text="{x:Bind ViewModel.PlayLabel, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Button>
                                 <!-- In a Watch Together, Play plays for every member. -->
                                 <Button
                                     Command="{x:Bind Together.PlayTogetherCommand}"
-                                    Content="Play Together"
                                     Style="{StaticResource AccentButtonStyle}"
-                                    Visibility="{x:Bind Together.InSync, Mode=OneWay}" />
-                                <Button Command="{x:Bind ViewModel.ShuffleCommand}" Content="Shuffle" />
-                                <Button AutomationProperties.Name="{x:Bind ViewModel.WatchLabel, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleWatchedCommand}">
+                                    Visibility="{x:Bind Together.InSync, Mode=OneWay}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <ui:WatchMark IsToggle="True" Step="{x:Bind ViewModel.WatchStep, Mode=OneWay}" />
-                                        <TextBlock Text="{x:Bind ViewModel.WatchLabel, Mode=OneWay}" />
+                                        <FontIcon
+                                            FontFamily="{StaticResource IconFont}"
+                                            FontSize="14"
+                                            Glyph="&#xE768;" />
+                                        <TextBlock Text="Play Together" />
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
-                                <Button AutomationProperties.Name="More actions" Click="OpenMore">
+                                <Button
+                                    AutomationProperties.Name="Shuffle"
+                                    Command="{x:Bind ViewModel.ShuffleCommand}"
+                                    ToolTipService.ToolTip="Shuffle"
+                                    Visibility="{x:Bind ViewModel.CanShuffle, Mode=OneWay}">
+                                    <FontIcon
+                                        FontFamily="{StaticResource IconFont}"
+                                        FontSize="14"
+                                        Glyph="&#xE8B1;" />
+                                </Button>
+                                <Button
+                                    AutomationProperties.Name="{x:Bind ViewModel.WatchLabel, Mode=OneWay}"
+                                    Command="{x:Bind ViewModel.ToggleWatchedCommand}"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.WatchLabel, Mode=OneWay}">
+                                    <ui:WatchMark IsToggle="True" Step="{x:Bind ViewModel.WatchStep, Mode=OneWay}" />
+                                </Button>
+                                <Button
+                                    AutomationProperties.Name="Favorite"
+                                    Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
+                                    ToolTipService.ToolTip="Favorite">
+                                    <FontIcon
+                                        FontFamily="{StaticResource IconFont}"
+                                        FontSize="14"
+                                        Foreground="{x:Bind local:ListLook.Accent(ViewModel.IsFavorite), Mode=OneWay}"
+                                        Glyph="{x:Bind local:ListLook.StarGlyph(ViewModel.IsFavorite), Mode=OneWay}" />
+                                </Button>
+                                <Button
+                                    AutomationProperties.Name="More"
+                                    Click="OpenMore"
+                                    ToolTipService.ToolTip="More">
                                     <FontIcon
                                         FontFamily="{StaticResource IconFont}"
                                         FontSize="14"
@@ -196,12 +242,11 @@
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind ui:Show.Text(ViewModel.Alert), Mode=OneWay}" />
                             <TextBlock
-                                MaxWidth="720"
+                                MaxWidth="560"
                                 HorizontalAlignment="Left"
-                                Foreground="{StaticResource SubtleTextBrush}"
-                                MaxLines="4"
+                                FontSize="13"
+                                Foreground="#FFC7C7CC"
                                 Text="{x:Bind ViewModel.Overview, Mode=OneWay}"
-                                TextTrimming="WordEllipsis"
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind ui:Show.Text(ViewModel.Overview), Mode=OneWay}" />
                         </StackPanel>
@@ -209,16 +254,13 @@
                     <Grid>
                         <TextBlock
                             VerticalAlignment="Center"
-                            Style="{StaticResource SubtitleTextBlockStyle}"
+                            FontSize="15"
+                            FontWeight="Bold"
                             Text="Videos" />
                         <DropDownButton HorizontalAlignment="Right" AutomationProperties.Name="Sort">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <TextBlock Text="Sort:" />
                                 <TextBlock Text="{x:Bind ViewModel.VideoSort.Chosen.Title, Mode=OneWay}" />
-                                <FontIcon
-                                    FontFamily="{StaticResource IconFont}"
-                                    FontSize="12"
-                                    Glyph="&#xE8CB;"
-                                    Visibility="{x:Bind ViewModel.VideoSort.Reversed, Mode=OneWay}" />
                             </StackPanel>
                             <DropDownButton.Flyout>
                                 <MenuFlyout Opening="FillSort" Placement="BottomEdgeAlignedRight" />

@@ -202,9 +202,6 @@ public sealed partial class AppSession : ObservableObject
     /// <summary>Whether the stored server is reached over TLS, as the launch's lock shows.</summary>
     public bool ServerEncrypted => StoredEndpoint()?.Encrypted != false;
 
-    /// <summary>The address, marked when it is plain http.</summary>
-    public string ServerAddressLine => ServerEncrypted ? ServerAddress : $"{ServerAddress} (not encrypted)";
-
     /// <summary>The launch's server: the name it last said, else its address.</summary>
     public string LaunchServer => ServerName == SessionText.ProductName ? ServerAddress : ServerName;
 
@@ -759,6 +756,8 @@ public sealed partial class AppSession : ObservableObject
 
     internal void ShowPassword(ServerEndpoint endpoint)
     {
+        // The desktop's sign-in keeps the server in an editable field, which a sign-in waits on being checked.
+        Server.Address = endpoint.Display;
         SignIn = new SignInViewModel(this, endpoint);
         _ = SignIn.LearnAsync();
         Phase = Phase.SignIn;
@@ -773,9 +772,11 @@ public sealed partial class AppSession : ObservableObject
         UpdateLifecycle();
     }
 
-    internal void ShowJoin(ServerEndpoint endpoint, string? code)
+    /// <param name="typed">A code not looked up, kept in the field, as after the server field is changed.</param>
+    internal void ShowJoin(ServerEndpoint endpoint, string? code, string? typed = null)
     {
-        Join = new JoinViewModel(this, endpoint, code);
+        Server.Address = endpoint.Display;
+        Join = new JoinViewModel(this, endpoint, code ?? typed);
         Phase = Phase.Join;
         if (code is not null) _ = Join.LookUpCommand.ExecuteAsync(null);
     }

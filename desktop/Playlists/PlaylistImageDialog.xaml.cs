@@ -55,7 +55,12 @@ public sealed partial class PlaylistImageDialog : ContentDialog
         if (e.ClickedItem is ArtChoice choice) Done(await ViewModel.SetChoiceAsync(choice));
     }
 
-    private async void UseLink(object sender, RoutedEventArgs e) => Done(await ViewModel.SetLinkAsync(LinkBox.Text));
+    private async void UseLink(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(LinkBox.Text)) Done(await ViewModel.SetLinkAsync(LinkBox.Text));
+    }
+
+    private void LinkChanged(object sender, TextChangedEventArgs e) => UseLinkButton.IsEnabled = !string.IsNullOrWhiteSpace(LinkBox.Text);
 
     private void LinkKeyDown(object sender, KeyRoutedEventArgs e)
     {

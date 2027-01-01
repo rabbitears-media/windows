@@ -1,4 +1,6 @@
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using RabbitEars.Core;
 using RabbitEars.Core.Together;
@@ -9,6 +11,8 @@ namespace RabbitEars.Desktop;
 
 public sealed partial class VideoPage : ScreenPage
 {
+    private static readonly Brush Green = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0x5B, 0xD4, 0x7A));
+
     public VideoPage()
     {
         InitializeComponent();
@@ -36,7 +40,18 @@ public sealed partial class VideoPage : ScreenPage
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 
-    // Watch Together has its own button here; Start over and Dismiss hide while watching together.
+    public string PlayabilityGlyph(bool direct) => direct ? "\uEC61" : "\uE945";
+
+    public Brush PlayabilityBrush(bool direct) => direct ? Green : (Brush)Application.Current.Resources["GoldBrush"];
+
+    // Start over and Dismiss hide while watching together, as Play plays for every member.
     private void OpenMore(object sender, RoutedEventArgs e) =>
-        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new VideoRoute(ViewModel.VideoId), inProgress: Together.InSync ? false : null);
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new VideoRoute(ViewModel.VideoId), Together.CanOpen, Together.InSync ? false : null, TakeTogether);
+
+    private bool TakeTogether(MenuEntry entry)
+    {
+        if (entry.Action != MenuAction.WatchTogether) return false;
+        Together.OpenCommand.Execute(null);
+        return true;
+    }
 }

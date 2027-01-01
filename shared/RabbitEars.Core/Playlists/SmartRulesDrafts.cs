@@ -62,6 +62,15 @@ public sealed class SmartConditionDraft(PlaylistKind kind, SmartField first) : O
     public IReadOnlyList<string> Suggestions => SmartFields.Suggestions(chosen, Kind);
 
     public string FieldLabel => SmartFields.Label(chosen);
+
+    private bool canRemove = true;
+
+    /// <summary>The editor keeps at least one row; set by it.</summary>
+    public bool CanRemove
+    {
+        get => canRemove;
+        set => SetProperty(ref canRemove, value);
+    }
 }
 
 public sealed class SmartGroupDraft(SmartMatch match, IEnumerable<SmartConditionDraft> conditions) : ObservableObject
@@ -74,6 +83,23 @@ public sealed class SmartGroupDraft(SmartMatch match, IEnumerable<SmartCondition
     {
         get => match;
         set => SetProperty(ref match, value);
+    }
+
+    private bool showsMatch;
+    private bool canAdd = true;
+
+    /// <summary>With several groups each card leads with its own "[all] of:"; set by the editor.</summary>
+    public bool ShowsMatch
+    {
+        get => showsMatch;
+        set => SetProperty(ref showsMatch, value);
+    }
+
+    /// <summary>Whether another condition may be added; set by the editor.</summary>
+    public bool CanAdd
+    {
+        get => canAdd;
+        set => SetProperty(ref canAdd, value);
     }
 
     public ObservableCollection<SmartConditionDraft> Conditions { get; } = [.. conditions];

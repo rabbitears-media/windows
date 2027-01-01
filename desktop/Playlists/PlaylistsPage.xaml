@@ -6,27 +6,19 @@
     xmlns:ui="using:RabbitEars.Ui">
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="32,24,32,32" Spacing="24">
-                <Grid>
-                    <TextBlock
-                        VerticalAlignment="Center"
-                        Style="{StaticResource TitleTextBlockStyle}"
-                        Text="Playlists" />
-                    <Button
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Center"
-                        Click="NewPlaylist"
-                        Style="{StaticResource AccentButtonStyle}"
-                        Visibility="{x:Bind ViewModel.CanCreate}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon
-                                FontFamily="{StaticResource IconFont}"
-                                FontSize="14"
-                                Glyph="&#xE710;" />
-                            <TextBlock Text="New playlist" />
-                        </StackPanel>
-                    </Button>
-                </Grid>
+            <StackPanel Margin="32,24,18,32" Spacing="16">
+                <Button
+                    HorizontalAlignment="Left"
+                    Click="NewPlaylist"
+                    Visibility="{x:Bind ViewModel.CanCreate}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="14"
+                            Glyph="&#xE710;" />
+                        <TextBlock Text="New playlist" />
+                    </StackPanel>
+                </Button>
 
                 <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.Movies.Count), Mode=OneWay}">
                     <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Movies" />
@@ -62,8 +54,7 @@
                 </StackPanel>
 
                 <TextBlock
-                    Margin="0,60,0,0"
-                    HorizontalAlignment="Center"
+                    HorizontalAlignment="Left"
                     Foreground="{StaticResource SubtleTextBrush}"
                     Text="No playlists yet."
                     Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Movies.Count, ViewModel.Tv.Count, ViewModel.Music.Count, ViewModel.YouTube.Count), Mode=OneWay}" />

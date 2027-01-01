@@ -13,7 +13,6 @@ public sealed partial class ChannelPage : ScreenPage
     public ChannelPage()
     {
         InitializeComponent();
-        ListLook.Accelerate(this, () => ViewModel.VideoSort);
     }
 
     public ChannelViewModel ViewModel => (ChannelViewModel)Screen!;
@@ -45,7 +44,21 @@ public sealed partial class ChannelPage : ScreenPage
         return true;
     }
 
-    private void FillSort(object sender, object e) => ListLook.FillSort((MenuFlyout)sender, ViewModel.VideoSort);
+    // Each order with the current one marked; choosing it again changes nothing.
+    private void FillSort(object sender, object e)
+    {
+        var menu = (MenuFlyout)sender;
+        menu.Items.Clear();
+        foreach (var option in ViewModel.VideoSort.Options)
+        {
+            var item = new RadioMenuFlyoutItem { Text = option.Title, IsChecked = option == ViewModel.VideoSort.Chosen, GroupName = "sort" };
+            item.Click += (_, _) =>
+            {
+                if (option != ViewModel.VideoSort.Chosen) ViewModel.VideoSort.Choose(option);
+            };
+            menu.Items.Add(item);
+        }
+    }
 
     private void Retry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 }

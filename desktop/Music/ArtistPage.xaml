@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- An artist: Play and Shuffle, the Popular songs, and the albums newest first. -->
+<!-- An artist: the art and its name, Play, Shuffle, Favorite and More, the Popular songs, and the albums newest first. -->
 <ui:ScreenPage
     x:Class="RabbitEars.Desktop.ArtistPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -11,53 +11,68 @@
         <Style x:Key="SongItem" TargetType="ListViewItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
+        <Style x:Key="SectionHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style x:Key="TileItem" TargetType="GridViewItem">
+            <Setter Property="Width" Value="120" />
+            <Setter Property="Height" Value="166" />
+            <Setter Property="Margin" Value="0,0,14,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        </Style>
+        <!-- One horizontal row of 120-wide tiles. -->
+        <Style x:Key="TileRow" TargetType="GridView">
+            <Setter Property="ItemTemplate" Value="{StaticResource CardTemplate}" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource TileItem}" />
+            <Setter Property="IsItemClickEnabled" Value="True" />
+            <Setter Property="SelectionMode" Value="None" />
+            <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Enabled" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+            <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <ItemsStackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <DataTemplate x:Key="PopularLine" x:DataType="music:SongRow">
             <Grid
-                Padding="0,6"
+                Padding="10,7,0,7"
                 ui:Dim.Key="{x:Bind Id}"
-                ColumnSpacing="12">
+                ColumnSpacing="14">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="24" />
-                    <ColumnDefinition Width="40" />
+                    <ColumnDefinition Width="28" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock
+                    HorizontalAlignment="Right"
                     VerticalAlignment="Center"
-                    Foreground="{StaticResource SubtleTextBrush}"
+                    FontSize="13"
+                    Foreground="{x:Bind local:ListLook.NumberBrush(Playing)}"
                     Text="{x:Bind Number}" />
-                <Grid
-                    Grid.Column="1"
-                    Width="40"
-                    Height="40"
-                    Background="{StaticResource RaisedBrush}"
-                    CornerRadius="4">
-                    <Image ui:Art.Url="{x:Bind Artwork}" Stretch="UniformToFill" />
-                    <Border
-                        Width="16"
-                        Height="16"
-                        Margin="2"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Bottom"
-                        ui:Dim.Mark="{x:Bind Id}"
-                        Style="{StaticResource DownloadedMark}">
-                        <FontIcon FontSize="10" Style="{StaticResource DownloadedGlyph}" />
-                    </Border>
-                </Grid>
                 <TextBlock
-                    Grid.Column="2"
+                    Grid.Column="1"
                     VerticalAlignment="Center"
+                    FontSize="13"
+                    FontWeight="SemiBold"
                     Foreground="{x:Bind local:ListLook.Accent(Playing)}"
                     Text="{x:Bind Title}"
                     TextTrimming="CharacterEllipsis" />
                 <TextBlock
-                    Grid.Column="3"
+                    Grid.Column="2"
                     VerticalAlignment="Center"
+                    FontSize="13"
                     Foreground="{StaticResource SubtleTextBrush}"
                     Text="{x:Bind Length}" />
                 <Button
-                    Grid.Column="4"
+                    Grid.Column="3"
                     Padding="6"
                     VerticalAlignment="Center"
                     AutomationProperties.Name="{x:Bind local:ListLook.StarName(Favorite)}"
@@ -78,38 +93,65 @@
 
     <Grid>
         <ScrollViewer Visibility="{x:Bind ui:Show.Unless(ViewModel.IsLoading), Mode=OneWay}">
-            <StackPanel Margin="32,24,32,32" Spacing="24">
+            <StackPanel Margin="22,18,22,24" Spacing="22">
                 <Grid ColumnSpacing="24">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid
-                        Width="200"
-                        Height="200"
+                        Width="150"
+                        Height="150"
                         VerticalAlignment="Top"
                         Background="{StaticResource RaisedBrush}"
-                        CornerRadius="100">
+                        CornerRadius="75">
                         <Image ui:Art.Url="{x:Bind ViewModel.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
                     </Grid>
-                    <StackPanel
-                        Grid.Column="1"
-                        VerticalAlignment="Center"
-                        Spacing="10">
+                    <StackPanel Grid.Column="1" Spacing="14">
                         <TextBlock
-                            FontSize="32"
-                            FontWeight="SemiBold"
+                            FontSize="26"
+                            FontWeight="Bold"
                             Text="{x:Bind ViewModel.Name, Mode=OneWay}"
                             TextWrapping="Wrap" />
-                        <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="{x:Bind ViewModel.Line, Mode=OneWay}" />
+                        <TextBlock
+                            FontSize="13"
+                            Foreground="{StaticResource SubtleTextBrush}"
+                            Text="{x:Bind ViewModel.Line, Mode=OneWay}" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button
                                 Command="{x:Bind ViewModel.PlayCommand}"
-                                Content="Play"
-                                Style="{StaticResource AccentButtonStyle}" />
-                            <Button Command="{x:Bind ViewModel.ShuffleCommand}" Content="Shuffle" />
-                            <Button Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}" />
-                            <Button AutomationProperties.Name="More actions" Click="OpenMore">
+                                Style="{StaticResource AccentButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon
+                                        FontFamily="{StaticResource IconFont}"
+                                        FontSize="14"
+                                        Glyph="&#xE768;" />
+                                    <TextBlock Text="Play" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                AutomationProperties.Name="Shuffle"
+                                Command="{x:Bind ViewModel.ShuffleCommand}"
+                                ToolTipService.ToolTip="Shuffle">
+                                <FontIcon
+                                    FontFamily="{StaticResource IconFont}"
+                                    FontSize="14"
+                                    Glyph="&#xE8B1;" />
+                            </Button>
+                            <Button
+                                AutomationProperties.Name="Favorite"
+                                Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
+                                ToolTipService.ToolTip="Favorite">
+                                <FontIcon
+                                    FontFamily="{StaticResource IconFont}"
+                                    FontSize="14"
+                                    Foreground="{x:Bind local:ListLook.Accent(ViewModel.IsFavorite), Mode=OneWay}"
+                                    Glyph="{x:Bind local:ListLook.StarGlyph(ViewModel.IsFavorite), Mode=OneWay}" />
+                            </Button>
+                            <Button
+                                AutomationProperties.Name="More"
+                                Click="OpenMore"
+                                ToolTipService.ToolTip="More">
                                 <FontIcon
                                     FontFamily="{StaticResource IconFont}"
                                     FontSize="14"
@@ -117,19 +159,18 @@
                             </Button>
                         </StackPanel>
                         <TextBlock
-                            MaxWidth="720"
+                            MaxWidth="560"
                             HorizontalAlignment="Left"
-                            Foreground="{StaticResource SubtleTextBrush}"
-                            MaxLines="5"
+                            FontSize="13"
+                            Foreground="#FFC7C7CC"
                             Text="{x:Bind ViewModel.Overview, Mode=OneWay}"
-                            TextTrimming="WordEllipsis"
                             TextWrapping="Wrap"
                             Visibility="{x:Bind ui:Show.Text(ViewModel.Overview), Mode=OneWay}" />
                     </StackPanel>
                 </Grid>
 
                 <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.Popular.Count), Mode=OneWay}">
-                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Popular" />
+                    <TextBlock Style="{StaticResource SectionHeading}" Text="Popular" />
                     <ListView
                         IsItemClickEnabled="True"
                         ItemClick="PlaySong"
@@ -139,15 +180,12 @@
                         SelectionMode="None" />
                 </StackPanel>
 
-                <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.Albums.Count), Mode=OneWay}">
-                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Albums" />
+                <StackPanel Spacing="14">
+                    <TextBlock Style="{StaticResource SectionHeading}" Text="Albums" />
                     <GridView
-                        IsItemClickEnabled="True"
                         ItemClick="OpenCard"
-                        ItemContainerStyleSelector="{StaticResource CardSizes}"
-                        ItemTemplate="{StaticResource CardTemplate}"
                         ItemsSource="{x:Bind ViewModel.Albums}"
-                        SelectionMode="None" />
+                        Style="{StaticResource TileRow}" />
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

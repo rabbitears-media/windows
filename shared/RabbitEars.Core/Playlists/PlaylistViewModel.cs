@@ -14,7 +14,8 @@ namespace RabbitEars.Core.Playlists;
 /// One entry of a playlist. Number is its place from 1; Detail what it stands for; Route the page
 /// choosing it opens, null for a song or video, which plays; WatchStep 0 to 100 (see WatchSteps), 100,
 /// no mark, for a song, album, artist or collection. Progress, 0 to 100, fills its bar: a movie's or
-/// episode's saved place in the edition the entry plays, or a video's place; 0 draws none.
+/// episode's saved place in the edition the entry plays, or a video's place; 0 draws none. Length is
+/// the clock of a song, episode or video, "" for any other.
 /// </summary>
 public sealed record EntryRow(Guid Id, string Number, string Title, string Detail, string? Artwork, CardShape Shape, int WatchStep, double Progress, bool IsCurrent, Route? Route)
 {
@@ -27,6 +28,11 @@ public sealed record EntryRow(Guid Id, string Number, string Title, string Detai
     public Guid? Song { get; init; }
 
     public bool IsSong => Song is not null;
+
+    public string Length { get; init; } = "";
+
+    /// <summary>The video a video entry plays, for its menu; null for any other entry.</summary>
+    public Guid? Video { get; init; }
 
     public bool Favorite { get; init; }
 }
@@ -50,6 +56,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
     private PlaylistPlayOrderItem? playRow;
     private HashSet<Guid> itemIds = [];
     private Dictionary<Guid, WatchState> states = [];
+    private Dictionary<Guid, int> seasons = [];
     private HashSet<Guid> starred = [];
 
     /// <summary>
@@ -108,6 +115,13 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string? Artwork { get; private set; }
 
+    /// <summary>The playlist's id, which its downloaded mark names.</summary>
+    public Guid PlaylistId => id;
+
+    /// <summary>Shared with the profile, or by it: its art wears the shared mark.</summary>
+    [ObservableProperty]
+    public partial bool IsShared { get; private set; }
+
     /// <summary>The owner set an image of its own: Remove image applies.</summary>
     [ObservableProperty]
     public partial bool HasImage { get; private set; }
@@ -158,7 +172,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
     [ObservableProperty]
     public partial bool HasProgress { get; private set; }
 
-    /// <summary>"Nothing here yet." while it has no entries, else "".</summary>
+    /// <summary>"Nothing in this playlist yet." while it has no entries, else "".</summary>
     [ObservableProperty]
     public partial string EmptyNote { get; private set; } = "";
 
@@ -216,7 +230,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
             var all = PlaylistRows.Entries(db, profile, id);
             var rows = PlaylistRows.PlayOrder(db, profile, id);
             var watched = ReplicaRows.WatchStates(db, profile, rows.Where(r => r.Item is not null).Select(r => r.ItemId).OfType<Guid>().Distinct().ToList());
-            return new Loaded(found, all, rows, watched, CatalogRows.Favorites(db, profile), PlaylistRows.Anchor(db, profile, id, rows));
+            var shows = all.Where(e => e.Kind == PlaylistEntryKind.Show).Select(e => e.ItemId).OfType<Guid>().ToList();
+            return new Loaded(found, all, rows, watched, CatalogRows.Favorites(db, profile), PlaylistRows.Anchor(db, profile, id, rows), PlaylistRows.SeasonCounts(db, profile, shows));
         }) ?? throw new InvalidOperationException("This playlist isn’t available.");
         var music = read.Playlist.Kind == PlaylistKind.Music;
         var progress = music ? null : await ReadProgressAsync(read.Anchor, cancel);
@@ -224,6 +239,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         var index = resumes ? Math.Min(progress!.Index!.Value, Math.Max(0, read.Order.Count - 1)) : 0;
         var row = music || read.Order.Count == 0 ? null : read.Order[index];
         starred = read.Starred;
+        seasons = read.Seasons;
         IsFavorite = starred.Contains(id);
         (playlist, place, playRow, order) = (read.Playlist, resumes ? progress : null, row, read.Order);
         states = read.States.Where(s => s.ItemId is not null).GroupBy(s => s.ItemId!.Value).ToDictionary(g => g.Key, g => g.First());
@@ -232,7 +248,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         Render(index);
     }
 
-    private sealed record Loaded(Playlist Playlist, List<PlaylistEntry> Entries, List<PlaylistPlayOrderItem> Order, List<WatchState> States, HashSet<Guid> Starred, PlaylistProgress? Anchor);
+    private sealed record Loaded(Playlist Playlist, List<PlaylistEntry> Entries, List<PlaylistPlayOrderItem> Order, List<WatchState> States, HashSet<Guid> Starred, PlaylistProgress? Anchor, Dictionary<Guid, int> Seasons);
 
     /// <summary>The server's place, where it answers: none on a 404; the replica's anchor on any other failure or a status this client does not know.</summary>
     private async Task<PlaylistProgress?> ReadProgressAsync(PlaylistProgress? anchor, CancellationToken cancel)
@@ -258,6 +274,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         Summary = PlaylistText.Summary(p);
         SharedBy = PlaylistText.SharedBy(p);
         IsSmart = p.Smart == true;
+        IsShared = p.Shared == true;
         IsMusic = p.Kind == PlaylistKind.Music;
         HasImage = !string.IsNullOrEmpty(p.ImageUrl);
         Artwork = HasImage ? p.ImageUrl : string.IsNullOrEmpty(p.PosterUrl) ? null : p.PosterUrl;
@@ -275,7 +292,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         OnPropertyChanged(nameof(Kind));
         OnPropertyChanged(nameof(DeleteQuestion));
         RenderEntries();
-        EmptyNote = entries.Count == 0 ? (IsSmart ? "No title matches the rules yet." : "Nothing here yet.") : "";
+        EmptyNote = entries.Count == 0 ? "Nothing in this playlist yet." : "";
     }
 
     private void RenderEntries()
@@ -307,15 +324,20 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
             _ => null,
         };
         var entryId = e.Id ?? Guid.Empty;
-        return new EntryRow(entryId, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), PlaylistText.EntryTitle(e), PlaylistText.EntryDetail(e),
+        return new EntryRow(entryId, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), PlaylistText.EntryTitle(e), PlaylistText.EntryDetail(e, SeasonsOf(e)),
             string.IsNullOrEmpty(art) ? null : art, shape,
             e.Kind is PlaylistEntryKind.Song or PlaylistEntryKind.Album or PlaylistEntryKind.Artist or PlaylistEntryKind.Collection ? WatchSteps.Watched : e.WatchStep ?? 0, Progress(e), place?.EntryId is { } current && current == entryId, route)
         {
             Add = AddOf(e),
             Song = e.Kind == PlaylistEntryKind.Song ? e.ItemId : null,
+            Video = e.Kind == PlaylistEntryKind.Video ? e.ItemId : null,
+            Length = e.Kind is PlaylistEntryKind.Song or PlaylistEntryKind.Episode or PlaylistEntryKind.Video ? TimeText.Clock((e.DurationMs ?? 0) / 1000.0) : "",
             Favorite = e.Kind == PlaylistEntryKind.Song && e.ItemId is { } song && starred.Contains(song),
         };
     }
+
+    private int? SeasonsOf(PlaylistEntry e) =>
+        e.Kind != PlaylistEntryKind.Show ? null : e.ItemId is { } show && seasons.TryGetValue(show, out var count) ? count : 0;
 
     private static AddTarget? AddOf(PlaylistEntry e) => (e.Kind, e.ItemId) switch
     {

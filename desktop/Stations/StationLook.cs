@@ -10,23 +10,38 @@ namespace RabbitEars.Desktop;
 /// <summary>What the station pages bind that a view model holds only as data: x:Bind functions.</summary>
 public static class StationLook
 {
-    private static readonly Brush OnNowWash = new SolidColorBrush(ColorHelper.FromArgb(0x33, 0xF2, 0xB3, 0x3D));
-    private static readonly Brush NoWash = new SolidColorBrush(ColorHelper.FromArgb(0, 0, 0, 0));
+    private static readonly Brush Gold = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0xF2, 0xB3, 0x3D));
+    private static readonly Brush Ink = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0xF5, 0xF5, 0xF7));
+    private static readonly Brush Subtle = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0xA1, 0xA1, 0xA6));
 
     /// <summary>A tile with no artwork shows the station's name in its place.</summary>
     public static Visibility NoArt(string? artwork) => string.IsNullOrEmpty(artwork) ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>The station page's image: square for music, else landscape; 180 high either way.</summary>
-    public static double ImageWidth(bool isMusic) => isMusic ? 180 : 320;
+    /// <summary>The station page's image: square for music, else 16:9; 140 high either way.</summary>
+    public static double ImageWidth(bool isMusic) => isMusic ? 140 : 250;
 
-    public static string Facts(string kind, string rating, string visibility, string order) =>
-        $"{kind} · Rating: {rating} · {visibility} · {order}";
+    /// <summary>A tile's width, and its art's height: square for music, else 16:9.</summary>
+    public static double TileWidth(bool isMusic) => isMusic ? 154 : 224;
 
-    /// <summary>The program on now is washed in gold.</summary>
-    public static Brush RowWash(bool isOnNow) => isOnNow ? OnNowWash : NoWash;
+    public static double ArtHeight(bool isMusic) => isMusic ? 154 : 126;
 
-    /// <summary>A program that has played is dimmed.</summary>
-    public static double RowOpacity(bool isPast) => isPast ? 0.45 : 1.0;
+    /// <summary>An artwork choice, 80 wide: a backdrop is 16:9, a poster 2:3.</summary>
+    public static double ThumbHeight(ArtworkKind kind) => kind == ArtworkKind.Backdrop ? 45 : 120;
+
+    /// <summary>A tile's caption is up to two lines; line 0 is what is on, line 1 what is next.</summary>
+    public static string Line(string? subtitle, int line) => subtitle?.Split('\n').ElementAtOrDefault(line) ?? "";
+
+    public static Visibility HasLine(string? subtitle, int line) => Show.Text(Line(subtitle, line));
+
+    public static Visibility CanRemoveImage(bool canEdit, string? imageUrl) => Show.If(canEdit && !string.IsNullOrEmpty(imageUrl));
+
+    /// <summary>A section with no stations says so.</summary>
+    public static Visibility Empty(int count) => Show.If(count == 0);
+
+    /// <summary>The program on now is gold; one that has played is dim.</summary>
+    public static Brush TimeBrush(bool isOnNow) => isOnNow ? Gold : Subtle;
+
+    public static Brush TitleBrush(bool isOnNow, bool isPast) => isOnNow ? Gold : isPast ? Subtle : Ink;
 
     public static bool Not(bool value) => !value;
 
@@ -37,8 +52,9 @@ public static class StationLook
     public static Visibility FormShown(bool loading, string? error) =>
         loading || !string.IsNullOrEmpty(error) ? Visibility.Collapsed : Visibility.Visible;
 
-    public static Choice<PlaylistKind>? PickKind(IReadOnlyList<Choice<PlaylistKind>> choices, PlaylistKind value) =>
-        choices.FirstOrDefault(c => c.Value == value);
+    /// <summary>The position of the kind among the choices, for the segmented kind picker.</summary>
+    public static int KindIndex(IReadOnlyList<Choice<PlaylistKind>> choices, PlaylistKind value) =>
+        choices.ToList().FindIndex(c => c.Value == value);
 
     public static Choice<StationOrder>? PickOrder(IReadOnlyList<Choice<StationOrder>> choices, StationOrder value) =>
         choices.FirstOrDefault(c => c.Value == value);

@@ -30,19 +30,13 @@
                 Visibility="{x:Bind ui:Show.Any(ViewModel.Choices.Count), Mode=OneWay}">
                 <GridView.ItemTemplate>
                     <DataTemplate x:DataType="stations:ArtChoice">
-                        <StackPanel Width="132" Spacing="4">
+                        <StackPanel Width="132" ToolTipService.ToolTip="{x:Bind Label}">
                             <Grid
                                 Height="76"
                                 Background="{StaticResource RaisedBrush}"
                                 CornerRadius="4">
                                 <Image ui:Art.Url="{x:Bind Artwork}" Stretch="UniformToFill" />
                             </Grid>
-                            <TextBlock
-                                FontSize="12"
-                                MaxLines="2"
-                                Text="{x:Bind Label}"
-                                TextTrimming="CharacterEllipsis"
-                                TextWrapping="Wrap" />
                         </StackPanel>
                     </DataTemplate>
                 </GridView.ItemTemplate>
@@ -73,9 +67,11 @@
                 AutomationProperties.Name="Image link"
                 IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
                 KeyDown="LinkKeyDown"
+                TextChanged="LinkChanged"
                 MaxLength="2048"
                 PlaceholderText="Paste an image link" />
             <Button
+                x:Name="UseLinkButton"
                 Grid.Column="1"
                 Click="UseLink"
                 Content="Use link"

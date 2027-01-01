@@ -85,7 +85,7 @@ public class ServerCheckTests
         await Check(session, Lan);
 
         Assert.Equal(Phase.Unencrypted, session.Phase);
-        Assert.Equal($"Test at {Lan} couldn’t be reached securely. Anyone on this network could read your password and see what you watch.", session.Server.WarningDetail);
+        Assert.Equal($"Test at {Lan} answers only over plain HTTP. Anyone on this network could read your password and see what you watch.", session.Server.WarningDetail);
         session.Server.DeclineCommand.Execute(null);
         Assert.Equal(Phase.Server, session.Phase);
         Assert.Null(store.Get("plain-http-servers"));
@@ -189,7 +189,7 @@ public class ServerCheckTests
         session.Server.Address = "media.example.com";
         var check = session.Server.CheckAsync();
         await Kit.Until(() => network.Asked.Count == 1);
-        Assert.Equal("Connecting to media.example.com…", session.Server.Checking);
+        Assert.Equal("Checking media.example.com…", session.Server.Checking);
 
         time.Advance(TimeSpan.FromSeconds(4));
         Assert.False(check.IsCompleted);
@@ -213,6 +213,70 @@ public class ServerCheckTests
     }
 
     [Fact]
+    public async Task HaveAnInviteCodeChecksTheServerThenOpensJoinWithoutLookingUpACode()
+    {
+        var server = Kit.Server();
+        var session = Kit.Session(new Network().Serve(Kit.Https, server));
+        await session.LaunchAsync(Kit.Cancel);
+        session.Server.Address = "media.example.com";
+        await session.Server.JoinCommand.ExecuteAsync(null);
+
+        Assert.Equal(Phase.Join, session.Phase);
+        Assert.Equal(JoinStep.Code, session.Join!.Step);
+        Assert.Equal("", session.Join.Code);
+        Assert.Equal("media.example.com", session.Join.ServerAddress);
+        Assert.All(server.Requests, r => Assert.Equal("/health", r.Path));
+    }
+
+    [Fact]
+    public async Task ACheckMadeFromSignInMovesSignInToTheServerChecked()
+    {
+        const string other = "https://other.example.com";
+        var session = Kit.Session(new Network().Serve(Kit.Https, Kit.Server()).Serve(other, Kit.Server()));
+        await session.LaunchAsync(Kit.Cancel);
+        session.Server.Address = "media.example.com";
+        await session.Server.CheckAsync();
+        var first = session.SignIn!;
+        first.Email = "admin@example.test";
+        first.Password = "correct horse";
+        Assert.True(first.SignInCommand.CanExecute(null));
+        Assert.Equal("media.example.com", session.Server.Address);
+
+        session.Server.Address = "other.example.com";
+        Assert.False(first.SignInCommand.CanExecute(null));
+        await session.Server.CheckAsync();
+
+        Assert.Equal(Phase.SignIn, session.Phase);
+        Assert.NotSame(first, session.SignIn);
+        Assert.Equal("other.example.com", session.SignIn!.ServerAddress);
+        Assert.Equal("other.example.com", session.Server.Address);
+    }
+
+    [Fact]
+    public async Task ACheckMadeFromJoinKeepsTheCodeTypedAndStaysAtJoin()
+    {
+        const string other = "https://other.example.com";
+        var there = Kit.Server();
+        var session = Kit.Session(new Network().Serve(Kit.Https, Kit.Server()).Serve(other, there));
+        await session.LaunchAsync(Kit.Cancel);
+        session.Server.Address = "media.example.com";
+        await session.Server.CheckAsync();
+        session.SignIn!.JoinCommand.Execute(null);
+        var first = session.Join!;
+        first.Code = "7kq4";
+
+        session.Server.Address = "other.example.com";
+        await session.Server.CheckAsync();
+
+        Assert.Equal(Phase.Join, session.Phase);
+        Assert.NotSame(first, session.Join);
+        Assert.Equal("7kq4", session.Join!.Code);
+        Assert.Equal(JoinStep.Code, session.Join.Step);
+        Assert.Equal("other.example.com", session.Join.ServerAddress);
+        Assert.All(there.Requests, r => Assert.Equal("/health", r.Path));
+    }
+
+    [Fact]
     public async Task ServersFoundOnTheNetworkAreListedOnceAndAPickChecksIt()
     {
         var session = new AppSession(Kit.Windows, new MemoryStore(), Scratch.Lasting(), new Network().Serve(Kit.Https + ":8477", Kit.Server()))
@@ -223,6 +287,7 @@ public class ServerCheckTests
         await session.LaunchAsync(Kit.Cancel);
         await Kit.Until(() => session.Server.Found.Count == 1);
         Assert.Equal(new FoundServerRow("media.example.com:8477", "Media", "media.example.com:8477"), session.Server.Found[0]);
+        Assert.Equal("Media · media.example.com:8477", session.Server.Found[0].Label);
 
         await session.Server.PickCommand.ExecuteAsync(session.Server.Found[0]);
         Assert.Equal(Phase.SignIn, session.Phase);

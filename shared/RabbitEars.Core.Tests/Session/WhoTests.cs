@@ -22,7 +22,7 @@ public class WhoTests
     {
         var (_, _, who) = await Who(kid => kid["hasPin"] = true);
         var kid = who.Profiles.Single(p => p.Name == "Kit");
-        Assert.Equal(new ProfileRow(Kit.KidId(), "Kit", "K", "#2E6B5B", null, true, "Kit, has a PIN"), kid);
+        Assert.Equal(new ProfileRow(Kit.KidId(), "Kit", "K", "#2E6B5B", null, true, "Kit, PIN required"), kid);
     }
 
     [Fact]

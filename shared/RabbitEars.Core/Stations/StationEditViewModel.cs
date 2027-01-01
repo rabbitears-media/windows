@@ -216,6 +216,9 @@ public sealed partial class StationEditViewModel : ScreenViewModel
     }
 
     [RelayCommand]
+    private void Cancel() => signedIn.Navigator.Back();
+
+    [RelayCommand]
     private void AddTimeRange() => Times.Add(new TimeRangeDraft("18:00", "22:00"));
 
     [RelayCommand]

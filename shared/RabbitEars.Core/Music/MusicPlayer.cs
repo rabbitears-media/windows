@@ -193,6 +193,10 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string UpNextLine { get; private set; } = "";
 
+    /// <summary>"Play joins Radio where it is." while a station is tuned in; "" otherwise.</summary>
+    [ObservableProperty]
+    public partial string JoinLine { get; private set; } = "";
+
     /// <summary>"Drag a song to reorder. The queue ends after Videotape." while it does not repeat; null with nothing queued.</summary>
     [ObservableProperty]
     public partial string? UpNextHint { get; private set; }
@@ -718,12 +722,14 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
             UpNext.Patch([.. coming.Select((m, i) => Row(i, i, m, removable: false))], r => r.Id);
             PlayingFrom = song is null ? waiting : $"On {station.Name}";
             UpNextLine = $"On {station.Name}";
+            JoinLine = $"Play joins {station.Name} where it is.";
             UpNextHint = "The station sets the order. Songs cannot be skipped, reordered or removed.";
         }
         else
         {
             var upNext = queue.UpNext;
             UpNext.Patch([.. upNext.Select((e, i) => Row(e.Id, i, e.Song, removable: true))], r => r.Id);
+            JoinLine = "";
             PlayingFrom = song is null ? "" : $"Playing from {queue.Source}";
             UpNextLine = song is null ? "" : $"{PlayingFrom} · {MusicText.Songs(upNext.Count, upNext.Sum(e => e.Song.DurationMs ?? 0))}";
             UpNextHint = upNext.Count > 0 && queue.Repeat == RepeatMode.Off ? $"Drag a song to reorder. The queue ends after {upNext[^1].Song.Title}." : null;

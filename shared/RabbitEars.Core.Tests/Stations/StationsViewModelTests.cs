@@ -65,6 +65,24 @@ public class StationsViewModelTests
     }
 
     [Fact]
+    public async Task EveryKindHasASectionInPageOrderAndItsNewStationStartsAsThatKind()
+    {
+        var server = new FakeServer();
+        var signedIn = server.SignIn(AdultMe(), time: At(Noon));
+        await WriteAsync(signedIn, (db, changes) => Station(db, changes, "Lofi", "music"));
+        var trail = new Trail(signedIn);
+        var vm = new StationsViewModel(signedIn, new StationsRoute());
+
+        await vm.AppearAsync();
+        vm.CreateOfCommand.Execute(PlaylistKind.Tv);
+
+        Assert.Equal([("Movies", 0), ("TV", 0), ("Music", 1), ("YouTube", 0)], vm.Sections.Select(s => (s.Title, s.Tiles.Count)));
+        Assert.All(vm.Sections, s => Assert.True(s.CanCreate));
+        Assert.Equal<Route>([new StationEditRoute(null, Kind: PlaylistKind.Tv)], trail.Routes);
+        Assert.All(new StationsViewModel(server.SignIn(KidMe()), new StationsRoute()).Sections, s => Assert.False(s.CanCreate));
+    }
+
+    [Fact]
     public async Task AStationsOwnImageIsItsArt()
     {
         var signedIn = new FakeServer().SignIn(AdultMe(), time: At(Noon));

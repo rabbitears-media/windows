@@ -4,7 +4,7 @@ using RabbitEars.Core.Session;
 
 namespace RabbitEars.Desktop;
 
-/// <summary>Email and password, with the password reset and the invite code, for the server just chosen.</summary>
+/// <summary>The sign-in card: the server, then email and password, with the invite code.</summary>
 public sealed partial class SignInPage : SessionPage
 {
     public SignInPage()
@@ -12,36 +12,17 @@ public sealed partial class SignInPage : SessionPage
         InitializeComponent();
         Loaded += (_, _) =>
         {
-            ViewModel.PropertyChanged += OnChanged;
-            FocusStep();
+            ViewModel.Server.PropertyChanged += OnAddress;
+            EmailBox.Focus(FocusState.Programmatic);
         };
-        Unloaded += (_, _) => ViewModel.PropertyChanged -= OnChanged;
+        Unloaded += (_, _) => ViewModel.Server.PropertyChanged -= OnAddress;
     }
 
     public SignInViewModel ViewModel => (SignInViewModel)Parameter!;
 
-    public string ResetTitle => SignInViewModel.ResetTitle;
-
-    public string ResetDetail => SignInViewModel.ResetDetail;
-
-    public string SentTitle => SignInViewModel.SentTitle;
-
-    public string SentDetail => SignInViewModel.SentDetail;
-
-    private Visibility OnPassword(SignInStep step) => step == SignInStep.Password ? Visibility.Visible : Visibility.Collapsed;
-
-    private Visibility OnForgot(SignInStep step) => step == SignInStep.Forgot ? Visibility.Visible : Visibility.Collapsed;
-
-    private Visibility OnSent(SignInStep step) => step == SignInStep.Sent ? Visibility.Visible : Visibility.Collapsed;
-
-    private void OnChanged(object? sender, PropertyChangedEventArgs e)
+    // A server typed and not yet checked is not the one a sign-in goes to.
+    private void OnAddress(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SignInViewModel.Step)) DispatcherQueue.TryEnqueue(FocusStep);
-    }
-
-    private void FocusStep()
-    {
-        if (ViewModel.Step == SignInStep.Password) EmailBox.Focus(FocusState.Programmatic);
-        else if (ViewModel.Step == SignInStep.Forgot) ResetEmailBox.Focus(FocusState.Programmatic);
+        if (e.PropertyName == nameof(ServerViewModel.Address)) ViewModel.SignInCommand.NotifyCanExecuteChanged();
     }
 }

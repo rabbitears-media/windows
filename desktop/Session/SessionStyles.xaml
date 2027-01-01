@@ -44,6 +44,89 @@
         <Setter Property="Padding" Value="0" />
         <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
+    <!-- The account screens, as the Mac app draws its sign-in cards: the canvas palette's card and field colors. -->
+    <SolidColorBrush x:Key="AccountCardBrush" Color="#FF232326" />
+    <SolidColorBrush x:Key="AccountFieldBrush" Color="#FF2A2A2D" />
+    <SolidColorBrush x:Key="AccountBorderBrush" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="AccountSecondaryBrush" Color="#FF98989D" />
+    <SolidColorBrush x:Key="AccountRedBrush" Color="#FFFF6B6B" />
+    <SolidColorBrush x:Key="AccountGreenBrush" Color="#FF5BD47A" />
+    <SolidColorBrush x:Key="AccountPrimaryTextBrush" Color="#FFE8E8ED" />
+    <Style x:Key="AccountCard" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource AccountCardBrush}" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="28" />
+        <Setter Property="Width" Value="420" />
+        <Setter Property="Margin" Value="0,40" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+    <Style x:Key="AccountTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="MaxLines" Value="1" />
+    </Style>
+    <Style x:Key="AccountNote" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{StaticResource AccountSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="AccountLabel" TargetType="TextBlock" BasedOn="{StaticResource AccountNote}" />
+    <Style x:Key="AccountFieldError" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{StaticResource AccountRedBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="AccountRedNote" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{StaticResource AccountRedBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="AccountTextBox" TargetType="TextBox">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Background" Value="{StaticResource AccountFieldBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource AccountBorderBrush}" />
+    </Style>
+    <Style x:Key="AccountPasswordBox" TargetType="PasswordBox">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="PasswordRevealMode" Value="Hidden" />
+        <Setter Property="Background" Value="{StaticResource AccountFieldBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource AccountBorderBrush}" />
+    </Style>
+    <Style x:Key="AccountPrimary" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="Height" Value="44" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style x:Key="AccountSecondary" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Background" Value="#1FFFFFFF" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style x:Key="AccountLink" TargetType="HyperlinkButton" BasedOn="{StaticResource SessionLink}">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style x:Key="AccountQuiet" TargetType="HyperlinkButton" BasedOn="{StaticResource DefaultHyperlinkButtonStyle}">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{StaticResource AccountSecondaryBrush}" />
+    </Style>
     <Style x:Key="SettingsTitle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="20" />
         <Setter Property="FontWeight" Value="Bold" />

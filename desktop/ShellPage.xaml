@@ -238,12 +238,16 @@
             <!-- The mini player, under every screen but a player, while a song is current or a station is tuned in; a station has only Stop and a bar that does not seek. -->
             <Border x:Name="Dock" Grid.Row="1">
                 <Grid
-                    Padding="16,8"
+                    Height="60"
+                    Padding="20,0"
                     Background="{StaticResource RaisedBrush}"
+                    BorderBrush="#14FFFFFF"
+                    BorderThickness="0,1,0,0"
                     ColumnSpacing="16"
                     Visibility="{x:Bind Music.Showing, Mode=OneWay}">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" MaxWidth="360" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
@@ -253,16 +257,21 @@
                         Background="Transparent"
                         BorderThickness="0"
                         Click="OpenNowPlaying">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
                             <Grid
-                                Width="48"
-                                Height="48"
+                                Width="40"
+                                Height="40"
                                 Background="{StaticResource GroundBrush}"
                                 CornerRadius="4">
                                 <Image ui:Art.Url="{x:Bind Music.Artwork, Mode=OneWay}" Stretch="UniformToFill" />
                             </Grid>
-                            <StackPanel VerticalAlignment="Center">
+                            <StackPanel
+                                MinWidth="120"
+                                MaxWidth="210"
+                                VerticalAlignment="Center"
+                                Spacing="2">
                                 <TextBlock
+                                    FontSize="13"
                                     FontWeight="SemiBold"
                                     Text="{x:Bind Music.Title, Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis" />
@@ -274,7 +283,71 @@
                             </StackPanel>
                         </StackPanel>
                     </Button>
-                    <Grid Grid.Column="1" ColumnSpacing="8">
+                    <StackPanel
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="12">
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="Previous"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{x:Bind Music.PreviousCommand}"
+                            Visibility="{x:Bind ui:Show.Unless(Music.Tuned), Mode=OneWay}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="16"
+                                Glyph="&#xE892;" />
+                        </Button>
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="{x:Bind Music.PlayPauseLabel, Mode=OneWay}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{x:Bind Music.ToggleCommand}"
+                            Visibility="{x:Bind ui:Show.Unless(Music.Tuned), Mode=OneWay}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="22"
+                                Glyph="{x:Bind local:PlayerLook.PlayGlyph(Music.IsPlaying), Mode=OneWay}" />
+                        </Button>
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="Next"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{x:Bind Music.NextCommand}"
+                            Visibility="{x:Bind ui:Show.Unless(Music.Tuned), Mode=OneWay}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="16"
+                                Glyph="&#xE893;" />
+                        </Button>
+                        <Button
+                            Width="30"
+                            Height="30"
+                            Padding="0"
+                            AutomationProperties.Name="Stop"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{x:Bind Music.StopCommand}">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="14"
+                                Glyph="&#xE71A;" />
+                        </Button>
+                    </StackPanel>
+                    <Grid
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -298,48 +371,17 @@
                             VerticalAlignment="Center"
                             FontSize="12"
                             Foreground="{StaticResource SubtleTextBrush}"
-                            Text="{x:Bind Music.RemainingText, Mode=OneWay}" />
+                            Text="{x:Bind Music.DurationText, Mode=OneWay}" />
                     </Grid>
                     <StackPanel
-                        Grid.Column="2"
+                        Grid.Column="3"
+                        VerticalAlignment="Center"
                         Orientation="Horizontal"
-                        Spacing="4">
-                        <Button
-                            AutomationProperties.Name="Previous"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Command="{x:Bind Music.PreviousCommand}"
-                            Visibility="{x:Bind ui:Show.Unless(Music.Tuned), Mode=OneWay}">
-                            <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE892;" />
-                        </Button>
-                        <Button
-                            AutomationProperties.Name="{x:Bind Music.PlayPauseLabel, Mode=OneWay}"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Command="{x:Bind Music.ToggleCommand}"
-                            Visibility="{x:Bind ui:Show.Unless(Music.Tuned), Mode=OneWay}">
-                            <FontIcon FontFamily="{StaticResource IconFont}" Glyph="{x:Bind local:PlayerLook.PlayGlyph(Music.IsPlaying), Mode=OneWay}" />
-                        </Button>
-                        <Button
-                            AutomationProperties.Name="Next"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Command="{x:Bind Music.NextCommand}"
-                            Visibility="{x:Bind ui:Show.Unless(Music.Tuned), Mode=OneWay}">
-                            <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE893;" />
-                        </Button>
-                        <Button
-                            AutomationProperties.Name="Stop"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Command="{x:Bind Music.StopCommand}">
-                            <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE71A;" />
-                        </Button>
+                        Spacing="6">
                         <FontIcon
-                            Margin="8,0,0,0"
                             VerticalAlignment="Center"
                             FontFamily="{StaticResource IconFont}"
-                            FontSize="14"
+                            FontSize="12"
                             Foreground="{StaticResource SubtleTextBrush}"
                             Glyph="&#xE767;" />
                         <Slider

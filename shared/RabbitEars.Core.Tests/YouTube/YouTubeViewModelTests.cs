@@ -62,6 +62,22 @@ public class YouTubeViewModelTests
     }
 
     [Fact]
+    public async Task AnEmptyVideosListSaysNoVideosMatchAndKeepsTheCount()
+    {
+        var (rig, _) = await YouTubeKit.Rig();
+        var vm = new YouTubeViewModel(rig.SignedIn, new YouTubeRoute());
+        await vm.AppearAsync();
+        Assert.Equal("", vm.EmptyText);
+
+        vm.Filters.Favorites = true;
+
+        await Until(() => vm.Videos.Items.Count == 0 && vm.EmptyText.Length > 0);
+        Assert.Equal(("No videos match.", "0 of 5 videos"), (vm.EmptyText, vm.CountText));
+        vm.Tab = YouTubeTab.Channels;
+        await Until(() => vm.EmptyText == "");
+    }
+
+    [Fact]
     public async Task ChannelsListEveryChannelAndUnwatchedNarrowsThemWithoutReadingAgain()
     {
         var (rig, _) = await YouTubeKit.Rig();

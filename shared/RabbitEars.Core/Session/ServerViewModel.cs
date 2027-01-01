@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using RabbitEars.Core.Format;
 using RabbitEars.Core.Server;
 
 namespace RabbitEars.Core.Session;
@@ -9,8 +8,11 @@ namespace RabbitEars.Core.Session;
 /// <summary>A server found on the local network, as the Server page lists it under the field.</summary>
 public sealed record FoundServerRow(string Id, string Name, string Address)
 {
+    /// <summary>`Media · media.example.com:8477`.</summary>
+    public string Label => $"{Name} · {Address}";
+
     // The container's screen-reader name comes from ToString.
-    public override string ToString() => Words.List([Name, Address]);
+    public override string ToString() => Label;
 }
 
 /// <summary>
@@ -23,10 +25,11 @@ public sealed partial class ServerViewModel(AppSession session) : ObservableObje
     public const string WarningTitle = "This connection isn’t encrypted";
 
     private CancellationTokenSource? browsing;
-    private (ServerEndpoint Endpoint, string? JoinCode)? asking;
+    private (ServerEndpoint Endpoint, string? JoinCode, bool Join, Phase From)? asking;
+    private bool joining;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CheckCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CheckCommand), nameof(JoinCommand))]
     public partial string Address { get; set; } = "";
 
     [ObservableProperty]
@@ -36,7 +39,7 @@ public sealed partial class ServerViewModel(AppSession session) : ObservableObje
     [ObservableProperty]
     public partial bool CanRetry { get; private set; }
 
-    /// <summary>`Connecting to media.example.com…` while a check runs.</summary>
+    /// <summary>`Checking media.example.com…` while a check runs.</summary>
     [ObservableProperty]
     public partial string? Checking { get; private set; }
 
@@ -49,26 +52,33 @@ public sealed partial class ServerViewModel(AppSession session) : ObservableObje
 
     private bool CanCheck => Checking is null && Address.Trim().Length > 0;
 
-    /// <summary>Checks the address, then moves on to sign in, to join when it is an invite link, or to the warning.</summary>
+    /// <summary>
+    /// Checks the address, then moves on to sign in, to join when it is an invite link or the check was
+    /// asked for by <see cref="JoinAsync"/> or made from the join page, or to the warning.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanCheck))]
     public async Task CheckAsync()
     {
         Error = null;
         CanRetry = false;
+        var from = session.Phase;
+        var toJoin = joining || from == Phase.Join;
+        joining = false;
         var cancel = browsing?.Token ?? default;
         try
         {
             var join = session.Client.Name == ClientName.Windows ? JoinCode.ParseLink(Address) : null;
             var typed = join?.Server ?? ServerEndpoint.FromInput(Address) ?? throw new Shown("Enter a server address, such as media.example.com.");
-            Checking = $"Connecting to {typed.Display}…";
+            Checking = $"Checking {typed.Display}…";
             CheckCommand.NotifyCanExecuteChanged();
+            JoinCommand.NotifyCanExecuteChanged();
             var answered = await session.CheckAsync(typed, cancel);
-            if (session.Phase != Phase.Server) return;
-            asking = (answered, join?.Code);
+            if (session.Phase != from) return;
+            asking = (answered, join?.Code, toJoin, from);
             if (session.Secure(answered)) Go();
             else
             {
-                WarningDetail = $"{session.NameOf(answered)} at {answered.Display} couldn’t be reached securely. Anyone on this network could read your password and see what you watch.";
+                WarningDetail = $"{session.NameOf(answered)} at {answered.Display} answers only over plain HTTP. Anyone on this network could read your password and see what you watch.";
                 session.ShowUnencrypted();
             }
         }
@@ -88,7 +98,16 @@ public sealed partial class ServerViewModel(AppSession session) : ObservableObje
         {
             Checking = null;
             CheckCommand.NotifyCanExecuteChanged();
+            JoinCommand.NotifyCanExecuteChanged();
         }
+    }
+
+    /// <summary>Have an invite code?, asked before any server is checked: checks the address, then opens Join.</summary>
+    [RelayCommand(CanExecute = nameof(CanCheck))]
+    public Task JoinAsync()
+    {
+        joining = true;
+        return CheckAsync();
     }
 
     /// <summary>Fills the field with a server found on this network and checks it.</summary>
@@ -133,10 +152,11 @@ public sealed partial class ServerViewModel(AppSession session) : ObservableObje
 
     private void Go()
     {
-        var (endpoint, code) = asking!.Value;
+        var (endpoint, code, toJoin, from) = asking!.Value;
         asking = null;
         WarningDetail = null;
         if (code is not null) session.ShowJoin(endpoint, code);
+        else if (toJoin) session.ShowJoin(endpoint, null, typed: from == Phase.Join ? session.Join?.Code : null);
         else session.ShowSignIn(endpoint);
     }
 

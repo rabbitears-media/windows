@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="RabbitEars.Desktop.StationImageDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:RabbitEars.Ui"
+    xmlns:local="using:RabbitEars.Desktop"
+    xmlns:stations="using:RabbitEars.Core.Stations"
+    Title="Set image"
+    CloseButtonText="Cancel"
+    Opened="Appear">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">560</x:Double>
+    </ContentDialog.Resources>
+
+    <StackPanel Width="460" Spacing="16">
+        <Button
+            Click="ChooseFile"
+            Content="Choose a file…"
+            IsEnabled="{x:Bind ViewModel.ImageIdle, Mode=OneWay}" />
+
+        <StackPanel Spacing="8">
+            <TextBlock FontSize="13" FontWeight="SemiBold" Text="Pick a title’s artwork" />
+            <GridView
+                MaxHeight="260"
+                IsEnabled="{x:Bind ViewModel.ImageIdle, Mode=OneWay}"
+                IsItemClickEnabled="True"
+                ItemClick="Pick"
+                ItemsSource="{x:Bind ViewModel.ArtChoices}"
+                SelectionMode="None"
+                Visibility="{x:Bind ui:Show.Any(ViewModel.ArtChoices.Count), Mode=OneWay}">
+                <GridView.ItemTemplate>
+                    <DataTemplate x:DataType="stations:ArtChoice">
+                        <Grid
+                            Width="80"
+                            Height="{x:Bind local:StationLook.ThumbHeight(Kind)}"
+                            AutomationProperties.Name="{x:Bind Label}"
+                            Background="{StaticResource RaisedBrush}"
+                            CornerRadius="6"
+                            ToolTipService.ToolTip="{x:Bind Label}">
+                            <Image ui:Art.Url="{x:Bind Artwork}" Stretch="UniformToFill" />
+                        </Grid>
+                    </DataTemplate>
+                </GridView.ItemTemplate>
+            </GridView>
+            <TextBlock
+                FontSize="12"
+                Foreground="{StaticResource SubtleTextBrush}"
+                Text="{x:Bind ViewModel.ArtNote, Mode=OneWay}"
+                Visibility="{x:Bind ui:Show.Text(ViewModel.ArtNote), Mode=OneWay}" />
+        </StackPanel>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="LinkBox"
+                AutomationProperties.Name="Image link"
+                IsEnabled="{x:Bind ViewModel.ImageIdle, Mode=OneWay}"
+                KeyDown="LinkKeyDown"
+                MaxLength="2048"
+                PlaceholderText="Paste an image link" />
+            <Button
+                Grid.Column="1"
+                Click="UseLink"
+                Content="Use link"
+                IsEnabled="{x:Bind ViewModel.ImageIdle, Mode=OneWay}" />
+        </Grid>
+
+        <TextBlock
+            FontSize="12"
+            Foreground="{StaticResource DangerBrush}"
+            Text="{x:Bind ViewModel.ImageError, Mode=OneWay}"
+            TextWrapping="Wrap"
+            Visibility="{x:Bind ui:Show.Text(ViewModel.ImageError), Mode=OneWay}" />
+
+        <Grid>
+            <Button
+                Click="Remove"
+                Content="Remove image"
+                Foreground="{StaticResource DangerBrush}"
+                IsEnabled="{x:Bind ViewModel.ImageIdle, Mode=OneWay}"
+                Visibility="{x:Bind ui:Show.Some(ViewModel.ImageUrl), Mode=OneWay}" />
+            <ProgressRing
+                Width="20"
+                Height="20"
+                HorizontalAlignment="Right"
+                IsActive="{x:Bind local:StationLook.Not(ViewModel.ImageIdle), Mode=OneWay}"
+                Visibility="{x:Bind ui:Show.Unless(ViewModel.ImageIdle), Mode=OneWay}" />
+        </Grid>
+    </StackPanel>
+</ContentDialog>

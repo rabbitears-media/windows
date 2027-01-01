@@ -70,6 +70,19 @@ public sealed partial class SmartRulesDialog : ContentDialog
             ViewModel.AddConditionCommand.Execute(group);
     }
 
+    private void ShowSuggestions(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: SmartConditionDraft row } at) return;
+        var menu = new MenuFlyout();
+        foreach (var rating in row.Suggestions)
+        {
+            var item = new MenuFlyoutItem { Text = rating };
+            item.Click += (_, _) => row.Value = rating;
+            menu.Items.Add(item);
+        }
+        menu.ShowAt(at);
+    }
+
     private void RemoveCondition(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is SmartConditionDraft row && ViewModel.RemoveConditionCommand.CanExecute(row))

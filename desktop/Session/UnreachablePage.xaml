@@ -5,33 +5,71 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:RabbitEars.Desktop"
     xmlns:ui="using:RabbitEars.Ui">
-    <Border Style="{StaticResource SessionCard}">
-        <StackPanel Spacing="16">
-            <FontIcon
-                HorizontalAlignment="Left"
-                FontFamily="{StaticResource IconFont}"
-                FontSize="32"
-                Foreground="{StaticResource GoldBrush}"
-                Glyph="&#xE7BA;" />
-            <TextBlock Style="{StaticResource SessionTitle}" Text="Can’t reach your server" />
-            <TextBlock Style="{StaticResource SessionNote}" Visibility="{x:Bind ui:Show.Unless(ViewModel.LibraryHeld), Mode=OneWay}"><Run Text="{x:Bind ViewModel.ServerName, Mode=OneWay}" /><Run Text=" didn’t answer. Check that it is running and that this PC is online, then try again." /></TextBlock>
+    <!-- A library held for an update says so on the splash, which stays up over bare ground. -->
+    <StackPanel
+        MaxWidth="420"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Spacing="12"
+        Visibility="{x:Bind ui:Show.Unless(ViewModel.LibraryHeld), Mode=OneWay}">
+        <FontIcon
+            HorizontalAlignment="Center"
+            FontFamily="{StaticResource IconFont}"
+            FontSize="40"
+            Foreground="{StaticResource AccountSecondaryBrush}"
+            Glyph="&#xE7BA;" />
+        <TextBlock
+            HorizontalAlignment="Center"
+            FontSize="22"
+            FontWeight="Bold"
+            Foreground="{StaticResource TextBrush}"
+            Text="Can’t reach the server"
+            TextAlignment="Center"
+            TextWrapping="Wrap" />
+        <StackPanel
+            HorizontalAlignment="Center"
+            Orientation="Horizontal"
+            Spacing="8">
             <TextBlock
-                Style="{StaticResource SessionNote}"
-                Text="Your library needs an update, and the server can’t be reached."
-                Visibility="{x:Bind ViewModel.LibraryHeld, Mode=OneWay}" />
-            <TextBlock
-                Foreground="{StaticResource SubtleTextBrush}"
-                IsTextSelectionEnabled="True"
-                Text="{x:Bind ViewModel.ServerAddressLine}" />
+                VerticalAlignment="Center"
+                FontSize="13"
+                Foreground="{StaticResource AccountSecondaryBrush}"
+                Text="{x:Bind ViewModel.ServerAddress, Mode=OneWay}" />
+            <Border
+                Padding="6,2"
+                VerticalAlignment="Center"
+                Background="#1FFF6B6B"
+                CornerRadius="4"
+                Visibility="{x:Bind ui:Show.Unless(ViewModel.ServerEncrypted), Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <FontIcon
+                        VerticalAlignment="Center"
+                        FontFamily="{StaticResource IconFont}"
+                        FontSize="11"
+                        Foreground="{StaticResource AccountRedBrush}"
+                        Glyph="&#xE785;" />
+                    <TextBlock
+                        FontSize="11"
+                        FontWeight="Bold"
+                        Foreground="{StaticResource AccountRedBrush}"
+                        Text="Not encrypted" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+        <StackPanel
+            Margin="0,8,0,0"
+            HorizontalAlignment="Center"
+            Orientation="Horizontal"
+            Spacing="16">
             <Button
-                HorizontalAlignment="Stretch"
                 Command="{x:Bind ViewModel.LaunchCommand}"
-                Content="Retry"
-                Style="{StaticResource AccentButtonStyle}" />
+                Content="Try Again"
+                Style="{StaticResource AccountSecondary}" />
             <HyperlinkButton
+                VerticalAlignment="Center"
                 Command="{x:Bind ViewModel.SignOutCommand}"
                 Content="Sign out"
-                Style="{StaticResource SessionLink}" />
+                Style="{StaticResource AccountQuiet}" />
         </StackPanel>
-    </Border>
+    </StackPanel>
 </local:SessionPage>

@@ -174,6 +174,17 @@ public class SmartRulesViewModelTests
     }
 
     [Fact]
+    public void TheDraftsFollowTheCountsTheButtonsNeed()
+    {
+        var (vm, _, _) = Editor(SmartRulesTarget.ForNewPlaylist("Drama", PlaylistKind.Movies));
+        Assert.Equal((false, true, false), (vm.Groups[0].ShowsMatch, vm.Groups[0].CanAdd, vm.Groups[0].Conditions[0].CanRemove));
+        vm.AddGroupCommand.Execute(null);
+        Assert.Equal((true, true, true), (vm.Groups[1].ShowsMatch, vm.Groups[0].ShowsMatch, vm.Groups[1].Conditions[0].CanRemove));
+        vm.AddConditionCommand.Execute(vm.Groups[0]);
+        Assert.True(vm.Groups[0].Conditions[0].CanRemove);
+    }
+
+    [Fact]
     public void WithOneGroupTheTopMatchIsTheGroupsAndSavesAsAll()
     {
         var (vm, _, _) = Editor(SmartRulesTarget.ForNewPlaylist("Drama", PlaylistKind.Movies));

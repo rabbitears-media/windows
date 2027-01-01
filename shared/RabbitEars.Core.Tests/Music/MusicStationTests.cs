@@ -67,6 +67,7 @@ public class MusicStationTests
         Assert.Equal(("/art/11", Id(500), Id(1)), (player.Artwork, player.ArtistId, player.AlbumId));
         Assert.Equal("On Radio", player.PlayingFrom);
         Assert.Equal("On Radio", player.UpNextLine);
+        Assert.Equal("Play joins Radio where it is.", player.JoinLine);
         Assert.Equal([("1", "Song 12", "4:00", false), ("2", "Song 13", "4:00", false)], player.UpNext.Select(r => (r.Number, r.Title, r.Length, r.Removable)));
         Assert.Equal("The station sets the order. Songs cannot be skipped, reordered or removed.", player.UpNextHint);
         Assert.Equal("4:00", player.DurationText);

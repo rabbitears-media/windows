@@ -139,6 +139,7 @@ public class MusicDetailTests
         Assert.Equal([("1", "Disc 1"), ("2", null), ("1", "Disc 2")], vm.Tracks.Select(r => (r.Number, r.Disc)));
         Assert.Equal("More by Radiohead", vm.MoreTitle);
         Assert.Equal(["A Moon Shaped Pool", "Demos"], vm.MoreByArtist.Select(c => c.Title));
+        Assert.Equal(["2016", "Radiohead"], vm.MoreByArtist.Select(c => c.Subtitle));
         Assert.DoesNotContain(rig.Server.Requests, r => r.Path.StartsWith("/music", StringComparison.Ordinal));
 
         await vm.PlaySongCommand.ExecuteAsync(vm.Tracks[1]);

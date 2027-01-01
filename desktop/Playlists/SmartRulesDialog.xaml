@@ -26,6 +26,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -85,19 +86,32 @@
                     Visibility="{x:Bind ui:Show.Text(Unit), Mode=OneWay}" />
                 <Button
                     Grid.Column="4"
+                    AutomationProperties.Name="Ratings"
+                    Click="ShowSuggestions"
+                    Style="{StaticResource TextBlockButtonStyle}"
+                    Tag="{x:Bind}"
+                    Visibility="{x:Bind ui:Show.Any(Suggestions.Count), Mode=OneWay}">
+                    <FontIcon
+                        FontFamily="{StaticResource IconFont}"
+                        FontSize="12"
+                        Glyph="&#xE70D;" />
+                </Button>
+                <Button
+                    Grid.Column="5"
                     AutomationProperties.Name="Remove condition"
                     Click="RemoveCondition"
+                    IsEnabled="{x:Bind CanRemove, Mode=OneWay}"
                     Style="{StaticResource TextBlockButtonStyle}"
                     Tag="{x:Bind}">
                     <FontIcon
                         FontFamily="{StaticResource IconFont}"
                         FontSize="14"
-                        Glyph="&#xE711;" />
+                        Glyph="&#xE108;" />
                 </Button>
 
                 <TextBlock
                     Grid.Row="1"
-                    Grid.ColumnSpan="5"
+                    Grid.ColumnSpan="6"
                     FontSize="12"
                     Foreground="{StaticResource DangerBrush}"
                     Text="{x:Bind Error, Mode=OneWay}"
@@ -112,8 +126,10 @@
                 Background="{StaticResource RaisedBrush}"
                 CornerRadius="8">
                 <StackPanel Spacing="10">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock VerticalAlignment="Center" Text="Match" />
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        Visibility="{x:Bind ShowsMatch, Mode=OneWay}">
                         <ComboBox
                             AutomationProperties.Name="Match"
                             DisplayMemberPath="Label"
@@ -121,7 +137,7 @@
                             SelectedItem="{x:Bind local:PlaylistLook.MatchOf(Match), Mode=OneWay}"
                             SelectionChanged="ChooseGroupMatch"
                             Tag="{x:Bind}" />
-                        <TextBlock VerticalAlignment="Center" Text="of these conditions" />
+                        <TextBlock VerticalAlignment="Center" Text="of:" />
                     </StackPanel>
                     <ItemsControl ItemTemplate="{StaticResource ConditionTemplate}" ItemsSource="{x:Bind Conditions}">
                         <ItemsControl.ItemsPanel>
@@ -132,27 +148,21 @@
                     </ItemsControl>
                     <Button
                         Click="AddCondition"
-                        Content="Add condition"
+                        Content="+ Condition"
+                        IsEnabled="{x:Bind CanAdd, Mode=OneWay}"
+                        Style="{StaticResource TextBlockButtonStyle}"
                         Tag="{x:Bind}" />
                 </StackPanel>
             </Border>
         </DataTemplate>
     </ContentDialog.Resources>
 
-    <StackPanel Width="620" Spacing="10">
+    <StackPanel Width="660" Spacing="10">
         <ScrollViewer
             MaxHeight="480"
             IsEnabled="{x:Bind local:PlaylistLook.Editable(ViewModel.Ready, ViewModel.Busy), Mode=OneWay}"
             VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,12,0" Spacing="14">
-                <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind local:PlaylistLook.Reading(ViewModel.Ready, ViewModel.Error), Mode=OneWay}">
-                    <ProgressRing
-                        Width="20"
-                        Height="20"
-                        IsActive="{x:Bind local:PlaylistLook.IsReading(ViewModel.Ready, ViewModel.Error), Mode=OneWay}" />
-                    <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="Reading the rules" />
-                </StackPanel>
-
                 <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.NamesList}">
                     <TextBox
                         Header="Name"
@@ -164,13 +174,10 @@
                         Visibility="{x:Bind ui:Show.Text(ViewModel.NameError), Mode=OneWay}" />
                 </StackPanel>
 
-                <StackPanel
-                    Orientation="Horizontal"
-                    Spacing="8"
-                    Visibility="{x:Bind local:PlaylistLook.Several(ViewModel.Groups.Count), Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
                     <TextBlock VerticalAlignment="Center" Text="Match" />
                     <ComboBox
-                        AutomationProperties.Name="Match groups"
+                        AutomationProperties.Name="Match"
                         DisplayMemberPath="Label"
                         ItemsSource="{x:Bind local:PlaylistLook.MatchChoices}"
                         SelectedItem="{x:Bind local:PlaylistLook.MatchOf(ViewModel.TopMatch), Mode=OneWay}"
@@ -188,7 +195,7 @@
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
 
-                <Button Command="{x:Bind ViewModel.AddGroupCommand}" Content="Add group" />
+                <Button Command="{x:Bind ViewModel.AddGroupCommand}" Content="+ Group" />
 
                 <Border
                     Padding="12"

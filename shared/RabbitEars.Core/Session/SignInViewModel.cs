@@ -26,6 +26,9 @@ public sealed partial class SignInViewModel(AppSession session, ServerEndpoint e
 
     public string ServerAddress => endpoint.Display;
 
+    /// <summary>The desktop's editable server field, which checks a changed address before anything is sent to it.</summary>
+    public ServerViewModel Server => session.Server;
+
     /// <summary>False for a plain http server the person agreed to, which the page marks Not encrypted.</summary>
     public bool Encrypted => endpoint.Encrypted;
 
@@ -57,7 +60,10 @@ public sealed partial class SignInViewModel(AppSession session, ServerEndpoint e
     /// <summary>Use a code instead shows on the Xbox, which signs in with the TV link code first.</summary>
     public bool OffersLink => session.Client.Name == ClientName.Xbox;
 
-    private bool CanSignIn => !IsBusy && Email.Trim().Length > 0 && Password.Length > 0;
+    /// <summary>False while the server field holds an address not yet checked, which the form would not be signing in at.</summary>
+    private bool AtServer => string.Equals(session.Server.Address.Trim(), endpoint.Display, StringComparison.OrdinalIgnoreCase);
+
+    private bool CanSignIn => !IsBusy && AtServer && Email.Trim().Length > 0 && Password.Length > 0;
 
     private bool CanSendReset => !IsBusy && Email.Trim().Length > 0;
 

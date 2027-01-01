@@ -20,6 +20,7 @@ public sealed partial class NameDialog : ContentDialog
     {
         this.submit = submit;
         IsNew = isNew;
+        AsksKind = isNew && kind is null;
         // Rules need the server: offline, Smart is off and says so.
         Online = App.Session.SignedIn?.Offline != true;
         InitializeComponent();
@@ -33,6 +34,9 @@ public sealed partial class NameDialog : ContentDialog
 
     /// <summary>A new playlist: its kind and Smart are asked.</summary>
     public bool IsNew { get; }
+
+    /// <summary>The kind is asked only when the caller names none, as macOS never asks it.</summary>
+    public bool AsksKind { get; }
 
     public IReadOnlyList<Choice<PlaylistKind>> Kinds { get; } =
     [
@@ -50,7 +54,7 @@ public sealed partial class NameDialog : ContentDialog
 
     public PlaylistKind Kind => (KindBox.SelectedItem as Choice<PlaylistKind>)?.Value ?? PlaylistKind.Movies;
 
-    public bool Smart => IsNew && SmartBox.IsChecked == true;
+    public bool Smart => IsNew && SmartBox.IsOn;
 
     private void NameChanged(object sender, TextChangedEventArgs e) => IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(NameBox.Text);
 

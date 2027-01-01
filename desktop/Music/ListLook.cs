@@ -24,6 +24,9 @@ public static class ListLook
     /// <summary>What belongs to the page's own titles (sort, filters, counts) shows while no list view is in place of them.</summary>
     public static Visibility Titles(ListsView? view) => Show.If(view is null);
 
+    /// <summary>The Genre tag shows once the library names a genre: its Any entry is the first choice.</summary>
+    public static Visibility Picks(int choices) => Show.If(choices > 1);
+
     public static Visibility Sortable(object? sort, ListsView? view) => Show.If(sort is not null && view is null);
 
     public static Visibility Busy(ListsView? view, bool loading) => Show.If(view is null && loading);
@@ -44,6 +47,9 @@ public static class ListLook
     /// <summary>Gold for the song playing, or a control that is on.</summary>
     public static Brush Accent(bool on) => (Brush)Application.Current.Resources[on ? "GoldBrush" : "TextBrush"];
 
+    /// <summary>A numbered song row's number: gold for the song playing.</summary>
+    public static Brush NumberBrush(bool playing) => (Brush)Application.Current.Resources[playing ? "GoldBrush" : "SubtleTextBrush"];
+
     /// <summary>A song row's star: filled gold once the profile starred the song.</summary>
     public static string StarGlyph(bool on) => on ? "\uE735" : "\uE734";
 
@@ -53,6 +59,14 @@ public static class ListLook
 
     /// <summary>Clear shows while Up next has songs of the listener's own, which a station's are not.</summary>
     public static Visibility Clearable(int count, bool tuned) => Show.If(count > 0 && !tuned);
+
+    /// <summary>"Nothing is queued after this song." shows for an empty Up next of the listener's own.</summary>
+    public static Visibility NothingQueued(int count, bool tuned) => Show.If(count == 0 && !tuned);
+
+    /// <summary>A tuned station with no song in the air shows what it waits for in place of the artist.</summary>
+    public static Visibility Waiting(bool tuned, bool hasSong) => Show.If(tuned && !hasSong);
+
+    public static string RemoveName(string title) => $"Remove {title}";
 
     public static string RepeatGlyph(RepeatMode mode) => mode == RepeatMode.One ? "\uE8ED" : "\uE8EE";
 

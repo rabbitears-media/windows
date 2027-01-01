@@ -31,13 +31,15 @@ public class ChannelAndVideoTests
 
         Assert.Equal("Veritasium", vm.Title);
         Assert.Equal("4 videos · 4 unwatched · Last video 3 days ago", vm.Line);
+        Assert.Equal(["4 videos", "4 unwatched", "Last video 3 days ago"], vm.Facts);
+        Assert.True(vm.CanShuffle);
         Assert.Equal("Resume", vm.PlayLabel);
         Assert.True(vm.CanPlay);
         Assert.Equal(Id(73), vm.PlayItemId);
         Assert.Equal("Mark as Watched", vm.WatchLabel);
         Assert.Equal(["Why boats float", "Older", "Half seen", "Gone"], vm.Videos.Items.Select(c => c.Title));
         Assert.Equal("12m 5s · 3 days ago", vm.Videos.Items[0].Subtitle);
-        Assert.Equal(["Newest", "Oldest", "Title", "Length", "Recently played"], vm.VideoSort.Options.Select(o => o.Title));
+        Assert.Equal(["Newest", "Oldest", "Title", "Channel", "Length", "Recently played"], vm.VideoSort.Options.Select(o => o.Title));
         Assert.DoesNotContain(rig.Server.Requests, r => r.Path.StartsWith("/youtube", StringComparison.Ordinal));
 
         vm.PlayCommand.Execute(null);
@@ -115,6 +117,7 @@ public class ChannelAndVideoTests
 
         Assert.Equal("Older", vm.Title);
         Assert.Equal("12m 5s · last week", vm.Line);
+        Assert.Equal("12m 5s · last week · 12m left", vm.Facts);
         Assert.Equal("Veritasium", vm.ChannelTitle);
         Assert.Equal("1080p", vm.Quality);
         Assert.Equal("Resume", vm.PlayLabel);
@@ -187,6 +190,7 @@ public class ChannelAndVideoTests
 
         Assert.Equal(["Chapters", "Subtitles", "Video", "Added"], vm.Details.Select(d => d.Label));
         Assert.Equal(["2", "English", "1080p · H264 · 4 Mb/s"], vm.Details.Take(3).Select(d => d.Value));
+        Assert.Equal(["1080p", "English"], vm.FormatParts.Select(p => p.Text));
         Assert.StartsWith("Today, ", vm.Details[3].Value);
         Assert.Equal("https://www.youtube.com/watch?v=dQw4w9WgXcQ", vm.SourceUri?.AbsoluteUri);
 
@@ -212,7 +216,22 @@ public class ChannelAndVideoTests
         await vm.ReloadAsync();
 
         Assert.Equal("Remux on this device", vm.PlayabilityLine);
+        Assert.False(vm.PlayabilityDirect);
         Assert.Single(rig.Server.Sent("POST", "/items/{id}/playability"));
+    }
+
+    [Fact]
+    public async Task ADirectPlayVerdictIsFlaggedSoThePageSaysItInGreen()
+    {
+        var (rig, _) = await YouTubeKit.Rig();
+        rig.Server.Json("POST", "/items/{id}/playability", """{"verdict":"direct_play"}""");
+        var vm = new VideoViewModel(rig.SignedIn, Id(72));
+        vm.Attach(() => Task.FromResult(Snapshot()));
+        await vm.AppearAsync();
+
+        await Until(() => vm.PlayabilityLine.Length > 0);
+
+        Assert.Equal(("Direct play on this device", true), (vm.PlayabilityLine, vm.PlayabilityDirect));
     }
 
     [Fact]

@@ -6,7 +6,6 @@
     xmlns:ui="using:RabbitEars.Ui"
     xmlns:local="using:RabbitEars.Desktop"
     xmlns:playlists="using:RabbitEars.Core.Playlists"
-    Title="{x:Bind ViewModel.Title}"
     CloseButtonText="Done"
     DefaultButton="Close"
     Opened="Appear">
@@ -67,6 +66,16 @@
         </DataTemplate>
     </ContentDialog.Resources>
 
+    <ContentDialog.Title>
+        <StackPanel Spacing="2">
+            <TextBlock Text="Share" />
+            <TextBlock
+                FontSize="12"
+                Foreground="{StaticResource SubtleTextBrush}"
+                Text="{x:Bind ViewModel.Name}" />
+        </StackPanel>
+    </ContentDialog.Title>
+
     <Grid Width="460">
         <ScrollViewer MaxHeight="520" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,12,0" Spacing="16">
@@ -76,7 +85,7 @@
                 </StackPanel>
 
                 <StackPanel Spacing="4">
-                    <TextBlock FontWeight="Bold" Text="People" />
+                    <TextBlock FontWeight="Bold" Text="Profiles" />
                     <ItemsControl ItemTemplate="{StaticResource ShareTemplate}" ItemsSource="{x:Bind ViewModel.People}" />
                     <TextBlock
                         Foreground="{StaticResource SubtleTextBrush}"

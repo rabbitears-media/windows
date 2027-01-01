@@ -19,11 +19,17 @@ public static class YouTubeCards
         new(channel.Id!.Value.ToString(), channel.Title ?? "", Words.Count(channel.VideoCount ?? 0, "video"), channel.PosterUrl, CardShape.Circle,
             Step(channel), new ChannelRoute(channel.Id.Value));
 
-    /// <summary>"212 videos · 3 unwatched · Last video yesterday", each part left out when it is none.</summary>
-    public static string ChannelLine(YouTubeChannel channel, DateOnly today) => Words.Join(
-        Words.Count(channel.VideoCount ?? 0, "video"),
-        channel.UnwatchedCount is > 0 and var unwatched ? Words.Count(unwatched, "unwatched", "unwatched") : null,
-        channel.LastVideoOn is { } last ? $"Last video {TimeText.Since(last, today)}" : null);
+    /// <summary>"212 videos", "3 unwatched" and "Last video yesterday", each left out when it is none.</summary>
+    public static List<string> ChannelFacts(YouTubeChannel channel, DateOnly today) =>
+        new string?[]
+        {
+            Words.Count(channel.VideoCount ?? 0, "video"),
+            channel.UnwatchedCount is > 0 and var unwatched ? Words.Count(unwatched, "unwatched", "unwatched") : null,
+            channel.LastVideoOn is { } last ? $"Last video {TimeText.Since(last, today)}" : null,
+        }.OfType<string>().ToList();
+
+    /// <summary>The facts as one line: "212 videos · 3 unwatched · Last video yesterday".</summary>
+    public static string ChannelLine(YouTubeChannel channel, DateOnly today) => Words.Join([.. ChannelFacts(channel, today)]);
 
     /// <summary>A video's step as the server sends it, else from its watched mark and position.</summary>
     public static int Step(YouTubeVideo video) =>

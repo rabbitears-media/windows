@@ -28,6 +28,8 @@ public sealed partial class StationEditPage : ScreenPage
 
     public string KindNote => StationEditViewModel.KindNote;
 
+    public string VisibilityNote => StationEditViewModel.VisibilityNote;
+
     public string TimingNote => StationEditViewModel.TimingNote;
 
     public string RatingNote => StationEditViewModel.RatingNote;
@@ -57,7 +59,7 @@ public sealed partial class StationEditPage : ScreenPage
 
     private void ChooseKind(object sender, SelectionChangedEventArgs e)
     {
-        if (e.AddedItems.FirstOrDefault() is Choice<PlaylistKind> choice) ViewModel.Kind = choice.Value;
+        if (((RadioButtons)sender).SelectedIndex is >= 0 and var index) ViewModel.Kind = Kinds[index].Value;
     }
 
     private void ChooseOrder(object sender, SelectionChangedEventArgs e)

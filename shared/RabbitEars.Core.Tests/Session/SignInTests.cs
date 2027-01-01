@@ -121,6 +121,7 @@ public class SignInTests
         var household = session.Household!;
         Assert.Equal("Which household is this PC in?", household.Title);
         Assert.Equal([new HouseholdRow(own, "Home", "Yours"), new HouseholdRow(visiting, "The Riveras", "Visiting")], household.Households);
+        Assert.Equal(["Home · Yours", "The Riveras · Visiting"], household.Households.Select(h => h.Label));
         await household.ChooseCommand.ExecuteAsync(household.Households[1]);
 
         Assert.Equal(Phase.Who, session.Phase);

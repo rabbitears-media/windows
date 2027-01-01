@@ -41,6 +41,7 @@ public sealed partial class SmartRulesViewModel : ObservableObject
         ];
         Groups.Add(NewGroup());
         Groups.CollectionChanged += (_, _) => Counts();
+        Counts();
         // Reading rules that exist comes first: nothing is edited until they are read.
         Ready = !target.IsSmart;
     }
@@ -176,6 +177,12 @@ public sealed partial class SmartRulesViewModel : ObservableObject
         OnPropertyChanged(nameof(CanAddGroup));
         OnPropertyChanged(nameof(CanRemove));
         OnPropertyChanged(nameof(UsesPersonal));
+        foreach (var g in Groups)
+        {
+            g.ShowsMatch = Groups.Count > 1;
+            g.CanAdd = CanAddCondition;
+            foreach (var c in g.Conditions) c.CanRemove = CanRemove;
+        }
         AddGroupCommand.NotifyCanExecuteChanged();
         AddConditionCommand.NotifyCanExecuteChanged();
         RemoveConditionCommand.NotifyCanExecuteChanged();

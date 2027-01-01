@@ -34,8 +34,8 @@ public static class PlaylistText
         : entry.Video?.Title ?? entry.Channel?.Title ?? entry.Artist?.Name ?? entry.Album?.Title ?? entry.Song?.Title ?? entry.Collection?.Name ?? "",
         entry.EditionName);
 
-    /// <summary>What the entry stands for: a container counts what it plays now.</summary>
-    public static string EntryDetail(PlaylistEntry entry)
+    /// <summary>What the entry stands for: a container counts what it plays now. A show adds its <paramref name="seasons"/>, specials aside, when the caller knows them.</summary>
+    public static string EntryDetail(PlaylistEntry entry, int? seasons = null)
     {
         var show = entry.Show is { } s ? Titles.Title(s) : null;
         var count = entry.ItemCount ?? 0;
@@ -43,7 +43,7 @@ public static class PlaylistText
         return entry.Kind switch
         {
             PlaylistEntryKind.Movie => Words.Join(TimeText.Duration(entry.DurationMs), year),
-            PlaylistEntryKind.Show => TimeText.Runtime(entry.Item?.Metadata?.RuntimeMinutes),
+            PlaylistEntryKind.Show => Words.Join(TimeText.Runtime(entry.Item?.Metadata?.RuntimeMinutes), seasons is { } n ? Words.Count(n, "season") : null),
             PlaylistEntryKind.Season => Words.Join(
                 TimeText.Runtime(entry.Item?.Metadata?.RuntimeMinutes ?? entry.Show?.Metadata?.RuntimeMinutes),
                 Words.Count(count, "episode"), year),
