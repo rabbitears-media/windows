@@ -13,6 +13,7 @@ public sealed partial class ChannelPage : ScreenPage
     public ChannelPage()
     {
         InitializeComponent();
+        ListLook.Accelerate(this, () => ViewModel.VideoSort);
     }
 
     public ChannelViewModel ViewModel => (ChannelViewModel)Screen!;

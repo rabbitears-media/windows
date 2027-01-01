@@ -1,9 +1,11 @@
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using RabbitEars.Core.Music;
 using RabbitEars.Ui;
+using Windows.System;
 
 namespace RabbitEars.Desktop;
 
@@ -30,7 +32,7 @@ public static class ListLook
 
     public static string DetailsName(bool shown) => shown ? "Show album art" : "Show file details";
 
-    /// <summary>Fills a Sort menu as it opens: each order, the chosen one checked; choosing it again reverses it.</summary>
+    /// <summary>Fills a Sort menu as it opens: each order, the chosen one checked, then Reverse Order.</summary>
     public static void FillSort(MenuFlyout menu, ListSort? sort)
     {
         menu.Items.Clear();
@@ -43,5 +45,29 @@ public static class ListLook
                 Command = sort.ChooseCommand,
                 CommandParameter = option,
             });
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(new ToggleMenuFlyoutItem
+        {
+            Text = "Reverse Order",
+            IsChecked = sort.Reversed,
+            Command = sort.SetReversedCommand,
+            CommandParameter = !sort.Reversed,
+        });
+    }
+
+    /// <summary>Ctrl+Alt+1 to 9 choose the page's sorts in the order its menu lists them.</summary>
+    public static void Accelerate(UIElement page, Func<ListSort?> sort)
+    {
+        for (var n = 1; n <= 9; n++)
+        {
+            var index = n - 1;
+            var accelerator = new KeyboardAccelerator { Key = VirtualKey.Number1 + index, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu };
+            accelerator.Invoked += (_, e) =>
+            {
+                if (sort() is { } chosen && index < chosen.Options.Count) chosen.Choose(chosen.Options[index]);
+                e.Handled = true;
+            };
+            page.KeyboardAccelerators.Add(accelerator);
+        }
     }
 }
