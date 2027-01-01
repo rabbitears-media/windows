@@ -1,10 +1,12 @@
 #if UWP
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Media.Imaging;
 #else
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media.Imaging;
 #endif
 using System.Runtime.CompilerServices;
@@ -56,16 +58,16 @@ public static class Art
             Loads.Remove(image);
         }
         image.Source = null;
-        image.SizeChanged -= WhenSized;
+        image.Loaded -= WhenLoaded;
         if (GetUrl(image) is not { Length: > 0 } || Cache() is not { } from) return;
-        if (image.ActualWidth > 0) _ = LoadAsync(image, from);
-        else image.SizeChanged += WhenSized;
+        if (image.IsLoaded) _ = LoadAsync(image, from);
+        else image.Loaded += WhenLoaded;
     }
 
-    private static void WhenSized(object sender, SizeChangedEventArgs e)
+    private static void WhenLoaded(object sender, RoutedEventArgs e)
     {
         var image = (Image)sender;
-        image.SizeChanged -= WhenSized;
+        image.Loaded -= WhenLoaded;
         if (Cache() is { } from && GetUrl(image) is { Length: > 0 }) _ = LoadAsync(image, from);
     }
 
@@ -73,7 +75,9 @@ public static class Art
     {
         var cancel = new CancellationTokenSource();
         Loads.AddOrUpdate(image, cancel);
-        var pixels = (int)Math.Ceiling(image.ActualWidth * (image.XamlRoot?.RasterizationScale ?? 1));
+        // The slot its parent gives it: an Image with no source yet has no size of its own. Zero, as
+        // in a panel that sizes to its content, loads the image as the server has it.
+        var pixels = (int)Math.Ceiling(LayoutInformation.GetLayoutSlot(image).Width * (image.XamlRoot?.RasterizationScale ?? 1));
         var features = session?.SignedIn?.Features ?? ServerFeatures.None;
         if (ArtworkUrl.At(GetUrl(image), pixels, features) is not { } url) return;
         try
@@ -82,13 +86,14 @@ public static class Art
             using var stream = new InMemoryRandomAccessStream();
             await stream.WriteAsync(bytes.AsBuffer());
             stream.Seek(0);
-            var bitmap = new BitmapImage { DecodePixelWidth = pixels };
+            var bitmap = new BitmapImage { DecodePixelWidth = Math.Max(pixels, 0) };
             await bitmap.SetSourceAsync(stream);
             if (!cancel.IsCancellationRequested) image.Source = bitmap;
         }
         // A cancelled load, or an image that cannot load, leaves the card's own background showing.
-        catch (Exception)
+        catch (Exception e)
         {
+            if (e is not (OperationCanceledException or ApiFailure or HttpRequestException or TimeoutException)) session?.Reporter.Report("artwork", e);
         }
     }
 }
