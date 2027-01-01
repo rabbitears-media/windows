@@ -10,7 +10,7 @@ namespace RabbitEars.Core.Tests.Sync;
 /// <summary>The catalog's writes: each applied to the replica and queued as the request the server replays.</summary>
 public class CatalogActionsTests
 {
-    private static readonly ManualTime Time = new(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero));
+    private static readonly ManualTime Time = new(new DateTimeOffset(2027, 1, 2, 0, 0, 0, TimeSpan.Zero));
 
     private static ActionQueue Queue(Replica replica) =>
         new(replica, new FakeServer().Connect(), null, null, () => Task.Delay(Timeout.Infinite), Time);

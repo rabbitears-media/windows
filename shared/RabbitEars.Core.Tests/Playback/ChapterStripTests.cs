@@ -7,9 +7,9 @@ namespace RabbitEars.Core.Tests.Playback;
 
 public class ChapterStripTests
 {
-    private static readonly Guid Profile = Guid.Parse("01a2cbfa-61b6-774f-9e0a-6dc75db45d6d");
-    private const string Movie = "01a2cbfa-621a-7686-93b6-b5a29a603b35";
-    private const string FileId = "01a2cbfa-621d-7522-965c-4e69deb1c5d9";
+    private static readonly Guid Profile = Guid.Parse("01a2cfb3-64c8-78ca-8d17-bd2827ad9daf");
+    private const string Movie = "01a2cfb3-6504-7357-9182-5679fc5a64ed";
+    private const string FileId = "01a2cfb3-6506-71c7-a749-efe566e1dc9a";
 
     // The first chapter starts 30 s in; the third has no title.
     private const string File = $$"""
@@ -21,7 +21,7 @@ public class ChapterStripTests
         """;
 
     private const string Stream = $$"""
-        {"sessionId":"01a2cbfa-627a-718a-9c21-1f98e9c1799b","mediaFileId":"{{FileId}}","entry":{"position":0,"verdict":"direct_play"},
+        {"sessionId":"01a2cfb3-653a-77de-a809-83e7fac40b77","mediaFileId":"{{FileId}}","entry":{"position":0,"verdict":"direct_play"},
          "streamUrl":"/api/v2/streams/k1/0/index.m3u8","streamKey":"k1","streamKind":"hls","positionMs":0,
          "negotiated":{"bitrate":8000000,"width":1920,"height":1080,"verdict":"direct_play"}, "rungs":[],"sidecars":[],
          "previews":{"intervalMs":10000,"count":540,"width":320,"height":180,"frameUrl":"/api/v2/streams/k1/0/previews/{n}.jpg","bifUrl":"/b"} }

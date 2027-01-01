@@ -10,7 +10,7 @@ namespace RabbitEars.Core.Tests.Sync;
 /// <summary>The playlist writes: each applied to the replica and queued as the request the server replays.</summary>
 public class PlaylistActionsTests
 {
-    private static readonly ManualTime Time = new(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero));
+    private static readonly ManualTime Time = new(new DateTimeOffset(2027, 1, 2, 0, 0, 0, TimeSpan.Zero));
 
     internal static readonly Guid List = Guid.Parse("01a2cbfa-7000-7000-8000-000000000001");
 

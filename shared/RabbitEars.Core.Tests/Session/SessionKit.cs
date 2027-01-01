@@ -173,7 +173,7 @@ public static class Kit
     public static string SignInResult(string me, string token = "new-token", string? households = null) =>
         $$"""{"token":"{{token}}","me":{{me}}{{(households is null ? "" : $",\"households\":{households}")}}}""";
 
-    public static string Health(string version = "0.63.0", string name = "Media", bool passwordReset = false, string? publicUrl = null) =>
+    public static string Health(string version = "0.64.0", string name = "Media", bool passwordReset = false, string? publicUrl = null) =>
         JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["status"] = "ok",

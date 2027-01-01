@@ -11,8 +11,8 @@ namespace RabbitEars.Core.Tests.Together;
 /// <summary>The video player in a Watch together, through the real player view model.</summary>
 public class PlayerTogetherTests
 {
-    private const string Session = "01a2cbfa-627a-718a-9c21-1f98e9c1799b";
-    private const string FileId = "01a2cbfa-621d-7522-965c-4e69deb1c5d9";
+    private const string Session = "01a2cfb3-653a-77de-a809-83e7fac40b77";
+    private const string FileId = "01a2cfb3-6506-71c7-a749-efe566e1dc9a";
 
     private static readonly string Stream = $$"""
         {"sessionId":"{{Session}}","mediaFileId":"{{FileId}}","entry":{"position":0,"verdict":"direct_play"},

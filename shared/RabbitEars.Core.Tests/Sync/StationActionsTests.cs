@@ -10,7 +10,7 @@ namespace RabbitEars.Core.Tests.Sync;
 /// <summary>The station writes: each applied to the replica and queued as the request the server replays.</summary>
 public class StationActionsTests
 {
-    private static readonly ManualTime Time = new(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero));
+    private static readonly ManualTime Time = new(new DateTimeOffset(2027, 1, 2, 0, 0, 0, TimeSpan.Zero));
     private static readonly DateTimeOffset Now = Time.GetUtcNow();
 
     private static ActionQueue Queue(Replica replica) =>

@@ -19,11 +19,11 @@ public class CatalogRowsTests
     public static TheoryData<string> Sets => [.. Contract.Sets];
 
     /// <summary>The current set's show, its season, and the episode after <see cref="SyncKit.Watched"/>; the kid may open none of them.</summary>
-    internal static readonly Guid Show = Guid.Parse("01a2cbfa-621f-7c40-98e4-7c6d161179b0");
+    internal static readonly Guid Show = Guid.Parse("01a2cfb3-6507-7bcb-8c68-a93406608544");
 
-    internal static readonly Guid Season = Guid.Parse("01a2cbfa-6221-70e1-b156-2cadc625885e");
+    internal static readonly Guid Season = Guid.Parse("01a2cfb3-6508-7957-95da-6462fb1ed660");
 
-    internal static readonly Guid Next = Guid.Parse("01a2cbfa-6226-7e3a-91e4-27ff4b1aa9c8");
+    internal static readonly Guid Next = Guid.Parse("01a2cfb3-650c-77e0-b6fe-c73919f1224e");
 
     internal static Task Seed(Replica replica, Action<SqliteConnection> body) => replica.WriteAsync(db =>
     {
@@ -203,7 +203,7 @@ public class CatalogRowsTests
     {
         using var scratch = new Scratch();
         using var replica = Adopted(scratch.Folder);
-        var standard = Guid.Parse("01a2cbfa-621d-7a8e-b1f4-32e8b1503b7d");
+        var standard = Guid.Parse("01a2cfb3-6506-7509-9f56-ee06ce4bb027");
         var (longer, directors, empty) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         await Seed(replica, db =>
         {

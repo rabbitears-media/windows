@@ -22,7 +22,7 @@ namespace RabbitEars.Api.Requests.Item
         /// </summary>
         /// <param name="pathParameters">Path parameters for the request</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public WithRequestItemRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/requests/{requestId}", pathParameters)
+        public WithRequestItemRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/requests/{requestId}{?withdraw*}", pathParameters)
         {
         }
         /// <summary>
@@ -30,7 +30,7 @@ namespace RabbitEars.Api.Requests.Item
         /// </summary>
         /// <param name="rawUrl">The raw URL to use for the request builder.</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public WithRequestItemRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/requests/{requestId}", rawUrl)
+        public WithRequestItemRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/requests/{requestId}{?withdraw*}", rawUrl)
         {
         }
         /// <summary>
@@ -43,11 +43,11 @@ namespace RabbitEars.Api.Requests.Item
         /// <exception cref="global::RabbitEars.Api.Models.Error">When receiving a 404 status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
-        public async Task DeleteAsync(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
+        public async Task DeleteAsync(Action<RequestConfiguration<global::RabbitEars.Api.Requests.Item.WithRequestItemRequestBuilder.WithRequestItemRequestBuilderDeleteQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
         {
 #nullable restore
 #else
-        public async Task DeleteAsync(Action<RequestConfiguration<DefaultQueryParameters>> requestConfiguration = default, CancellationToken cancellationToken = default)
+        public async Task DeleteAsync(Action<RequestConfiguration<global::RabbitEars.Api.Requests.Item.WithRequestItemRequestBuilder.WithRequestItemRequestBuilderDeleteQueryParameters>> requestConfiguration = default, CancellationToken cancellationToken = default)
         {
 #endif
             var requestInfo = ToDeleteRequestInformation(requestConfiguration);
@@ -126,11 +126,11 @@ namespace RabbitEars.Api.Requests.Item
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
-        public RequestInformation ToDeleteRequestInformation(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default)
+        public RequestInformation ToDeleteRequestInformation(Action<RequestConfiguration<global::RabbitEars.Api.Requests.Item.WithRequestItemRequestBuilder.WithRequestItemRequestBuilderDeleteQueryParameters>>? requestConfiguration = default)
         {
 #nullable restore
 #else
-        public RequestInformation ToDeleteRequestInformation(Action<RequestConfiguration<DefaultQueryParameters>> requestConfiguration = default)
+        public RequestInformation ToDeleteRequestInformation(Action<RequestConfiguration<global::RabbitEars.Api.Requests.Item.WithRequestItemRequestBuilder.WithRequestItemRequestBuilderDeleteQueryParameters>> requestConfiguration = default)
         {
 #endif
             var requestInfo = new RequestInformation(Method.DELETE, UrlTemplate, PathParameters);
@@ -187,6 +187,16 @@ namespace RabbitEars.Api.Requests.Item
         public global::RabbitEars.Api.Requests.Item.WithRequestItemRequestBuilder WithUrl(string rawUrl)
         {
             return new global::RabbitEars.Api.Requests.Item.WithRequestItemRequestBuilder(rawUrl, RequestAdapter);
+        }
+        /// <summary>
+        /// A requester&apos;s withdrawal deletes the request only when no requester is left and its status is `pending`. Anyone else who is not an admin gets 404.
+        /// </summary>
+        [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
+        public partial class WithRequestItemRequestBuilderDeleteQueryParameters 
+        {
+            /// <summary>true withdraws the active profile&apos;s own ask even for an admin, who gets 404 when it made none. Listed in Health.features as `request-withdraw`.</summary>
+            [QueryParameter("withdraw")]
+            public bool? Withdraw { get; set; }
         }
     }
 }

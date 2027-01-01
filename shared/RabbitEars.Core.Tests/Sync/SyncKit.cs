@@ -36,16 +36,16 @@ public sealed class Scratch : IDisposable
 internal static class SyncKit
 {
     /// <summary>The current set's household: an adult and a kid, each seeing the other.</summary>
-    public static readonly Guid Admin = Guid.Parse("01a2cbfa-61b6-774f-9e0a-6dc75db45d6d");
+    public static readonly Guid Admin = Guid.Parse("01a2cfb3-64c8-78ca-8d17-bd2827ad9daf");
 
-    public static readonly Guid Kid = Guid.Parse("01a2cbfa-6228-7688-92f6-52fc09e1040d");
+    public static readonly Guid Kid = Guid.Parse("01a2cfb3-650e-73e2-90d3-cdfc4f6f7e7b");
 
     /// <summary>An item the admin watched, and one the admin started.</summary>
-    public static readonly Guid Watched = Guid.Parse("01a2cbfa-6222-7490-aa3c-c8510aba2ec0");
+    public static readonly Guid Watched = Guid.Parse("01a2cfb3-6509-754a-aac2-fee87c018320");
 
-    public static readonly Guid Started = Guid.Parse("01a2cbfa-621a-7686-93b6-b5a29a603b35");
+    public static readonly Guid Started = Guid.Parse("01a2cfb3-6504-7357-9182-5679fc5a64ed");
 
-    public const string Ranges = """{"apiMax":"0.63.0","apiMin":"0.21.0","schemaMax":1,"schemaMin":1}""";
+    public const string Ranges = """{"apiMax":"0.64.0","apiMin":"0.21.0","schemaMax":1,"schemaMin":1}""";
 
     public static string Snapshot(string set) => Path.Combine(AppContext.BaseDirectory, "Contract", set, "snapshot.sqlite");
 

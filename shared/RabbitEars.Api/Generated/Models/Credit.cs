@@ -38,7 +38,7 @@ namespace RabbitEars.Api.Models
 #else
         public string HeadshotUrl { get; set; }
 #endif
-        /// <summary>Crew only: any TMDB job, such as Director, Writer, Producer or Editor, or Creator for a show&apos;s creator.</summary>
+        /// <summary>Crew only. What an admin set by hand (replaceItemCredits) may beany text. From TMDB it is:- on a movie, Director, Writer, Screenplay, Story, Teleplay,  Novel, Characters, Book, Author, Producer, Editor, Director of  Photography or Original Music Composer;- on a show, Creator;- on an episode, Director, Writer, Teleplay or Story.A title matched by a server before 0.64.0 may hold any other TMDBjob until its next metadata refresh.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? Job { get; set; }

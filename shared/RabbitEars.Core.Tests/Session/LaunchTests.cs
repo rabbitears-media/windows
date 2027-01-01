@@ -107,7 +107,7 @@ public class LaunchTests
 
     [Theory]
     [InlineData("0.59.2", "This server needs an update", "media.example.com runs Rabbit Ears 0.59.2. This app needs 0.60.0 or later.")]
-    [InlineData("0.70.0", "This app and the server don’t match", "media.example.com runs Rabbit Ears 0.70.0; this app was built for 0.63.0. Update whichever is older.")]
+    [InlineData("0.70.0", "This app and the server don’t match", "media.example.com runs Rabbit Ears 0.70.0; this app was built for 0.64.0. Update whichever is older.")]
     public async Task AnAnswerThatDoesNotReadNamesTheVersionHealthGives(string version, string title, string detail)
     {
         var server = Kit.Server().Json("GET", "/me", "[1,2]").Json("GET", "/health", Kit.Health(version));
@@ -181,7 +181,7 @@ public class LaunchTests
 
         Assert.Equal(Phase.Who, session.Phase);
         Assert.Equal("https://192.168.1.5:8477/", store.Get("server"));
-        Assert.Equal("c28794b89695225f78e05e354bf829e5b53296653f9ad329ea8771c63629ee6e", store.Get("server-pin"));
+        Assert.Equal("66ad04e138192eee755453c1b00476460f773e36816abd0d920c740f2029e183", store.Get("server-pin"));
         Assert.Empty(store.Get("plain-http-servers")!);
         Assert.Equal("https", Assert.Single(server.Sent("POST", "/me/lock")).Request.RequestUri!.Scheme);
     }

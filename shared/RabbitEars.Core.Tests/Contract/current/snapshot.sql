@@ -1,7 +1,6 @@
 CREATE TABLE library (id BLOB, name TEXT, kind TEXT, PRIMARY KEY (id));
 CREATE TABLE shown_metadata (item_id BLOB, provider TEXT, provider_id INTEGER, status TEXT, title TEXT, overview TEXT, release_date TEXT, runtime_minutes INTEGER, content_rating TEXT, poster_path TEXT, backdrop_path TEXT, external_id TEXT, poster_from TEXT, backdrop_from TEXT, PRIMARY KEY (item_id));
 CREATE TABLE shown_genre (item_id BLOB, genre_id BLOB, PRIMARY KEY (item_id, genre_id));
-CREATE TABLE shown_credit (credit_id BLOB, PRIMARY KEY (credit_id));
 CREATE TABLE shown_keyword (item_id BLOB, keyword_id INTEGER, PRIMARY KEY (item_id, keyword_id));
 CREATE TABLE item (id BLOB, library_id BLOB, parent_id BLOB, kind TEXT, parsed_title TEXT, parsed_year INTEGER, season_number INTEGER, episode_number INTEGER, disc_number INTEGER, track_number INTEGER, artist_id BLOB, sort_title TEXT, added_at INTEGER, audience TEXT, explicit INTEGER, kids_content INTEGER, shown_audience TEXT, PRIMARY KEY (id));
 CREATE TABLE item_metadata (item_id BLOB, source TEXT, provider TEXT, provider_id INTEGER, status TEXT, title TEXT, overview TEXT, release_date TEXT, runtime_minutes INTEGER, content_rating TEXT, external_id TEXT, published_at INTEGER, poster_path TEXT, backdrop_path TEXT, fetched_at INTEGER, retry_at INTEGER, PRIMARY KEY (item_id, source));
@@ -109,6 +108,8 @@ CREATE VIEW item_genre_shown AS
     WHEN NOT z.local_first AND z.use_local THEN 'local' END;
 CREATE VIEW credit_shown AS
   SELECT c.* FROM credit c CROSS JOIN metadata_setting z WHERE z.use_remote;
+CREATE VIEW shown_credit AS
+  SELECT id AS credit_id FROM credit_shown;
 CREATE VIEW item_keyword_shown AS
   SELECT k.* FROM item_keyword k CROSS JOIN metadata_setting z WHERE z.use_remote;
 CREATE VIEW profile_home_row AS

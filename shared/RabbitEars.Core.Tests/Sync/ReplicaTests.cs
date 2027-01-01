@@ -128,8 +128,9 @@ public class ReplicaTests
     }
 
     [Theory]
-    [InlineData("DROP TABLE shown_credit")]
-    [InlineData("DROP TABLE shown_credit; CREATE VIEW shown_credit AS SELECT id AS credit_id FROM credit")]
+    [InlineData("DROP VIEW shown_credit")]
+    [InlineData("DROP VIEW shown_credit; CREATE TABLE shown_credit (credit_id BLOB, PRIMARY KEY (credit_id))")]
+    [InlineData("DROP VIEW shown_credit; CREATE VIEW shown_credit AS SELECT id AS credit_id FROM credit")]
     public void ARetiredTableMayBeAViewOrMissing(string sql)
     {
         using var scratch = new Scratch();

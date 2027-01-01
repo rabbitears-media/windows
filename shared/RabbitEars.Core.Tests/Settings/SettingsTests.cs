@@ -234,7 +234,7 @@ public class SettingsTests
     {
         var (_, _, settings) = await Settings();
         Assert.Equal(
-            [new("App", "0.1.0"), new("Server", "Test"), new("Server address", "media.example.com"), new("Server version", "0.63.0"), new AboutRow("Built for API", "0.63.0")],
+            [new("App", "0.1.0"), new("Server", "Test"), new("Server address", "media.example.com"), new("Server version", "0.64.0"), new AboutRow("Built for API", "0.64.0")],
             settings.About);
     }
 

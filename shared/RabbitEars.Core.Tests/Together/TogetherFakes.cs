@@ -8,9 +8,9 @@ namespace RabbitEars.Core.Tests.Together;
 internal static partial class Room
 {
     public const string Id = "01a2cbfa-0000-7000-8000-0000000000a1";
-    public const string Item = "01a2cbfa-621a-7686-93b6-b5a29a603b35";
+    public const string Item = "01a2cfb3-6504-7357-9182-5679fc5a64ed";
     public const string HoldId = "01a2cbfa-0000-7000-8000-0000000000b1";
-    public static readonly Guid Me = Guid.Parse("01a2cbfa-61b6-774f-9e0a-6dc75db45d6d");
+    public static readonly Guid Me = Guid.Parse("01a2cfb3-64c8-78ca-8d17-bd2827ad9daf");
     public const string Helga = "01a2cbfa-0000-7000-8000-0000000000c1";
     public const string Jason = "01a2cbfa-0000-7000-8000-0000000000c2";
     public static readonly DateTimeOffset Start = new(2026, 12, 31, 18, 0, 0, TimeSpan.Zero);

@@ -43,7 +43,7 @@ public class AboutPagesTests
             troubleshooting.Rows.Select(r => r.Label));
         Assert.Equal("This app 1 · server 1", troubleshooting.Rows[5].Value);
         Assert.Matches(@"^\d{1,2}/\d{1,2}/\d{4}, \d{1,2}:\d{2}:\d{2} [AP]M · Sync(ed|ing)$", troubleshooting.Rows[6].Value);
-        Assert.Equal("Laptop · 01a2cbfa-61e9-7215-be1d-4ba0121021c3", troubleshooting.Rows[7].Value);
+        Assert.Equal("Laptop · 01a2cfb3-64e6-7eda-84ff-29dedb80fd78", troubleshooting.Rows[7].Value);
         Assert.Equal(["admin@example.test", "admin@example.test", "0", "Away"], troubleshooting.Rows.Skip(8).Select(r => r.Value));
         Assert.Equal(10, troubleshooting.Errors.Count);
         Assert.EndsWith(" home: Failure 12", troubleshooting.Errors[0]);

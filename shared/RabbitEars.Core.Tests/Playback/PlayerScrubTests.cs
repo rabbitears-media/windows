@@ -8,7 +8,7 @@ namespace RabbitEars.Core.Tests.Playback;
 
 public class PlayerScrubTests
 {
-    private static readonly Guid Profile = Guid.Parse("01a2cbfa-61b6-774f-9e0a-6dc75db45d6d");
+    private static readonly Guid Profile = Guid.Parse("01a2cfb3-64c8-78ca-8d17-bd2827ad9daf");
 
     private readonly ManualTime time = new(new DateTimeOffset(2026, 12, 31, 18, 0, 0, TimeSpan.Zero));
     private readonly FakePlayer player = new() { DurationMs = 5_400_000 };
@@ -17,7 +17,7 @@ public class PlayerScrubTests
     private async Task<(PlayerViewModel Vm, PlayerScrub Scrub)> Open(bool playing = true, bool moved = true)
     {
         var me = new Me { ActiveProfileId = Profile, Profiles = [new Account { Id = Profile, SkipBackSeconds = 10, SkipForwardSeconds = 30 }] };
-        var vm = new PlayerViewModel(Contract.Server("current").SignIn(me, time: time), new PlayerRoute(new PlayRequest(Guid.Parse("01a2cbfa-621a-7686-93b6-b5a29a603b35"))));
+        var vm = new PlayerViewModel(Contract.Server("current").SignIn(me, time: time), new PlayerRoute(new PlayRequest(Guid.Parse("01a2cfb3-6504-7357-9182-5679fc5a64ed"))));
         vm.Attach(player, new DeviceFacts(ClientName.Xbox, 1920, 1080));
         await vm.AppearAsync();
         if (moved) player.Move(600_000);

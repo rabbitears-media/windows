@@ -12,9 +12,9 @@ namespace RabbitEars.Core.Tests.Browse;
 /// </summary>
 internal static class R
 {
-    public static readonly Guid Movies = Guid.Parse("01a2cbfa-6217-7253-83c1-ebe4322b6cc8");
+    public static readonly Guid Movies = Guid.Parse("01a2cfb3-6501-7ed0-828e-13eaf810b98c");
 
-    public static readonly Guid Tv = Guid.Parse("01a2cbfa-6218-7cf7-9d5b-bc543ccd8b12");
+    public static readonly Guid Tv = Guid.Parse("01a2cfb3-6503-7279-80a2-f1d34de490de");
 
     /// <summary>The set's admin, or its kid, browsing; the admin may hide kids' content.</summary>
     public static SignedIn SignIn(FakeServer? server = null, bool kid = false, bool hideKids = false, TimeProvider? time = null)

@@ -12,7 +12,7 @@ namespace RabbitEars.Core.Tests.Settings;
 /// <summary>What the device keeps for a profile through the screens' real keys: each server's profile has its own.</summary>
 public class ProfileValuesTests
 {
-    private static readonly Guid Profile = Guid.Parse("01a2cbfa-61b6-774f-9e0a-6dc75db45d6d");
+    private static readonly Guid Profile = Guid.Parse("01a2cfb3-64c8-78ca-8d17-bd2827ad9daf");
     private static readonly Guid Other = Guid.Parse("01a2cbfa-61b6-774f-9e0a-6dc75db45d6e");
 
     private static SignedIn SignIn(IAppStore store, string host, Guid profile) =>

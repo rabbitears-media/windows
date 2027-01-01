@@ -1,5 +1,5 @@
 {
-  "version": "0.63.0",
+  "version": "0.64.0",
   "future": false,
   "files": [
     {
@@ -34,14 +34,14 @@
       "file": "setProfilePreferences.json",
       "operationId": "setProfilePreferences",
       "method": "PUT",
-      "path": "/api/v2/profiles/01a2cbfa-61b6-774f-9e0a-6dc75db45d6d/preferences",
+      "path": "/api/v2/profiles/01a2cfb3-64c8-78ca-8d17-bd2827ad9daf/preferences",
       "status": 200
     },
     {
       "file": "getHome.json",
       "operationId": "getHome",
       "method": "GET",
-      "path": "/api/v2/profiles/01a2cbfa-61b6-774f-9e0a-6dc75db45d6d/home?date=2026-12-20",
+      "path": "/api/v2/profiles/01a2cfb3-64c8-78ca-8d17-bd2827ad9daf/home?date=2026-12-20",
       "status": 200
     },
     {
@@ -55,49 +55,49 @@
       "file": "listItems-library.json",
       "operationId": "listItems",
       "method": "GET",
-      "path": "/api/v2/items?libraryId=01a2cbfa-6217-7253-83c1-ebe4322b6cc8",
+      "path": "/api/v2/items?libraryId=01a2cfb3-6501-7ed0-828e-13eaf810b98c",
       "status": 200
     },
     {
       "file": "getItem-movie.json",
       "operationId": "getItem",
       "method": "GET",
-      "path": "/api/v2/items/01a2cbfa-621a-7686-93b6-b5a29a603b35",
+      "path": "/api/v2/items/01a2cfb3-6504-7357-9182-5679fc5a64ed",
       "status": 200
     },
     {
       "file": "getItem-show.json",
       "operationId": "getItem",
       "method": "GET",
-      "path": "/api/v2/items/01a2cbfa-621f-7c40-98e4-7c6d161179b0",
+      "path": "/api/v2/items/01a2cfb3-6507-7bcb-8c68-a93406608544",
       "status": 200
     },
     {
       "file": "listItems-seasons.json",
       "operationId": "listItems",
       "method": "GET",
-      "path": "/api/v2/items?parentId=01a2cbfa-621f-7c40-98e4-7c6d161179b0",
+      "path": "/api/v2/items?parentId=01a2cfb3-6507-7bcb-8c68-a93406608544",
       "status": 200
     },
     {
       "file": "listItems-episodes.json",
       "operationId": "listItems",
       "method": "GET",
-      "path": "/api/v2/items?parentId=01a2cbfa-6221-70e1-b156-2cadc625885e",
+      "path": "/api/v2/items?parentId=01a2cfb3-6508-7957-95da-6462fb1ed660",
       "status": 200
     },
     {
       "file": "getShowProgress.json",
       "operationId": "getShowProgress",
       "method": "GET",
-      "path": "/api/v2/profiles/01a2cbfa-61b6-774f-9e0a-6dc75db45d6d/show-progress/01a2cbfa-621f-7c40-98e4-7c6d161179b0",
+      "path": "/api/v2/profiles/01a2cfb3-64c8-78ca-8d17-bd2827ad9daf/show-progress/01a2cfb3-6507-7bcb-8c68-a93406608544",
       "status": 200
     },
     {
       "file": "listWatchStates.json",
       "operationId": "listWatchStates",
       "method": "GET",
-      "path": "/api/v2/profiles/01a2cbfa-61b6-774f-9e0a-6dc75db45d6d/watch-state",
+      "path": "/api/v2/profiles/01a2cfb3-64c8-78ca-8d17-bd2827ad9daf/watch-state",
       "status": 200
     },
     {

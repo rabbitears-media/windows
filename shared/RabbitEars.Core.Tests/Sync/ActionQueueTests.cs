@@ -32,7 +32,7 @@ public class ActionQueueTests
     {
         using var scratch = new Scratch();
         // After every change the recorded snapshot holds.
-        var time = new ManualTime(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var time = new ManualTime(new DateTimeOffset(2027, 1, 2, 0, 0, 0, TimeSpan.Zero));
         using var replica = Adopted(scratch.Folder);
         replica.Viewer = Admin;
         var heard = Heard(replica);

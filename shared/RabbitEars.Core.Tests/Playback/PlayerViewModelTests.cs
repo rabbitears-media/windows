@@ -12,17 +12,17 @@ namespace RabbitEars.Core.Tests.Playback;
 
 public class PlayerViewModelTests
 {
-    private const string Movie = "01a2cbfa-621a-7686-93b6-b5a29a603b35";
-    private const string Session = "01a2cbfa-627a-718a-9c21-1f98e9c1799b";
+    private const string Movie = "01a2cfb3-6504-7357-9182-5679fc5a64ed";
+    private const string Session = "01a2cfb3-653a-77de-a809-83e7fac40b77";
     private const string Again = "01a2cbfa-627a-718a-9c21-1f98e9c179a0";
-    private const string FileId = "01a2cbfa-621d-7522-965c-4e69deb1c5d9";
+    private const string FileId = "01a2cfb3-6506-71c7-a749-efe566e1dc9a";
     private const string English = "01a2cbfa-0000-7000-8000-000000000001";
     private const string French = "01a2cbfa-0000-7000-8000-000000000002";
     private const string Sdh = "01a2cbfa-0000-7000-8000-000000000003";
     private const string FrenchSubtitles = "01a2cbfa-0000-7000-8000-000000000004";
     private const string Next = "01a2cbfa-0000-7000-8000-000000000005";
     private const string Playlist = "01a2cbfa-0000-7000-8000-000000000006";
-    private static readonly Guid Profile = Guid.Parse("01a2cbfa-61b6-774f-9e0a-6dc75db45d6d");
+    private static readonly Guid Profile = Guid.Parse("01a2cfb3-64c8-78ca-8d17-bd2827ad9daf");
     private static readonly DateTimeOffset Start = new(2026, 12, 31, 18, 0, 0, TimeSpan.Zero);
 
     private static readonly string File = $$"""
@@ -102,7 +102,7 @@ public class PlayerViewModelTests
         Assert.Equal(Profile.ToString(), sent.GetProperty("profileId").GetString());
         Assert.Equal(["ts"], sent.GetProperty("snapshot").GetProperty("decoder").GetProperty("segmentFormats").EnumerateArray().Select(e => e.GetString()));
         var source = Assert.Single(player.Opened);
-        Assert.Equal("https://media.example.com/api/v2/streams/52b8d7e44f6d8dc7591b8ec0ff00b466/0/file", source.Url.ToString());
+        Assert.Equal("https://media.example.com/api/v2/streams/c2d74c87f1c414fa5349c51f5ddc00e0/0/file", source.Url.ToString());
         Assert.False(source.Hls);
         Assert.Equal(600000, source.StartMs);
         Assert.Equal("Lantern", vm.Title);

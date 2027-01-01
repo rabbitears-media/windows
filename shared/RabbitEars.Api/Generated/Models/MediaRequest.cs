@@ -36,6 +36,8 @@ namespace RabbitEars.Api.Models
         public Guid? Id { get; set; }
         /// <summary>The importedAt property</summary>
         public DateTimeOffset? ImportedAt { get; set; }
+        /// <summary>The library&apos;s item for the title, when it has one matched to it. From 0.64.0.</summary>
+        public Guid? ItemId { get; set; }
         /// <summary>The kind property</summary>
         public global::RabbitEars.Api.Models.TitleKind? Kind { get; set; }
         /// <summary>The active profile is a requester.</summary>
@@ -126,6 +128,7 @@ namespace RabbitEars.Api.Models
                 { "externalRef", n => { ExternalRef = n.GetStringValue(); } },
                 { "id", n => { Id = n.GetGuidValue(); } },
                 { "importedAt", n => { ImportedAt = n.GetDateTimeOffsetValue(); } },
+                { "itemId", n => { ItemId = n.GetGuidValue(); } },
                 { "kind", n => { Kind = n.GetEnumValue<global::RabbitEars.Api.Models.TitleKind>(); } },
                 { "mine", n => { Mine = n.GetBoolValue(); } },
                 { "modifiedAt", n => { ModifiedAt = n.GetDateTimeOffsetValue(); } },
@@ -152,6 +155,7 @@ namespace RabbitEars.Api.Models
             writer.WriteStringValue("externalRef", ExternalRef);
             writer.WriteGuidValue("id", Id);
             writer.WriteDateTimeOffsetValue("importedAt", ImportedAt);
+            writer.WriteGuidValue("itemId", ItemId);
             writer.WriteEnumValue<global::RabbitEars.Api.Models.TitleKind>("kind", Kind);
             writer.WriteBoolValue("mine", Mine);
             writer.WriteDateTimeOffsetValue("modifiedAt", ModifiedAt);

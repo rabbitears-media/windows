@@ -13,7 +13,7 @@ namespace RabbitEars.Core.Tests.Music;
 /// </summary>
 internal sealed class MusicRig
 {
-    public static readonly Guid Profile = Guid.Parse("01a2cbfa-61b6-774f-9e0a-6dc75db45d6d");
+    public static readonly Guid Profile = Guid.Parse("01a2cfb3-64c8-78ca-8d17-bd2827ad9daf");
 
     public MusicRig(params string[] features)
         : this(TimeProvider.System, features)

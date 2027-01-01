@@ -11,7 +11,7 @@ namespace RabbitEars.Core.Tests.Playlists;
 
 public class PlaylistSharesViewModelTests
 {
-    private static readonly Guid Home = Guid.Parse("01a2cbfa-61b8-753e-a178-42aff495e24e");
+    private static readonly Guid Home = Guid.Parse("01a2cfb3-64c9-7ebd-926f-b1a917b32106");
 
     private static readonly Guid Ann = Guid.Parse("01a2cbfa-7100-7000-8000-000000000011");
 

@@ -10,7 +10,7 @@ namespace RabbitEars.Core.Tests.Sync;
 /// <summary>The video player's reads: titles, the profile's settings, skip segments and what follows a title.</summary>
 public class PlayerRowsTests
 {
-    private static readonly Guid File = Guid.Parse("01a2cbfa-621d-7522-965c-4e69deb1c5d9");
+    private static readonly Guid File = Guid.Parse("01a2cfb3-6506-71c7-a749-efe566e1dc9a");
 
     /// <summary>A movie of Lantern's library named title, with no file, so none of its files is missing.</summary>
     internal static void Movie(SqliteConnection db, Guid id, string title, int year) =>

@@ -11,8 +11,8 @@ namespace RabbitEars.Core.Tests.Session;
 public class RediscoveryTests
 {
     private const string Old = "https://192.168.1.5:8477";
-    private const string Pin = "c28794b89695225f78e05e354bf829e5b53296653f9ad329ea8771c63629ee6e";
-    private const string ServerId = "01a2cbfa-6231-7813-a5e3-4bb2cb4b6dbd";
+    private const string Pin = "66ad04e138192eee755453c1b00476460f773e36816abd0d920c740f2029e183";
+    private const string ServerId = "01a2cfb3-6514-7c01-bf1c-d60bfcd2bcc9";
 
     private sealed class Found(params string[] addresses) : IServerDiscovery
     {
@@ -38,7 +38,7 @@ public class RediscoveryTests
 
     /// <summary>A server that answers Health with another server's id.</summary>
     private static FakeServer Impostor() =>
-        Kit.Server().Json("GET", "/health", """{"status":"ok","version":"0.63.0","serverName":"Media","serverId":"01a2cbfa-0000-7000-8000-00000000beef"}""");
+        Kit.Server().Json("GET", "/health", """{"status":"ok","version":"0.64.0","serverName":"Media","serverId":"01a2cbfa-0000-7000-8000-00000000beef"}""");
 
     /// <summary>A captive portal, which answers whatever is asked with its own page.</summary>
     private static FakeServer Portal()

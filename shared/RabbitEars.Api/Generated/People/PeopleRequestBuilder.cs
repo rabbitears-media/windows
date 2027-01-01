@@ -71,6 +71,9 @@ namespace RabbitEars.Api.People
             };
             return await RequestAdapter.SendAsync<global::RabbitEars.Api.Models.PersonPage>(requestInfo, global::RabbitEars.Api.Models.PersonPage.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
+        /// <summary>
+        /// Credit them with replaceItemCredits: a person credited on nothing is deleted at night, a day or more after their last change.
+        /// </summary>
         /// <returns>A <see cref="global::RabbitEars.Api.Models.Person"/></returns>
         /// <param name="body">The request body</param>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
@@ -118,6 +121,9 @@ namespace RabbitEars.Api.People
             requestInfo.Headers.TryAdd("Accept", "application/json");
             return requestInfo;
         }
+        /// <summary>
+        /// Credit them with replaceItemCredits: a person credited on nothing is deleted at night, a day or more after their last change.
+        /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="body">The request body</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
