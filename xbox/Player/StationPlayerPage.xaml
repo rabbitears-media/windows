@@ -127,6 +127,35 @@
                 VerticalAlignment="Bottom"
                 Spacing="16"
                 XYFocusKeyboardNavigation="Enabled">
+                <!-- The sheet: Quality or Subtitles, over the row at the right; a pick or B closes it, and focus stays in it till then. -->
+                <Border
+                    x:Name="Sheet"
+                    Width="720"
+                    Padding="0,12"
+                    HorizontalAlignment="Right"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="24"
+                    Visibility="Collapsed">
+                    <ScrollViewer MaxHeight="480" VerticalScrollBarVisibility="Hidden">
+                        <Grid>
+                            <ItemsControl
+                                x:Name="SubtitlesList"
+                                ItemTemplate="{StaticResource SubtitlesTemplate}"
+                                ItemsSource="{x:Bind ViewModel.SubtitleOptions}"
+                                Visibility="Collapsed" />
+                            <StackPanel x:Name="QualityList" Visibility="Collapsed">
+                                <TextBlock
+                                    Margin="24,0,24,8"
+                                    Style="{StaticResource LineText}"
+                                    Text="{x:Bind ViewModel.QualityCaption, Mode=OneWay}" />
+                                <ItemsControl
+                                    x:Name="QualityChoices"
+                                    ItemTemplate="{StaticResource QualityTemplate}"
+                                    ItemsSource="{x:Bind ViewModel.QualityOptions}" />
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Border>
                 <Grid>
                     <StackPanel VerticalAlignment="Bottom" Spacing="4">
                         <TextBlock
@@ -142,17 +171,35 @@
                             Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}"
                             Visibility="{x:Bind ui:Show.Text(ViewModel.Subtitle), Mode=OneWay}" />
                     </StackPanel>
-                    <Button
+                    <StackPanel
                         HorizontalAlignment="Right"
                         VerticalAlignment="Bottom"
-                        AutomationProperties.Name="Playback quality"
-                        Click="OnPill"
-                        Content="{x:Bind local:MediaLook.Pill(ViewModel.Adjusting, ViewModel.Pill), Mode=OneWay}"
-                        Style="{StaticResource TvButton}"
-                        Visibility="{x:Bind ui:Show.Text(ViewModel.Pill), Mode=OneWay}" />
+                        Orientation="Horizontal"
+                        Spacing="16">
+                        <Button
+                            x:Name="PillButton"
+                            AutomationProperties.Name="Playback quality"
+                            Click="OnPill"
+                            Content="{x:Bind local:MediaLook.Pill(ViewModel.Adjusting, ViewModel.Pill), Mode=OneWay}"
+                            Style="{StaticResource TvButton}"
+                            Visibility="{x:Bind ui:Show.Text(ViewModel.Pill), Mode=OneWay}" />
+                        <Button
+                            x:Name="SubtitlesButton"
+                            Click="OnSubtitlesButton"
+                            Style="{StaticResource TvButton}"
+                            Visibility="{x:Bind ui:Show.If(ViewModel.OffersSubtitles), Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon
+                                    FontFamily="{StaticResource IconFont}"
+                                    FontSize="24"
+                                    Glyph="&#xE7F0;" />
+                                <TextBlock Text="Subtitles" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </Grid>
 
-                <!-- The schedule's bar, which holds focus: Down opens the panel. -->
+                <!-- The schedule's bar, which holds focus. -->
                 <Button
                     x:Name="ScheduleBar"
                     Padding="0,16"
@@ -161,8 +208,7 @@
                     AutomationProperties.Name="Program progress"
                     Background="Transparent"
                     BorderThickness="0"
-                    GotFocus="OnBarFocus"
-                    KeyDown="OnBarKeyDown">
+                    GotFocus="OnBarFocus">
                     <ProgressBar
                         Height="8"
                         MinHeight="8"
@@ -182,44 +228,6 @@
                         Foreground="{StaticResource TextBrush}"
                         Text="{x:Bind ViewModel.RemainingText, Mode=OneWay}" />
                 </Grid>
-
-                <!-- The info panel: Subtitles, while the stream has them, and Quality. -->
-                <StackPanel
-                    x:Name="Panel"
-                    Width="960"
-                    HorizontalAlignment="Left"
-                    Spacing="16"
-                    Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <Button
-                            x:Name="SubtitlesTab"
-                            Content="Subtitles"
-                            GotFocus="OnTab"
-                            Style="{StaticResource TvButton}"
-                            Visibility="{x:Bind ui:Show.If(ViewModel.OffersSubtitles), Mode=OneWay}" />
-                        <Button
-                            x:Name="QualityTab"
-                            Content="Quality"
-                            GotFocus="OnTab"
-                            Style="{StaticResource TvButton}" />
-                    </StackPanel>
-                    <ScrollViewer MaxHeight="400" VerticalScrollBarVisibility="Hidden">
-                        <Grid>
-                            <ItemsControl
-                                x:Name="SubtitlesList"
-                                ItemTemplate="{StaticResource SubtitlesTemplate}"
-                                ItemsSource="{x:Bind ViewModel.SubtitleOptions}"
-                                Visibility="Collapsed" />
-                            <StackPanel x:Name="QualityList" Visibility="Collapsed">
-                                <TextBlock
-                                    Margin="0,0,0,8"
-                                    Style="{StaticResource LineText}"
-                                    Text="{x:Bind ViewModel.QualityCaption, Mode=OneWay}" />
-                                <ItemsControl ItemTemplate="{StaticResource QualityTemplate}" ItemsSource="{x:Bind ViewModel.QualityOptions}" />
-                            </StackPanel>
-                        </Grid>
-                    </ScrollViewer>
-                </StackPanel>
             </StackPanel>
         </Grid>
 

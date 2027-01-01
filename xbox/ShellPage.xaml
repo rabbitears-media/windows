@@ -19,15 +19,35 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <!-- The top bar, inside the TV-safe area: the sections, then Search and Settings; hidden under a player. -->
-        <StackPanel x:Name="TopBar" Margin="96,48,96,0" Orientation="Horizontal" Spacing="12" XYFocusKeyboardNavigation="Enabled">
+        <!-- The top bar, inside the TV-safe area: Now Playing, the tabs with Search last, and the profile; hidden under a player. -->
+        <Grid x:Name="TopBar" Margin="96,48,96,0" ColumnSpacing="12" XYFocusKeyboardNavigation="Enabled">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <!-- While a song is current: opens Now Playing. -->
+            <Button
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Now Playing"
+                Click="OnNowPlaying"
+                FontSize="30"
+                Padding="16,8"
+                Visibility="{x:Bind ui:Show.If(Music.HasSong), Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <FontIcon FontFamily="{StaticResource IconFont}" FontSize="26" Glyph="&#xE8D6;" />
+                    <TextBlock MaxWidth="400" Text="{x:Bind Music.Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Button>
             <ListView
                 x:Name="Tabs"
-                ItemsSource="{x:Bind ViewModel.Sections}"
+                Grid.Column="1"
+                ItemsSource="{x:Bind ViewModel.Tabs}"
                 SelectionMode="Single"
                 IsItemClickEnabled="True"
                 ItemClick="OnTabClick"
                 Loaded="OnTabsLoaded"
+                SelectionChanged="OnTabSelected"
                 ScrollViewer.HorizontalScrollMode="Disabled">
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -40,21 +60,39 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
-            <Button Click="OnSearch" FontSize="30" Padding="16,8" Content="Search" />
-            <Button Click="OnSettings" FontSize="30" Padding="16,8" Content="Settings" />
-            <!-- While a song is current: opens Now Playing. -->
+            <!-- The profile: Switch profile, Settings and Sign out. -->
             <Button
-                AutomationProperties.Name="Now Playing"
-                Click="OnNowPlaying"
-                FontSize="30"
-                Padding="16,8"
-                Visibility="{x:Bind ui:Show.If(Music.HasSong), Mode=OneWay}">
-                <StackPanel Orientation="Horizontal" Spacing="12">
-                    <FontIcon FontFamily="{StaticResource IconFont}" FontSize="26" Glyph="&#xE8D6;" />
-                    <TextBlock MaxWidth="400" Text="{x:Bind Music.Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
+                Grid.Column="2"
+                Width="72"
+                Height="72"
+                Padding="0"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="{x:Bind ProfileLabel(ViewModel.Profile.Name), Mode=OneWay}"
+                CornerRadius="36"
+                Visibility="{x:Bind ui:Show.Text(ViewModel.Profile.Name), Mode=OneWay}">
+                <Grid
+                    Width="64"
+                    Height="64"
+                    Background="{x:Bind local:SessionLook.Tile(ViewModel.Profile.Color), Mode=OneWay}"
+                    CornerRadius="32">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontSize="28"
+                        FontWeight="SemiBold"
+                        Foreground="{StaticResource TextBrush}"
+                        Text="{x:Bind ViewModel.Profile.Initial, Mode=OneWay}" />
+                    <Image ui:Art.Url="{x:Bind ViewModel.Profile.AvatarUrl, Mode=OneWay}" Stretch="UniformToFill" />
+                </Grid>
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutItem Click="OnSwitchProfile" FontSize="28" Text="Switch profile" />
+                        <MenuFlyoutItem Click="OnSettings" FontSize="28" Text="Settings" />
+                        <MenuFlyoutItem Click="OnSignOut" FontSize="28" Text="Sign out" />
+                    </MenuFlyout>
+                </Button.Flyout>
             </Button>
-        </StackPanel>
+        </Grid>
         <Grid Grid.Row="1">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
