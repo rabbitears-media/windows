@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using RabbitEars.Core.Playback;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
 using RabbitEars.Core.Tests.Session;
@@ -71,6 +72,50 @@ public class AboutPagesTests
         Assert.Equal("Not allowed.", troubleshooting.Status);
         troubleshooting.DidCopy();
         Assert.Equal(TroubleshootingViewModel.Copied, troubleshooting.Status);
+    }
+
+    [Fact]
+    public async Task TroubleshootingSummarizesThePlaybackCapabilitiesAndSendsThemWhole()
+    {
+        var (session, server, _) = await SettingsTests.Settings();
+        server.On("POST", "/client-errors", _ => FakeServer.Answer(204));
+        session.Reporter.Report("home", "Failure");
+        var troubleshooting = (TroubleshootingViewModel)Screens.Create(new TroubleshootingRoute(), session);
+        troubleshooting.Attach(new DeviceFacts(ClientName.Windows, 3840, 2160, 59.94, Hdr: true, AudioChannels: 6),
+            () => Task.FromResult(new DecoderSupport(Hevc: true, Ac3: false, Eac3: false, Opus: false, Flac: false)));
+        await troubleshooting.AppearAsync();
+
+        Assert.Equal(
+            [("Video", "H.264 up to 3840×2160, HEVC up to 3840×2160"), ("HDR", "hdr10"), ("Display", "3840×2160, 60 Hz, HDR"), ("Audio", "6 channels")],
+            troubleshooting.Rows.Skip(9).Select(r => (r.Label, r.Value)));
+        Assert.DoesNotContain("Capabilities", troubleshooting.Text);
+
+        await troubleshooting.SendCommand.ExecuteAsync(null);
+        var detail = server.Sent("POST", "/client-errors").Select(s => s.Json.GetProperty("entries")[0])
+            .Single(e => e.TryGetProperty("level", out var level) && level.GetString() == "troubleshooting").GetProperty("detail").GetString()!;
+        var parts = detail.Split("\n\nCapabilities\n");
+        Assert.Equal(troubleshooting.Text.Split("\n\n")[0], parts[0]);
+        var json = parts[1].Split("\n\nRecent errors\n");
+        using var capabilities = JsonDocument.Parse(json[0]);
+        Assert.Equal(3840, capabilities.RootElement.GetProperty("display").GetProperty("width").GetInt32());
+        Assert.Equal(2, capabilities.RootElement.GetProperty("decoder").GetProperty("videoCodecs").GetArrayLength());
+        Assert.EndsWith(" home: Failure", json[1]);
+    }
+
+    [Fact]
+    public async Task TheSentReportIsCutToWhatTheServerKeepsWithTheCapabilities()
+    {
+        var (session, server, _) = await SettingsTests.Settings();
+        server.On("POST", "/client-errors", _ => FakeServer.Answer(204));
+        for (var i = 1; i <= 10; i++) session.Reporter.Report("home", new string('x', 500) + i);
+        var troubleshooting = (TroubleshootingViewModel)Screens.Create(new TroubleshootingRoute(), session);
+        troubleshooting.Attach(new DeviceFacts(ClientName.Windows, 1920, 1080), () => Task.FromResult(new DecoderSupport(false, false, false, false, false)));
+        await troubleshooting.AppearAsync();
+        await troubleshooting.SendCommand.ExecuteAsync(null);
+        var detail = server.Sent("POST", "/client-errors").Select(s => s.Json.GetProperty("entries")[0])
+            .Single(e => e.TryGetProperty("level", out var level) && level.GetString() == "troubleshooting").GetProperty("detail").GetString()!;
+        Assert.Equal(4000, detail.Length);
+        Assert.Contains("\n\nCapabilities\n{", detail);
     }
 
     public static TheoryData<ClientName, string> Changelogs => new() { { ClientName.Windows, "changelog-windows.json" }, { ClientName.Xbox, "changelog-xbox.json" } };
