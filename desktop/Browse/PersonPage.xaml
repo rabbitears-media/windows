@@ -25,10 +25,10 @@
                             CornerRadius="60">
                             <Image ui:Art.Url="{x:Bind ViewModel.Headshot, Mode=OneWay}" Stretch="UniformToFill" />
                         </Grid>
-                        <TextBlock
-                            VerticalAlignment="Center"
-                            Style="{StaticResource TitleTextBlockStyle}"
-                            Text="{x:Bind ViewModel.Name, Mode=OneWay}" />
+                        <StackPanel VerticalAlignment="Center" Spacing="6">
+                            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="{x:Bind ViewModel.Name, Mode=OneWay}" />
+                            <TextBlock Foreground="{StaticResource SubtleTextBrush}" Text="{x:Bind ViewModel.CountText, Mode=OneWay}" />
+                        </StackPanel>
                     </StackPanel>
                     <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.FilmographyTitle}" />
                 </StackPanel>

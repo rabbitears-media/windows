@@ -42,6 +42,7 @@ public class OtherScreensTests
         Assert.Equal("/artwork/people/a.jpg", person.Headshot);
         // The kid opens no adults' title.
         Assert.Equal(["Bravo"], person.Items.Select(c => c.Title));
+        Assert.Equal("1 title", person.CountText);
         Assert.False(person.HasMore);
 
         var admin = new PersonViewModel(Seeded(db =>
@@ -54,6 +55,7 @@ public class OtherScreensTests
         await admin.AppearAsync();
         Assert.Equal(["Alpha", "Lantern", "Zed 00"], admin.Items.Take(3).Select(c => c.Title));
         Assert.Equal(72, admin.Items.Count);
+        Assert.Equal("72 titles", admin.CountText);
         Assert.False(admin.HasMore);
     }
 

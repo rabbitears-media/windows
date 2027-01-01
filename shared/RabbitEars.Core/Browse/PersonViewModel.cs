@@ -27,6 +27,10 @@ public sealed partial class PersonViewModel : PagedViewModel
     [ObservableProperty]
     public partial string? Headshot { get; private set; }
 
+    /// <summary>"12 titles": how many the profile browses that credit them; empty before the first read.</summary>
+    [ObservableProperty]
+    public partial string CountText { get; private set; } = "";
+
     public string FilmographyTitle => "Filmography";
 
     public string EmptyText => "Nothing in your libraries.";
@@ -44,6 +48,7 @@ public sealed partial class PersonViewModel : PagedViewModel
         if (person is null) throw new ApiFailure(404, "not_found", "Not available.");
         Name = person.Name ?? "";
         Headshot = person.HeadshotUrl;
+        CountText = Format.Words.Count(items.Count, "title");
         return (items.Select(i => Cards.Item(i, marks)).OfType<Card>().ToList(), null);
     }
 }
