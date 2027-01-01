@@ -63,6 +63,7 @@ public sealed partial class LibraryViewModel : PagedViewModel
         Reversed = StoredSort() is not null && values.Get(Key(".reversed")) == "true";
         if (Kept.GetOrCreateValue(signedIn).GetValueOrDefault(tv) is { } kept)
             (Unwatched, FavoritesOnly, GenreId, For) = (kept.Unwatched, kept.FavoritesOnly, kept.GenreId, kept.For);
+        Views = new KindViews(signedIn, tv ? PlaylistKind.Tv : PlaylistKind.Movies, !tv);
         ready = true;
         var replica = signedIn.Sync.Replica;
         FollowReplica(replica, ReplicaGroup.Library);
@@ -103,6 +104,9 @@ public sealed partial class LibraryViewModel : PagedViewModel
 
     /// <summary>Whether a view of the movie collections is offered: collections group movies, not shows.</summary>
     public bool OffersCollections => !tv;
+
+    /// <summary>The Collections, Playlists and Stations views beside the titles.</summary>
+    public KindViews Views { get; }
 
     /// <summary>Whether the For pick is offered: the active profile is an adult.</summary>
     public bool OffersAudience { get; }
@@ -163,6 +167,20 @@ public sealed partial class LibraryViewModel : PagedViewModel
     private bool FollowsWatching => Unwatched || Sort == LibrarySort.LastWatched;
 
     private static IReadOnlyList<LibrarySort> Offering => [LibrarySort.RecentlyAdded, LibrarySort.Title, LibrarySort.Released, LibrarySort.LastWatched];
+
+    public override Task AppearAsync() => Task.WhenAll(base.AppearAsync(), Views.AppearAsync());
+
+    public override void Disappear()
+    {
+        base.Disappear();
+        Views.Disappear();
+    }
+
+    public override void Dispose()
+    {
+        Views.Dispose();
+        base.Dispose();
+    }
 
     /// <summary>The current sort flips its direction; another starts in its own default one.</summary>
     [RelayCommand]

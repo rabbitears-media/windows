@@ -41,14 +41,16 @@ public sealed record ChannelRoute(Guid ChannelId) : Route;
 /// <summary>A YouTube video's page, from which it plays.</summary>
 public sealed record VideoRoute(Guid VideoId) : Route;
 
-public sealed record StationsRoute : Route;
+/// <summary>The stations the profile sees; with a kind, only those of it.</summary>
+public sealed record StationsRoute(PlaylistKind? Kind = null) : Route;
 
 public sealed record StationRoute(Guid StationId) : Route;
 
-/// <summary>A new station without an id, else the station to edit; a new one may be made for what <see cref="Adds"/> names, which goes in once it is made.</summary>
-public sealed record StationEditRoute(Guid? StationId, AddTarget? Adds = null) : Route;
+/// <summary>A new station without an id, else the station to edit; a new one may be made for what <see cref="Adds"/> names, which goes in once it is made; a new one starts as <see cref="Kind"/> unless what it adds names one.</summary>
+public sealed record StationEditRoute(Guid? StationId, AddTarget? Adds = null, PlaylistKind? Kind = null) : Route;
 
-public sealed record PlaylistsRoute : Route;
+/// <summary>The playlists the profile sees; with a kind, only those of it.</summary>
+public sealed record PlaylistsRoute(PlaylistKind? Kind = null) : Route;
 
 public sealed record PlaylistRoute(Guid PlaylistId) : Route;
 

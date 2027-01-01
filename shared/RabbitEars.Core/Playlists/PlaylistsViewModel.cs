@@ -8,22 +8,27 @@ using RabbitEars.Core.Sync;
 namespace RabbitEars.Core.Playlists;
 
 /// <summary>
-/// The profile's playlists, and those shared with it, a list per kind, read from the replica. A kid
-/// has only those shared with them and the smart ones the server made.
+/// The profile's playlists, and those shared with it, a list per kind, read from the replica; a route
+/// that names a kind lists only that kind's, in <see cref="Tiles"/>. A kid has only those shared with
+/// them and the smart ones the server made.
 /// </summary>
 public sealed partial class PlaylistsViewModel : ScreenViewModel
 {
     private readonly SignedIn signedIn;
+    private readonly PlaylistKind? kind;
 
     public PlaylistsViewModel(SignedIn signedIn, PlaylistsRoute route)
     {
-        _ = route;
+        kind = route.Kind;
         this.signedIn = signedIn;
         var replica = signedIn.Sync.Replica;
         FollowReplica(replica, ReplicaGroup.Playlists);
         // A tile's watch mark counts titles this screen does not list, so any change of them may move one.
         FollowReplicaPaced(replica, ReplicaGroup.Watched, TimeSpan.FromSeconds(60), signedIn.Time);
     }
+
+    /// <summary>The playlists of the route's kind; empty when the route names none.</summary>
+    public ObservableCollection<PlaylistTile> Tiles { get; } = [];
 
     public ObservableCollection<PlaylistTile> Movies { get; } = [];
 
@@ -44,16 +49,10 @@ public sealed partial class PlaylistsViewModel : ScreenViewModel
     private void Open(PlaylistTile tile) => signedIn.Navigator.Go(tile.Card.Route);
 
     /// <summary>
-    /// A tile's right-click menu: its playlist's own view model, read now, so the menu offers what the
-    /// playlist's page does. It is never shown, so its Delete leaves this screen be; reload this screen
-    /// after what the menu changes, and dispose it once the menu is done. Its Error says why a read failed.
+    /// A tile's right-click menu: its playlist's own view model (<see cref="PlaylistViewModel.ReadMenuAsync"/>),
+    /// so the menu offers what the playlist's page does. Reload this screen after what the menu changes.
     /// </summary>
-    public async Task<PlaylistViewModel> ReadMenuAsync(PlaylistTile tile)
-    {
-        var menu = (PlaylistViewModel)Screens.Create(new PlaylistRoute(tile.Id), signedIn);
-        await menu.ReloadAsync();
-        return menu;
-    }
+    public Task<PlaylistViewModel> ReadMenuAsync(PlaylistTile tile) => PlaylistViewModel.ReadMenuAsync(signedIn, tile.Id);
 
     /// <summary>Makes an empty playlist. False for a blank name or a refusal, which <see cref="CreateError"/> words.</summary>
     public async Task<bool> CreateAsync(PlaylistKind kind, string name, CancellationToken cancel = default)
@@ -83,13 +82,17 @@ public sealed partial class PlaylistsViewModel : ScreenViewModel
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         var profile = signedIn.ProfileId;
-        var playlists = await signedIn.Sync.Replica.ReadAsync(db => PlaylistRows.Listing(db, profile));
+        var playlists = await signedIn.Sync.Replica.ReadAsync(db => PlaylistRows.Listing(db, profile, kind));
         cancel.ThrowIfCancellationRequested();
         var tiles = playlists.Select(PlaylistTile.Of).OfType<PlaylistTile>().ToList();
-        List<PlaylistTile> Of(PlaylistKind kind) => [.. tiles.Where(t => t.Kind == kind)];
-        Movies.Patch(Of(PlaylistKind.Movies), t => t.Id);
-        Tv.Patch(Of(PlaylistKind.Tv), t => t.Id);
-        Music.Patch(Of(PlaylistKind.Music), t => t.Id);
-        YouTube.Patch(Of(PlaylistKind.Youtube), t => t.Id);
+        if (kind is not null) Tiles.Patch(tiles, t => t.Id);
+        else
+        {
+            List<PlaylistTile> Of(PlaylistKind of) => [.. tiles.Where(t => t.Kind == of)];
+            Movies.Patch(Of(PlaylistKind.Movies), t => t.Id);
+            Tv.Patch(Of(PlaylistKind.Tv), t => t.Id);
+            Music.Patch(Of(PlaylistKind.Music), t => t.Id);
+            YouTube.Patch(Of(PlaylistKind.Youtube), t => t.Id);
+        }
     }
 }

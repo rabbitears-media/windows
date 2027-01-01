@@ -77,6 +77,16 @@ public class StationEditViewModelTests
     }
 
     [Fact]
+    public void ANewStationStartsAsTheRoutesKindAndATitlesKindWinsOverIt()
+    {
+        var signedIn = new FakeServer().SignIn(AdultMe());
+        var music = new StationEditViewModel(signedIn, new StationEditRoute(null, Kind: PlaylistKind.Music));
+        Assert.Equal((PlaylistKind.Music, StationTiming.Continuous), (music.Kind, music.Timing));
+        var title = new StationEditViewModel(signedIn, new StationEditRoute(null, new AddTarget(PlaylistKind.Tv, P(50)), PlaylistKind.Music));
+        Assert.Equal(PlaylistKind.Tv, title.Kind);
+    }
+
+    [Fact]
     public async Task ContinuousKeepsNoDaysOrTimesAndChosenKeepsTheSelectedDaysInWeekOrderWithRangeIds()
     {
         var (vm, server, _, signedIn) = New();

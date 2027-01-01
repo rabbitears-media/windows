@@ -17,10 +17,6 @@ public static class MediaLook
     /// <summary>Either is under way: the spinner shows.</summary>
     public static Visibility Either(bool one, bool other) => one || other ? Visibility.Visible : Visibility.Collapsed;
 
-    public static int MusicTabIndex(MusicTab tab) => (int)tab;
-
-    public static int YouTubeTabIndex(YouTubeTab tab) => (int)tab;
-
     /// <summary>Shown while the tab at index is the one picked.</summary>
     public static Visibility OnMusicTab(MusicTab tab, int index) => (int)tab == index ? Visibility.Visible : Visibility.Collapsed;
 

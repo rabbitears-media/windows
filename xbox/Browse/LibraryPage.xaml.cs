@@ -1,11 +1,12 @@
-using RabbitEars.Core;
 using RabbitEars.Core.Browse;
 using RabbitEars.Ui;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Navigation;
 
 namespace RabbitEars.Xbox;
 
-/// <summary>Movies or TV: a grid of titles to sort and filter, with the views of collections, playlists and stations.</summary>
+/// <summary>Movies or TV: a grid of titles to sort and filter, and in its place the views of collections, playlists and stations.</summary>
 public sealed partial class LibraryPage : ScreenPage
 {
     public LibraryPage()
@@ -15,11 +16,19 @@ public sealed partial class LibraryPage : ScreenPage
 
     public LibraryViewModel ViewModel => (LibraryViewModel)Screen!;
 
-    private void OnCollections(object sender, RoutedEventArgs e) => Navigator?.Go(new CollectionsRoute());
+    // The view each tab shows, in tab order; null is the page's own titles.
+    private static readonly ListsView?[] TabViews = new ListsView?[] { null, ListsView.Collections, ListsView.Playlists, ListsView.Stations };
 
-    private void OnPlaylists(object sender, RoutedEventArgs e) => Navigator?.Go(new PlaylistsRoute());
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        Lists.ViewModel = ViewModel.Views;
+    }
 
-    private void OnStations(object sender, RoutedEventArgs e) => Navigator?.Go(new StationsRoute());
+    private void OnViewChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ViewList.SelectedIndex >= 0) ViewModel.Views.Choose(TabViews[ViewList.SelectedIndex]);
+    }
 
     private void OnSort(object sender, RoutedEventArgs e)
     {

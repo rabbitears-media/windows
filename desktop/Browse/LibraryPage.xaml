@@ -24,16 +24,27 @@
                     VerticalAlignment="Center"
                     Style="{StaticResource TitleTextBlockStyle}"
                     Text="{x:Bind ViewModel.Title}" />
+                <SelectorBar
+                    x:Name="Tabs"
+                    VerticalAlignment="Center"
+                    SelectionChanged="ChooseView">
+                    <SelectorBarItem Text="Titles" />
+                    <SelectorBarItem Text="Collections" Visibility="{x:Bind ui:Show.Some(ViewModel.Views.Collections)}" />
+                    <SelectorBarItem Text="Playlists" Visibility="{x:Bind ViewModel.Views.OffersPlaylists, Mode=OneWay}" />
+                    <SelectorBarItem Text="Stations" />
+                </SelectorBar>
                 <TextBlock
                     VerticalAlignment="Center"
                     Foreground="{StaticResource SubtleTextBrush}"
-                    Text="{x:Bind ViewModel.CountText, Mode=OneWay}" />
+                    Text="{x:Bind ViewModel.CountText, Mode=OneWay}"
+                    Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}" />
             </StackPanel>
 
             <DropDownButton
                 Grid.Column="1"
                 AutomationProperties.Name="Sort"
-                Content="{x:Bind local:BrowseLook.SortLabel(ViewModel.Sort, ViewModel.Reversed), Mode=OneWay}">
+                Content="{x:Bind local:BrowseLook.SortLabel(ViewModel.Sort, ViewModel.Reversed), Mode=OneWay}"
+                Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}">
                 <DropDownButton.Flyout>
                     <Flyout x:Name="SortFlyout" Placement="BottomEdgeAlignedRight">
                         <StackPanel>
@@ -73,7 +84,8 @@
             <DropDownButton
                 Grid.Column="2"
                 AutomationProperties.Name="Filter"
-                Content="{x:Bind local:BrowseLook.FilterLabel(ViewModel.FilterCount), Mode=OneWay}">
+                Content="{x:Bind local:BrowseLook.FilterLabel(ViewModel.FilterCount), Mode=OneWay}"
+                Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}">
                 <DropDownButton.Flyout>
                     <Flyout Placement="BottomEdgeAlignedRight">
                         <StackPanel Width="260" Spacing="12">
@@ -113,7 +125,7 @@
             Margin="32,0,32,8"
             Orientation="Horizontal"
             Spacing="8"
-            Visibility="{x:Bind ui:Show.Any(ViewModel.FilterCount), Mode=OneWay}">
+            Visibility="{x:Bind local:ListLook.Filters(ViewModel.Views.Current, ViewModel.FilterCount), Mode=OneWay}">
             <TextBlock
                 VerticalAlignment="Center"
                 Foreground="{StaticResource SubtleTextBrush}"
@@ -137,7 +149,8 @@
             ItemContainerStyleSelector="{StaticResource CardSizes}"
             ItemTemplate="{StaticResource CardTemplate}"
             ItemsSource="{x:Bind ViewModel.Items}"
-            SelectionMode="None" />
+            SelectionMode="None"
+            Visibility="{x:Bind local:ListLook.Titles(ViewModel.Views.Current), Mode=OneWay}" />
 
         <TextBlock
             Grid.Row="2"
@@ -145,7 +158,7 @@
             VerticalAlignment="Center"
             Foreground="{StaticResource SubtleTextBrush}"
             Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}"
-            Visibility="{x:Bind ui:ScreenState.Empty(ViewModel.IsLoading, ViewModel.Error, ViewModel.Items.Count), Mode=OneWay}" />
+            Visibility="{x:Bind local:ListLook.Empty(ViewModel.Views.Current, ViewModel.IsLoading, ViewModel.Error, ViewModel.Items.Count), Mode=OneWay}" />
         <TextBlock
             Grid.Row="2"
             Margin="0,0,0,8"
@@ -153,7 +166,7 @@
             VerticalAlignment="Bottom"
             Foreground="{StaticResource DangerBrush}"
             Text="{x:Bind ViewModel.MoreError, Mode=OneWay}"
-            Visibility="{x:Bind ui:Show.Text(ViewModel.MoreError), Mode=OneWay}" />
+            Visibility="{x:Bind local:ListLook.Text(ViewModel.Views.Current, ViewModel.MoreError), Mode=OneWay}" />
 
         <ProgressRing
             Grid.Row="2"
@@ -162,13 +175,13 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
-            Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+            Visibility="{x:Bind local:ListLook.Busy(ViewModel.Views.Current, ViewModel.IsLoading), Mode=OneWay}" />
         <StackPanel
             Grid.Row="2"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Spacing="12"
-            Visibility="{x:Bind ui:Show.Text(ViewModel.Error), Mode=OneWay}">
+            Visibility="{x:Bind local:ListLook.Text(ViewModel.Views.Current, ViewModel.Error), Mode=OneWay}">
             <TextBlock
                 MaxWidth="480"
                 Text="{x:Bind ViewModel.Error, Mode=OneWay}"
@@ -179,5 +192,10 @@
                 Click="Retry"
                 Content="Retry" />
         </StackPanel>
+
+        <local:KindListsView
+            x:Name="Lists"
+            Grid.Row="2"
+            Visibility="{x:Bind local:ListLook.Lists(ViewModel.Views.Current), Mode=OneWay}" />
     </Grid>
 </ui:ScreenPage>
