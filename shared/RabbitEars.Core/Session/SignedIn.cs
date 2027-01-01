@@ -45,6 +45,13 @@ public sealed class SignedIn
 
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
+    /// <summary>The zone the server keeps station days and hours in; the device's until the server's is known.</summary>
+    public TimeZoneInfo ServerZone
+    {
+        get => field ?? Time.LocalTimeZone;
+        set;
+    }
+
     /// <summary>Where a screen reports a field it could not read or a failure nothing expected.</summary>
     public ErrorReporter Reporter { get; init; } = new();
 

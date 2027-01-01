@@ -54,11 +54,6 @@
                         Header="Name"
                         MaxLength="100"
                         Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock
-                        Foreground="{StaticResource DangerBrush}"
-                        Text="{x:Bind ViewModel.NameError, Mode=OneWay}"
-                        TextWrapping="Wrap"
-                        Visibility="{x:Bind ui:Show.Text(ViewModel.NameError), Mode=OneWay}" />
                 </StackPanel>
 
                 <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsNew}">
@@ -74,11 +69,6 @@
                         Foreground="{StaticResource SubtleTextBrush}"
                         Text="{x:Bind KindNote}"
                         TextWrapping="Wrap" />
-                    <TextBlock
-                        Foreground="{StaticResource DangerBrush}"
-                        Text="{x:Bind ViewModel.KindError, Mode=OneWay}"
-                        TextWrapping="Wrap"
-                        Visibility="{x:Bind ui:Show.Text(ViewModel.KindError), Mode=OneWay}" />
                 </StackPanel>
                 <StackPanel Spacing="4" Visibility="{x:Bind ui:Show.Unless(ViewModel.IsNew)}">
                     <TextBlock Text="Kind" />

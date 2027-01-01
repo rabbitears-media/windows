@@ -1,48 +1,74 @@
 using System.Text.Json;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Session;
 using RabbitEars.Core.Stations;
+using RabbitEars.Core.Sync;
+using RabbitEars.Core.Tests.Sync;
+using static RabbitEars.Core.Tests.Playlists.PlaylistFixtures;
 using static RabbitEars.Core.Tests.Stations.Fixtures;
+using static RabbitEars.Core.Tests.Stations.StationKit;
 
 namespace RabbitEars.Core.Tests.Stations;
 
 public class StationEditViewModelTests
 {
-    private static (StationEditViewModel Vm, FakeServer Server, Trail Trail) New(Guid? station = null, string? existing = null, Me? me = null, AddTarget? adds = null)
+    private static readonly string Entries = $"/profiles/{SyncKit.Admin}/playlists/{{id}}/entries";
+
+    private static (StationEditViewModel Vm, FakeServer Server, Trail Trail, SignedIn SignedIn) New(Guid? station = null, Me? me = null, AddTarget? adds = null)
     {
         var server = new FakeServer();
-        if (existing is not null) server.Json("GET", "/stations/{id}", existing);
-        var signedIn = server.SignIn(me ?? Adult());
-        return (new StationEditViewModel(signedIn, new StationEditRoute(station, adds)), server, new Trail(signedIn));
+        var signedIn = server.SignIn(me ?? AdultMe());
+        return (new StationEditViewModel(signedIn, new StationEditRoute(station, adds)), server, new Trail(signedIn), signedIn);
     }
 
-    private const string Entries = $"/profiles/{{id}}/playlists/{{id}}/entries";
+    /// <summary>What the queue sends for an operation, flushed to the fake server.</summary>
+    private static async Task<List<JsonElement>> Sent(SignedIn signedIn, FakeServer server, string operation)
+    {
+        await signedIn.Sync.Queue.FlushAsync();
+        return [.. server.Sent("POST", "/sync/actions").SelectMany(s => s.Json.GetProperty("actions").EnumerateArray()).Where(a => a.GetProperty("operationId").GetString() == operation)];
+    }
 
-    private static string Body(FakeServer server, string method) => Assert.Single(server.Sent(method, method == "POST" ? "/stations" : "/stations/{id}")).Body!;
+    private static async Task<Guid> Existing(SignedIn signedIn, Action<Microsoft.Data.Sqlite.SqliteConnection, Guid>? more = null, string name = "Marvel", string kind = "movies", string visibility = "private")
+    {
+        Guid id = default;
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            id = Station(db, changes, name, kind, visibility: visibility, timing: kind == "tv" ? "half_hour" : "hour");
+            more?.Invoke(db, id);
+        });
+        return id;
+    }
 
     [Fact]
-    public async Task ANewStationSendsWhatWasEnteredAndOpensOnceMade()
+    public async Task ANewStationIsMadeHereWithClientIdsQueuedAndOpenedOnceMade()
     {
-        var (vm, server, trail) = New();
-        server.Json("POST", "/stations", Station(9, "Marvel"), 201);
+        var (vm, server, trail, signedIn) = New();
         await vm.AppearAsync();
         Assert.False(vm.CanSave);
         vm.Name = "  Marvel  ";
         vm.Order = StationOrder.Random;
         vm.Visibility = StationInput_visibility.Household;
         Assert.True(vm.CanSave);
+
         await vm.SaveCommand.ExecuteAsync(null);
-        var sent = JsonDocument.Parse(Body(server, "POST")).RootElement;
+
+        var route = Assert.IsType<StationRoute>(Assert.Single(trail.Routes));
+        Assert.Equal(1, trail.Backs);
+        var station = await ReadAsync(signedIn, db => StationRows.Get(db, SyncKit.Admin, route.StationId, DateTimeOffset.UtcNow, TimeZoneInfo.Utc));
+        Assert.Equal(("Marvel", StationOrder.Random, StationVisibility.Household, StationTiming.Hour), (station!.Name, station.Order, station.Visibility, station.Timing));
+        var action = Assert.Single(await Sent(signedIn, server, "createStation"));
+        var sent = action.GetProperty("body");
+        Assert.Equal((route.StationId.ToString(), "/stations"), (sent.GetProperty("id").GetString(), action.GetProperty("path").GetString()));
+        Assert.Equal(station.PlaylistId.ToString(), sent.GetProperty("ownPlaylistId").GetString());
         Assert.Equal(
             new[] { "movies", "Marvel", "random", "hour", "household" },
             new[] { "kind", "name", "order", "timing", "visibility" }.Select(k => sent.GetProperty(k).GetString()));
-        Assert.Equal(1, trail.Backs);
-        Assert.Equal(new StationRoute(Guid.Parse(Id(9))), Assert.Single(trail.Routes));
     }
 
     [Fact]
     public void TheKindDecidesTheTimingUntilTheStationExists()
     {
-        var (vm, _, _) = New();
+        var (vm, _, _, _) = New();
         Assert.Equal(StationTiming.Hour, vm.Timing);
         vm.Kind = PlaylistKind.Tv;
         Assert.Equal(StationTiming.Half_hour, vm.Timing);
@@ -53,148 +79,157 @@ public class StationEditViewModelTests
     }
 
     [Fact]
-    public async Task ContinuousSendsNoDaysOrTimesAndChosenSendsTheSelectedDaysInWeekOrder()
+    public async Task ContinuousKeepsNoDaysOrTimesAndChosenKeepsTheSelectedDaysInWeekOrderWithRangeIds()
     {
-        var (vm, server, _) = New();
-        server.Json("POST", "/stations", Station(9, "Marvel"), 201);
+        var (vm, server, _, signedIn) = New();
         vm.Name = "Marvel";
         vm.Days[4].IsOn = true;
         vm.Days[0].IsOn = true;
         vm.AddTimeRangeCommand.Execute(null);
         await vm.SaveCommand.ExecuteAsync(null);
-        var continuous = JsonDocument.Parse(Body(server, "POST")).RootElement;
+        var continuous = Assert.Single(await Sent(signedIn, server, "createStation")).GetProperty("body");
         Assert.Empty(continuous.GetProperty("days").EnumerateArray());
         Assert.Empty(continuous.GetProperty("times").EnumerateArray());
 
-        server.Requests.Clear();
-        vm.ScheduleChosen = true;
-        await vm.SaveCommand.ExecuteAsync(null);
-        var chosen = JsonDocument.Parse(Body(server, "POST")).RootElement;
+        // The first save made the station; a fresh editor chooses a schedule.
+        var (chosenVm, chosenServer, _, chosenSignedIn) = New();
+        chosenVm.Name = "Marvel";
+        chosenVm.ScheduleChosen = true;
+        chosenVm.Days[4].IsOn = true;
+        chosenVm.Days[0].IsOn = true;
+        chosenVm.AddTimeRangeCommand.Execute(null);
+        await chosenVm.SaveCommand.ExecuteAsync(null);
+        var chosen = Assert.Single(await Sent(chosenSignedIn, chosenServer, "createStation")).GetProperty("body");
         Assert.Equal(["monday", "friday"], chosen.GetProperty("days").EnumerateArray().Select(d => d.GetString()));
         var range = Assert.Single(chosen.GetProperty("times").EnumerateArray());
         Assert.Equal(("18:00", "22:00"), (range.GetProperty("from").GetString(), range.GetProperty("to").GetString()));
-        Assert.False(range.TryGetProperty("id", out _));
+        Assert.True(Guid.TryParse(range.GetProperty("id").GetString(), out _));
     }
 
     [Fact]
     public async Task ARangeHoldingNoStartIsRefusedHereInTheServersWords()
     {
-        var (vm, server, _) = New();
+        var (vm, server, _, signedIn) = New();
         vm.Name = "Marvel";
         vm.ScheduleChosen = true;
         vm.Times.Add(new TimeRangeDraft("20:05", "20:25"));
+
         await vm.SaveCommand.ExecuteAsync(null);
+
         Assert.Equal("20:05 to 20:25 holds no hour start, so nothing would air", vm.ScheduleError);
-        Assert.Empty(server.Requests);
+        Assert.Empty(await Sent(signedIn, server, "createStation"));
         vm.Timing = StationTiming.Continuous;
-        server.Json("POST", "/stations", Station(9, "Marvel"), 201);
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Null(vm.ScheduleError);
-        Assert.Single(server.Requests);
+        Assert.Single(await Sent(signedIn, server, "createStation"));
     }
 
     [Fact]
-    public async Task ARefusalPutsItsMessageUnderTheFieldItNames()
+    public async Task AnEditLoadsTheStationKeepsItsKindAndAChangedRangeGetsANewId()
     {
-        var (vm, server, trail) = New();
-        server.Json("POST", "/stations", """{"code":"bad_request","message":"Refused.","fields":[{"field":"name","message":"Too long."},{"field":"times[0].to","message":"Not a time."},{"field":"playlistId","message":"Not yours."}]}""", 400);
-        vm.Name = "Marvel";
-        await vm.SaveCommand.ExecuteAsync(null);
-        Assert.Equal(("Too long.", "Not a time.", "Not yours."), (vm.NameError, vm.ScheduleError, vm.FormError));
-        Assert.Empty(trail.Routes);
-        Assert.False(vm.Busy);
-
-        server.Json("POST", "/stations", """{"code":"forbidden","message":"A kid cannot."}""", 403);
-        await vm.SaveCommand.ExecuteAsync(null);
-        Assert.Equal((null, null, "A kid cannot."), (vm.NameError, vm.ScheduleError, vm.FormError));
-    }
-
-    [Fact]
-    public async Task AnEditLoadsTheStationKeepsItsKindAndAChangedRangeLosesItsId()
-    {
-        var kept = Id(70);
-        var changed = Id(71);
-        var existing = Station(9, "Marvel", "tv", extra: $",\"rating\":\"TV-14\"")
-            .Replace("\"days\":[]", "\"days\":[\"saturday\",\"monday\"]")
-            .Replace("\"times\":[]", $"\"times\":[{{\"id\":\"{kept}\",\"from\":\"18:00\",\"to\":\"22:00\"}},{{\"id\":\"{changed}\",\"from\":\"09:00\",\"to\":\"10:00\"}}]")
-            .Replace("\"timing\":\"hour\"", "\"timing\":\"half_hour\"");
-        var (vm, server, trail) = New(Guid.Parse(Id(9)), existing);
-        server.Json("PUT", "/stations/{id}", existing);
-        server.Json("POST", "/stations/{id}/reschedule", existing);
+        var (_, server, trail, signedIn) = New();
+        var (kept, changed) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var id = await Existing(signedIn, (db, station) =>
+        {
+            db.Execute("INSERT INTO station_day VALUES (?1, 6), (?1, 1)", station);
+            db.Execute("INSERT INTO station_time VALUES (?1, ?3, 1080, 1320), (?2, ?3, 540, 600)", kept, changed, station);
+        }, kind: "tv");
+        var vm = new StationEditViewModel(signedIn, new StationEditRoute(id));
         await vm.AppearAsync();
-        Assert.Equal(("Marvel", PlaylistKind.Tv, "TV station", "TV-14", true), (vm.Name, vm.Kind, vm.KindLabel, vm.RatingLabel, vm.ScheduleChosen));
+        Assert.Equal(("Marvel", PlaylistKind.Tv, "TV station", true), (vm.Name, vm.Kind, vm.KindLabel, vm.ScheduleChosen));
         Assert.Equal(StationTiming.Half_hour, vm.Timing);
         Assert.Equal(["Mon", "Sat"], vm.Days.Where(d => d.IsOn).Select(d => d.Label));
         vm.Kind = PlaylistKind.Movies;
         Assert.Equal(StationTiming.Half_hour, vm.Timing);
         vm.Kind = PlaylistKind.Tv;
 
-        vm.Times[1].ToTime = TimeSpan.FromHours(11);
+        vm.Times.Single(t => t.Id == changed).ToTime = TimeSpan.FromHours(11);
         await vm.SaveCommand.ExecuteAsync(null);
-        var times = JsonDocument.Parse(Body(server, "PUT")).RootElement.GetProperty("times").EnumerateArray().ToList();
-        Assert.Equal(kept, times[0].GetProperty("id").GetString());
-        Assert.False(times[1].TryGetProperty("id", out _));
-        Assert.Equal("11:00", times[1].GetProperty("to").GetString());
+
+        var action = Assert.Single(await Sent(signedIn, server, "replaceStation"));
+        Assert.Equal(($"/stations/{id}", "PUT"), (action.GetProperty("path").GetString(), action.GetProperty("method").GetString()));
+        var times = action.GetProperty("body").GetProperty("times").EnumerateArray().OrderBy(t => t.GetProperty("from").GetString()).ToList();
+        Assert.Equal(("09:00", "11:00"), (times[0].GetProperty("from").GetString(), times[0].GetProperty("to").GetString()));
+        Assert.NotEqual(changed.ToString(), times[0].GetProperty("id").GetString());
+        Assert.Equal(kept.ToString(), times[1].GetProperty("id").GetString());
         Assert.True(vm.AsksReschedule);
         Assert.Empty(trail.Routes);
         Assert.Equal(0, trail.Backs);
-
-        await vm.RescheduleAsync(now: true);
-        Assert.Single(server.Sent("POST", "/stations/{id}/reschedule"));
-        Assert.Equal(1, trail.Backs);
-        Assert.False(vm.AsksReschedule);
     }
 
     [Fact]
-    public async Task LaterRescheduleNothingAndAServerStationSendsNoVisibility()
+    public async Task NowQueuesTheRescheduleLaterNothingAndAServerStationSendsNoVisibility()
     {
-        var existing = Station(9, "Marvel").Replace("\"visibility\":\"private\"", "\"visibility\":\"server\"");
-        var (vm, server, trail) = New(Guid.Parse(Id(9)), existing);
-        server.Json("PUT", "/stations/{id}", existing);
+        var (_, server, trail, signedIn) = New();
+        var id = await Existing(signedIn, visibility: "server");
+        var vm = new StationEditViewModel(signedIn, new StationEditRoute(id));
         await vm.AppearAsync();
         Assert.True(vm.IsServerWide);
+
         await vm.SaveCommand.ExecuteAsync(null);
-        Assert.False(JsonDocument.Parse(Body(server, "PUT")).RootElement.TryGetProperty("visibility", out _));
+        Assert.False(Assert.Single(await Sent(signedIn, server, "replaceStation")).GetProperty("body").TryGetProperty("visibility", out _));
         await vm.RescheduleAsync(now: false);
-        Assert.Empty(server.Sent("POST", "/stations/{id}/reschedule"));
+        Assert.Empty(await Sent(signedIn, server, "rescheduleStation"));
         Assert.Equal(1, trail.Backs);
+
+        await vm.RescheduleAsync(now: true);
+        Assert.Equal($"/stations/{id}/reschedule", Assert.Single(await Sent(signedIn, server, "rescheduleStation")).GetProperty("path").GetString());
+        Assert.Equal((2, false), (trail.Backs, vm.AsksReschedule));
     }
 
     [Fact]
-    public async Task DeletingLeavesTheEditorAndTheStationsPageAndARefusalStays()
+    public async Task DeletingLeavesTheEditorAndTheStationsPageAndTheStationIsGoneAtOnce()
     {
-        var (vm, server, trail) = New(Guid.Parse(Id(9)), Station(9, "Marvel"));
-        server.Json("DELETE", "/stations/{id}", "", 204);
+        var (_, server, trail, signedIn) = New();
+        var id = await Existing(signedIn);
+        var vm = new StationEditViewModel(signedIn, new StationEditRoute(id));
         await vm.AppearAsync();
         Assert.Equal("Delete “Marvel”?", vm.DeleteQuestion);
-        await vm.DeleteCommand.ExecuteAsync(null);
-        Assert.Equal(2, trail.Backs);
 
-        server.On("DELETE", "/stations/{id}", _ => FakeServer.Refusal(403, "forbidden", "Only its owner."));
         await vm.DeleteCommand.ExecuteAsync(null);
-        Assert.Equal(("Only its owner.", 2), (vm.FormError, trail.Backs));
+
+        Assert.Equal(2, trail.Backs);
+        Assert.Null(await StationReads.StationAsync(signedIn, id));
+        Assert.Equal(($"/stations/{id}", "DELETE"), ((await Sent(signedIn, server, "deleteStation"))[0].GetProperty("path").GetString(), "DELETE"));
     }
 
     [Fact]
-    public async Task ARangesTimePickerAndItsTextAgree()
+    public async Task AStationTheProfileDoesNotOwnCannotBeDeleted()
+    {
+        var (_, _, _, signedIn) = New();
+        Guid id = default;
+        await WriteAsync(signedIn, (db, changes) => id = Station(db, changes, "Theirs", owner: SyncKit.Kid, visibility: "server"));
+        var vm = new StationEditViewModel(signedIn, new StationEditRoute(id));
+
+        await vm.AppearAsync();
+
+        Assert.False(vm.CanDelete);
+    }
+
+    [Fact]
+    public void ARangesTimePickerAndItsTextAgree()
     {
         var range = new TimeRangeDraft("18:30", "02:05");
         Assert.Equal((TimeSpan.FromMinutes(18 * 60 + 30), TimeSpan.FromMinutes(125)), (range.FromTime, range.ToTime));
         range.FromTime = TimeSpan.FromMinutes(9 * 60 + 5);
         Assert.Equal("09:05", range.From);
-        await Task.CompletedTask;
     }
 
     [Fact]
-    public async Task ANewStationMadeForATitleTakesItsKindPutsItInAndClosesWithoutOpeningIt()
+    public async Task ANewStationMadeForATitleTakesItsKindFlushesItFirstPutsTheTitleInAndCloses()
     {
-        var (vm, server, trail) = New(adds: new AddTarget(PlaylistKind.Tv, Guid.Parse(Id(50))));
-        server.Json("POST", "/stations", Station(9, "Sitcoms", "tv"), 201).Json("POST", Entries, "{}", 201);
+        var (vm, server, trail, _) = New(adds: new AddTarget(PlaylistKind.Tv, P(50)));
+        server.Json("POST", Entries, Entry(1, "Alien"), 201);
         Assert.Equal((PlaylistKind.Tv, StationTiming.Half_hour), (vm.Kind, vm.Timing));
         vm.Name = "Sitcoms";
+
         await vm.SaveCommand.ExecuteAsync(null);
+
         var added = Assert.Single(server.Sent("POST", Entries));
-        Assert.Contains(Id(509), added.Path);
+        var created = Assert.Single(server.Sent("POST", "/sync/actions"));
+        Assert.True(server.Requests.IndexOf(created) < server.Requests.IndexOf(added));
+        var playlist = created.Json.GetProperty("actions")[0].GetProperty("body").GetProperty("ownPlaylistId").GetString();
+        Assert.Contains(playlist!, added.Path);
         Assert.Equal(Id(50), added.Json.GetProperty("itemId").GetString());
         Assert.Equal((1, 0, false), (trail.Backs, trail.Routes.Count, vm.CanSave));
     }
@@ -202,39 +237,50 @@ public class StationEditViewModelTests
     [Fact]
     public async Task ANewStationForATitleOfSeveralEditionsAsksWhichThenPutsThatOneIn()
     {
-        var (vm, server, trail) = New(adds: new AddTarget(PlaylistKind.Movies, Guid.Parse(Id(50))));
+        var (vm, server, trail, _) = New(adds: new AddTarget(PlaylistKind.Movies, P(50)));
         var calls = 0;
-        server.Json("POST", "/stations", Station(9, "Marvel"), 201)
-            .On("POST", Entries, _ => ++calls == 1
+        server.On("POST", Entries, _ => ++calls == 1
                 ? FakeServer.Answer(400, """{"code":"bad_request","message":"Choose an edition.","fields":[{"field":"editionId","message":"Choose an edition."}]}""")
-                : FakeServer.Answer(201, "{}"))
+                : FakeServer.Answer(201, Entry(1, "Alien")))
             .Json("GET", "/items/{id}", $$"""{"id":"{{Id(50)}}","kind":"movie","editions":[{"id":"{{Id(901)}}","name":"Theatrical"},{"id":"{{Id(902)}}","name":"Extended"}]}""");
         vm.Name = "Marvel";
+
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal((true, 0, false), (vm.AsksEdition, trail.Backs, vm.CanSave));
         Assert.Equal(["Theatrical", "Extended"], vm.Editions.Select(e => e.Label));
 
         await vm.ChooseEditionCommand.ExecuteAsync(vm.Editions[1]);
         Assert.Equal(Id(902), server.Sent("POST", Entries)[^1].Json.GetProperty("editionId").GetString());
-        Assert.Single(server.Sent("POST", "/stations"));
         Assert.Equal((false, 1), (vm.AsksEdition, trail.Backs));
+        Assert.Single(server.Sent("POST", "/sync/actions").SelectMany(s => s.Json.GetProperty("actions").EnumerateArray()), a => a.GetProperty("operationId").GetString() == "createStation");
     }
 
     [Fact]
     public async Task ARefusedAddSaysWhyAndNeverMakesASecondStation()
     {
-        var (vm, server, trail) = New(adds: new AddTarget(PlaylistKind.Movies, CollectionId: Guid.Parse(Id(60))));
-        server.Json("POST", "/stations", Station(9, "Marvel"), 201)
-            .On("POST", Entries, _ => FakeServer.Refusal(400, "wrong_kind", "The item does not belong in this kind of playlist."));
+        var (vm, server, trail, signedIn) = New(adds: new AddTarget(PlaylistKind.Movies, CollectionId: P(60)));
+        server.On("POST", Entries, _ => FakeServer.Refusal(400, "wrong_kind", "The item does not belong in this kind of playlist."));
         vm.Name = "Marvel";
+
         await vm.SaveCommand.ExecuteAsync(null);
+
         Assert.Equal(("The item does not belong in this kind of playlist.", false, 0), (vm.FormError, vm.CanSave, trail.Backs));
+        Assert.Single(await Sent(signedIn, server, "createStation"));
     }
 
     [Fact]
     public void AnExistingStationIgnoresWhatTheRouteAdds()
     {
-        var (vm, _, _) = New(Guid.Parse(Id(9)), adds: new AddTarget(PlaylistKind.Music, Guid.Parse(Id(50))));
+        var (vm, _, _, _) = New(Guid.CreateVersion7(), adds: new AddTarget(PlaylistKind.Music, P(50)));
         Assert.Equal(PlaylistKind.Movies, vm.Kind);
+    }
+
+    [Fact]
+    public void AKidMakesNothing()
+    {
+        var (vm, _, _, _) = New(me: KidMe());
+        vm.Name = "Marvel";
+
+        Assert.False(vm.CanSave);
     }
 }

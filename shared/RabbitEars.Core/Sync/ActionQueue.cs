@@ -49,7 +49,7 @@ public sealed class ActionQueue(
     public const string ReplayVersion = "0.60.0";
 
     /// <summary>What ReplayVersionTests computes from openapi.yaml for the requests of <see cref="Operations"/>; the spec of <see cref="ReplayVersion"/> gives the same.</summary>
-    internal const string ReplayFingerprint = "b1c99f5b70ab065f44f9eedeec1c28ba423ce297d8cbb23643a0e11aed2c72e7";
+    internal const string ReplayFingerprint = "1a1d6cff1dbb000f27c5bcaa56273c8a552b0949fe8b631b3d2c0746420469ea";
 
     /// <summary>SyncActionBatch's actions maxItems.</summary>
     internal const int BatchLimit = 100;
@@ -83,6 +83,10 @@ public sealed class ActionQueue(
         ["setProfilePreferences"] = ("PUT", "/profiles/{profileId}/preferences"),
         ["putCollectionProgress"] = ("PUT", "/profiles/{profileId}/collections/{collectionId}/progress"),
         ["deleteCollectionProgress"] = ("DELETE", "/profiles/{profileId}/collections/{collectionId}/progress"),
+        ["createStation"] = ("POST", "/stations"),
+        ["replaceStation"] = ("PUT", "/stations/{stationId}"),
+        ["deleteStation"] = ("DELETE", "/stations/{stationId}"),
+        ["rescheduleStation"] = ("POST", "/stations/{stationId}/reschedule"),
     };
 
     /// <summary>putWatchStates' itemIds maxItems: a larger selection is queued as several actions.</summary>
@@ -390,7 +394,7 @@ public sealed class ActionQueue(
             using var copy = new MemoryStream();
             content.CopyTo(copy);
             content.Position = 0;
-            body = copy.ToArray();
+            body = copy.Length == 0 ? null : copy.ToArray();
         }
         return (method, path, body);
     }
