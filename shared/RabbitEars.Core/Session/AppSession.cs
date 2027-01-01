@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Kiota.Serialization.Json;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Artwork;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Sync;
@@ -141,6 +142,9 @@ public sealed partial class AppSession : ObservableObject
 
     /// <summary>Finds servers on the local network while the Server page shows; none under test.</summary>
     public IServerDiscovery? Discovery { get; init; }
+
+    /// <summary>The device's downloads, which each browsing session attaches; none where nothing downloads, as on Xbox.</summary>
+    public DownloadStore? Downloads { get; init; }
 
     [ObservableProperty]
     public partial Phase Phase { get; private set; }
@@ -809,7 +813,9 @@ public sealed partial class AppSession : ObservableObject
             Time = Time,
             Reporter = Reporter,
             Identity = Identity,
+            Downloads = Downloads,
         };
+        Downloads?.Attach(SignedIn);
         Who = null;
         Household = null;
         Phase = Phase.Ready;
@@ -1020,6 +1026,8 @@ public sealed partial class AppSession : ObservableObject
     /// </summary>
     private void EndSession(bool wipe = false, bool flush = true)
     {
+        if (wipe) Downloads?.Wipe();
+        else Downloads?.Detach();
         EndSync(wipe, flush);
         live?.Reset();
         live = null;

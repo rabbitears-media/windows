@@ -1,5 +1,6 @@
 using RabbitEars.Api;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Sync;
@@ -17,6 +18,9 @@ public sealed class SignedIn
     public required SyncSession Sync { get; init; }
 
     public required ServerFeatures Features { get; init; }
+
+    /// <summary>The device's downloads, attached to this session; null where nothing downloads, as on Xbox.</summary>
+    public DownloadStore? Downloads { get; init; }
 
     /// <summary>The device's Me as last read; replaced when the household or the active profile changes.</summary>
     public required Me Me
