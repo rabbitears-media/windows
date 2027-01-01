@@ -245,7 +245,7 @@ public class JoinTests
         Assert.NotSame(page, session.Join);
         await Kit.Until(() => session.Join!.Step == JoinStep.Account);
         Assert.Equal("Alex invited you to Test", session.Join!.Invited);
-        Assert.Single(there.Sent("GET", "/join/{code}"));
+        Assert.Single(there.Sent("GET", "/join/7KQ4-MNP2"));
     }
 
     [Fact]
