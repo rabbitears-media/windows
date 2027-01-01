@@ -76,6 +76,28 @@ public class PlaylistsViewModelTests
     }
 
     [Fact]
+    public async Task NamesAndListsAgreeWithTheListing()
+    {
+        var (_, signedIn) = SignIn(KidMe());
+        await WriteAsync(signedIn, (db, _) =>
+        {
+            var mine = SeedList(db, "beta", "tv", RabbitEars.Core.Tests.Sync.SyncKit.Kid);
+            SeedList(db, "Alpha", "music", RabbitEars.Core.Tests.Sync.SyncKit.Kid, smart: true);
+            SeedShare(db, mine, Admin, "read");
+            SeedList(db, "Odd", "holograms", RabbitEars.Core.Tests.Sync.SyncKit.Kid);
+            SeedList(db, "Theirs", "movies", Admin);
+        });
+
+        var (listing, names, movies, tv) = await signedIn.Sync.Replica.ReadAsync(db => (
+            PlaylistRows.Listing(db, RabbitEars.Core.Tests.Sync.SyncKit.Kid), PlaylistRows.Names(db, RabbitEars.Core.Tests.Sync.SyncKit.Kid),
+            PlaylistRows.Lists(db, RabbitEars.Core.Tests.Sync.SyncKit.Kid, PlaylistKind.Movies), PlaylistRows.Lists(db, RabbitEars.Core.Tests.Sync.SyncKit.Kid, PlaylistKind.Tv)));
+
+        Assert.Equal(["Alpha", "beta"], names.Select(p => p.Name));
+        Assert.Equal(listing.Select(p => (p.Id, p.Name, p.Kind, p.Shared, p.Smart)), names.Select(p => (p.Id, p.Name, p.Kind, p.Shared, p.Smart)));
+        Assert.Equal((false, true), (movies, tv));
+    }
+
+    [Fact]
     public async Task EveryPlaylistIsListed()
     {
         var (_, signedIn) = SignIn();

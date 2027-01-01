@@ -4,6 +4,8 @@ using RabbitEars.Core.Shell;
 using RabbitEars.Core.Sync;
 using RabbitEars.Core.Tests.Browse;
 using RabbitEars.Core.Tests.Sync;
+using static RabbitEars.Core.Tests.Playlists.PlaylistFixtures;
+using static RabbitEars.Core.Tests.Stations.StationKit;
 
 namespace RabbitEars.Core.Tests.Shell;
 
@@ -96,5 +98,117 @@ public class ShellViewModelTests
         Assert.Null(shell.Error);
         Assert.Equal("Home", shell.Sections[0].Title);
         Assert.True(shell.Sections.Count > 1);
+    }
+
+    private static async Task<ShellViewModel> Listed(SignedIn signedIn)
+    {
+        var shell = new ShellViewModel(signedIn, lists: true);
+        await shell.AppearAsync();
+        return shell;
+    }
+
+    private static string[] Rows(ShellViewModel shell) => [.. shell.Sidebar.Skip(shell.Sections.Count).Select(o => o switch
+    {
+        SidebarHeader h => $"# {h.Title}",
+        SidebarList l => $"{l.Name}{(l.IsShared ? " shared" : "")}{(l.IsSmart ? " smart" : "")}",
+        _ => "?",
+    })];
+
+    [Fact]
+    public async Task AnAdultsSidebarListsEveryPlaylistByNameThenTheirOwnStationsEachUnderAHeading()
+    {
+        var signedIn = new FakeServer().SignIn(AdultMe());
+        Guid road = default, marvel = default;
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            var shared = SeedList(db, "weekend", "movies", SyncKit.Admin);
+            SeedShare(db, shared, SyncKit.Kid, "read");
+            road = SeedList(db, "Road", "music", SyncKit.Admin);
+            SeedList(db, "Clips", "youtube", SyncKit.Admin, smart: true);
+            SeedList(db, "Lost", "tv", SyncKit.Kid);
+            SeedList(db, "Odd", "holograms", SyncKit.Admin);
+            marvel = Station(db, changes, "Marvel");
+            Station(db, changes, "Cozy", "tv", SyncKit.Kid, visibility: "household");
+            Station(db, changes, "Lofi", "music");
+            Station(db, changes, "Holo", "holograms");
+        });
+
+        var shell = await Listed(signedIn);
+
+        Assert.Equal(["# Playlists", "Clips smart", "Road", "weekend shared", "# Stations", "Lofi", "Marvel"], Rows(shell));
+        Assert.Equal(new PlaylistRoute(road), shell.Sidebar.OfType<SidebarList>().Single(l => l.Name == "Road").Route);
+        Assert.Equal(new StationRoute(marvel), shell.Sidebar.OfType<SidebarList>().Single(l => l.Name == "Marvel").Route);
+    }
+
+    [Fact]
+    public async Task AnAdultWithNoPlaylistsSeesTheHeadingAndNoStationsHeading()
+    {
+        var shell = await Listed(new FakeServer().SignIn(AdultMe()));
+        Assert.Equal(["# Playlists"], Rows(shell));
+    }
+
+    [Fact]
+    public async Task AKidSeesNoHeadingUntilAPlaylistIsListedForThemAndNeverStations()
+    {
+        var signedIn = new FakeServer().SignIn(KidMe());
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            SeedList(db, "Adults", "movies", SyncKit.Admin);
+            Station(db, changes, "Kid station", owner: SyncKit.Kid);
+        });
+        var shell = await Listed(signedIn);
+        Assert.Empty(Rows(shell));
+
+        await WriteAsync(signedIn, (db, changes) => changes.Add("playlist", new RowKey(SeedList(db, "Mine", "music", SyncKit.Kid))));
+
+        await SyncKit.Until(() => Rows(shell).Length == 2);
+        Assert.Equal(["# Playlists", "Mine"], Rows(shell));
+    }
+
+    [Fact]
+    public async Task ASidebarListChangeReadsItAgainAndAPlainShellReadsNone()
+    {
+        var signedIn = new FakeServer().SignIn(AdultMe());
+        var shell = await Listed(signedIn);
+        var plain = new ShellViewModel(signedIn);
+        await plain.AppearAsync();
+
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            changes.Add("playlist", new RowKey(SeedList(db, "Road", "music", SyncKit.Admin)));
+            Station(db, changes, "Marvel");
+        });
+
+        await SyncKit.Until(() => Rows(shell).Length == 4);
+        Assert.Equal(["# Playlists", "Road", "# Stations", "Marvel"], Rows(shell));
+        Assert.Equal(plain.Sections.Count, plain.Sidebar.Count);
+    }
+
+    [Fact]
+    public async Task ASelectedPlaylistOrStationThatVanishesFallsBackToHome()
+    {
+        var signedIn = new FakeServer().SignIn(AdultMe());
+        Guid road = default, marvel = default;
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            road = SeedList(db, "Road", "music", SyncKit.Admin);
+            marvel = Station(db, changes, "Marvel");
+        });
+        var shell = await Listed(signedIn);
+        Assert.Null(shell.Vanished(new PlaylistRoute(road)));
+        Assert.Null(shell.Vanished(new StationRoute(marvel)));
+        Assert.Null(shell.Vanished(new StationsRoute()));
+        Assert.Null(shell.Vanished(new HomeRoute()));
+        Assert.Null(shell.Vanished(null));
+
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            db.Execute("DELETE FROM playlist WHERE id = ?1", road);
+            changes.Add("playlist", new RowKey(road));
+        });
+        await SyncKit.Until(() => Rows(shell).Length == 3);
+
+        Assert.Equal(new HomeRoute(), shell.Vanished(new PlaylistRoute(road)));
+        Assert.Null(shell.Vanished(new StationRoute(marvel)));
     }
 }

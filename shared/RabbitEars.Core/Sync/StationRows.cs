@@ -38,6 +38,21 @@ internal static class StationRows
             ORDER BY s.name COLLATE NOCASE, s.id
             """, Row, profile, kind?.ToString().ToLowerInvariant()), now, zone, onAir);
 
+    /// <summary>
+    /// The stations the profile owns and sees, by name, with only what a list of names shows: id, name,
+    /// kind and smart. A kind this build does not know drops its station.
+    /// </summary>
+    internal static List<Station> Own(SqliteConnection db, Guid profile) =>
+        db.Rows("""
+            SELECT s.id, s.name, p.kind,
+                EXISTS (SELECT 1 FROM smart_list l WHERE l.playlist_id = s.playlist_id) AS smart
+            FROM station s JOIN playlist p ON p.id = s.playlist_id
+            WHERE s.owner_id = ?1 AND s.id IN (SELECT station_id FROM profile_station WHERE account_id = ?1)
+            ORDER BY s.name COLLATE NOCASE, s.id
+            """, r => ReplicaRows.Known<PlaylistKind>(ReplicaRows.Text(r, "kind")) is { } kind
+                ? new Station { Id = ReplicaRows.Id(r, "id"), Name = r.GetString(r.GetOrdinal("name")), Kind = kind, Mine = true, Smart = ReplicaRows.Long(r, "smart") == 1 }
+                : null, profile).OfType<Station>().ToList();
+
     /// <summary>The station, or null when the profile may not see it.</summary>
     internal static Station? Get(SqliteConnection db, Guid profile, Guid id, DateTimeOffset now, TimeZoneInfo zone) =>
         Fill(db, profile, db.Rows($"{Select} {Visible}", Row, profile, id), now, zone, true).FirstOrDefault();
