@@ -1,0 +1,251 @@
+using Microsoft.Data.Sqlite;
+using RabbitEars.Api.Models;
+using RabbitEars.Core.Format;
+
+namespace RabbitEars.Core.Sync;
+
+/// <summary>
+/// The catalog's reads over the replica for a profile bound at ?1: an item as getItem answers it,
+/// its children, editions and credits, stars, and the progress through shows that tiles and details
+/// count from episodes' watch states.
+/// </summary>
+internal static class CatalogRows
+{
+    /// <summary>
+    /// Seasons by number with specials (0 or none) last, then episodes by number, over an episode
+    /// `item` and its season `se`, as item.episodes orders a show's episodes.
+    /// </summary>
+    internal const string EpisodeOrder = "COALESCE(se.season_number, 0) = 0, se.season_number, se.id, item.episode_number, item.id";
+
+    /// <summary>A movie, show, season or episode the profile may open, as getItem answers it with its editions; null for none.</summary>
+    internal static Item? Item(SqliteConnection db, Guid profile, Guid id)
+    {
+        if (ReplicaRows.ItemsByIds(db, profile, [id]).FirstOrDefault() is not { } item) return null;
+        if (item.Kind is ItemKind.Movie or ItemKind.Episode) item.Editions = Editions(db, id);
+        return item;
+    }
+
+    /// <summary>
+    /// A show's seasons or a season's episodes the profile may open, by number with specials (season
+    /// 0) last, then by title.
+    /// </summary>
+    internal static List<Item> Children(SqliteConnection db, Guid profile, Guid parent) =>
+        ReplicaRows.Items(db, profile,
+            $"i.parent_id = ?2 AND {ReplicaRows.Seen("i.id")} ORDER BY i.season_number IS 0, COALESCE(i.season_number, 0), i.episode_number, COALESCE(m.title, i.parsed_title), i.id",
+            parent);
+
+    /// <summary>
+    /// The profile's progress through each show of shows, or every show, over the seasons and
+    /// episodes it may open: what getShowProgress answers for it, counted as the replica clients
+    /// count a show's tile and details. The seasons leave out specials, every episode counts, and the
+    /// next episode is the one Play starts.
+    /// </summary>
+    internal static List<ShowProgress> ShowProgress(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid>? shows = null)
+    {
+        // A few shows look each row up in the view; every show reads the view once.
+        string Scoped(string show) => shows is null ? "1" : ReplicaRows.InIds(show, "?2");
+        string Open(string id) => shows is null ? $"{id} {ReplicaRows.SeenBy}" : ReplicaRows.Seen(id);
+        object?[] args = shows is null ? [profile] : [profile, ReplicaRows.Json(shows)];
+        var seasons = db.Rows($"""
+            SELECT se.parent_id, se.id, se.season_number FROM item se
+            WHERE +se.kind = 'season' AND {Scoped("se.parent_id")} AND {Open("se.id")}
+            ORDER BY COALESCE(se.season_number, 0) = 0, se.season_number, se.id
+            """, r => (Show: ReplicaRows.Id(r, "parent_id")!.Value, Season: ReplicaRows.Id(r, "id")!.Value, Number: ReplicaRows.Long(r, "season_number")), args);
+        var episodes = db.Rows($"""
+            SELECT se.parent_id AS show_id, se.id AS season_id, item.id, COALESCE(w.watched, 0) AS watched,
+                COALESCE(w.position_ms, 0) > 0 AS going, w.last_played_at
+            FROM item JOIN item se ON se.id = item.parent_id
+                LEFT JOIN watch_state w ON w.account_id = ?1 AND w.item_id = item.id
+            WHERE +item.kind = 'episode' AND +se.kind = 'season' AND {Scoped("se.parent_id")} AND {Open("item.id")}
+            ORDER BY se.parent_id, {EpisodeOrder}
+            """, r => new Episode(ReplicaRows.Id(r, "show_id")!.Value, ReplicaRows.Id(r, "season_id")!.Value, ReplicaRows.Id(r, "id")!.Value,
+                ReplicaRows.Long(r, "watched") == 1, ReplicaRows.Long(r, "going") == 1, ReplicaRows.Instant(ReplicaRows.Long(r, "last_played_at"))), args);
+        var ids = shows ?? db.Rows($"SELECT i.id FROM item i WHERE +i.kind = 'show' AND i.id {ReplicaRows.SeenBy}", r => ReplicaRows.Id(r, "id")!.Value, profile);
+        var open = shows is null ? ids.ToHashSet() : db.Rows(
+            $"SELECT i.id FROM item i WHERE +i.kind = 'show' AND {ReplicaRows.InIds("i.id", "?2")} AND {ReplicaRows.Seen("i.id")}",
+            r => ReplicaRows.Id(r, "id")!.Value, args).ToHashSet();
+        var seasonsOf = seasons.ToLookup(s => s.Show);
+        var episodesOf = episodes.ToLookup(e => e.Show);
+        return [.. ids.Where(open.Contains).Select(show =>
+        {
+            var all = episodesOf[show].ToList();
+            var bySeason = all.ToLookup(e => e.Season);
+            var progress = Count(all);
+            return new ShowProgress
+            {
+                ShowId = show,
+                Seasons = seasonsOf[show].Count(s => s.Number != 0),
+                Episodes = progress.Episodes,
+                Unwatched = progress.Unwatched,
+                InProgress = progress.InProgress,
+                WatchStep = progress.WatchStep,
+                LastPlayedAt = all.Max(e => e.LastPlayed),
+                NextEpisodeId = Target(all)?.Id,
+                SeasonProgress = [.. seasonsOf[show].Select(s =>
+                {
+                    var season = Count(bySeason[s.Season].ToList());
+                    return new SeasonProgress
+                    {
+                        SeasonId = s.Season, Episodes = season.Episodes, Unwatched = season.Unwatched, InProgress = season.InProgress, WatchStep = season.WatchStep,
+                    };
+                })],
+            };
+        })];
+    }
+
+    /// <summary>
+    /// The item's editions that have files, as getItem answers them: default first then by name, each
+    /// with its copies, the tallest picture first.
+    /// </summary>
+    internal static List<Edition> Editions(SqliteConnection db, Guid item) =>
+        [.. Cuts(db, item).Where(c => c.Files > 0).Select((c, index) => (Cut: c, Index: index))
+            .OrderBy(c => !c.Cut.IsDefault).ThenBy(c => c.Cut.Name.ToLowerInvariant(), StringComparer.Ordinal).ThenBy(c => c.Index)
+            .Select(c => new Edition { Id = c.Cut.Id, Name = c.Cut.Name, IsDefault = c.Cut.IsDefault, RuntimeMs = c.Cut.RuntimeMs, Copies = Copies(db, c.Cut.Id) })];
+
+    /// <summary>The name a row shows for one of the item's editions, as the server's editionName: null while it has fewer than two with files.</summary>
+    internal static string? EditionName(SqliteConnection db, Guid item, Guid edition)
+    {
+        var cuts = Cuts(db, item);
+        return cuts.Count(c => c.Files > 0) > 1 ? cuts.FirstOrDefault(c => c.Id == edition)?.Name : null;
+    }
+
+    /// <summary>The credits of an item the profile may open, as getItemCredits answers them; null for one it may not.</summary>
+    internal static ItemCredits? Credits(SqliteConnection db, Guid profile, Guid item)
+    {
+        if (db.Long($"SELECT 1 FROM item i WHERE i.id = ?2 AND {ReplicaRows.Seen("i.id")}", profile, item) is null) return null;
+        var credits = new ItemCredits { Cast = [], Crew = [] };
+        foreach (var (kind, credit) in db.Rows($"""
+            SELECT c.person_id, p.name, p.profile_path, p.headshot_url, c.kind, c.character, c.job, c.department
+            FROM {ReplicaShown.ShownCredits} c JOIN person p ON p.id = c.person_id
+            WHERE c.item_id = ?1 ORDER BY c.kind, c.position
+            """, r => (ReplicaRows.Text(r, "kind"), new Credit
+        {
+            PersonId = ReplicaRows.Id(r, "person_id"),
+            Name = r.GetString(r.GetOrdinal("name")),
+            ProfilePath = ReplicaRows.Text(r, "profile_path"),
+            HeadshotUrl = ReplicaRows.Text(r, "headshot_url"),
+            Character = ReplicaRows.Text(r, "character"),
+            Job = ReplicaRows.Text(r, "job"),
+            Department = ReplicaRows.Text(r, "department"),
+        }), item))
+            (kind == "cast" ? credits.Cast : credits.Crew).Add(credit);
+        return credits;
+    }
+
+    /// <summary>
+    /// Whether the profile starred the title, collection or playlist: a title only while it may open
+    /// it.
+    /// </summary>
+    internal static bool IsFavorite(SqliteConnection db, Guid profile, Guid id) =>
+        db.Long($"""
+            SELECT EXISTS (SELECT 1 FROM favorite f WHERE f.account_id = ?1 AND f.item_id = ?2 AND {ReplicaRows.Seen("f.item_id")})
+                OR EXISTS (SELECT 1 FROM favorite_playlist f WHERE f.account_id = ?1 AND f.playlist_id = ?2)
+                OR EXISTS (SELECT 1 FROM favorite_collection f WHERE f.account_id = ?1 AND f.collection_id = ?2)
+            """, profile, id) == 1;
+
+    /// <summary>Every title, collection and playlist the profile starred, a title only while it may open it.</summary>
+    internal static HashSet<Guid> Favorites(SqliteConnection db, Guid profile) =>
+        db.Rows($"""
+            SELECT f.item_id AS id FROM favorite f WHERE f.account_id = ?1 AND f.item_id {ReplicaRows.SeenBy}
+            UNION SELECT playlist_id FROM favorite_playlist WHERE account_id = ?1
+            UNION SELECT collection_id FROM favorite_collection WHERE account_id = ?1
+            """, r => ReplicaRows.Id(r, "id")!.Value, profile).ToHashSet();
+
+    private sealed record Episode(Guid Show, Guid Season, Guid Id, bool Watched, bool Going, DateTimeOffset? LastPlayed);
+
+    private static (int Episodes, int Unwatched, bool InProgress, int WatchStep) Count(List<Episode> episodes)
+    {
+        var watched = episodes.Count(e => e.Watched);
+        var going = episodes.Any(e => e.Going);
+        return (episodes.Count, episodes.Count - watched, going, WatchSteps.Container(episodes.Count, watched, going));
+    }
+
+    /// <summary>
+    /// The episode Play starts, of a show's or season's in play order: the one in progress played
+    /// last, else the one after the last watched, else the first unwatched, else the first. An
+    /// episode carries no season number of its own, so the references' rule of specials only when
+    /// nothing else is left keeps every episode.
+    /// </summary>
+    private static Episode? Target(List<Episode> episodes)
+    {
+        if (Latest(episodes.Where(e => e.Going)) is { } going) return going;
+        if (Latest(episodes.Where(e => e.Watched)) is { } watched && episodes.IndexOf(watched) + 1 < episodes.Count)
+            return episodes[episodes.IndexOf(watched) + 1];
+        return episodes.FirstOrDefault(e => !e.Watched) ?? episodes.FirstOrDefault();
+    }
+
+    /// <summary>The one played last; of several never played, the first.</summary>
+    private static Episode? Latest(IEnumerable<Episode> episodes) =>
+        episodes.Aggregate((Episode?)null, (best, e) => best is null || (e.LastPlayed ?? DateTimeOffset.MinValue) > (best.LastPlayed ?? DateTimeOffset.MinValue) ? e : best);
+
+    /// <summary>One of edition.Repo's editions of an item, with or without files.</summary>
+    private sealed record Cut(Guid Id, string Tag, long? RuntimeMs, long Files, long OnDisk)
+    {
+        public string Name { get; set; } = "";
+
+        public bool IsDefault { get; set; }
+    }
+
+    /// <summary>
+    /// Every edition of an item in id order, each runtime falling back to its largest file's, named
+    /// and the default picked as edition.all does: an untagged cut is "Standard", or "N-minute cut"
+    /// while the title has several with files; the default is the first untagged one with a file on
+    /// disk, else the first with one, else the same among those with files.
+    /// </summary>
+    private static List<Cut> Cuts(SqliteConnection db, Guid item)
+    {
+        var cuts = db.Rows($"""
+            SELECT e.id, COALESCE(e.tag, '') AS tag, {ReplicaRows.Runtime("e.id")} AS runtime_ms,
+                (SELECT COUNT(*) FROM edition_file ef WHERE ef.edition_id = e.id) AS files,
+                (SELECT COUNT(*) FROM edition_file ef JOIN media_file f ON f.id = ef.media_file_id
+                    WHERE ef.edition_id = e.id AND f.missing_at IS NULL) AS on_disk
+            FROM edition e WHERE e.item_id = ?1 ORDER BY e.id
+            """, r => new Cut(ReplicaRows.Id(r, "id")!.Value, r.GetString(1), ReplicaRows.Long(r, "runtime_ms"), r.GetInt64(3), r.GetInt64(4)), item);
+        var untagged = cuts.Count(c => c.Tag.Length == 0 && c.Files > 0);
+        Cut? chosen = null;
+        foreach (var needOnDisk in new[] { true, false })
+        {
+            if (chosen is not null) break;
+            foreach (var cut in cuts)
+                if (cut.Files > 0 && (!needOnDisk || cut.OnDisk > 0) && (chosen is null || chosen.Tag.Length > 0 && cut.Tag.Length == 0))
+                    chosen = cut;
+        }
+        foreach (var cut in cuts)
+        {
+            cut.IsDefault = ReferenceEquals(cut, chosen);
+            cut.Name = cut.Tag.Length > 0 ? cut.Tag : untagged > 1 && cut.RuntimeMs is { } runtime ? $"{(runtime + 30_000) / 60_000}-minute cut" : "Standard";
+        }
+        return cuts;
+    }
+
+    private static List<EditionCopy> Copies(SqliteConnection db, Guid edition) =>
+        db.Rows("""
+            SELECT f.id, t.width, t.height, t.hdr_format, f.missing_at IS NOT NULL AS missing FROM edition_file ef
+                JOIN media_file f ON f.id = ef.media_file_id
+                LEFT JOIN track t ON t.id = (SELECT v.id FROM track v WHERE v.media_file_id = f.id AND v.kind = 'video' ORDER BY v.stream_index LIMIT 1)
+            WHERE ef.edition_id = ?1
+            ORDER BY COALESCE(t.height, 0) DESC, COALESCE(t.width, 0) DESC, f.size_bytes DESC, f.id
+            """, r =>
+        {
+            var (width, height) = ((int?)ReplicaRows.Long(r, "width"), (int?)ReplicaRows.Long(r, "height"));
+            return new EditionCopy
+            {
+                MediaFileId = ReplicaRows.Id(r, "id"),
+                Quality = Quality(width ?? 0, height ?? 0),
+                Width = width,
+                Height = height,
+                HdrFormat = ReplicaRows.Known<HdrFormat>(ReplicaRows.Text(r, "hdr_format")),
+                Unavailable = ReplicaRows.Long(r, "missing") == 1 ? true : null,
+            };
+        }, edition);
+
+    /// <summary>edition.Copy.Quality: null for a file without video.</summary>
+    private static string? Quality(int width, int height) => (width, height) switch
+    {
+        _ when width >= 3200 || height >= 2000 => "4K",
+        _ when width >= 1600 || height >= 1000 => "1080p",
+        _ when width >= 1200 || height >= 700 => "720p",
+        _ when width > 0 || height > 0 => "SD",
+        _ => null,
+    };
+}
