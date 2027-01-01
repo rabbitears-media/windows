@@ -154,6 +154,10 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         return SignedIn.Server.MediaUri(url.Replace("{n}", n.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
     }
 
+    /// <summary>The first frame after seconds, a chapter card's picture past its start; null without previews.</summary>
+    public Uri? PreviewFrameAfter(double seconds) =>
+        Stream?.Previews is { IntervalMs: > 0 and { } interval } ? PreviewFrame((Math.Floor(seconds * 1000 / interval) + 1) * interval / 1000) : null;
+
     /// <summary>The chapter at seconds, for the seek bar's preview; null without chapters.</summary>
     public string? PreviewChapter(double seconds) => chapters.Line((long)(Math.Max(0, seconds) * 1000));
 
