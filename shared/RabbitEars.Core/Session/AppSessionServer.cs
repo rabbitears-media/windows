@@ -134,6 +134,8 @@ public sealed partial class AppSession
         EndSession();
         ServerName = NameOf(endpoint);
         var signedIn = Connect(endpoint, token);
+        // The sync's first catch-up carries the token as the replica opens.
+        KeepKey(fresh);
         if (!await OpenSyncAsync(signedIn, fresh: true)) return;
         features = new ServerFeatures(Known(endpoint)?.Features);
         await EnterAsync(fresh, launching: false, households ?? [], cancel);
@@ -200,9 +202,9 @@ public sealed partial class AppSession
     /// A plain http session moves to TLS with the first key Me names, its agreement no longer
     /// needed: kept for the next launch, and the connection moves now, under a profile browsing too.
     /// </summary>
-    private void KeepKey()
+    private void KeepKey(Me named)
     {
-        if (connection is not { Endpoint.Encrypted: false } plain || Pin(me) is not { } pin) return;
+        if (connection is not { Endpoint.Encrypted: false } plain || Pin(named) is not { } pin) return;
         var pinned = plain.Endpoint.Pinned(pin);
         Store.Set(ServerSetting, pinned.BaseUri.ToString());
         Store.Set(PinSetting, pin);

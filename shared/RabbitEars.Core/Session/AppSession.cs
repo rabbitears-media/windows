@@ -361,7 +361,7 @@ public sealed partial class AppSession : ObservableObject
         if (shown == Phase.Who) readable.Locked = true;
         me = readable;
         KeepMe();
-        KeepKey();
+        KeepKey(readable);
         if (SignedIn is { } browsingNow) browsingNow.Me = readable;
     }
 
@@ -646,7 +646,7 @@ public sealed partial class AppSession : ObservableObject
         KeepMe();
         Store.Set(IdSetting, readable.ServerKey?.ServerId?.ToString());
         Store.Set(KeySetting, Pin(readable));
-        KeepKey();
+        KeepKey(readable);
         var choices = households.Where(h => h.Id is not null).ToList();
         if (choices.Count > 1)
         {
@@ -892,7 +892,7 @@ public sealed partial class AppSession : ObservableObject
         if (signedIn != connection || Phase != Phase.Ready || Readable(fresh) is not { } readable) return;
         me = readable;
         KeepMe();
-        KeepKey();
+        KeepKey(readable);
         if (readable.Locked == true || readable.ActiveProfileId != browsing || Profiles.All(p => p.Id != browsing))
         {
             ShowWho(null);
