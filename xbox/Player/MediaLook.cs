@@ -2,6 +2,7 @@ using RabbitEars.Core.Music;
 using RabbitEars.Core.YouTube;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Media;
+using Windows.UI.Xaml.Media.Imaging;
 
 namespace RabbitEars.Xbox;
 
@@ -38,6 +39,12 @@ public static class MediaLook
 
     /// <summary>A scrub badge in amber, else in the text color.</summary>
     public static Brush Badge(bool amber) => (Brush)Application.Current.Resources[amber ? "GoldBrush" : "TextBrush"];
+
+    /// <summary>A chapter card's start time, in amber on the chapter playing.</summary>
+    public static Brush ChapterTime(bool playing) => (Brush)Application.Current.Resources[playing ? "GoldBrush" : "SubtleTextBrush"];
+
+    /// <summary>A seek preview frame, decoded at a chapter card's width.</summary>
+    public static ImageSource? Frame(Uri? frame) => frame is null ? null : new BitmapImage(frame) { DecodePixelWidth = 320 };
 
     public static string PlayGlyph(bool playing) => playing ? "\uE769" : "\uE768";
 

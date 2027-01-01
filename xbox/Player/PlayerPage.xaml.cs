@@ -18,17 +18,20 @@ namespace RabbitEars.Xbox;
 /// A movie, episode or YouTube video, full screen: the seek bar holds focus and A plays or pauses.
 /// Left and Right scrub as the TV clients do, paused, with the preview frame over the target: A
 /// plays from there, B goes back. The triggers scrub as Rewind and Fast forward, the bumpers skip.
-/// Down opens the Audio, Subtitles, Quality and Chapters panel.
+/// Down opens the chapter strip; the quality pill and Subtitles above the bar open their lists.
 /// </summary>
 public sealed partial class PlayerPage : PlaybackPage
 {
     private bool asking;
+    private Control? opener;
 
     public PlayerPage()
     {
         InitializeComponent();
         PreviewKeyDown += OnMediaKeyDown;
         PreviewKeyUp += OnMediaKeyUp;
+        Sheet.LosingFocus += KeepFocusIn;
+        ChapterList.LosingFocus += KeepFocusIn;
     }
 
     public PlayerViewModel ViewModel => (PlayerViewModel)Screen!;
@@ -36,19 +39,27 @@ public sealed partial class PlayerPage : PlaybackPage
     /// <summary>Made as the screen appears, before the page loads.</summary>
     public PlayerScrub Scrub { get; private set; } = null!;
 
+    /// <summary>Made as the screen appears, before the page loads.</summary>
+    public ChapterStrip Strip { get; private set; } = null!;
+
     protected override MediaPlayerElement Surface => PlayerSurface;
 
     protected override UIElement Controls => ControlsLayer;
 
     protected override Control Anchor => SeekBar;
 
-    protected override bool PanelOpen => Panel.Visibility == Visibility.Visible;
+    protected override bool PanelOpen => Sheet.Visibility == Visibility.Visible || ChapterList.Visibility == Visibility.Visible;
 
     protected override bool HoldsControls => base.HoldsControls || Scrub.IsScrubbing || asking;
 
-    private Button FirstTab => new[] { AudioTab, SubtitlesTab, QualityTab, ChaptersTab }.First(t => t.Visibility == Visibility.Visible);
-
-    protected override void ClosePanel() => Panel.Visibility = Visibility.Collapsed;
+    // A list goes back to the button that opened it, the strip to the bar.
+    protected override Control ClosePanel()
+    {
+        var back = Sheet.Visibility == Visibility.Visible ? opener ?? SeekBar : SeekBar;
+        Sheet.Visibility = Visibility.Collapsed;
+        ChapterList.Visibility = Visibility.Collapsed;
+        return back;
+    }
 
     protected override bool ActsWhileFaded(VirtualKey key) =>
         IsSelect(key) || IsLeft(key) || IsRight(key) || Trigger(key) is not null || Bumper(key) is not null;
@@ -77,6 +88,7 @@ public sealed partial class PlayerPage : PlaybackPage
         // Ahead of x:Bind's own handler, so a control is still focused as it hides.
         ViewModel.PropertyChanged += Changed;
         Scrub = new PlayerScrub(ViewModel, App.Session.SignedIn!.Time);
+        Strip = new ChapterStrip(ViewModel);
         Scrub.PropertyChanged += Scrubbed;
         base.Appear(screen);
     }
@@ -110,6 +122,9 @@ public sealed partial class PlayerPage : PlaybackPage
             case nameof(PlayerViewModel.ShowsUpNext):
                 if (!ViewModel.ShowsUpNext) ShowControls();
                 FocusSoon(ViewModel.ShowsUpNext ? PlayNowButton : SeekBar);
+                break;
+            case nameof(PlayerViewModel.ChapterLine):
+                if (ChapterList.Visibility == Visibility.Visible) Strip.Follow();
                 break;
             case nameof(PlayerViewModel.SkipLabel):
                 if (ViewModel.SkipLabel is not null && !PanelOpen) FocusSoon(SkipButton);
@@ -160,7 +175,7 @@ public sealed partial class PlayerPage : PlaybackPage
         if (IsDown(e.Key))
         {
             e.Handled = true;
-            OpenPanel(FirstTab);
+            if (ViewModel.ChapterRows.Count > 0) OpenStrip();
             return;
         }
         var direction = IsLeft(e.Key) ? ScrubDirection.Back : IsRight(e.Key) ? ScrubDirection.Forward : (ScrubDirection?)null;
@@ -262,35 +277,48 @@ public sealed partial class PlayerPage : PlaybackPage
         Preview.Visibility = Visibility.Visible;
     }
 
-    private void OnPill(object sender, RoutedEventArgs e) => OpenPanel(QualityTab);
+    private void OnPill(object sender, RoutedEventArgs e) => OpenSheet(QualityList, QualityChoices, PlayerMenus.Start(ViewModel.QualityOptions), PillButton);
 
-    private void OpenPanel(Control tab)
+    private void OnSubtitlesButton(object sender, RoutedEventArgs e) => OpenSheet(SubtitlesList, SubtitlesList, PlayerMenus.Start(ViewModel.SubtitleOptions), SubtitlesButton);
+
+    private void OpenSheet(FrameworkElement list, ItemsControl choices, int start, Control from)
     {
-        Panel.Visibility = Visibility.Visible;
-        FocusSoon(tab);
+        opener = from;
+        SubtitlesList.Visibility = Show.If(ReferenceEquals(list, SubtitlesList));
+        QualityList.Visibility = Show.If(ReferenceEquals(list, QualityList));
+        Sheet.Visibility = Visibility.Visible;
+        FocusRow(choices, start);
     }
-
-    private void OnTab(object sender, RoutedEventArgs e)
-    {
-        AudioList.Visibility = Show.If(ReferenceEquals(sender, AudioTab));
-        SubtitlesList.Visibility = Show.If(ReferenceEquals(sender, SubtitlesTab));
-        QualityList.Visibility = Show.If(ReferenceEquals(sender, QualityTab));
-        ChaptersList.Visibility = Show.If(ReferenceEquals(sender, ChaptersTab));
-    }
-
-    private void OnAudio(object sender, RoutedEventArgs e) => Chose(ViewModel.SelectAudioCommand, sender);
 
     private void OnSubtitles(object sender, RoutedEventArgs e) => Chose(ViewModel.SelectSubtitlesCommand, sender);
 
     private void OnQuality(object sender, RoutedEventArgs e) => Chose(ViewModel.SelectQualityCommand, sender);
 
-    private void OnChapter(object sender, RoutedEventArgs e) => Chose(ViewModel.SeekToChapterCommand, sender);
-
-    // A choice closes the panel, as the Apple players' menus do.
+    // A pick closes the list, as the TV clients' do.
     private void Chose(System.Windows.Input.ICommand command, object sender)
     {
         command.Execute(((FrameworkElement)sender).Tag);
-        ClosePanel();
-        SeekBar.Focus(FocusState.Programmatic);
+        ClosePanel().Focus(FocusState.Programmatic);
+    }
+
+    private void OpenStrip()
+    {
+        var start = Strip.Open();
+        ChapterList.Visibility = Visibility.Visible;
+        ChapterList.ScrollIntoView(Strip.Cards[start]);
+        FocusRow(ChapterList, start);
+    }
+
+    private void OnChapter(object sender, ItemClickEventArgs e)
+    {
+        Strip.Pick((ChapterCard)e.ClickedItem);
+        ClosePanel().Focus(FocusState.Programmatic);
+    }
+
+    // Up closes the strip, as on Android TV and Vega; Down has nowhere to go.
+    private void OnStripKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (IsUp(e.Key)) ClosePanel().Focus(FocusState.Programmatic);
+        e.Handled = IsUp(e.Key) || IsDown(e.Key);
     }
 }

@@ -12,30 +12,6 @@
             <ResourceDictionary.MergedDictionaries>
                 <local:MediaStyles />
             </ResourceDictionary.MergedDictionaries>
-            <DataTemplate x:Key="AudioTemplate" x:DataType="playback:TrackOption">
-                <Button Click="OnAudio" Style="{StaticResource MenuButton}" Tag="{x:Bind}">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="32" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="24"
-                            Glyph="&#xE73E;"
-                            Visibility="{x:Bind ui:Show.If(Selected)}" />
-                        <StackPanel Grid.Column="1">
-                            <TextBlock FontSize="28" Text="{x:Bind Title}" />
-                            <TextBlock
-                                FontSize="24"
-                                FontWeight="Normal"
-                                Foreground="{StaticResource SubtleTextBrush}"
-                                Text="{x:Bind Detail}"
-                                Visibility="{x:Bind ui:Show.Text(Detail)}" />
-                        </StackPanel>
-                    </Grid>
-                </Button>
-            </DataTemplate>
             <DataTemplate x:Key="SubtitlesTemplate" x:DataType="playback:TrackOption">
                 <Button Click="OnSubtitles" Style="{StaticResource MenuButton}" Tag="{x:Bind}">
                     <Grid ColumnSpacing="16">
@@ -94,14 +70,6 @@
                             Text="{x:Bind Trailing}" />
                     </Grid>
                 </Button>
-            </DataTemplate>
-            <DataTemplate x:Key="ChapterTemplate" x:DataType="playback:ChapterRow">
-                <Button
-                    Click="OnChapter"
-                    Content="{x:Bind Label}"
-                    HorizontalContentAlignment="Left"
-                    Style="{StaticResource MenuButton}"
-                    Tag="{x:Bind}" />
             </DataTemplate>
         </ResourceDictionary>
     </local:PlaybackPage.Resources>
@@ -189,6 +157,35 @@
                 VerticalAlignment="Bottom"
                 Spacing="16"
                 XYFocusKeyboardNavigation="Enabled">
+                <!-- The sheet: Quality or Subtitles, over the row at the right; a pick or B closes it, and focus stays in it till then. -->
+                <Border
+                    x:Name="Sheet"
+                    Width="720"
+                    Padding="0,12"
+                    HorizontalAlignment="Right"
+                    Background="{StaticResource RaisedBrush}"
+                    CornerRadius="24"
+                    Visibility="Collapsed">
+                    <ScrollViewer MaxHeight="480" VerticalScrollBarVisibility="Hidden">
+                        <Grid>
+                            <ItemsControl
+                                x:Name="SubtitlesList"
+                                ItemTemplate="{StaticResource SubtitlesTemplate}"
+                                ItemsSource="{x:Bind ViewModel.SubtitleOptions}"
+                                Visibility="Collapsed" />
+                            <StackPanel x:Name="QualityList" Visibility="Collapsed">
+                                <TextBlock
+                                    Margin="24,0,24,8"
+                                    Style="{StaticResource LineText}"
+                                    Text="{x:Bind ViewModel.QualityCaption, Mode=OneWay}" />
+                                <ItemsControl
+                                    x:Name="QualityChoices"
+                                    ItemTemplate="{StaticResource QualityTemplate}"
+                                    ItemsSource="{x:Bind ViewModel.QualityOptions}" />
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Border>
                 <StackPanel
                     HorizontalAlignment="Right"
                     Orientation="Horizontal"
@@ -200,6 +197,19 @@
                         Content="{x:Bind local:MediaLook.Pill(ViewModel.Adjusting, ViewModel.Pill), Mode=OneWay}"
                         Style="{StaticResource TvButton}"
                         Visibility="{x:Bind ui:Show.Text(ViewModel.Pill), Mode=OneWay}" />
+                    <Button
+                        x:Name="SubtitlesButton"
+                        Click="OnSubtitlesButton"
+                        Style="{StaticResource TvButton}"
+                        Visibility="{x:Bind ui:Show.If(ViewModel.OffersSubtitles), Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <FontIcon
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="24"
+                                Glyph="&#xE7F0;" />
+                            <TextBlock Text="Subtitles" />
+                        </StackPanel>
+                    </Button>
                     <Button
                         Command="{x:Bind ViewModel.NextCommand}"
                         Style="{StaticResource TvButton}"
@@ -214,7 +224,7 @@
                     </Button>
                 </StackPanel>
 
-                <!-- The seek bar: A plays or pauses, Left and Right scrub; Down opens the panel. -->
+                <!-- The seek bar: A plays or pauses, Left and Right scrub; Down opens the chapter strip. -->
                 <Canvas Height="0">
                     <StackPanel
                         x:Name="Preview"
@@ -319,65 +329,39 @@
                         Text="{x:Bind ViewModel.RemainingText, Mode=OneWay}" />
                 </Grid>
 
-                <!-- The info panel: Audio, Subtitles, Quality and Chapters, each tab's list shown as it takes focus. -->
-                <StackPanel
-                    x:Name="Panel"
-                    Width="960"
-                    HorizontalAlignment="Left"
-                    Spacing="16"
+                <!-- The chapter strip: a card a chapter, the one playing marked; A plays from it, Up or B closes it. -->
+                <GridView
+                    x:Name="ChapterList"
+                    Margin="0,8,0,0"
+                    ItemClick="OnChapter"
+                    ItemsSource="{x:Bind Strip.Cards}"
+                    PreviewKeyDown="OnStripKeyDown"
+                    Style="{StaticResource CardRow}"
                     Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <Button
-                            x:Name="AudioTab"
-                            Content="Audio"
-                            GotFocus="OnTab"
-                            Style="{StaticResource TvButton}"
-                            Visibility="{x:Bind ui:Show.If(ViewModel.OffersAudio), Mode=OneWay}" />
-                        <Button
-                            x:Name="SubtitlesTab"
-                            Content="Subtitles"
-                            GotFocus="OnTab"
-                            Style="{StaticResource TvButton}"
-                            Visibility="{x:Bind ui:Show.If(ViewModel.OffersSubtitles), Mode=OneWay}" />
-                        <Button
-                            x:Name="QualityTab"
-                            Content="Quality"
-                            GotFocus="OnTab"
-                            Style="{StaticResource TvButton}" />
-                        <Button
-                            x:Name="ChaptersTab"
-                            Content="Chapters"
-                            GotFocus="OnTab"
-                            Style="{StaticResource TvButton}"
-                            Visibility="{x:Bind ui:Show.Any(ViewModel.ChapterRows.Count), Mode=OneWay}" />
-                    </StackPanel>
-                    <ScrollViewer MaxHeight="400" VerticalScrollBarVisibility="Hidden">
-                        <Grid>
-                            <ItemsControl
-                                x:Name="AudioList"
-                                ItemTemplate="{StaticResource AudioTemplate}"
-                                ItemsSource="{x:Bind ViewModel.AudioOptions}"
-                                Visibility="Collapsed" />
-                            <ItemsControl
-                                x:Name="SubtitlesList"
-                                ItemTemplate="{StaticResource SubtitlesTemplate}"
-                                ItemsSource="{x:Bind ViewModel.SubtitleOptions}"
-                                Visibility="Collapsed" />
-                            <StackPanel x:Name="QualityList" Visibility="Collapsed">
+                    <GridView.ItemTemplate>
+                        <DataTemplate x:DataType="playback:ChapterCard">
+                            <StackPanel Width="320" Spacing="8">
+                                <Border
+                                    Height="180"
+                                    Background="{StaticResource RaisedBrush}"
+                                    CornerRadius="12">
+                                    <Image Source="{x:Bind local:MediaLook.Frame(Frame)}" Stretch="UniformToFill" />
+                                </Border>
                                 <TextBlock
-                                    Margin="0,0,0,8"
-                                    Style="{StaticResource LineText}"
-                                    Text="{x:Bind ViewModel.QualityCaption, Mode=OneWay}" />
-                                <ItemsControl ItemTemplate="{StaticResource QualityTemplate}" ItemsSource="{x:Bind ViewModel.QualityOptions}" />
+                                    FontSize="26"
+                                    FontWeight="Bold"
+                                    Foreground="{StaticResource TextBrush}"
+                                    MaxLines="1"
+                                    Text="{x:Bind Label}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    FontSize="24"
+                                    Foreground="{x:Bind local:MediaLook.ChapterTime(Playing), Mode=OneWay}"
+                                    Text="{x:Bind Time, Mode=OneWay}" />
                             </StackPanel>
-                            <ItemsControl
-                                x:Name="ChaptersList"
-                                ItemTemplate="{StaticResource ChapterTemplate}"
-                                ItemsSource="{x:Bind ViewModel.ChapterRows}"
-                                Visibility="Collapsed" />
-                        </Grid>
-                    </ScrollViewer>
-                </StackPanel>
+                        </DataTemplate>
+                    </GridView.ItemTemplate>
+                </GridView>
             </StackPanel>
         </Grid>
 
@@ -430,6 +414,12 @@
                         Command="{x:Bind ViewModel.CloseCommand}"
                         Content="Cancel"
                         Style="{StaticResource TvButton}" />
+                    <CheckBox
+                        VerticalAlignment="Center"
+                        Command="{x:Bind ViewModel.ToggleAutoplayCommand}"
+                        Content="Autoplay"
+                        FontSize="28"
+                        IsChecked="{x:Bind ViewModel.Autoplay, Mode=OneWay}" />
                 </StackPanel>
             </StackPanel>
         </Border>
