@@ -1,7 +1,9 @@
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Tests.Sync;
 
 namespace RabbitEars.Core.Tests.Session;
 
@@ -199,11 +201,19 @@ public static class Kit
     }
 
     public static AppSession Session(Network network, IAppStore? store = null, ClientInfo? client = null, TimeProvider? time = null,
-        Func<string, int, CancellationToken, Task<string>>? probe = null) =>
-        new(client ?? Windows, store ?? new MemoryStore(), network, time)
+        Func<string, int, CancellationToken, Task<string>>? probe = null)
+    {
+        store ??= new MemoryStore();
+        return new(client ?? Windows, store, Replicas(store), network, time)
         {
             Probe = probe ?? ((_, _, _) => Task.FromException<string>(new IOException("No handshake."))),
         };
+    }
+
+    private static readonly ConditionalWeakTable<IAppStore, string> Devices = [];
+
+    /// <summary>The replica folder of the device whose store this is: every session on one store shares it, as launches of one app do.</summary>
+    public static string Replicas(IAppStore store) => Devices.GetValue(store, _ => Scratch.Lasting());
 
     public static Guid ActiveId(string set = "current") =>
         JsonDocument.Parse(Contract.Read(set, "getMe.json")).RootElement.GetProperty("activeProfileId").GetGuid();

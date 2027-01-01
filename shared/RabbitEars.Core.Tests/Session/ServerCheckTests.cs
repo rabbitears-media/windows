@@ -1,5 +1,6 @@
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Tests.Sync;
 
 namespace RabbitEars.Core.Tests.Session;
 
@@ -214,7 +215,7 @@ public class ServerCheckTests
     [Fact]
     public async Task ServersFoundOnTheNetworkAreListedOnceAndAPickChecksIt()
     {
-        var session = new AppSession(Kit.Windows, new MemoryStore(), new Network().Serve(Kit.Https + ":8477", Kit.Server()))
+        var session = new AppSession(Kit.Windows, new MemoryStore(), Scratch.Lasting(), new Network().Serve(Kit.Https + ":8477", Kit.Server()))
         {
             Probe = (_, _, _) => Task.FromResult(Key),
             Discovery = new Found(new FoundServer("Media", "media.example.com:8477"), new FoundServer("Media", "media.example.com:8477")),

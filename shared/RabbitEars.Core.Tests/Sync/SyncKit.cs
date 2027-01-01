@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Net;
-using System.Net.Http.Headers;
 using System.Web;
 using RabbitEars.Core.Sync;
 
@@ -9,7 +7,24 @@ namespace RabbitEars.Core.Tests.Sync;
 /// <summary>A replica folder of the test's own, deleted after it.</summary>
 public sealed class Scratch : IDisposable
 {
+    private static readonly string Run = Path.Combine(Path.GetTempPath(), $"rabbitears-run-{Environment.ProcessId}");
+
+    static Scratch() => AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+    {
+        try
+        {
+            Directory.Delete(Run, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Left in the temporary folder, which the system empties.
+        }
+    };
+
     public string Folder { get; } = Path.Combine(Path.GetTempPath(), $"rabbitears-replica-{Guid.NewGuid()}");
+
+    /// <summary>A replica folder for a session no test ends; every one goes as the test run ends.</summary>
+    public static string Lasting() => Path.Combine(Run, Guid.NewGuid().ToString());
 
     public void Dispose()
     {
@@ -51,22 +66,25 @@ internal static class SyncKit
         return replica;
     }
 
-    /// <summary>
-    /// The set's recorded server, which answers getSyncSnapshot with its snapshot, and getSyncChanges
-    /// with its snapshot mode without afterVersion and with its diff after the snapshot's version.
-    /// </summary>
-    public static FakeServer Recorded(string set = "current")
+    private static readonly ConcurrentDictionary<string, Lazy<string>> Seeds = new();
+
+    /// <summary>A new folder holding, closed, a replica of the set's snapshot, copied from one adopted once a run.</summary>
+    public static string Seeded(string set = "current")
     {
-        var snapshot = File.ReadAllBytes(Snapshot(set));
-        var diff = Contract.Read(set, "getSyncChanges-diff.json");
-        var fresh = Contract.Read(set, "getSyncChanges.json");
-        return Contract.Server(set)
-            .On("GET", "/sync/snapshot", _ => new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new ByteArrayContent(snapshot) { Headers = { ContentType = new MediaTypeHeaderValue("application/vnd.sqlite3") } },
-            })
-            .On("GET", "/sync/changes", sent => FakeServer.Answer(200, Query(sent, "afterVersion") is null ? fresh : diff));
+        var seed = Seeds.GetOrAdd(set, s => new Lazy<string>(() =>
+        {
+            var folder = Scratch.Lasting();
+            Adopted(folder, s).Dispose();
+            return folder;
+        })).Value;
+        var copy = Scratch.Lasting();
+        Directory.CreateDirectory(copy);
+        foreach (var file in Directory.EnumerateFiles(seed)) File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
+        return copy;
     }
+
+    /// <summary>The set's recorded server, which answers getSyncSnapshot and getSyncChanges as <see cref="Contract.Server"/> does.</summary>
+    public static FakeServer Recorded(string set = "current") => Contract.Server(set);
 
     /// <summary>A diff page; one with a cursor reports the version asked after, as the server does.</summary>
     public static string Page(long version, string? cursor = null, string tables = "[]", string tombstones = "[]") =>

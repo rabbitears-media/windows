@@ -6,6 +6,8 @@ using RabbitEars.Api.Models;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
+using RabbitEars.Core.Tests.Sync;
 
 namespace RabbitEars.Core.Tests;
 
@@ -19,7 +21,8 @@ public sealed record Sent(string Method, string Path, string Query, string? Body
 /// A server in memory, under the real client stack: what the app sends goes through the generated
 /// client and the connection's handlers, and what this answers is read as the network's would be.
 /// Paths are under /api/v2; `{id}` in a route stands for any id. An unrouted request answers the
-/// server's 404, and a poll of /events is held, as one with nothing to tell, unless routed.
+/// server's 404; unless routed, a poll of /events or /sync/version is held, as one with nothing to
+/// tell, and replaySyncActions accepts every action.
 /// </summary>
 public sealed partial class FakeServer : HttpMessageHandler
 {
@@ -65,13 +68,32 @@ public sealed partial class FakeServer : HttpMessageHandler
 
     public ServerConnection Connect(string? token = "device-token", ServerEndpoint? endpoint = null) => new(endpoint ?? Endpoint, Client, token, this);
 
-    /// <summary>A signed-in context over this server, with me as its Me.</summary>
-    public SignedIn SignIn(Me me, IEnumerable<string>? features = null, TimeProvider? time = null, ServerEndpoint? endpoint = null, IAppStore? store = null)
+    /// <summary>
+    /// A signed-in context over this server, with me as its Me, and a replica of the set's snapshot
+    /// as Me's active profile sees it, caught up with what this server answers getSyncChanges,
+    /// which a server of <see cref="Contract"/> answers with the set's diff. The catch-up's requests
+    /// are not kept in <see cref="Requests"/>.
+    /// </summary>
+    public SignedIn SignIn(Me me, IEnumerable<string>? features = null, TimeProvider? time = null, ServerEndpoint? endpoint = null, IAppStore? store = null, string set = "current")
     {
         var connection = Connect(endpoint: endpoint);
+        var reporter = new ErrorReporter();
+        int before;
+        lock (Requests) before = Requests.Count;
+        // Off any test context, which the session would raise its notices on.
+        var sync = Task.Run(async () =>
+        {
+            var session = await SyncSession.OpenAsync(SyncKit.Seeded(set), connection, reporter, () => Task.CompletedTask, time);
+            session.Replica.Viewer = me.ActiveProfileId;
+            await session.Started;
+            return session;
+        }).GetAwaiter().GetResult();
+        lock (Requests) Requests.RemoveRange(before, Requests.Count - before);
         return new SignedIn
         {
             Server = connection,
+            Sync = sync,
+            Reporter = reporter,
             Features = new ServerFeatures(features),
             Me = me,
             Live = new LiveEvents(connection.Api, time),
@@ -98,10 +120,19 @@ public sealed partial class FakeServer : HttpMessageHandler
     {
         foreach (var (method, pattern, answer) in routes)
             if (method == sent.Method && pattern.IsMatch(path)) return await answer(sent);
-        if (path == "/events")
+        if (path is "/events" or "/sync/version")
         {
             await Task.Delay(Timeout.Infinite, cancel);
         }
+        if (sent.Method == "POST" && path == "/sync/actions") return Accepted(sent);
         return Refusal(404, "not_found", $"No route for {sent.Method} {path}.");
     }
+
+    /// <summary>replaySyncActions' answer that takes every action of the batch sent.</summary>
+    public static HttpResponseMessage Accepted(Sent sent) =>
+        Answer(200, JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["results"] = sent.Json.GetProperty("actions").EnumerateArray()
+                .Select(a => new Dictionary<string, string> { ["id"] = a.GetProperty("id").GetString()!, ["result"] = "accepted" }).ToList(),
+        }));
 }
