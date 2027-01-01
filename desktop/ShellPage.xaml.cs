@@ -240,6 +240,14 @@ public sealed partial class ShellPage : ScreenPage
 
     private void OnBackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => navigation?.Back();
 
+    public static string ProfileLabel(string name) => $"Profile: {name}";
+
+    private void OnSwitchProfile(object sender, RoutedEventArgs e) => App.Session.SwitchProfile();
+
+    private void OnOpenSettings(object sender, RoutedEventArgs e) => navigation?.Show(new SettingsRoute());
+
+    private void OnSignOut(object sender, RoutedEventArgs e) => _ = App.Session.SignOutAsync();
+
     private void OnBackKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (!Browsing) return;

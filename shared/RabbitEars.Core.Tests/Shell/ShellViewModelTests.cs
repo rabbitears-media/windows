@@ -28,6 +28,27 @@ public class ShellViewModelTests
         Assert.NotNull(shell.Error);
     }
 
+    [Fact]
+    public void TheAccountMenuShowsTheProfileBrowsingAsItIsSaved()
+    {
+        var id = Guid.NewGuid();
+        var signedIn = new FakeServer().SignIn(new Me { ActiveProfileId = id, Profiles = [new Account { Id = id, Name = "ada", Color = "#112233" }] });
+        var shell = new ShellViewModel(signedIn);
+        Assert.Equal(("ada", "A", "#112233"), (shell.Profile.Name, shell.Profile.Initial, shell.Profile.Color));
+        signedIn.Me = new Me { ActiveProfileId = id, Profiles = [new Account { Id = id, Name = "Grace", AvatarUrl = "/avatars/g" }] };
+        Assert.Equal(("Grace", "/avatars/g"), (shell.Profile.Name, shell.Profile.AvatarUrl));
+        shell.Dispose();
+        signedIn.Me = new Me { ActiveProfileId = id, Profiles = [new Account { Id = id, Name = "Later" }] };
+        Assert.Equal("Grace", shell.Profile.Name);
+    }
+
+    [Fact]
+    public void AMeWithoutTheProfileShowsNoName()
+    {
+        var shell = new ShellViewModel(new FakeServer().SignIn(Me()));
+        Assert.Equal("", shell.Profile.Name);
+    }
+
     [Theory]
     [MemberData(nameof(ContractReadTests.Sets), MemberType = typeof(ContractReadTests))]
     public async Task RecordedLibrariesRead(string set)

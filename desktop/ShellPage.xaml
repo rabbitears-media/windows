@@ -61,6 +61,48 @@
                 </NavigationViewItem.Icon>
             </NavigationViewItem>
         </NavigationView.FooterMenuItems>
+        <!-- Who is browsing, and what anyone may do from anywhere: switch profile, settings, sign out. -->
+        <NavigationView.PaneFooter>
+            <Button
+                Margin="4,0,4,4"
+                Padding="8,6"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left"
+                AutomationProperties.Name="{x:Bind ProfileLabel(ViewModel.Profile.Name), Mode=OneWay}"
+                Background="Transparent"
+                BorderThickness="0">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Grid
+                        Width="24"
+                        Height="24"
+                        Background="{x:Bind local:SessionLook.Fill(ViewModel.Profile.Color), Mode=OneWay}"
+                        CornerRadius="12">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="11"
+                            FontWeight="SemiBold"
+                            Foreground="White"
+                            Text="{x:Bind ViewModel.Profile.Initial, Mode=OneWay}" />
+                        <Image ui:Art.Url="{x:Bind ViewModel.Profile.AvatarUrl, Mode=OneWay}" Stretch="UniformToFill" />
+                    </Grid>
+                    <TextBlock
+                        MaxWidth="180"
+                        VerticalAlignment="Center"
+                        Foreground="{StaticResource SubtleTextBrush}"
+                        Text="{x:Bind ViewModel.Profile.Name, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button.Flyout>
+                    <MenuFlyout Placement="TopEdgeAlignedLeft">
+                        <MenuFlyoutItem Click="OnSwitchProfile" Text="Switch profile" />
+                        <MenuFlyoutItem Click="OnOpenSettings" Text="Settings" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Click="OnSignOut" Text="Sign out" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+        </NavigationView.PaneFooter>
         <NavigationView.AutoSuggestBox>
             <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search" QueryIcon="Find" QuerySubmitted="OnSearch" />
         </NavigationView.AutoSuggestBox>
