@@ -1,5 +1,6 @@
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Sync;
+using RabbitEars.Core.Tests.Playlists;
 using static RabbitEars.Core.Tests.Music.MusicRig;
 
 namespace RabbitEars.Core.Tests.Music;
@@ -21,6 +22,8 @@ public class MusicViewModelTests
         {
             MusicKit.Played(db, 21, plays: 1, lastPlayed: 2000);
             MusicKit.Played(db, 41, plays: 1, lastPlayed: 1000);
+            var trip = PlaylistFixtures.SeedList(db, "Road Trip", "music", Profile, items: Id(21));
+            db.Execute("UPDATE playlist SET last_played_at = 1500 WHERE id = ?1", trip);
         }, "watch_state", Profile, Id(21));
         var vm = new MusicViewModel(rig.SignedIn, new MusicRoute(), rig.Player);
 
@@ -31,7 +34,7 @@ public class MusicViewModelTests
         Assert.Equal(new Card(Id(1).ToString(), "In Rainbows", "Radiohead", "/api/v2/artwork/local/1.jpg", CardShape.Square, 0, new AlbumRoute(Id(1))), album);
         Assert.Equal("4 albums", vm.Caption);
         Assert.False(vm.Albums.HasMore);
-        Assert.Equal(["A Moon Shaped Pool", "Radiohead", "Homogenic", "Björk"], vm.Recent.Select(c => c.Title));
+        Assert.Equal(["A Moon Shaped Pool", "Road Trip", "Homogenic"], vm.Recent.Select(c => c.Title));
         Assert.Equal(["Recently added", "Title", "Artist", "Year"], vm.Sort!.Options.Select(o => o.Title));
         Assert.DoesNotContain(rig.Server.Requests, r => r.Path.StartsWith("/music", StringComparison.Ordinal) || r.Path == "/genres");
 
@@ -167,7 +170,7 @@ public class MusicViewModelTests
         await Until(() => vm.Albums.Items.Count == 5 && vm.Caption == "5 albums");
         Assert.Equal(["Kid A", "Homogenic"], vm.Albums.Items.Take(2).Select(c => c.Title));
         Assert.Same(first, vm.Albums.Items[1]);
-        Assert.Equal(["In Rainbows", "Radiohead"], vm.Recent.Select(c => c.Title));
+        Assert.Equal(["In Rainbows"], vm.Recent.Select(c => c.Title));
     }
 
     [Fact]

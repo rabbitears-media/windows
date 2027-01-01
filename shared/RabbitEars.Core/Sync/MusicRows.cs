@@ -203,9 +203,8 @@ internal static class MusicRows
 
     /// <summary>
     /// listRecentlyPlayedMusic: the server ranks by playback sessions, which the replica lacks, so a
-    /// song's last play in watch_state stands in. A song counts for its album and its artists, a
-    /// music playlist of the profile's own for itself, and a kid gets albums only, of what it may
-    /// hear.
+    /// song's last play in watch_state stands in. A song counts for its album, a music playlist of
+    /// the profile's own for itself, and a kid gets albums only, of what it may hear.
     /// </summary>
     internal static List<MusicRecent> Recent(SqliteConnection db, Guid profile, int limit)
     {
@@ -216,29 +215,19 @@ internal static class MusicRows
             SELECT 'album' AS kind, s.parent_id AS id, MAX(w.last_played_at) AS at {songs}
             WHERE {played} AND {ReplicaRows.Browsed("s.parent_id")} GROUP BY s.parent_id
             """;
-        var artist = $"""
-            SELECT 'artist' AS kind, a AS id, MAX(at) AS at FROM (
-                SELECT al.parent_id AS a, w.last_played_at AS at {songs} JOIN item al ON al.id = s.parent_id
-                WHERE {played}
-                UNION ALL SELECT s.artist_id, w.last_played_at {songs} WHERE {played} AND s.artist_id IS NOT NULL) t
-            WHERE {ReplicaRows.Browsed("t.a")} GROUP BY a
-            """;
         const string playlist = """
             SELECT 'playlist' AS kind, id, last_played_at AS at FROM playlist
             WHERE account_id = ?1 AND kind = 'music' AND NOT station_owned AND last_played_at IS NOT NULL
             """;
-        var union = kid ? album : $"{album} UNION ALL {artist} UNION ALL {playlist}";
+        var union = kid ? album : $"{album} UNION ALL {playlist}";
         var rows = db.Rows($"SELECT * FROM ({union}) ORDER BY at DESC, id LIMIT ?2",
             r => (Kind: r.GetString(0), Id: ReplicaRows.Id(r, "id")!.Value, At: ReplicaRows.Instant(ReplicaRows.Long(r, "at"))), profile, limit);
         IEnumerable<Guid> Of(string kind) => rows.Where(r => r.Kind == kind).Select(r => r.Id);
         var albums = Albums(db, profile, new() { Only = [.. Of("album")], Limit = MusicFilter.All }).Rows.ToDictionary(a => a.Id!.Value);
-        var artists = Artists(db, profile, new() { Only = [.. Of("artist")], Limit = MusicFilter.All }).Rows.ToDictionary(a => a.Id!.Value);
-        var playlists = Playlists(db, profile, Of("playlist"));
         return [.. rows.Select(r => r.Kind switch
         {
             "album" => albums.TryGetValue(r.Id, out var a) ? new MusicRecent { Kind = MusicRecentKind.Album, PlayedAt = r.At, Album = a } : null,
-            "artist" => artists.TryGetValue(r.Id, out var a) ? new MusicRecent { Kind = MusicRecentKind.Artist, PlayedAt = r.At, Artist = a } : null,
-            _ => playlists.TryGetValue(r.Id, out var p) ? new MusicRecent { Kind = MusicRecentKind.Playlist, PlayedAt = r.At, Playlist = p } : null,
+            _ => PlaylistRows.One(db, profile, r.Id) is { } p ? new MusicRecent { Kind = MusicRecentKind.Playlist, PlayedAt = r.At, Playlist = p } : null,
         }).OfType<MusicRecent>()];
     }
 
@@ -388,29 +377,4 @@ internal static class MusicRows
             .ToLookup(g => g.Item, g => g.Genre);
         return (overviews, id => [.. genres[id]]);
     }
-
-    /// <summary>The music playlists of ids the profile has played, each with the songs it may hear, its art and its cover.</summary>
-    private static Dictionary<Guid, Playlist> Playlists(SqliteConnection db, Guid profile, IEnumerable<Guid> ids) =>
-        db.Rows($"""
-            SELECT p.id, p.name,
-                (SELECT COUNT(*) FROM playlist_row r WHERE r.playlist_id = p.id AND {ReplicaRows.Browsed("r.item_id")}) AS item_count,
-                (SELECT {ReplicaRows.Art("poster_url", "r.item_id")} FROM playlist_row r
-                    WHERE r.playlist_id = p.id AND {ReplicaRows.Browsed("r.item_id")} ORDER BY r.seq LIMIT 1) AS poster_url,
-                (SELECT c.id FROM cover c WHERE c.playlist_id = p.id AND (c.item_id IS NULL
-                    OR EXISTS (SELECT 1 FROM playlist_entry ce WHERE ce.playlist_id = p.id AND ce.item_id = c.item_id)
-                        AND {ReplicaRows.Browsed("c.item_id")})) AS cover_id
-            FROM playlist p WHERE {ReplicaRows.InIds("p.id", "?2")}
-            """, r =>
-        {
-            var id = ReplicaRows.Id(r, "id")!.Value;
-            return new Playlist
-            {
-                Id = id,
-                Name = r.GetString(r.GetOrdinal("name")),
-                Kind = PlaylistKind.Music,
-                ItemCount = (int?)ReplicaRows.Long(r, "item_count"),
-                PosterUrl = ReplicaRows.Text(r, "poster_url"),
-                ImageUrl = ReplicaRows.Id(r, "cover_id") is { } cover ? $"/api/v2/profiles/{profile}/playlists/{id}/image?v={cover}" : null,
-            };
-        }, profile, ReplicaRows.Json(ids)).ToDictionary(p => p.Id!.Value);
 }
