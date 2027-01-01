@@ -97,9 +97,10 @@ public sealed partial class HomeViewModel : ScreenViewModel
     [RelayCommand]
     private void Play(Card card)
     {
-        if (plays.TryGetValue(card.Key, out var request)) signedIn.Navigator.Go(new PlayerRoute(request));
-        else if (card.Route is ItemRoute item) signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(item.ItemId)));
-        else signedIn.Navigator.Go(card.Route);
+        var request = plays.TryGetValue(card.Key, out var kept) ? kept : card.Route is ItemRoute item ? new PlayRequest(item.ItemId) : null;
+        // Offline, a title nothing of which plays from this device opens its details instead.
+        if (request is null || signedIn.Downloads?.CanPlay(request.ItemId) == false) signedIn.Navigator.Go(card.Route);
+        else signedIn.Navigator.Go(new PlayerRoute(request));
     }
 
     [RelayCommand]
