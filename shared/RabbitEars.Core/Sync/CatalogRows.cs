@@ -291,8 +291,11 @@ internal static class CatalogRows
         var position = db.Long("SELECT position_ms FROM watch_state WHERE account_id = ?1 AND item_id = ?2", profile, movies[index]) ?? 0;
         return new CollectionProgress
         {
-            CollectionId = collection, Status = position > 0 ? ContainerProgressStatus.Resuming : ContainerProgressStatus.Next,
-            Index = index, Count = movies.Count, ItemId = movies[index],
+            CollectionId = collection,
+            Status = position > 0 ? ContainerProgressStatus.Resuming : ContainerProgressStatus.Next,
+            Index = index,
+            Count = movies.Count,
+            ItemId = movies[index],
         };
     }
 

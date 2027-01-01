@@ -170,7 +170,8 @@ public class LibraryViewModelTests
             R.State(db, 11, watched: true);
             R.State(db, 13, positionMs: 60_000);
             R.State(db, 22, watched: true);
-        }), new LibraryRoute(LibraryKind.Movies)) { Unwatched = true };
+        }), new LibraryRoute(LibraryKind.Movies))
+        { Unwatched = true };
         await library.AppearAsync();
 
         Assert.Equal(["Half", "Fresh"], Titles(library));
