@@ -10,11 +10,6 @@
             <ResourceDictionary.MergedDictionaries>
                 <local:BrowseStyles />
             </ResourceDictionary.MergedDictionaries>
-            <!-- Dismiss and Play, from the Menu button on a Continue watching card. -->
-            <MenuFlyout x:Key="CardMenu">
-                <MenuFlyoutItem Click="OnMenuPlay" FontSize="28" Text="Play" />
-                <MenuFlyoutItem Click="OnMenuDismiss" FontSize="28" Text="Dismiss" />
-            </MenuFlyout>
             <DataTemplate x:Key="ShelfTemplate" x:DataType="browse:HomeShelf">
                 <StackPanel Margin="0,0,0,16" Spacing="8">
                     <StackPanel Margin="96,0" Orientation="Horizontal" Spacing="32">
@@ -121,7 +116,6 @@
                 <StackPanel Margin="0,0,0,16" Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.AlsoInProgress.Count), Mode=OneWay}">
                     <TextBlock Margin="96,0" Style="{StaticResource HeadingText}" Text="{x:Bind ViewModel.AlsoInProgressTitle}" />
                     <GridView
-                        ContextRequested="OnCardMenu"
                         ItemClick="OpenCard"
                         ItemContainerStyleSelector="{StaticResource CardSizes}"
                         ItemTemplate="{StaticResource CardTemplate}"

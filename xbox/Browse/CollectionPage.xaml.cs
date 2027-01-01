@@ -1,9 +1,6 @@
 using System.ComponentModel;
-using RabbitEars.Api.Models;
 using RabbitEars.Core;
 using RabbitEars.Core.Browse;
-using RabbitEars.Core.Playlists;
-using RabbitEars.Core.Stations;
 using RabbitEars.Core.Together;
 using RabbitEars.Ui;
 using Windows.UI.Core;
@@ -50,20 +47,21 @@ public sealed partial class CollectionPage : ScreenPage
         _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => target.Focus(FocusState.Programmatic));
     }
 
-    /// <summary>A kid has no playlists to add to.</summary>
-    public bool CanAddToPlaylist => App.Session.SignedIn?.Profile.Kind == AccountKind.Adult;
+    private void OnMore(object sender, RoutedEventArgs e) =>
+        _ = AddMenu.ShowMoreAsync(this, (FrameworkElement)sender, new CollectionRoute(ViewModel.CollectionId), Together.CanOpen, take: Take);
 
-    private async void OnAddToPlaylist(object sender, RoutedEventArgs e)
+    /// <summary>More's rows this page runs itself: its place's, which it shows, and Watch Together on what Play plays.</summary>
+    private bool Take(MenuEntry entry)
     {
-        if (App.Session.SignedIn is not { } signedIn) return;
-        var add = new AddToPlaylistViewModel(signedIn, PlaylistKind.Movies, collectionId: ViewModel.CollectionId);
-        await new AddToPlaylistDialog(add).ShowAsync();
-    }
-
-    private async void OnAddToStation(object sender, RoutedEventArgs e)
-    {
-        if (App.Session.SignedIn is not { } signedIn) return;
-        var add = new AddToStationViewModel(signedIn, PlaylistKind.Movies, collectionId: ViewModel.CollectionId);
-        await new AddToStationDialog(add).ShowAsync();
+        System.Windows.Input.ICommand? command = entry.Action switch
+        {
+            MenuAction.StartOverProgress => ViewModel.StartOverProgressCommand,
+            MenuAction.SkipToNext => ViewModel.SkipToNextCommand,
+            MenuAction.ClearProgress => ViewModel.ClearProgressCommand,
+            MenuAction.WatchTogether => Together.OpenCommand,
+            _ => null,
+        };
+        command?.Execute(null);
+        return command is not null;
     }
 }

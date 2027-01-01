@@ -86,6 +86,8 @@ public sealed partial class ChannelViewModel : ScreenViewModel
     /// <summary>What Add to playlist and Add to station add: the channel.</summary>
     public AddTarget Adds { get; }
 
+    public Guid ChannelId => id;
+
     /// <summary>Why the watched toggle failed, as a person reads it; null once it succeeds.</summary>
     [ObservableProperty]
     public partial string? Alert { get; private set; }

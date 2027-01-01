@@ -163,39 +163,25 @@
                                 Command="{x:Bind ViewModel.ToggleWatchedCommand}"
                                 Content="{x:Bind ViewModel.WatchLabel, Mode=OneWay}"
                                 Style="{StaticResource TvButton}" />
-                        </StackPanel>
-                        <StackPanel
-                            Orientation="Horizontal"
-                            Spacing="16"
-                            Visibility="{x:Bind ui:Show.Unless(Together.InLobby), Mode=OneWay}">
                             <Button
-                                Click="OnAddToPlaylist"
-                                Content="Add to playlist"
-                                Style="{StaticResource TvButton}"
-                                Visibility="{x:Bind ui:AddMenu.Offers(ViewModel.Adds)}" />
+                                Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
+                                Content="{x:Bind ViewModel.FavoriteLabel, Mode=OneWay}"
+                                Style="{StaticResource TvButton}" />
                             <Button
-                                Click="OnAddToStation"
-                                Content="Add to station"
-                                Style="{StaticResource TvButton}"
-                                Visibility="{x:Bind ui:AddMenu.Offers(ViewModel.Adds)}" />
+                                AutomationProperties.Name="More"
+                                Click="OnMore"
+                                Style="{StaticResource TvButton}">
+                                <FontIcon
+                                    FontFamily="{StaticResource IconFont}"
+                                    FontSize="24"
+                                    Glyph="&#xE712;" />
+                            </Button>
                         </StackPanel>
-                        <!-- Watch Together: open a lobby, Join the open one, or the in-sync pill and Leave. -->
+                        <!-- Watch Together, which More opens: Join the open one, or the in-sync pill and Leave. -->
                         <StackPanel
                             Orientation="Horizontal"
                             Spacing="24"
                             Visibility="{x:Bind ui:Show.Unless(Together.InLobby), Mode=OneWay}">
-                            <Button
-                                Command="{x:Bind Together.OpenCommand}"
-                                Style="{StaticResource TvButton}"
-                                Visibility="{x:Bind ui:Show.If(Together.CanOpen), Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <FontIcon
-                                        FontFamily="{StaticResource IconFont}"
-                                        FontSize="24"
-                                        Glyph="&#xE716;" />
-                                    <TextBlock Text="Watch Together" />
-                                </StackPanel>
-                            </Button>
                             <Button
                                 Command="{x:Bind Together.JoinCommand}"
                                 Style="{StaticResource TvButton}"
