@@ -61,6 +61,22 @@ internal static class DownloadRows
             UNION SELECT artist_id FROM item WHERE id = ?1 AND kind = 'song' AND artist_id IS NOT NULL
             """, r => Sql.Id((byte[])r[0]), item);
 
+    /// <summary>The poster and backdrop addresses of the items, as the profile is shown them.</summary>
+    internal static List<string> Art(SqliteConnection db, Guid profile, IReadOnlyList<Guid> items) =>
+        db.Rows($"SELECT poster_url, backdrop_url FROM profile_art WHERE account_id = ?1 AND item_id IN ({Sql.Marks(items.Count, 2)})",
+            r => new[] { ReplicaRows.Text(r, "poster_url"), ReplicaRows.Text(r, "backdrop_url") }, [profile, .. items.Cast<object?>()])
+            .SelectMany(urls => urls).OfType<string>().Distinct().ToList();
+
+    /// <summary>What a kept collection or playlist shows: a collection's poster and backdrop, a playlist's cover and its art title's poster.</summary>
+    internal static List<string> Art(SqliteConnection db, Guid profile, KeepTarget target) => target.Scope switch
+    {
+        KeepScope.Collection => db.Rows("SELECT poster_url, backdrop_url FROM profile_collection_art WHERE account_id = ?1 AND collection_id = ?2",
+            r => new[] { ReplicaRows.Text(r, "poster_url"), ReplicaRows.Text(r, "backdrop_url") }, profile, target.Id)
+            .SelectMany(urls => urls).OfType<string>().ToList(),
+        KeepScope.Playlist => PlaylistRows.One(db, profile, target.Id) is { } playlist ? new[] { playlist.ImageUrl, playlist.PosterUrl }.OfType<string>().ToList() : [],
+        _ => [],
+    };
+
     private static DownloadTitle_kind? Kind(string kind) => kind switch
     {
         "movie" => DownloadTitle_kind.Movie,

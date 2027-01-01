@@ -210,11 +210,11 @@ public sealed partial class CollectionViewModel : PagedViewModel
         if (play is { } request && PlaysNow) signedIn.Navigator.Go(new PlayerRoute(request));
     }
 
-    /// <summary>Plays every movie with a file in a fresh random order, from the start of each.</summary>
+    /// <summary>Plays every movie with a file in a fresh random order, from the start of each; offline, only those on the device.</summary>
     [RelayCommand]
     private void Shuffle()
     {
-        var order = Shuffling.Order(movies.Where(m => m.Unavailable != true).Select(m => m.Id!.Value).ToList(), Random.Shared);
+        var order = Shuffling.Order(movies.Where(m => m.Unavailable != true).Select(m => m.Id!.Value).Where(signedIn.Plays).ToList(), Random.Shared);
         if (order.Count > 0)
             signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(order[0]) { PositionMs = 0, Queue = order.Skip(1).ToList() }));
     }

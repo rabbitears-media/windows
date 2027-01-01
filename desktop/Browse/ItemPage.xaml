@@ -98,7 +98,10 @@
         </DataTemplate>
 
         <DataTemplate x:Key="EpisodeTemplate" x:DataType="browse:EpisodeRow">
-            <Grid ColumnSpacing="16" Padding="0,6">
+            <Grid
+                Padding="0,6"
+                ui:Dim.Key="{x:Bind Id}"
+                ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="168" />
                     <ColumnDefinition Width="*" />
@@ -133,6 +136,14 @@
                             FontSize="12"
                             Foreground="{StaticResource GroundBrush}"
                             Glyph="&#xE73E;" />
+                    </Border>
+                    <Border
+                        Margin="6"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        ui:Dim.Mark="{x:Bind Id}"
+                        Style="{StaticResource DownloadedMark}">
+                        <FontIcon Style="{StaticResource DownloadedGlyph}" />
                     </Border>
                 </Grid>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">

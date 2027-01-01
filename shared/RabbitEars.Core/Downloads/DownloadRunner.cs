@@ -248,7 +248,12 @@ public sealed partial class DownloadStore
             await FetchAsync(signedIn.Server, claim.File, part, title.ETag, share => Progressed(id, share), Validated, cancel).ConfigureAwait(false);
             var ready = await signedIn.Api.Profiles[claim.ProfileId].Downloads[claim.Id].GetAsync(cancellationToken: cancel).ConfigureAwait(false);
             var subtitles = await KeepSubtitlesAsync(signedIn.Server, id, ready, cancel).ConfigureAwait(false);
-            var above = await signedIn.Sync.Replica.ReadAsync(db => DownloadRows.Above(db, id)).ConfigureAwait(false);
+            var (above, addresses) = await signedIn.Sync.Replica.ReadAsync(db =>
+            {
+                var up = DownloadRows.Above(db, id);
+                return (up, DownloadRows.Art(db, claim.ProfileId, [id, .. up]));
+            }).ConfigureAwait(false);
+            var art = await KeepArtAsync(signedIn.Server, addresses, cancel).ConfigureAwait(false);
             lock (gate)
             {
                 if (!ledger.Titles.ContainsKey(id))
@@ -264,6 +269,7 @@ public sealed partial class DownloadStore
                     SizeBytes = ready?.SizeBytes ?? new FileInfo(FileOf(name)).Length,
                     Subtitles = subtitles,
                     Above = above,
+                    Art = art,
                     ETag = null,
                     State = TitleState.OnDevice,
                 });
@@ -351,6 +357,48 @@ public sealed partial class DownloadStore
                 continue;
             }
             kept.Add(new StoredSubtitle(track, subtitle.Language, subtitle.Title, subtitle.IsForced == true, file));
+        }
+        return kept;
+    }
+
+    /// <summary>Keeps the artwork a kept collection or playlist shows with, as the replica names it to the profile.</summary>
+    private async Task DescribeAsync(KeepTarget target, Guid profile)
+    {
+        SignedIn? signedIn;
+        CancellationToken cancel;
+        lock (gate) (signedIn, cancel) = (link, attached.Token);
+        if (signedIn is null) return;
+        var addresses = await signedIn.Sync.Replica.ReadAsync(db => DownloadRows.Art(db, profile, target)).ConfigureAwait(false);
+        var art = await KeepArtAsync(signedIn.Server, addresses, cancel).ConfigureAwait(false);
+        lock (gate)
+        {
+            var at = ledger.Requests.FindIndex(r => r.ProfileId == profile && r.Target.Equals(target));
+            if (at < 0) return;
+            ledger.Requests[at] = ledger.Requests[at] with { Art = art };
+            Save();
+        }
+    }
+
+    /// <summary>The addresses of the artwork kept, each fetched once whichever titles share it; one the server does not send is left out.</summary>
+    private async Task<List<string>> KeepArtAsync(ServerConnection server, List<string> addresses, CancellationToken cancel)
+    {
+        var kept = new List<string>();
+        foreach (var address in addresses)
+        {
+            var file = ArtFileOf(address);
+            if (!File.Exists(file))
+                try
+                {
+                    var bytes = await server.GetBytesAsync(address, cancel).ConfigureAwait(false);
+                    Directory.CreateDirectory(ArtFolder);
+                    await File.WriteAllBytesAsync(file + ".part", bytes, cancel).ConfigureAwait(false);
+                    File.Move(file + ".part", file, overwrite: true);
+                }
+                catch (Exception e) when (e is ApiFailure or HttpRequestException or IOException)
+                {
+                    continue;
+                }
+            kept.Add(address);
         }
         return kept;
     }

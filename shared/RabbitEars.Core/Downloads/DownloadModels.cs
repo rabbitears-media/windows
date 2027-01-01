@@ -98,6 +98,9 @@ public sealed record StoredTitle
     /// <summary>What holds it in the replica: season and show, album and artists, or channel.</summary>
     public IReadOnlyList<Guid> Above { get; init; } = [];
 
+    /// <summary>The artwork addresses of it and what holds it, kept for offline in the art folder.</summary>
+    public IReadOnlyList<string> Art { get; init; } = [];
+
     /// <summary>The server's 409: it will never let this device keep the title, so only Try Again asks again.</summary>
     [JsonIgnore]
     public bool Unkeepable => State == TitleState.Failed && Reason == DownloadStore.Unkeepable;
@@ -108,7 +111,11 @@ public sealed record StoredTitle
 }
 
 /// <summary>One profile's standing or single request, with what it covers now in play order.</summary>
-public sealed record DownloadRequest(Guid ProfileId, KeepTarget Target, DownloadQuality Quality, IReadOnlyList<Guid> Titles, DateTimeOffset CreatedAt);
+public sealed record DownloadRequest(Guid ProfileId, KeepTarget Target, DownloadQuality Quality, IReadOnlyList<Guid> Titles, DateTimeOffset CreatedAt)
+{
+    /// <summary>The artwork addresses a collection or playlist asked for shows with, kept for offline in the art folder.</summary>
+    public IReadOnlyList<string> Art { get; init; } = [];
+}
 
 /// <summary>A profile's Downloads preferences on this device.</summary>
 public sealed record DownloadSettings

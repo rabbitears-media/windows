@@ -116,7 +116,7 @@ public sealed partial class ChannelViewModel : ScreenViewModel
         if (play?.Id is { } video && PlaysNow) signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(video)));
     }
 
-    /// <summary>Every video the server has a file for, once each in an order fixed now, each from its start.</summary>
+    /// <summary>Every video the server has a file for, once each in an order fixed now, each from its start; offline, only those on the device.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ShuffleAsync()
     {
@@ -129,7 +129,7 @@ public sealed partial class ChannelViewModel : ScreenViewModel
             Alert = Describe(e);
             return;
         }
-        var ids = Videos.Items.Select(c => Guid.Parse(c.Key)).Where(v => videos[v].Unavailable != true).ToArray();
+        var ids = Videos.Items.Select(c => Guid.Parse(c.Key)).Where(v => videos[v].Unavailable != true && signedIn.Plays(v)).ToArray();
         Random.Shared.Shuffle(ids);
         if (ids.Length > 0) signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(ids[0]) { PositionMs = 0, Queue = ids[1..] }));
     }
