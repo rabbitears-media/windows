@@ -44,6 +44,18 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
     private HashSet<Guid> itemIds = [];
     private Dictionary<Guid, WatchState> states = [];
 
+    /// <summary>
+    /// The view model of playlist id, read now, for a menu that offers what the playlist's page does. It is
+    /// never shown, so its Delete leaves the screen that asked be: dispose it once the menu is done. Its
+    /// Error says why the read failed.
+    /// </summary>
+    public static async Task<PlaylistViewModel> ReadMenuAsync(SignedIn signedIn, Guid id)
+    {
+        var menu = (PlaylistViewModel)Screens.Create(new PlaylistRoute(id), signedIn);
+        await menu.ReloadAsync();
+        return menu;
+    }
+
     public PlaylistViewModel(SignedIn signedIn, PlaylistRoute route)
     {
         this.signedIn = signedIn;
