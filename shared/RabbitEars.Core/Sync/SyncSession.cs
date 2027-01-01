@@ -186,6 +186,11 @@ public sealed class SyncSession
             case FlushResult.Unsupported when !unsupportedOnce:
                 unsupportedOnce = true;
                 return;
+            case FlushResult.Unsupported:
+                // A server older than this build serves its replica but replays none of its actions;
+                // the pull between has read the ranges that say which side is older.
+                Tell();
+                throw new HttpRequestException(HttpRequestError.ConnectionError, "Actions wait unsent.");
             default:
                 throw new HttpRequestException(HttpRequestError.ConnectionError, "Actions wait unsent.");
         }
@@ -193,7 +198,12 @@ public sealed class SyncSession
 
     private void Check()
     {
-        if (!(Engine.Unsupported || Engine.ServerBehind)) return;
+        if (Engine.Unsupported) Tell();
+    }
+
+    /// <summary>Says once which side to update: the server when it is the older.</summary>
+    private void Tell()
+    {
         lock (gate)
         {
             if (told) return;

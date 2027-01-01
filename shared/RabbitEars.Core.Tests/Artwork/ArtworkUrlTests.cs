@@ -30,7 +30,7 @@ public class ArtworkUrlTests
     public void AsksForNoWidthOfAServerThatDoesNotListIt()
     {
         Assert.Equal(Poster, ArtworkUrl.At(Poster, 200, ServerFeatures.None));
-        Assert.Equal(Poster, ArtworkUrl.At(Poster, 200, new ServerFeatures([ServerFeatures.ListOrder])));
+        Assert.Equal(Poster, ArtworkUrl.At(Poster, 200, new ServerFeatures([ServerFeatures.WatchStateFilters])));
     }
 
     [Theory]

@@ -16,11 +16,11 @@ namespace RabbitEars.Api.Models
         public IDictionary<string, object> AdditionalData { get; set; }
         /// <summary>A TMDB key is in use, saved in Settings or else from the server&apos;s environment; the key itself is never served.</summary>
         public bool? HasTmdbKey { get; set; }
-        /// <summary>Always present.</summary>
+        /// <summary>only uses the source alone; under local only the server calls nometadata provider. preferred takes each field from the source andfills what it lacks from the other. Data stored from a source notin use is kept, not shown, and shown again at once when it is.</summary>
         public global::RabbitEars.Api.Models.MetadataMode? Mode { get; set; }
         /// <summary>A TMDB key is saved in Settings; one from the server&apos;s environment does not count. Requests need it.</summary>
         public bool? OwnTmdbKey { get; set; }
-        /// <summary>Always present.</summary>
+        /// <summary>Where titles&apos; metadata and artwork come from, for every librarykind. local is what the files say: movies&apos; and episodes&apos; tags andattached pictures, else a frame of the video; music&apos;s tags andcovers; YouTube&apos;s sidecars and folder posters. remote is TMDB formovies and TV, MusicBrainz and the Cover Art Archive for music,and YouTube channel avatars. Every server starts local.</summary>
         public global::RabbitEars.Api.Models.MetadataSource? Source { get; set; }
         /// <summary>hasTmdbKey.</summary>
         [Obsolete("")]

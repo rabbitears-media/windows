@@ -23,7 +23,7 @@ namespace RabbitEars.Api.Models
 #else
         public global::RabbitEars.Api.Models.StationProgram Next { get; set; }
 #endif
-        /// <summary>Present when on_air.</summary>
+        /// <summary>One scheduled program: item for a movie or episode, with show for an episode, song for a song, or video for a YouTube video, filled as a play-order row. Its title and art are read as PlaylistEntry describes.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.StationProgram? Now { get; set; }

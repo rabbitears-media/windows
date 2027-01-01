@@ -3,7 +3,7 @@ using System.Runtime.Serialization;
 using System;
 namespace RabbitEars.Api.Models
 {
-    /// <summary>The platform the stream plays on when it is not the calling device: `chromecast` when a sender starts the session for a Cast receiver, whose capability snapshot it passes on. A chromecast player renders only WebVTT, so a bitmap subtitle is burned in whatever subtitleFormats says. Absent means the calling device.</summary>
+    /// <summary>A Platform, or `chromecast`, which a stream plays on but no device signs in as.</summary>
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
     public enum PlaybackPlatform
     {

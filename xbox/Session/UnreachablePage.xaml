@@ -2,6 +2,7 @@
     x:Class="RabbitEars.Xbox.UnreachablePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:RabbitEars.Ui"
     Background="{StaticResource GroundBrush}"
     Loaded="OnLoaded">
     <StackPanel
@@ -12,7 +13,14 @@
         Spacing="32"
         XYFocusKeyboardNavigation="Enabled">
         <TextBlock Style="{StaticResource RootTitle}" Text="Can’t reach your server" />
-        <TextBlock Style="{StaticResource RootBody}" Text="Check that your server is on and this Xbox is online." />
+        <TextBlock
+            Style="{StaticResource RootBody}"
+            Text="Check that your server is on and this Xbox is online."
+            Visibility="{x:Bind ui:Show.Unless(LibraryHeld)}" />
+        <TextBlock
+            Style="{StaticResource RootBody}"
+            Text="Your library needs an update, and the server can’t be reached."
+            Visibility="{x:Bind ui:Show.If(LibraryHeld)}" />
         <StackPanel Orientation="Horizontal" Spacing="28">
             <Button
                 x:Name="RetryButton"

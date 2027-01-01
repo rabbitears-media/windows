@@ -76,23 +76,27 @@ internal static class ReplicaSearch
         }
     }
 
-    /// <summary>The movies, shows and episodes the query, bound at :q, finds over `item i` and its `shown_metadata s`.</summary>
-    internal static string Item(string query) => $"""
-        {Candidates("fts_item", "item_id", "i.id", query)} (:q = ''
-            OR i.kind IN ('movie', 'show') AND instr(lower(i.parsed_title), lower(:q)) > 0
-            OR i.kind IN ('movie', 'show', 'episode') AND instr(lower(s.title), lower(:q)) > 0)
+    /// <summary>
+    /// The movies, shows and episodes the query, bound at q, finds over `item i` and its
+    /// `shown_metadata s`. A statement with positional parameters names q by its number: a named one
+    /// takes the next free slot where it first appears, which a later ?N may share.
+    /// </summary>
+    internal static string Item(string query, string q = ":q") => $"""
+        {Candidates("fts_item", "item_id", "i.id", query, q)} ({q} = ''
+            OR i.kind IN ('movie', 'show') AND instr(lower(i.parsed_title), lower({q})) > 0
+            OR i.kind IN ('movie', 'show', 'episode') AND instr(lower(s.title), lower({q})) > 0)
         """;
 
-    /// <summary>The people the query, bound at :q, finds over `person p`.</summary>
-    internal static string Person(string query) => $"{Candidates("fts_person", "person_id", "p.id", query)} instr(lower(p.name), lower(:q)) > 0";
+    /// <summary>The people the query, bound at q, finds over `person p`.</summary>
+    internal static string Person(string query, string q = ":q") => $"{Candidates("fts_person", "person_id", "p.id", query, q)} instr(lower(p.name), lower({q})) > 0";
 
     /// <summary>
-    /// The rows table finds for the query bound at :q, quoted as one FTS5 string, which a trigram
+    /// The rows table finds for the query bound at q, quoted as one FTS5 string, which a trigram
     /// table reads as a substring, as a condition on id and its AND; none for a query too short to
     /// hold a trigram, which every row then meets.
     /// </summary>
-    internal static string Candidates(string table, string key, string id, string query) =>
-        query.Length < Shortest ? "" : $"""{id} IN (SELECT {key} FROM {table} WHERE {table} MATCH '"' || replace(:q, '"', '""') || '"') AND""";
+    internal static string Candidates(string table, string key, string id, string query, string q = ":q") =>
+        query.Length < Shortest ? "" : $"""{id} IN (SELECT {key} FROM {table} WHERE {table} MATCH '"' || replace({q}, '"', '""') || '"') AND""";
 
     /// <summary>Keys and indexes the titled items of ids, or every one.</summary>
     private static void IndexItems(SqliteConnection db, object[]? ids)

@@ -40,7 +40,7 @@ namespace RabbitEars.Api.Models
 #else
         public string ImageUrl { get; set; }
 #endif
-        /// <summary>The library kind a playlist holds. movies takes movies and collections; tv takes shows, seasons and episodes; music takes artists, albums and songs; youtube takes YouTube videos and channels, a channel standing for its videos by publish date, oldest first.</summary>
+        /// <summary>The kind property</summary>
         public global::RabbitEars.Api.Models.PlaylistKind? Kind { get; set; }
         /// <summary>Whether the active profile owns it. Always sent; optional so a copy a client stored before the field existed still reads.</summary>
         public bool? Mine { get; set; }

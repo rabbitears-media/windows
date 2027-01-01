@@ -47,7 +47,7 @@ namespace RabbitEars.Api.Models
         public DateTimeOffset? CreatedAt { get; set; }
         /// <summary>The profile that created it; absent when none did, as for what the server made, when that profile is gone, or, outside an admin operation, when the active profile does not see it.</summary>
         public Guid? CreatedBy { get; set; }
-        /// <summary>Always present. What a player does in a file&apos;s credits (MediaSegment kind credits); button for a new profile. Set with setProfilePreferences.</summary>
+        /// <summary>What a player does while the playhead is in a MediaSegment of a kind: button offers its Skip control (Skip Intro, Skip Credits); auto skips it by itself; off does neither. Any other value is a bad_request.</summary>
         public global::RabbitEars.Api.Models.SkipMode? CreditsSkip { get; set; }
         /// <summary>Adults only. On listFriends, every friend&apos;s.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
@@ -87,7 +87,7 @@ namespace RabbitEars.Api.Models
         public int? Households { get; set; }
         /// <summary>The id property</summary>
         public Guid? Id { get; set; }
-        /// <summary>Always present. What a player does in a file&apos;s intro (MediaSegment kind intro); button for a new profile. Set with setProfilePreferences.</summary>
+        /// <summary>What a player does while the playhead is in a MediaSegment of a kind: button offers its Skip control (Skip Intro, Skip Credits); auto skips it by itself; off does neither. Any other value is a bad_request.</summary>
         public global::RabbitEars.Api.Models.SkipMode? IntroSkip { get; set; }
         /// <summary>When a pending adult&apos;s usable join code expires, in the owner&apos;s profile list only; absent when none is usable.</summary>
         public DateTimeOffset? InviteExpiresAt { get; set; }
@@ -117,9 +117,9 @@ namespace RabbitEars.Api.Models
         public bool? Present { get; set; }
         /// <summary>The revokedAt property</summary>
         public DateTimeOffset? RevokedAt { get; set; }
-        /// <summary>Always present. How far a player&apos;s skip back control jumps; 10 for a new profile. Set with setProfilePreferences.</summary>
+        /// <summary>The seconds one press of a skip control jumps. Any other value is a bad_request.</summary>
         public int? SkipBackSeconds { get; set; }
-        /// <summary>Always present. How far a player&apos;s skip forward control jumps; 10 for a new profile. Set with setProfilePreferences.</summary>
+        /// <summary>The seconds one press of a skip control jumps. Any other value is a bad_request.</summary>
         public int? SkipForwardSeconds { get; set; }
         /// <summary>The profile&apos;s default subtitle language; absent while blank, as for a new profile. Set with setProfilePreferences. A client that chooses subtitles itself, with it set: when the audio played is in another language, turns on the first subtitle track in this language that is not forced; when the audio is in this language, or its language is absent or und, turns on the first forced track in this language; and otherwise, or when there is no such track, leaves subtitles off. Languages compare ignoring case. Blank, it turns on only a forced track, one in the audio&apos;s language first. startPlayback and startStationPlayback pick so when the request names no subtitle track, and createDownload and resolveDownloads so for a bitmap track to burn in. selectPlaybackTracks does not: there, no subtitleTrackId leaves only a forced track.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER

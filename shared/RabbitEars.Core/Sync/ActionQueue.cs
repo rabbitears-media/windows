@@ -49,7 +49,7 @@ public sealed class ActionQueue(
     public const string ReplayVersion = "0.60.0";
 
     /// <summary>What ReplayVersionTests computes from openapi.yaml for the requests of <see cref="Operations"/>; the spec of <see cref="ReplayVersion"/> gives the same.</summary>
-    internal const string ReplayFingerprint = "bfa5ad1c005e626c241bb5efad0dcee20d550b2e4ce7fb542fa6c875c3bfc31f";
+    internal const string ReplayFingerprint = "8cef8242173f556e69713c538b599763380d4c537a6bc00b357807dd92d214ee";
 
     /// <summary>SyncActionBatch's actions maxItems.</summary>
     internal const int BatchLimit = 100;
@@ -81,6 +81,13 @@ public sealed class ActionQueue(
         ["clearAudience"] = ("DELETE", "/items/{itemId}/audience"),
         ["recordPlay"] = ("POST", "/profiles/{profileId}/watch-state/{itemId}/plays"),
         ["setProfilePreferences"] = ("PUT", "/profiles/{profileId}/preferences"),
+        ["putCollectionProgress"] = ("PUT", "/profiles/{profileId}/collections/{collectionId}/progress"),
+        ["deleteCollectionProgress"] = ("DELETE", "/profiles/{profileId}/collections/{collectionId}/progress"),
+        ["createStation"] = ("POST", "/stations"),
+        ["replaceStation"] = ("PUT", "/stations/{stationId}"),
+        ["deleteStation"] = ("DELETE", "/stations/{stationId}"),
+        ["rescheduleStation"] = ("POST", "/stations/{stationId}/reschedule"),
+        ["putYouTubeChannelWatchState"] = ("PUT", "/profiles/{profileId}/youtube/channels/{channelId}/watch-state"),
         ["sendFriendRequest"] = ("POST", "/friend-requests"),
         ["deleteFriendRequest"] = ("DELETE", "/friend-requests/{requestId}"),
         ["deleteFriend"] = ("DELETE", "/friends/{profileId}"),
@@ -396,7 +403,7 @@ public sealed class ActionQueue(
             using var copy = new MemoryStream();
             content.CopyTo(copy);
             content.Position = 0;
-            if (copy.Length > 0) body = copy.ToArray();
+            body = copy.Length == 0 ? null : copy.ToArray();
         }
         return (method, path, body);
     }

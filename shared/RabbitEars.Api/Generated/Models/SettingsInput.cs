@@ -26,9 +26,9 @@ namespace RabbitEars.Api.Models
         public bool? Gravatar { get; set; }
         /// <summary>Absent keeps the setting. Transcodes running now continue.</summary>
         public int? MaxTranscodes { get; set; }
-        /// <summary>Absent keeps the setting.</summary>
+        /// <summary>only uses the source alone; under local only the server calls nometadata provider. preferred takes each field from the source andfills what it lacks from the other. Data stored from a source notin use is kept, not shown, and shown again at once when it is.</summary>
         public global::RabbitEars.Api.Models.MetadataMode? MetadataMode { get; set; }
-        /// <summary>Absent keeps the setting. Saving or removing tmdbKey never changes it.</summary>
+        /// <summary>Where titles&apos; metadata and artwork come from, for every librarykind. local is what the files say: movies&apos; and episodes&apos; tags andattached pictures, else a frame of the video; music&apos;s tags andcovers; YouTube&apos;s sidecars and folder posters. remote is TMDB formovies and TV, MusicBrainz and the Cover Art Archive for music,and YouTube channel avatars. Every server starts local.</summary>
         public global::RabbitEars.Api.Models.MetadataSource? MetadataSource { get; set; }
         /// <summary>Absent keeps the setting. Streams playing now follow it from their next segment.</summary>
         public int? ReadAheadSeconds { get; set; }

@@ -84,8 +84,7 @@
                                         <ToggleSwitch
                                             FontSize="28"
                                             Header="Unwatched"
-                                            IsOn="{x:Bind ViewModel.Unwatched, Mode=TwoWay}"
-                                            Visibility="{x:Bind ui:Show.If(ViewModel.OffersUnwatched)}" />
+                                            IsOn="{x:Bind ViewModel.Unwatched, Mode=TwoWay}" />
                                         <ToggleSwitch FontSize="28" Header="Favorites" IsOn="{x:Bind ViewModel.FavoritesOnly, Mode=TwoWay}" />
                                         <TextBlock Style="{StaticResource HeadingText}" Text="Genre" />
                                         <Button

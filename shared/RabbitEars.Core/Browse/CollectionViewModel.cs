@@ -2,30 +2,36 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Browse;
 
 /// <summary>
-/// A movie collection: its header and the profile's place in it, then its movies in release order a page
-/// at a time in <see cref="PagedViewModel.Items"/>.
+/// A movie collection read from the replica: its header and the profile's place in it, then every
+/// movie of it the profile browses, in release order. The place is the server's while it answers,
+/// else the replica's anchor. It reads again on a library or household change, and on a watch,
+/// progress or star change naming it or its movies; its writes are queued.
 /// </summary>
 public sealed partial class CollectionViewModel : PagedViewModel
 {
     private readonly SignedIn signedIn;
-    private readonly WatchReader reader;
     private readonly Guid collectionId;
+    private List<Item> movies = [];
     private PlayRequest? play;
     private CollectionProgress? progress;
 
     public CollectionViewModel(SignedIn signedIn, CollectionRoute route)
     {
         this.signedIn = signedIn;
-        reader = new WatchReader(signedIn);
         collectionId = route.CollectionId;
-        FollowLive(signedIn.Live, EventKind.Library, _ => true);
-        Follow(signedIn.Live.On(EventKind.Watch_state, _ => Changed()));
-        Follow(signedIn.Live.On(EventKind.Progress, _ => Changed()));
+        var replica = signedIn.Sync.Replica;
+        FollowReplica(replica, ReplicaGroup.Library);
+        FollowReplica(replica, ReplicaGroup.Household);
+        FollowReplica(replica, ReplicaGroup.Favorites, c => c.Ids?.Contains(collectionId) != false);
+        FollowReplica(replica, ReplicaGroup.Progress, c => c.Ids?.Contains(collectionId) != false);
+        FollowReplica(replica, ReplicaGroup.Watched, c => c.Ids?.Overlaps(movies.Select(m => m.Id!.Value)) != false);
     }
 
     /// <summary>The collection's id, as Add to playlist takes it.</summary>
@@ -89,55 +95,70 @@ public sealed partial class CollectionViewModel : PagedViewModel
 
     partial void OnIsFavoriteChanged(bool value) => OnPropertyChanged(nameof(FavoriteLabel));
 
-    protected override void Reloading() => reader.Reset();
-
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var api = signedIn.Api;
         var profile = signedIn.ProfileId;
-        var collection = await api.Collections[collectionId].GetAsync(cancellationToken: cancel) ?? throw new InvalidOperationException("The server sent no collection.");
-        var progressT = api.Profiles[profile].Collections[collectionId].Progress.GetAsync(cancellationToken: cancel).OrNoneAsync();
-        var favoriteT = api.Profiles[profile].Favorites[collectionId].GetAsync(cancellationToken: cancel).OrNoneAsync();
-        var firstT = api.Collections[collectionId].Movies.GetAsync(q => q.QueryParameters.Limit = 1, cancel);
-        await Task.WhenAll(progressT, favoriteT, firstT);
-        var read = progressT.Result;
-        var first = firstT.Result?.Items?.FirstOrDefault();
-        var current = read is { Status: ContainerProgressStatus.Resuming or ContainerProgressStatus.Next, ItemId: { } itemId } ? itemId : (Guid?)null;
-        var currentItem = current is { } c ? await api.Items[c].GetAsync(cancellationToken: cancel).OrNoneAsync() : null;
-        var saved = current is { } s ? await api.Profiles[profile].WatchState[s].GetAsync(cancellationToken: cancel).OrNoneAsync() : null;
+        var replica = signedIn.Sync.Replica;
+        var (collection, read, starred) = await replica.ReadAsync(db =>
+            (CatalogRows.Collections(db, profile, collectionId).SingleOrDefault(), CatalogRows.CollectionMovies(db, profile, collectionId),
+                CatalogRows.IsFavorite(db, profile, collectionId)));
+        // One the profile does not browse is not found, as the server answers it.
+        if (collection is null) throw new ApiFailure(404, "not_found", "Not available.");
+        var ids = read.Select(m => m.Id!.Value).ToList();
+        var place = await PlaceAsync(ids, cancel);
+        var current = place is { Status: ContainerProgressStatus.Resuming or ContainerProgressStatus.Next, ItemId: { } itemId } ? itemId : (Guid?)null;
+        var saved = current is { } c ? await replica.ReadAsync(db => ReplicaRows.WatchStates(db, profile, [c]).FirstOrDefault()) : null;
+        cancel.ThrowIfCancellationRequested();
 
-        progress = read;
+        (movies, progress) = (read, place);
         Name = collection.Name ?? "";
         Overview = collection.Overview;
         Poster = collection.PosterUrl;
         Backdrop = collection.BackdropUrl;
         Line = Words.Join(Words.Count(collection.MovieCount ?? 0, "movie"), collection.UnwatchedCount is > 0 and var n ? $"{n} unwatched" : null);
         WatchStep = collection.WatchStep ?? WatchSteps.Unwatched;
-        IsFavorite = favoriteT.Result is not null;
+        IsFavorite = starred;
         CurrentKey = current?.ToString();
         HasProgress = current is not null;
-        var resumes = read?.Status == ContainerProgressStatus.Resuming && saved?.PositionMs is > 0;
-        var target = current ?? first?.Id;
+        var resumes = place?.Status == ContainerProgressStatus.Resuming && saved?.PositionMs is > 0;
+        var target = current ?? (ids.Count > 0 ? ids[0] : null);
         play = target is { } t ? new PlayRequest(t) { CollectionId = collectionId, EditionId = resumes ? saved!.EditionId : null } : null;
         CanPlay = play is not null;
         PlayItemId = target;
         PlayLabel = resumes ? "Resume" : "Play";
-        PlayLine = current is not null && currentItem is not null
-            ? Words.Join($"{(read!.Index ?? 0) + 1} of {read.Count ?? collection.MovieCount ?? 0}", Titles.Title(currentItem))
+        PlayLine = current is not null && read.FirstOrDefault(m => m.Id == current) is { } currentMovie
+            ? Words.Join($"{(place!.Index ?? 0) + 1} of {place.Count ?? ids.Count}", Titles.Title(currentMovie))
             : "";
         await base.LoadAsync(cancel);
     }
 
+    /// <summary>
+    /// The server's place while it answers with a status this build knows; none where it has none;
+    /// else, offline or unknown, the replica's anchor.
+    /// </summary>
+    private async Task<CollectionProgress?> PlaceAsync(IReadOnlyList<Guid> ids, CancellationToken cancel)
+    {
+        var profile = signedIn.ProfileId;
+        try
+        {
+            if (await signedIn.Api.Profiles[profile].Collections[collectionId].Progress.GetAsync(cancellationToken: cancel) is { Status: not null } answer)
+                return answer;
+        }
+        catch (ApiFailure f) when (f.NotFound)
+        {
+            return null;
+        }
+        catch (Exception) when (!cancel.IsCancellationRequested)
+        {
+        }
+        return await signedIn.Sync.Replica.ReadAsync(db => CatalogRows.CollectionPlace(db, profile, collectionId, ids));
+    }
+
     protected override async Task<(IReadOnlyList<Card> Cards, int? Next)> FetchAsync(int offset, CancellationToken cancel)
     {
-        var page = await signedIn.Api.Collections[collectionId].Movies.GetAsync(q =>
-        {
-            q.QueryParameters.Limit = PageSize;
-            q.QueryParameters.Offset = offset;
-        }, cancel);
-        var items = (page?.Items ?? []).Where(i => i.Id is not null).ToList();
-        var marks = await reader.ReadAsync(items, cancel);
-        return (items.Select(i => Cards.Item(i, marks)).OfType<Card>().ToList(), page?.NextOffset);
+        var profile = signedIn.ProfileId;
+        var marks = await signedIn.Sync.Replica.ReadAsync(db => ReplicaMarks.Read(db, profile, movies));
+        return (movies.Select(i => Cards.Item(i, marks)).OfType<Card>().ToList(), null);
     }
 
     [RelayCommand]
@@ -148,87 +169,54 @@ public sealed partial class CollectionViewModel : PagedViewModel
 
     /// <summary>Plays every movie with a file in a fresh random order, from the start of each.</summary>
     [RelayCommand]
-    private async Task ShuffleAsync()
+    private void Shuffle()
     {
-        try
-        {
-            var movies = await Pages.AllAsync<Item>(async offset =>
-            {
-                var page = await signedIn.Api.Collections[collectionId].Movies.GetAsync(q =>
-                {
-                    q.QueryParameters.Limit = 200;
-                    q.QueryParameters.Offset = offset;
-                });
-                return (page?.Items, page?.NextOffset);
-            }, CancellationToken.None);
-            var order = Shuffling.Order(movies.Where(m => m.Unavailable != true && m.Id is not null).Select(m => m.Id!.Value).ToList(), Random.Shared);
-            if (order.Count > 0)
-                signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(order[0]) { PositionMs = 0, Queue = order.Skip(1).ToList() }));
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Notice = Describe(e);
-        }
+        var order = Shuffling.Order(movies.Where(m => m.Unavailable != true).Select(m => m.Id!.Value).ToList(), Random.Shared);
+        if (order.Count > 0)
+            signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(order[0]) { PositionMs = 0, Queue = order.Skip(1).ToList() }));
+    }
+
+    /// <summary>Marks every movie of it the profile browses watched, or unwatched once all are.</summary>
+    [RelayCommand]
+    private Task ToggleWatchedAsync() =>
+        WriteAsync(q => q.PutWatchStatesAsync(WatchSteps.Toggled(WatchStep), [.. movies.Select(m => m.Id!.Value)], signedIn.ProfileId));
+
+    [RelayCommand]
+    private Task ToggleFavoriteAsync() =>
+        WriteAsync(q => IsFavorite ? q.DeleteFavoriteAsync(collectionId, signedIn.ProfileId) : q.PutFavoriteAsync(collectionId, signedIn.ProfileId));
+
+    /// <summary>Begins a new run at the first movie.</summary>
+    [RelayCommand]
+    private Task StartOverProgressAsync() =>
+        movies.FirstOrDefault()?.Id is { } first
+            ? WriteAsync(q => q.MoveCollectionProgressAsync(signedIn.ProfileId, collectionId, 0, first, restart: true))
+            : Task.CompletedTask;
+
+    /// <summary>Moves past the current movie, to the next or, after the last, to the end of the run.</summary>
+    [RelayCommand]
+    private Task SkipToNextAsync()
+    {
+        if (progress is not { ItemId: { } itemId } place) return Task.CompletedTask;
+        var index = place.Index ?? 0;
+        var next = movies.ElementAtOrDefault(index + 1)?.Id;
+        return WriteAsync(q => q.MoveCollectionProgressAsync(signedIn.ProfileId, collectionId, index, itemId, skip: true,
+            landing: next is { } n ? (index + 1, n) : null));
     }
 
     [RelayCommand]
-    private Task ToggleWatchedAsync() =>
-        WriteAsync(() => signedIn.Api.Profiles[signedIn.ProfileId].WatchState.Batch
-            .PutAsync(new WatchStateBatchInput { ItemIds = [collectionId], Watched = WatchSteps.Toggled(WatchStep) }));
+    private Task ClearProgressAsync() => WriteAsync(q => q.ClearCollectionProgressAsync(signedIn.ProfileId, collectionId));
 
-    [RelayCommand]
-    private async Task ToggleFavoriteAsync()
+    /// <summary>Queues a write, which the replica applies at once and this screen then reads back.</summary>
+    private async Task WriteAsync(Func<ActionQueue, Task> write)
     {
-        var on = !IsFavorite;
         try
         {
-            if (on) await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[collectionId].PutAsync();
-            else await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[collectionId].DeleteAsync();
-            IsFavorite = on;
+            await write(signedIn.Sync.Queue);
             Notice = null;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Notice = Describe(e);
+            Notice = e is WatchRefusalException ? e.Message : Describe(e);
         }
-    }
-
-    /// <summary>Begins a new run at the first movie.</summary>
-    [RelayCommand]
-    private Task StartOverProgressAsync() => Move(first: true, skip: false);
-
-    /// <summary>Moves past the current movie.</summary>
-    [RelayCommand]
-    private Task SkipToNextAsync() => Move(first: false, skip: true);
-
-    [RelayCommand]
-    private Task ClearProgressAsync() =>
-        WriteAsync(() => signedIn.Api.Profiles[signedIn.ProfileId].Collections[collectionId].Progress.DeleteAsync());
-
-    private Task Move(bool first, bool skip) =>
-        WriteAsync(async () =>
-        {
-            var api = signedIn.Api;
-            var row = first
-                ? (index: 0, id: (await api.Collections[collectionId].Movies.GetAsync(q => q.QueryParameters.Limit = 1))?.Items?.FirstOrDefault()?.Id)
-                : (index: progress?.Index ?? 0, id: progress?.ItemId);
-            if (row.id is not { } itemId) return;
-            await api.Profiles[signedIn.ProfileId].Collections[collectionId].Progress
-                .PutAsync(new ContainerProgressInput { Index = row.index, ItemId = itemId, Restart = first ? true : null, Skip = skip ? true : null });
-        });
-
-    private async Task WriteAsync(Func<Task> write)
-    {
-        try
-        {
-            await write();
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Notice = Describe(e);
-            return;
-        }
-        Notice = null;
-        await ReloadAsync();
     }
 }

@@ -151,6 +151,160 @@ internal static class CatalogRows
             UNION SELECT collection_id FROM favorite_collection WHERE account_id = ?1
             """, r => ReplicaRows.Id(r, "id")!.Value, profile).ToHashSet();
 
+    /// <summary>
+    /// What the profile starred, most recently first, with its kind: a title only while it may open
+    /// it, and none of a kind this build does not know.
+    /// </summary>
+    internal static List<(Guid Id, FavoriteKind Kind)> Starred(SqliteConnection db, Guid profile) =>
+        db.Rows($"""
+            SELECT f.item_id AS id, i.kind, f.created_at FROM favorite f JOIN item i ON i.id = f.item_id WHERE f.account_id = ?1 AND {ReplicaRows.Seen("f.item_id")}
+            UNION ALL SELECT playlist_id, 'playlist', created_at FROM favorite_playlist WHERE account_id = ?1
+            UNION ALL SELECT collection_id, 'collection', created_at FROM favorite_collection WHERE account_id = ?1
+            ORDER BY created_at DESC, id
+            """, r => (Id: ReplicaRows.Id(r, "id"), Kind: ReplicaRows.Known<FavoriteKind>(ReplicaRows.Text(r, "kind"))), profile)
+            .Where(s => s.Id is not null && s.Kind is not null).Select(s => (s.Id!.Value, s.Kind!.Value)).ToList();
+
+    /// <summary>
+    /// Every movie or show of kind the profile browses, and apart the kids' titles it may open but
+    /// browses only under the Kids pick, as Hide kids' content holds them apart.
+    /// </summary>
+    internal static (List<Item> Browsed, List<Item> Apart) Titles(SqliteConnection db, Guid profile, ItemKind kind)
+    {
+        var text = kind == ItemKind.Show ? "show" : "movie";
+        return (ReplicaRows.Items(db, profile, $"i.kind = ?2 AND i.id {ReplicaRows.BrowsedBy}", text),
+            ReplicaRows.Items(db, profile,
+                $"i.kind = ?2 AND i.id IN (SELECT item_id FROM kids_item) AND NOT i.id {ReplicaRows.BrowsedBy} AND i.id {ReplicaRows.SeenBy}", text));
+    }
+
+    /// <summary>
+    /// A person the profile meets, as the server's person.seen: anyone while it browses everything
+    /// and TMDB's credits show (a person of the server's own, whoever shows), else one a shown credit
+    /// ties to a title it browses; null for another.
+    /// </summary>
+    internal static Person? Person(SqliteConnection db, Guid profile, Guid id) =>
+        db.Rows($"{People} AND p.id = ?2", ReplicaRows.Person, profile, id).FirstOrDefault();
+
+    /// <summary>
+    /// The movies, shows and episodes the profile browses and the people it meets that query finds,
+    /// as the server's search finds them: of each kind the first limit, a title starting with it
+    /// first, then by title; people likewise by name.
+    /// </summary>
+    internal static (List<Item> Items, List<Person> People) Search(SqliteConnection db, Guid profile, string query, int limit)
+    {
+        var ids = db.Rows($"""
+            SELECT id FROM (
+                SELECT i.id, ROW_NUMBER() OVER (PARTITION BY i.kind ORDER BY
+                    NOT (instr(lower(i.parsed_title), lower(?2)) = 1 OR instr(lower(COALESCE(s.title, '')), lower(?2)) = 1), {ReplicaRows.TitleOrder}) AS n
+                FROM item i LEFT JOIN shown_metadata s ON s.item_id = i.id
+                WHERE {ReplicaSearch.Item(query, "?2")} AND i.id {ReplicaRows.BrowsedBy})
+            WHERE n <= ?3 ORDER BY n
+            """, r => ReplicaRows.Id(r, "id")!.Value, profile, query, limit);
+        var found = ReplicaRows.Items(db, profile, ReplicaRows.InIds("i.id", "?2"), ReplicaRows.Json(ids)).ToDictionary(i => i.Id!.Value);
+        var people = db.Rows($"""
+            {People} AND {ReplicaSearch.Person(query, "?2")}
+            ORDER BY instr(lower(p.name), lower(?2)) != 1, p.name COLLATE NOCASE, p.id LIMIT ?3
+            """, ReplicaRows.Person, profile, query, limit);
+        return ([.. ids.Where(found.ContainsKey).Select(id => found[id])], people);
+    }
+
+    /// <summary>Every person the profile bound at ?1 meets, over `person p`, for a condition to follow with its AND (see <see cref="Person"/>).</summary>
+    private static readonly string People = $"""
+        SELECT p.id, p.name, p.tmdb_id, p.profile_path, p.headshot_url FROM person p JOIN profile_audience a ON a.account_id = ?1
+        WHERE ((a.browse_mode = 0 AND (p.tmdb_id IS NULL OR {ReplicaShown.UsesRemote}))
+            OR EXISTS (SELECT 1 FROM {ReplicaShown.ShownCredits} c JOIN profile_item v ON v.item_id = c.item_id AND v.account_id = a.account_id
+                WHERE c.person_id = p.id))
+        """;
+
+    /// <summary>The titles the profile browses that a shown credit names the person in, each once, by title.</summary>
+    internal static List<Item> Credited(SqliteConnection db, Guid profile, Guid person) =>
+        ReplicaRows.Items(db, profile,
+            $"i.id IN (SELECT c.item_id FROM {ReplicaShown.ShownCredits} c WHERE c.person_id = ?2) AND i.id {ReplicaRows.BrowsedBy} ORDER BY {ReplicaRows.TitleOrder}",
+            person);
+
+    /// <summary>
+    /// The movie collections the profile browses, by name, as listCollections answers them, or the one
+    /// of only: those holding two or more while TMDB's metadata shows, less one holding nothing the
+    /// profile browses for a kid or an adult hiding kids' content. Each counts the movies the profile browses.
+    /// </summary>
+    internal static List<Collection> Collections(SqliteConnection db, Guid profile, Guid? only = null)
+    {
+        var browsed = "(SELECT COUNT(*) FROM collection_movie cm WHERE cm.collection_id = c.id AND cm.item_id IN (SELECT item_id FROM profile_item WHERE account_id = ?1))";
+        return db.Rows($"""
+            SELECT c.*, {browsed} AS movie_count,
+                (SELECT COUNT(*) FROM collection_movie cm WHERE cm.collection_id = c.id AND {ReplicaRows.Browsed("cm.item_id")}
+                    AND NOT EXISTS (SELECT 1 FROM watch_state w WHERE w.account_id = ?1 AND w.item_id = cm.item_id AND w.watched)) AS unwatched_count,
+                EXISTS (SELECT 1 FROM collection_movie cm JOIN watch_state w ON w.item_id = cm.item_id AND w.account_id = ?1
+                    WHERE cm.collection_id = c.id AND {ReplicaRows.Browsed("cm.item_id")} AND w.position_ms > 0) AS in_progress,
+                (SELECT poster_url FROM profile_collection_art WHERE account_id = ?1 AND collection_id = c.id) AS poster_url,
+                (SELECT backdrop_url FROM profile_collection_art WHERE account_id = ?1 AND collection_id = c.id) AS backdrop_url
+            FROM collection c, (SELECT browse_mode AS mode FROM profile_audience WHERE account_id = ?1) a
+            WHERE {ReplicaShown.UsesRemote} AND (SELECT COUNT(*) FROM collection_movie n WHERE n.collection_id = c.id) >= 2
+                AND (a.mode = 0 OR {browsed} > 0) AND (?2 IS NULL OR c.id = ?2)
+            ORDER BY c.name COLLATE NOCASE, c.id
+            """, r =>
+        {
+            var (count, unwatched, going) = ((int)(ReplicaRows.Long(r, "movie_count") ?? 0), (int)(ReplicaRows.Long(r, "unwatched_count") ?? 0), ReplicaRows.Long(r, "in_progress") == 1);
+            return new Collection
+            {
+                Id = ReplicaRows.Id(r, "id"),
+                Name = r.GetString(r.GetOrdinal("name")),
+                Overview = ReplicaRows.Text(r, "overview"),
+                TmdbId = ReplicaRows.Long(r, "tmdb_id"),
+                MovieCount = count,
+                UnwatchedCount = unwatched,
+                InProgress = going,
+                WatchStep = WatchSteps.Container(count, count - unwatched, going),
+                PosterUrl = ReplicaRows.Text(r, "poster_url"),
+                BackdropUrl = ReplicaRows.Text(r, "backdrop_url"),
+                CreatedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "created_at")),
+                ModifiedAt = ReplicaRows.Instant(ReplicaRows.Long(r, "modified_at")),
+            };
+        }, profile, only);
+    }
+
+    /// <summary>The collection's movies the profile browses, as listCollectionMovies answers them: by release date (a bare year before full dates of that year, undated last), then sort title.</summary>
+    internal static List<Item> CollectionMovies(SqliteConnection db, Guid profile, Guid collection)
+    {
+        const string released = "COALESCE((SELECT md.release_date FROM shown_metadata md WHERE md.item_id = i.id), CAST(i.parsed_year AS TEXT))";
+        return ReplicaRows.Items(db, profile, $"""
+            i.id IN (SELECT cm.item_id FROM collection_movie cm WHERE cm.collection_id = ?2) AND {ReplicaRows.Browsed("i.id")}
+            ORDER BY {released} IS NULL, {released}, {ReplicaRows.SortTitle("i")} COLLATE NOCASE, i.id
+            """, collection);
+    }
+
+    /// <summary>
+    /// The profile's place in the collection from the replica's anchor, whose play order is movies:
+    /// the anchor's seq while that row still holds its movie, else the movie's row, else the rows
+    /// from its seq on; resuming while that movie has a position. Null with no anchor.
+    /// </summary>
+    internal static CollectionProgress? CollectionPlace(SqliteConnection db, Guid profile, Guid collection, IReadOnlyList<Guid> movies)
+    {
+        var anchor = db.Rows("SELECT seq, item_id FROM collection_progress WHERE account_id = ?1 AND collection_id = ?2",
+            r => (Seq: (int)r.GetInt64(0), Item: ReplicaRows.Id(r, "item_id")), profile, collection);
+        if (anchor.Count == 0) return null;
+        var (seq, item) = anchor[0];
+        var index = item is { } it && seq < movies.Count && movies[seq] == it ? seq
+            : item is { } moved && movies.ToList().IndexOf(moved) is >= 0 and var found ? found
+            : Math.Min(seq, movies.Count);
+        if (index >= movies.Count)
+            return new CollectionProgress { CollectionId = collection, Status = ContainerProgressStatus.Complete, Index = movies.Count, Count = movies.Count };
+        var position = db.Long("SELECT position_ms FROM watch_state WHERE account_id = ?1 AND item_id = ?2", profile, movies[index]) ?? 0;
+        return new CollectionProgress
+        {
+            CollectionId = collection,
+            Status = position > 0 ? ContainerProgressStatus.Resuming : ContainerProgressStatus.Next,
+            Index = index,
+            Count = movies.Count,
+            ItemId = movies[index],
+        };
+    }
+
+    /// <summary>A page of the occasion's titles the profile browses, by title, as listItems pages them.</summary>
+    internal static List<Item> OccasionMembers(SqliteConnection db, Guid profile, Guid occasion, int limit, int offset) =>
+        ReplicaRows.Items(db, profile,
+            $"i.id IN (SELECT item_id FROM occasion_member WHERE occasion_id = ?2) AND {ReplicaRows.Browsed("i.id")} ORDER BY {ReplicaRows.TitleOrder} LIMIT ?3 OFFSET ?4",
+            occasion, limit, offset);
+
     private sealed record Episode(Guid Show, Guid Season, Guid Id, bool Watched, bool Going, DateTimeOffset? LastPlayed);
 
     private static (int Episodes, int Unwatched, bool InProgress, int WatchStep) Count(List<Episode> episodes)

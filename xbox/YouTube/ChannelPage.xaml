@@ -158,8 +158,7 @@
                                             <TextBlock
                                                 FontSize="24"
                                                 Style="{StaticResource LineText}"
-                                                Text="Choose the current sort again to reverse it."
-                                                Visibility="{x:Bind ui:Show.If(ViewModel.VideoSort.CanReverse)}" />
+                                                Text="Choose the current sort again to reverse it." />
                                         </StackPanel>
                                     </Flyout>
                                 </Button.Flyout>

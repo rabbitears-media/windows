@@ -15,7 +15,7 @@ namespace RabbitEars.Api.Models
     {
         /// <summary>Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.</summary>
         public IDictionary<string, object> AdditionalData { get; set; }
-        /// <summary>Every target&apos;s quality; only with targets.</summary>
+        /// <summary>original, a size of the picture by its height, or aac256 for music. See resolveDownloads.</summary>
         [Obsolete("")]
         public global::RabbitEars.Api.Models.DownloadQuality? Quality { get; set; }
         /// <summary>Groups A to D on every play request, with the latest throughput when known.</summary>

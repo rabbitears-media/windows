@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Sync;
 
 namespace RabbitEars.Core.Browse;
 
@@ -35,40 +37,48 @@ public sealed record ForChoice(Audience? Audience, string Name);
 /// <summary>
 /// A movie, show, season or episode: <see cref="Kind"/> says which, and each part of the page that
 /// does not apply to it is empty (<see cref="Seasons"/> of a show, <see cref="Episodes"/> of a season).
-/// A watch change to what the page shows reads it again in place.
+/// It reads the replica. A watch change to what the page shows reads only the watching again, in place;
+/// a library or household change reads the page again, and a star change the star.
 /// </summary>
 public sealed partial class ItemViewModel : ScreenViewModel
 {
     private static readonly ForChoice[] ForChoices =
     [
-        new(null, "By rating"), new(Audience.Adults, "Adults"), new(Audience.Everyone, "Everyone"), new(Audience.Kids, "Kids"),
+        new(Audience.Adults, "Adults"), new(Audience.Everyone, "Everyone"), new(Audience.Kids, "Kids"), new(null, "By rating"),
     ];
 
     private readonly SignedIn signedIn;
-    private readonly WatchReader reader;
     private readonly Guid id;
+    private readonly object gate = new();
     private HashSet<Guid> watching = [];
     private Item? item;
+    private Item? holder;
     private WatchState? state;
     private Item? targetItem;
     private WatchState? targetState;
+    private ShowProgress? progress;
     private PlayRequest? play;
     private PlayRequest? startOver;
-    private List<Guid> seasonIds = [];
-    private List<Item> episodeItems = [];
+    private List<Item> children = [];
     private List<MediaFile> files = [];
     private Guid? audioPick;
     private Guid? defaultEdition;
     private bool showingAudio;
     private bool loaded;
+    private int echoes;
 
     public ItemViewModel(SignedIn signedIn, ItemRoute route)
     {
         this.signedIn = signedIn;
-        reader = new WatchReader(signedIn);
         id = route.ItemId;
-        FollowLive(signedIn.Live, EventKind.Watch_state, e => !loaded || e.ItemId is not { } changed || watching.Contains(changed));
-        Follow(signedIn.Live.On(EventKind.Library, _ => Changed()));
+        var replica = signedIn.Sync.Replica;
+        FollowReplica(replica, ReplicaGroup.Library, c => !Echoed(c));
+        FollowReplica(replica, ReplicaGroup.Household);
+        Follow(replica.OnChange(c =>
+        {
+            if (c.Group == ReplicaGroup.Watched) _ = WatchedAsync(c);
+            else if (c.Group == ReplicaGroup.Favorites && c.Names("favorite", new RowKey(signedIn.ProfileId, id))) _ = StarAsync();
+        }));
     }
 
     /// <summary>The item's id, as Add to playlist takes it.</summary>
@@ -203,16 +213,16 @@ public sealed partial class ItemViewModel : ScreenViewModel
 
     public bool CanGoToSeason => Kind == DetailKind.Episode && item?.ParentId is not null;
 
-    /// <summary>Whether For is offered: an adult profile, on a movie or show.</summary>
-    public bool CanSetFor => Kind is DetailKind.Movie or DetailKind.Show && signedIn.Profile.Kind == AccountKind.Adult;
+    /// <summary>Whether For is offered: an adult profile, where the movie or the show of a season or episode is in hand to mark.</summary>
+    public bool CanSetFor => holder is not null && signedIn.Profile.Kind == AccountKind.Adult;
 
     public IReadOnlyList<ForChoice> ForOptions => ForChoices;
 
-    /// <summary>The mark an adult set; null when the rating decides.</summary>
+    /// <summary>The mark an adult set on the movie, or on the show of a season or episode; null when the rating decides.</summary>
     [ObservableProperty]
     public partial Audience? ForSetting { get; private set; }
 
-    /// <summary>Who the title is for as shown: "Adults", "Everyone" or "Kids"; null for a season or episode.</summary>
+    /// <summary>Who the movie, or the show of a season or episode, is for as shown: "Adults", "Everyone" or "Kids".</summary>
     [ObservableProperty]
     public partial string? ForName { get; private set; }
 
@@ -260,55 +270,65 @@ public sealed partial class ItemViewModel : ScreenViewModel
     {
         try
         {
-            var episodes = Kind == DetailKind.Show ? await ShowEpisodesAsync(CancellationToken.None) : episodeItems;
-            var order = Shuffling.Order(episodes.Where(e => e.Unavailable != true && e.Id is not null).Select(e => e.Id!.Value).ToList(), Random.Shared);
+            var profile = signedIn.ProfileId;
+            var playable = Kind == DetailKind.Show
+                ? await signedIn.Sync.Replica.ReadAsync(db => DetailRows.PlayableEpisodes(db, profile, id))
+                : children.Where(e => e.Unavailable != true && e.Id is not null).Select(e => e.Id!.Value).ToList();
+            var order = Shuffling.Order(playable, Random.Shared);
             if (order.Count == 0) return;
             signedIn.Navigator.Go(new PlayerRoute(new PlayRequest(order[0]) { PositionMs = 0, Queue = order.Skip(1).ToList() }));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Notice = Describe(e);
+            Notice = Said(e);
         }
     }
 
+    /// <summary>The screen follows the watch change the write makes, which reads its marks again.</summary>
     [RelayCommand]
     private Task ToggleWatchedAsync() =>
-        WriteAsync(async () =>
+        WriteAsync(() =>
         {
             var watched = WatchSteps.Toggled(WatchStep);
-            if (Kind is DetailKind.Movie or DetailKind.Episode)
-                await signedIn.Api.Profiles[signedIn.ProfileId].WatchState[id].PutAsync(new WatchStateInput { Watched = watched, PositionMs = 0 });
-            else
-                await signedIn.Api.Profiles[signedIn.ProfileId].WatchState.Batch.PutAsync(new WatchStateBatchInput { ItemIds = [id], Watched = watched });
-        }, hold: true);
+            var queue = signedIn.Sync.Queue;
+            return Kind is DetailKind.Movie or DetailKind.Episode
+                ? queue.PutWatchStateAsync(watched, id, signedIn.ProfileId)
+                : queue.PutWatchStatesAsync(watched, [id], signedIn.ProfileId);
+        });
 
     [RelayCommand]
-    private async Task ToggleFavoriteAsync()
-    {
-        var on = !IsFavorite;
-        try
-        {
-            if (on) await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].PutAsync();
-            else await signedIn.Api.Profiles[signedIn.ProfileId].Favorites[id].DeleteAsync();
-            IsFavorite = on;
-            Notice = null;
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Notice = Describe(e);
-        }
-    }
+    private Task ToggleFavoriteAsync() =>
+        WriteAsync(() => IsFavorite
+            ? signedIn.Sync.Queue.DeleteFavoriteAsync(id, signedIn.ProfileId)
+            : signedIn.Sync.Queue.PutFavoriteAsync(id, signedIn.ProfileId));
 
     /// <summary>Takes a movie or episode out of Continue watching, keeping whether it was watched.</summary>
     [RelayCommand]
-    private Task DismissAsync() =>
-        WriteAsync(() => signedIn.Api.Profiles[signedIn.ProfileId].WatchState[id].Position.DeleteAsync(), hold: true);
+    private Task DismissAsync() => WriteAsync(() => signedIn.Sync.Queue.DismissWatchStateAsync(id, signedIn.ProfileId));
 
+    /// <summary>
+    /// Marks the movie, or the show of a season or episode. The write's own library change is
+    /// held back, so the page shows the mark from the replica rather than reading itself again.
+    /// </summary>
     [RelayCommand]
-    private Task SetForAsync(ForChoice choice) =>
-        WriteAsync(() => choice.Audience is { } audience
-            ? signedIn.Api.Items[id].Audience.PutAsync(new AudienceInput { Audience = audience })
-            : signedIn.Api.Items[id].Audience.DeleteAsync(), hold: false);
+    private async Task SetForAsync(ForChoice choice)
+    {
+        if (holder?.Id is not { } target) return;
+        lock (gate) echoes++;
+        try
+        {
+            await signedIn.Sync.Queue.SetAudienceAsync(choice.Audience, target, signedIn.ProfileId);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            lock (gate) echoes--;
+            Notice = Said(e);
+            return;
+        }
+        Notice = null;
+        var profile = signedIn.ProfileId;
+        ShowFor(await signedIn.Sync.Replica.ReadAsync(db => ReplicaRows.ItemsByIds(db, profile, [target]).FirstOrDefault()));
+    }
 
     [RelayCommand]
     private void GoToShow()
@@ -322,27 +342,93 @@ public sealed partial class ItemViewModel : ScreenViewModel
         if (CanGoToSeason) signedIn.Navigator.Go(new ItemRoute(item!.ParentId!.Value));
     }
 
-    private async Task WriteAsync(Func<Task> write, bool hold)
+    /// <summary>A queued write, applied to the replica at once; what the page shows of it comes from the change it makes.</summary>
+    private async Task WriteAsync(Func<Task> write)
     {
-        if (hold) signedIn.Live.Hold(EventKind.Watch_state, id);
         try
         {
             await write();
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Notice = Describe(e);
+            Notice = Said(e);
             return;
         }
         Notice = null;
-        await ReloadAsync();
+    }
+
+    private static string Said(Exception e) => e is WatchRefusalException ? e.Message : Describe(e);
+
+    /// <summary>Whether the change is the echo of this screen's own For write.</summary>
+    private bool Echoed(ReplicaChange change)
+    {
+        if (change.Rows is not { Count: 1 } rows || !rows.TryGetValue("item", out var keys) || holder?.Id is not { } mine
+            || keys.Count != 1 || !keys.Contains(new RowKey(mine)))
+            return false;
+        lock (gate)
+        {
+            if (echoes == 0) return false;
+            echoes--;
+            return true;
+        }
+    }
+
+    private async Task StarAsync()
+    {
+        if (!loaded || !IsShown)
+        {
+            Changed();
+            return;
+        }
+        var profile = signedIn.ProfileId;
+        IsFavorite = await signedIn.Sync.Replica.ReadAsync(db => CatalogRows.IsFavorite(db, profile, id));
+    }
+
+    /// <summary>
+    /// A watch change: one naming a row of this page (an episode counts for its season and show)
+    /// reads the page's watching again, in place, and only while it is shown; another is passed over.
+    /// </summary>
+    private async Task WatchedAsync(ReplicaChange change)
+    {
+        if (!loaded || change.Ids is not { } ids)
+        {
+            Changed();
+            return;
+        }
+        var named = await signedIn.Sync.Replica.ReadAsync(db => db.Rows($"""
+            SELECT i.id, i.parent_id, p.parent_id AS grand FROM item i LEFT JOIN item p ON p.id = i.parent_id
+            WHERE {ReplicaRows.InIds("i.id", "?1")}
+            """, r => new[] { ReplicaRows.Id(r, "id"), ReplicaRows.Id(r, "parent_id"), ReplicaRows.Id(r, "grand") }.OfType<Guid>().ToList(),
+            ReplicaRows.Json(ids)).SelectMany(x => x).ToHashSet());
+        if (!named.Overlaps(watching)) return;
+        if (!IsShown)
+        {
+            Changed();
+            return;
+        }
+        var (profile, read, kids) = (signedIn.ProfileId, item!, children);
+        ShowWatch(await signedIn.Sync.Replica.ReadAsync(db => ReadWatch(db, profile, Kind, read, kids)));
     }
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
-        var api = signedIn.Api;
         var profile = signedIn.ProfileId;
-        var read = await api.Items[id].GetAsync(cancellationToken: cancel) ?? throw new InvalidOperationException("The server sent no item.");
+        var today = Pages.Today(signedIn);
+        var read = await signedIn.Sync.Replica.ReadAsync(db => Read(db, profile, new DateOnly(today.Year, today.Month, today.Day)));
+        cancel.ThrowIfCancellationRequested();
+        Show(read);
+    }
+
+    private sealed record Loaded(
+        Item Item, DetailKind Kind, Item? Show, List<Item> Children, Watching Watch, bool Favorite, ItemCredits? Credits,
+        ItemRelated? Related, List<OccasionShelf> Occasions, IReadOnlyDictionary<Guid, Mark> OccasionMarks, List<MediaFile> Files);
+
+    /// <summary>What a page says of watching: the saved place of a movie or episode, the progress of a show, the marks of a season's episodes, and what Play starts.</summary>
+    private sealed record Watching(WatchState? State, ShowProgress? Progress, IReadOnlyDictionary<Guid, Mark> Marks, Item? Target, WatchState? TargetState, int Step);
+
+    private Loaded Read(SqliteConnection db, Guid profile, DateOnly day)
+    {
+        var read = CatalogRows.Item(db, profile, id) ?? throw new InvalidOperationException("This title is not available.");
         var kind = read.Kind switch
         {
             ItemKind.Movie => DetailKind.Movie,
@@ -352,127 +438,113 @@ public sealed partial class ItemViewModel : ScreenViewModel
             _ => throw new InvalidOperationException("This is not a movie, show, season or episode."),
         };
         var title = kind is DetailKind.Movie or DetailKind.Episode;
-        var showId = kind == DetailKind.Show ? id : read.ShowId;
-        var today = Pages.Today(signedIn);
+        var show = kind is DetailKind.Season or DetailKind.Episode && read.ShowId is { } showId ? CatalogRows.Item(db, profile, showId) : null;
+        var kids = kind is DetailKind.Show or DetailKind.Season ? CatalogRows.Children(db, profile, id) : [];
+        var occasions = kind == DetailKind.Movie ? DetailRows.OccasionShelves(db, profile, DetailRows.ActiveOccasions(db, profile, day, id), id) : [];
+        return new Loaded(read, kind, show, kids, ReadWatch(db, profile, kind, read, kids), CatalogRows.IsFavorite(db, profile, id),
+            kind != DetailKind.Season ? CatalogRows.Credits(db, profile, id) : null,
+            title ? DetailRows.Related(db, profile, id, read.Kind!.Value) : null,
+            occasions, ReplicaMarks.Read(db, profile, [.. occasions.SelectMany(o => o.Items)]),
+            title ? DetailRows.Files(db, id) : []);
+    }
 
-        reader.Reset();
-        var showT = kind is DetailKind.Season or DetailKind.Episode && showId is { } sid ? api.Items[sid].GetAsync(cancellationToken: cancel).OrNoneAsync() : Task.FromResult<Item?>(null);
-        var stateT = title ? api.Profiles[profile].WatchState[id].GetAsync(cancellationToken: cancel).OrNoneAsync() : Task.FromResult<WatchState?>(null);
-        var progressT = showId is { } pid ? api.Profiles[profile].ShowProgress[pid].GetAsync(cancellationToken: cancel).OrNoneAsync() : Task.FromResult<ShowProgress?>(null);
-        var favoriteT = api.Profiles[profile].Favorites[id].GetAsync(cancellationToken: cancel).OrNoneAsync();
-        var creditsT = kind != DetailKind.Season ? api.Items[id].Credits.GetAsync(cancellationToken: cancel).OrNoneAsync() : Task.FromResult<ItemCredits?>(null);
-        var relatedT = title ? api.Items[id].Related.GetAsync(cancellationToken: cancel).OrNoneAsync() : Task.FromResult<ItemRelated?>(null);
-        var occasionsT = kind is DetailKind.Movie or DetailKind.Show
-            ? api.Profiles[profile].Occasions.GetAsync(q =>
-            {
-                q.QueryParameters.Date = today;
-                q.QueryParameters.ItemId = id;
-            }, cancel).OrNoneAsync()
-            : Task.FromResult<ActiveOccasionList?>(null);
-        var childrenT = kind is DetailKind.Show or DetailKind.Season ? ChildrenAsync(kind, cancel) : Task.FromResult(new List<Item>());
-        var filesT = title ? FilesAsync(cancel) : Task.FromResult(new List<MediaFile>());
-        await Task.WhenAll(showT, stateT, progressT, favoriteT, creditsT, relatedT, occasionsT, childrenT, filesT);
-        var (show, readState, progress, credits, related, children) = (showT.Result, stateT.Result, progressT.Result, creditsT.Result, relatedT.Result, childrenT.Result);
-
-        // What a show's or season's page says of its episodes and what Play starts.
-        EpisodeRow? target = null;
-        WatchState? nextState = null;
-        IReadOnlyDictionary<Guid, Mark> marks = new Dictionary<Guid, Mark>();
-        Item? next = null;
-        if (kind == DetailKind.Show)
+    private static Watching ReadWatch(SqliteConnection db, Guid profile, DetailKind kind, Item read, List<Item> kids)
+    {
+        var id = read.Id!.Value;
+        Item? Target(Guid? next) => next is { } n ? ReplicaRows.ItemsByIds(db, profile, [n]).FirstOrDefault() : null;
+        WatchState? StateOf(Item? of) => of is null ? null : ReplicaRows.WatchStates(db, profile, [of.Id!.Value]).FirstOrDefault();
+        IReadOnlyDictionary<Guid, Mark> none = new Dictionary<Guid, Mark>();
+        switch (kind)
         {
-            next = await ShowTargetAsync(progress, children, cancel);
+            case DetailKind.Show:
+                var progress = CatalogRows.ShowProgress(db, profile, [id]).FirstOrDefault();
+                var next = Target(progress?.NextEpisodeId);
+                return new Watching(null, progress, none, next, StateOf(next), progress?.WatchStep ?? WatchSteps.Unwatched);
+            case DetailKind.Season:
+                var marks = ReplicaMarks.Read(db, profile, [read, .. kids]);
+                var target = SeasonTarget(kids, marks);
+                return new Watching(null, null, marks, target, StateOf(target), marks.GetValueOrDefault(id)?.Step ?? WatchSteps.Watched);
+            default:
+                var saved = StateOf(read);
+                return new Watching(saved, null, none, null, null, saved is null ? WatchSteps.Unwatched : Mark.Of(saved, read).Step);
         }
-        else if (kind == DetailKind.Season)
-        {
-            marks = await reader.ReadAsync(children, cancel);
-            next = SeasonTarget(children, marks);
-        }
-        if (next?.Id is { } nextId)
-        {
-            nextState = await api.Profiles[profile].WatchState[nextId].GetAsync(cancellationToken: cancel).OrNoneAsync();
-            target = Row(next, nextState is null ? Mark.None : Mark.Of(nextState, next), nextState);
-        }
+    }
 
-        var occasions = await OccasionShelvesAsync(occasionsT.Result, cancel);
-        var seasonMarks = progress?.SeasonProgress?.Where(p => p.SeasonId is not null).ToDictionary(p => p.SeasonId!.Value) ?? [];
-
-        // Everything is read: show it in one go.
-        item = read;
-        state = readState;
-        files = filesT.Result;
-        (targetItem, targetState) = (next, nextState);
+    /// <summary>Everything is read: shows it in one go.</summary>
+    private void Show(Loaded read)
+    {
+        var (it, kind, show) = (read.Item, read.Kind, read.Show);
+        item = it;
+        children = read.Children;
+        files = read.Files;
         loaded = true;
         Kind = kind;
         OnPropertyChanged(nameof(PreviousLabel));
         OnPropertyChanged(nameof(NextLabel));
-        Heading(read, kind, show, progress, children);
-        Overview = read.Metadata?.Overview;
-        Poster = read.PosterUrl;
-        Backdrop = read.BackdropUrl ?? show?.BackdropUrl;
-        IsUnavailable = read.Unavailable == true;
-        IsFavorite = await favoriteT is not null;
-        WatchStep = kind switch
-        {
-            DetailKind.Show => progress?.WatchStep ?? WatchSteps.Unwatched,
-            DetailKind.Season => seasonMarks.GetValueOrDefault(id)?.WatchStep ?? WatchSteps.Watched,
-            _ => readState is null ? WatchSteps.Unwatched : Mark.Of(readState, read).Step,
-        };
-        ForSetting = read.Audience;
-        ForName = read.ShownAudience is { } shown ? ForChoices.FirstOrDefault(c => c.Audience == shown)?.Name : null;
+        Heading(it, kind, show, read.Watch.Progress, children);
+        Overview = it.Metadata?.Overview;
+        Poster = it.PosterUrl;
+        Backdrop = it.BackdropUrl ?? show?.BackdropUrl;
+        IsUnavailable = it.Unavailable == true;
+        IsFavorite = read.Favorite;
+        ShowFor(kind is DetailKind.Movie or DetailKind.Show ? it : show);
         OnPropertyChanged(nameof(CanGoToShow));
         OnPropertyChanged(nameof(CanGoToSeason));
-        OnPropertyChanged(nameof(CanSetFor));
 
-        seasonIds = kind == DetailKind.Show ? children.Where(c => c.Id is not null).Select(c => c.Id!.Value).ToList() : [];
-        episodeItems = kind == DetailKind.Season ? children : [];
-        Seasons.Patch(kind == DetailKind.Show
-            ? children.Select(s => Cards.Item(s, seasonMarks.GetValueOrDefault(s.Id ?? Guid.Empty)?.WatchStep ?? WatchSteps.Watched,
-                subtitle: Titles.SeasonLine(s, seasonMarks.GetValueOrDefault(s.Id ?? Guid.Empty)?.Episodes ?? 0, read.Metadata?.RuntimeMinutes))).OfType<Card>().ToList()
-            : [], c => c.Key);
-        Episodes.Patch(kind == DetailKind.Season
-            ? children.Select(e => Row(e, marks.GetValueOrDefault(e.Id!.Value) ?? Mark.None, null)).ToList()
-            : [], r => r.Id);
-        NextUp = target;
-
-        var editions = (read.Editions ?? []).Where(e => e.Id is not null)
+        var editions = (it.Editions ?? []).Where(e => e.Id is not null)
             .Select(e => new EditionChoice(e.Id!.Value, string.IsNullOrWhiteSpace(e.Name) ? "Standard" : e.Name!, EditionLine(e))).ToList();
         Editions.Patch(editions, e => e.Id);
         OnPropertyChanged(nameof(HasEditions));
-        var saved = readState?.PositionMs is > 0 ? editions.FirstOrDefault(e => e.Id == readState.EditionId) : null;
-        defaultEdition = read.Editions?.FirstOrDefault(e => e.IsDefault == true)?.Id;
+        var saved = read.Watch.State?.PositionMs is > 0 ? editions.FirstOrDefault(e => e.Id == read.Watch.State.EditionId) : null;
+        defaultEdition = it.Editions?.FirstOrDefault(e => e.IsDefault == true)?.Id;
         var fallback = defaultEdition is { } d ? editions.FirstOrDefault(e => e.Id == d) : null;
+        state = read.Watch.State;
         SelectedEdition = saved ?? editions.FirstOrDefault(e => e.Id == SelectedEdition?.Id) ?? fallback ?? editions.FirstOrDefault();
 
-        Cast.Patch((credits?.Cast ?? []).Select(c => Cards.Person(c.PersonId, c.Name, c.HeadshotUrl, c.Character)).OfType<Card>().DistinctBy(c => c.Key).ToList(), c => c.Key);
-        Crew.Patch(MergeCrew(credits?.Crew ?? []), c => c.Key);
-        RelatedShelves.Patch((related?.Collections ?? []).Where(r => r.Collection?.Id is not null)
+        Cast.Patch((read.Credits?.Cast ?? []).Select(c => Cards.Person(c.PersonId, c.Name, c.HeadshotUrl, c.Character)).OfType<Card>().DistinctBy(c => c.Key).ToList(), c => c.Key);
+        Crew.Patch(MergeCrew(read.Credits?.Crew ?? []), c => c.Key);
+        RelatedShelves.Patch((read.Related?.Collections ?? []).Where(r => r.Collection?.Id is not null)
             .Select(r => new HomeShelf(r.Collection!.Id!.ToString()!, r.Collection.Name ?? "",
                 (r.Items ?? []).Where(i => i.Id != id).Select(i => Cards.Item(i)).OfType<Card>().ToList(),
                 new CollectionRoute(r.Collection.Id!.Value), $"See all {r.Collection.Name}")).Where(s => s.Cards.Count > 0).ToList(), s => s.Key);
-        OccasionShelves.Patch(occasions, s => s.Key);
-        Previous = Neighbor(related?.Previous);
-        Next = Neighbor(related?.Next);
+        OccasionShelves.Patch([.. read.Occasions.Select(o => new HomeShelf(o.Occasion.Id!.ToString()!, o.Occasion.Name ?? "",
+            [.. o.Items.Select(i => Cards.Item(i, read.OccasionMarks)).OfType<Card>()], new OccasionRoute(o.Occasion.Id!.Value), $"See all {o.Occasion.Name}"))], s => s.Key);
+        Previous = Neighbor(read.Related?.Previous);
+        Next = Neighbor(read.Related?.Next);
+
+        ShowWatch(read.Watch);
+        ShowAudio();
+    }
+
+    /// <summary>The For mark and name of the holder, the movie or show a For write lands on.</summary>
+    private void ShowFor(Item? of)
+    {
+        holder = of;
+        ForSetting = of?.Audience;
+        ForName = of?.ShownAudience is { } shown ? ForChoices.FirstOrDefault(c => c.Audience == shown)?.Name : null;
+        OnPropertyChanged(nameof(CanSetFor));
+    }
+
+    /// <summary>Shows what the page says of watching, leaving the rest as it is.</summary>
+    private void ShowWatch(Watching watch)
+    {
+        (state, progress, targetItem, targetState) = (watch.State, watch.Progress, watch.Target, watch.TargetState);
+        WatchStep = watch.Step;
+        var seasonMarks = progress?.SeasonProgress?.Where(p => p.SeasonId is not null).ToDictionary(p => p.SeasonId!.Value) ?? [];
+        Seasons.Patch(Kind == DetailKind.Show
+            ? children.Select(s => Cards.Item(s, seasonMarks.GetValueOrDefault(s.Id ?? Guid.Empty)?.WatchStep ?? WatchSteps.Watched,
+                subtitle: Titles.SeasonLine(s, seasonMarks.GetValueOrDefault(s.Id ?? Guid.Empty)?.Episodes ?? 0, item!.Metadata?.RuntimeMinutes))).OfType<Card>().ToList()
+            : [], c => c.Key);
+        Episodes.Patch(Kind == DetailKind.Season
+            ? children.Select(e => Row(e, watch.Marks.GetValueOrDefault(e.Id!.Value) ?? Mark.None, null)).ToList()
+            : [], r => r.Id);
+        NextUp = watch.Target is null ? null : Row(watch.Target, watch.TargetState is null ? Mark.None : Mark.Of(watch.TargetState, watch.Target), watch.TargetState);
 
         watching = [id];
         foreach (var child in children) if (child.Id is { } c) watching.Add(c);
-        if (target?.Id is { } t) watching.Add(t);
-        if (showId is { } s) watching.Add(s);
-        ShowAudio();
+        if (watch.Target?.Id is { } t) watching.Add(t);
+        if ((Kind == DetailKind.Show ? id : item?.ShowId) is { } s) watching.Add(s);
         Refresh();
-    }
-
-    /// <summary>The item's files, for Audio; none when they can't be read, which turns off only the pick.</summary>
-    private async Task<List<MediaFile>> FilesAsync(CancellationToken cancel)
-    {
-        try
-        {
-            return (await signedIn.Api.MediaFiles.GetAsync(q => q.QueryParameters.ItemId = id, cancel))?.Items ?? [];
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            return [];
-        }
     }
 
     /// <summary>Audio's tracks from the file of the chosen edition, keeping a pick that file holds.</summary>
@@ -533,7 +605,8 @@ public sealed partial class ItemViewModel : ScreenViewModel
         if (Kind is DetailKind.Movie or DetailKind.Episode)
         {
             var inProgress = state?.PositionMs is > 0;
-            var mine = inProgress && (state!.EditionId is null || SelectedEdition is null || state.EditionId == SelectedEdition.Id);
+            // A place naming no edition belongs to the default one; with fewer than two editions it belongs to the only one.
+            var mine = inProgress && (!HasEditions || SelectedEdition is null || (state!.EditionId ?? defaultEdition) == SelectedEdition.Id);
             var edition = HasEditions ? SelectedEdition?.Id : null;
             play = new PlayRequest(id) { EditionId = edition, AudioTrackId = audioPick, PositionMs = inProgress && !mine ? 0 : null };
             startOver = mine ? new PlayRequest(id) { EditionId = edition, AudioTrackId = audioPick, PositionMs = 0 } : null;
@@ -542,20 +615,20 @@ public sealed partial class ItemViewModel : ScreenViewModel
                 mine ? Left(item, state!) : null);
             CanPlay = !IsUnavailable;
             CanStartOver = mine;
-            CanDismiss = inProgress;
+            CanDismiss = mine;
             CanShuffle = false;
             return;
         }
         var target = NextUp;
         var resumes = target is not null && targetState?.PositionMs is > 0;
         play = target is null ? null : new PlayRequest(target.Id) { EditionId = resumes ? targetState!.EditionId : null };
-        startOver = resumes ? new PlayRequest(target!.Id) { PositionMs = 0 } : null;
+        startOver = null;
         PlayLabel = resumes ? "Resume" : "Play";
         PlayLine = target is null ? "" : Words.Join(target.Code, target.Title, resumes && targetItem is not null ? Left(targetItem, targetState!) : null);
         CanPlay = target is not null && !target.Unavailable;
-        CanStartOver = resumes;
+        CanStartOver = false;
         CanDismiss = false;
-        CanShuffle = Kind == DetailKind.Show ? seasonIds.Count > 0 : episodeItems.Any(e => e.Unavailable != true);
+        CanShuffle = Kind == DetailKind.Show ? children.Count > 0 : children.Any(e => e.Unavailable != true);
     }
 
     private static string? Left(Item item, WatchState state) =>
@@ -592,87 +665,18 @@ public sealed partial class ItemViewModel : ScreenViewModel
             .Select(g => Cards.Person(g.Key, g.First().Name, g.First().HeadshotUrl, Words.List(g.Select(c => c.Job).Distinct())))
             .OfType<Card>().ToList();
 
-    private async Task<List<Item>> ChildrenAsync(DetailKind kind, CancellationToken cancel) =>
-        await Pages.AllAsync<Item>(async offset =>
-        {
-            var page = await signedIn.Api.Items.GetAsync(q =>
-            {
-                q.QueryParameters.ParentId = id;
-                q.QueryParameters.Kind = kind == DetailKind.Show ? ItemKind.Season : ItemKind.Episode;
-                q.QueryParameters.Limit = 200;
-                q.QueryParameters.Offset = offset;
-            }, cancel);
-            return (page?.Items, page?.NextOffset);
-        }, cancel);
-
-    private async Task<List<Item>> ShowEpisodesAsync(CancellationToken cancel)
-    {
-        var all = new List<Item>();
-        foreach (var season in seasonIds)
-            all.AddRange(await Pages.AllAsync<Item>(async offset =>
-            {
-                var page = await signedIn.Api.Items.GetAsync(q =>
-                {
-                    q.QueryParameters.ParentId = season;
-                    q.QueryParameters.Kind = ItemKind.Episode;
-                    q.QueryParameters.Limit = 200;
-                    q.QueryParameters.Offset = offset;
-                }, cancel);
-                return (page?.Items, page?.NextOffset);
-            }, cancel));
-        return all;
-    }
-
-    /// <summary>A show plays the server's next episode; for a show watched to the end, its first.</summary>
-    private async Task<Item?> ShowTargetAsync(ShowProgress? progress, List<Item> seasons, CancellationToken cancel)
-    {
-        var api = signedIn.Api;
-        if (progress?.NextEpisodeId is { } next) return await api.Items[next].GetAsync(cancellationToken: cancel).OrNoneAsync();
-        var first = (progress?.SeasonProgress?.FirstOrDefault()?.SeasonId) ?? seasons.FirstOrDefault()?.Id;
-        if (first is not { } season) return null;
-        return (await api.Items.GetAsync(q =>
-        {
-            q.QueryParameters.ParentId = season;
-            q.QueryParameters.Kind = ItemKind.Episode;
-            q.QueryParameters.Limit = 1;
-        }, cancel))?.Items?.FirstOrDefault();
-    }
-
     /// <summary>
     /// The episode in progress (the latest played of several), else the one after the latest played that
-    /// is watched, else the first unwatched, else the first; an episode without a file only when none has.
+    /// is watched, else the first unwatched, else the first.
     /// </summary>
-    private static Item? SeasonTarget(List<Item> episodes, IReadOnlyDictionary<Guid, Mark> marks)
+    private static Item? SeasonTarget(List<Item> pool, IReadOnlyDictionary<Guid, Mark> marks)
     {
-        var playable = episodes.Where(e => e.Unavailable != true).ToList();
-        var pool = playable.Count > 0 ? playable : episodes;
         Mark Of(Item e) => marks.GetValueOrDefault(e.Id!.Value) ?? Mark.None;
         var progress = pool.Where(e => WatchSteps.IsPartial(Of(e).Step)).OrderByDescending(e => Of(e).LastPlayed).FirstOrDefault();
         if (progress is not null) return progress;
-        var last = pool.Where(e => WatchSteps.IsWatched(Of(e).Step) && Of(e).LastPlayed is not null).OrderByDescending(e => Of(e).LastPlayed).FirstOrDefault();
+        var last = pool.Where(e => WatchSteps.IsWatched(Of(e).Step)).OrderByDescending(e => Of(e).LastPlayed).FirstOrDefault();
         if (last is not null && pool.IndexOf(last) + 1 < pool.Count) return pool[pool.IndexOf(last) + 1];
         return pool.FirstOrDefault(e => !WatchSteps.IsWatched(Of(e).Step)) ?? pool.FirstOrDefault();
-    }
-
-    private async Task<List<HomeShelf>> OccasionShelvesAsync(ActiveOccasionList? active, CancellationToken cancel)
-    {
-        var shelves = new List<HomeShelf>();
-        foreach (var occasion in (active?.Items ?? []).Where(o => o.Id is not null))
-        {
-            var page = await signedIn.Api.Items.GetAsync(q =>
-            {
-                q.QueryParameters.OccasionId = occasion.Id;
-                q.QueryParameters.Sort = ItemSort.Daily;
-                q.QueryParameters.Limit = 20;
-            }, cancel);
-            var items = (page?.Items ?? []).Where(i => i.Id is not null && i.Id != id).ToList();
-            var marks = await reader.ReadAsync(items, cancel);
-            var cards = items.Select(i => Cards.Item(i, marks)).OfType<Card>().ToList();
-            if (cards.Count > 0)
-                shelves.Add(new HomeShelf(occasion.Id!.ToString()!, string.IsNullOrWhiteSpace(occasion.Headline) ? occasion.Name ?? "" : occasion.Headline!,
-                    cards, new OccasionRoute(occasion.Id!.Value), $"See all {occasion.Name}"));
-        }
-        return shelves;
     }
 }
 

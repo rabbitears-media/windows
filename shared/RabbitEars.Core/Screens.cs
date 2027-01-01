@@ -29,7 +29,7 @@ public static class Screens
         LibraryRoute r => new LibraryViewModel(signedIn, r),
         ItemRoute r => new ItemViewModel(signedIn, r),
         PersonRoute r => new PersonViewModel(signedIn, r),
-        SearchRoute r => new SearchViewModel(signedIn, r),
+        SearchRoute r => Search(signedIn, r),
         FavoritesRoute r => new FavoritesViewModel(signedIn, r),
         CollectionsRoute r => new CollectionsViewModel(signedIn, r),
         CollectionRoute r => new CollectionViewModel(signedIn, r),
@@ -51,6 +51,14 @@ public static class Screens
         FriendsRoute => new FriendsViewModel(signedIn),
         _ => throw new NotSupportedException($"No screen for {route}."),
     };
+
+    // A song found plays alone in the session's music player.
+    private static SearchViewModel Search(SignedIn signedIn, SearchRoute route)
+    {
+        var search = new SearchViewModel(signedIn, route);
+        search.SongPlayRequested += song => _ = MusicPlayer.For(signedIn).PlayAsync([song], 0, "Search");
+        return search;
+    }
 
     // A music playlist plays in the session's music player, as an album does.
     private static PlaylistViewModel Playlist(SignedIn signedIn, PlaylistRoute route)

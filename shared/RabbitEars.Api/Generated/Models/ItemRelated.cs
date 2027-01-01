@@ -22,7 +22,7 @@ namespace RabbitEars.Api.Models
 #else
         public List<global::RabbitEars.Api.Models.RelatedCollection> Collections { get; set; }
 #endif
-        /// <summary>The film or episode after it, as previous; absent when none.</summary>
+        /// <summary>The next property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.Item? Next { get; set; }
@@ -30,7 +30,7 @@ namespace RabbitEars.Api.Models
 #else
         public global::RabbitEars.Api.Models.Item Next { get; set; }
 #endif
-        /// <summary>A movie&apos;s previous film in its TMDB collection, or an episode&apos;s previous episode of its show in play order (seasons by number, specials last, then episodes by number); absent when none.</summary>
+        /// <summary>The previous property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.Item? Previous { get; set; }

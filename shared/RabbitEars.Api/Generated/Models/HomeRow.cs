@@ -24,7 +24,7 @@ namespace RabbitEars.Api.Models
 #endif
         /// <summary>The kind property</summary>
         public global::RabbitEars.Api.Models.HomeRowKind? Kind { get; set; }
-        /// <summary>An occasion row&apos;s occasion, which titles it and links to its members.</summary>
+        /// <summary>An occasion in season, with this year&apos;s window around the day asked about.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public global::RabbitEars.Api.Models.ActiveOccasion? Occasion { get; set; }

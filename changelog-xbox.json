@@ -10,8 +10,10 @@
       "Home shows at once, and offline, from what the server last sent.",
       "Dismissing from Continue watching works offline and syncs later.",
       "Up next, Next and skip buttons work from what’s already on this device.",
-      "Household opens from what the server last sent.",
-      "Settings save at once, offline too, and sync later."
+      "Stations open, and can be made, changed and deleted, offline.",
+      "A on a station tunes it in.",
+      "Music and YouTube open from this device, with or without the server.",
+      "Household and Settings work offline; changes sync when the server is back."
     ]
   },
   {

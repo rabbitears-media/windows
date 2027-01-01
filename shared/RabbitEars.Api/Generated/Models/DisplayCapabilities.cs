@@ -27,7 +27,7 @@ namespace RabbitEars.Api.Models
         public int? Height { get; set; }
         /// <summary>The refreshRate property</summary>
         public double? RefreshRate { get; set; }
-        /// <summary>Where the picture goes when it is not this device&apos;s own screen; absent means its own screen. Sent on every play request and re-sent with updatePlaybackDisplay on every route change, absent once the picture is back.</summary>
+        /// <summary>`airplay`: the player&apos;s video routes to an AirPlay receiver, which fetches the stream itself and draws no client overlay. The HLS master playlist then lists the file&apos;s text subtitle tracks as WebVTT renditions (group `subs`), the selected one DEFAULT=YES, in the order the file holds them; the player selects the rendition itself. A file that would play directly while a text subtitle is selected plays as HLS instead. Turning it on or off restarts an HLS stream, whose master playlist changes.</summary>
         public global::RabbitEars.Api.Models.DisplayTarget? Target { get; set; }
         /// <summary>The width property</summary>
         public int? Width { get; set; }

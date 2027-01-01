@@ -36,7 +36,7 @@ namespace RabbitEars.Api.Models
 #endif
         /// <summary>Rows of the play order now, as 48 songs; a container counts what it expands to.</summary>
         public int? ItemCount { get; set; }
-        /// <summary>The library kind a playlist holds. movies takes movies and collections; tv takes shows, seasons and episodes; music takes artists, albums and songs; youtube takes YouTube videos and channels, a channel standing for its videos by publish date, oldest first.</summary>
+        /// <summary>The kind property</summary>
         public global::RabbitEars.Api.Models.PlaylistKind? Kind { get; set; }
         /// <summary>When playback last started with this playlistId.</summary>
         public DateTimeOffset? LastPlayedAt { get; set; }
