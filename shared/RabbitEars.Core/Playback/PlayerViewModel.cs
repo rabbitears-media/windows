@@ -634,7 +634,10 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         await PlayAsync(next.Request);
     }
 
-    /// <summary>Played to its end: the session ends at its length, as that moves a playlist or collection on, and the server says what follows.</summary>
+    /// <summary>
+    /// Played to its end: the session ends at its length, as that moves a playlist or collection on,
+    /// and the server says what follows; in a Watch together nothing follows.
+    /// </summary>
     protected override async Task EndedAsync()
     {
         if (IsClosed || over || Session is not { } session) return;
@@ -649,7 +652,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         {
             // The server ends a session nobody reports on after 30 minutes.
         }
-        var next = await FollowingAsync(request, Closing);
+        var next = Together is null ? await FollowingAsync(request, Closing) : null;
         if (IsClosed || session != Session) return;
         if (next is null)
         {
