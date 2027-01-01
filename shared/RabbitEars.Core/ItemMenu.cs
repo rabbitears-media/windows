@@ -63,6 +63,9 @@ public sealed class ItemMenu
         return new ItemMenu(signedIn, facts, PlayHere(signedIn, screen, row) ?? Play(signedIn, facts), sections);
     }
 
+    /// <summary>Whether <paramref name="row"/> is of something with a menu, before the replica says whether it still is.</summary>
+    public static bool Has(object? row, ScreenViewModel? screen = null) => Of(row, screen) is not null;
+
     /// <summary>Runs a row; the notice a person reads when it fails, else null.</summary>
     public async Task<string?> RunAsync(MenuEntry entry)
     {

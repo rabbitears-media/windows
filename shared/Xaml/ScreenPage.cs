@@ -22,7 +22,7 @@ public abstract class ScreenPage : Page
 {
     protected ScreenPage()
     {
-        // A tile or row that a page gives no menu of its own gets Add to playlist and Add to station.
+        // A tile or row that a page gives no menu of its own gets its More menu.
         ContextRequested += OnContextRequested;
     }
 
