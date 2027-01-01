@@ -46,6 +46,36 @@ public class PlaylistsViewModelTests
     }
 
     [Fact]
+    public async Task ARouteWithAKindListsOnlyThatKindsPlaylistsInTiles()
+    {
+        var (_, signedIn) = SignIn();
+        await WriteAsync(signedIn, (db, _) =>
+        {
+            SeedList(db, "Weekend");
+            SeedList(db, "Road", "music");
+            SeedList(db, "Lofi", "music");
+            SeedList(db, "Clips", "youtube");
+        });
+        var vm = new PlaylistsViewModel(signedIn, new PlaylistsRoute(PlaylistKind.Music));
+
+        await vm.AppearAsync();
+
+        Assert.Equal(["Lofi", "Road"], vm.Tiles.Select(t => t.Card.Title));
+        Assert.Empty(vm.Movies.Concat(vm.Tv).Concat(vm.Music).Concat(vm.YouTube));
+    }
+
+    [Fact]
+    public async Task ARouteWithoutAKindLeavesTilesEmpty()
+    {
+        var (_, signedIn) = SignIn();
+        await WriteAsync(signedIn, (db, _) => SeedList(db, "Weekend"));
+        var vm = new PlaylistsViewModel(signedIn, new PlaylistsRoute());
+        await vm.AppearAsync();
+        Assert.Empty(vm.Tiles);
+        Assert.Single(vm.Movies);
+    }
+
+    [Fact]
     public async Task EveryPlaylistIsListed()
     {
         var (_, signedIn) = SignIn();

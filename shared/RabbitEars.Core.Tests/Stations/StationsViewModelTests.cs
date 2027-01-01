@@ -44,6 +44,27 @@ public class StationsViewModelTests
     }
 
     [Fact]
+    public async Task ARouteWithAKindListsOnlyThatKindsStationsInTilesAndNewStationsStartAsIt()
+    {
+        var signedIn = new FakeServer().SignIn(AdultMe(), time: At(Noon));
+        await WriteAsync(signedIn, (db, changes) =>
+        {
+            Station(db, changes, "Marvel");
+            Station(db, changes, "Radio", "music");
+            Station(db, changes, "Lofi", "music");
+        });
+        var trail = new Trail(signedIn);
+        var vm = new StationsViewModel(signedIn, new StationsRoute(PlaylistKind.Music));
+
+        await vm.AppearAsync();
+        vm.CreateCommand.Execute(null);
+
+        Assert.Equal(["Lofi", "Radio"], vm.Tiles.Select(t => t.Card.Title));
+        Assert.Empty(vm.Movies.Concat(vm.Tv).Concat(vm.Music).Concat(vm.YouTube));
+        Assert.Equal<Route>([new StationEditRoute(null, Kind: PlaylistKind.Music)], trail.Routes);
+    }
+
+    [Fact]
     public async Task AStationsOwnImageIsItsArt()
     {
         var signedIn = new FakeServer().SignIn(AdultMe(), time: At(Noon));
