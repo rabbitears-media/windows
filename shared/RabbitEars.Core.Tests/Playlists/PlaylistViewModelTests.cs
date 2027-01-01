@@ -479,6 +479,25 @@ public class PlaylistViewModelTests
     };
 
     [Fact]
+    public async Task ASongEntryStarsItsSongThroughTheQueueAndShowsItsStar()
+    {
+        var movies = await Open(titles: 1);
+        await movies.Vm.AppearAsync();
+        Assert.False(movies.Vm.Entries[0].IsSong);
+
+        var rig = await Open("music", titles: 0, seed: Songs(2));
+        await rig.Vm.AppearAsync();
+        Assert.Equal([(true, false), (true, false)], rig.Vm.Entries.Select(r => (r.IsSong, r.Favorite)));
+
+        await rig.Vm.StarSongCommand.ExecuteAsync(rig.Vm.Entries[1]);
+
+        await Music.MusicPlayerTests.Until(() => rig.Vm.Entries[1].Favorite);
+        Assert.False(rig.Vm.Entries[0].Favorite || rig.Vm.IsFavorite);
+        var body = Assert.Single(await Queued(rig, "putFavorite"));
+        Assert.Contains(rig.Vm.Entries[1].Song.ToString()!, body.ToString());
+    }
+
+    [Fact]
     public async Task AMusicPlaylistHandsItsSongsToThePlayerFromTheTopFromASongOrShuffled()
     {
         var rig = await Open("music", titles: 0, seed: Songs(3));
