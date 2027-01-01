@@ -10,6 +10,10 @@
             <ResourceDictionary.MergedDictionaries>
                 <local:BrowseStyles />
             </ResourceDictionary.MergedDictionaries>
+            <!-- Open the station, from the Menu button on it; A tunes in. -->
+            <MenuFlyout x:Key="TileMenu">
+                <MenuFlyoutItem Click="OnMenuOpen" FontSize="28" Text="Open station" />
+            </MenuFlyout>
             <DataTemplate x:Key="TileTemplate" x:DataType="stations:StationTile">
                 <ContentControl
                     HorizontalContentAlignment="Stretch"
@@ -34,6 +38,7 @@
                     <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.Movies.Count), Mode=OneWay}">
                         <TextBlock Margin="96,0" Style="{StaticResource HeadingText}" Text="Movies" />
                         <GridView
+                            ContextRequested="OnTileMenu"
                             ItemClick="OnTile"
                             ItemContainerStyle="{StaticResource LandscapeCard}"
                             ItemTemplate="{StaticResource TileTemplate}"
@@ -43,6 +48,7 @@
                     <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.Tv.Count), Mode=OneWay}">
                         <TextBlock Margin="96,0" Style="{StaticResource HeadingText}" Text="TV" />
                         <GridView
+                            ContextRequested="OnTileMenu"
                             ItemClick="OnTile"
                             ItemContainerStyle="{StaticResource LandscapeCard}"
                             ItemTemplate="{StaticResource TileTemplate}"
@@ -52,6 +58,7 @@
                     <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.Music.Count), Mode=OneWay}">
                         <TextBlock Margin="96,0" Style="{StaticResource HeadingText}" Text="Music" />
                         <GridView
+                            ContextRequested="OnTileMenu"
                             ItemClick="OnTile"
                             ItemContainerStyle="{StaticResource SquareCard}"
                             ItemTemplate="{StaticResource TileTemplate}"
@@ -61,6 +68,7 @@
                     <StackPanel Spacing="8" Visibility="{x:Bind ui:Show.Any(ViewModel.YouTube.Count), Mode=OneWay}">
                         <TextBlock Margin="96,0" Style="{StaticResource HeadingText}" Text="YouTube" />
                         <GridView
+                            ContextRequested="OnTileMenu"
                             ItemClick="OnTile"
                             ItemContainerStyle="{StaticResource LandscapeCard}"
                             ItemTemplate="{StaticResource TileTemplate}"
