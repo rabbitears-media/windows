@@ -61,7 +61,8 @@ public class ShellViewModelTests
         var shell = new ShellViewModel(signedIn);
         await shell.AppearAsync();
         await AddLibrary(signedIn, "youtube");
-        await SyncKit.Until(() => shell.Sections.Any(s => s.Title == "YouTube"));
+        // The tabs are patched last, off this thread, so only their count is read meanwhile.
+        await SyncKit.Until(() => shell.Tabs.Count == 5);
         Assert.Equal(["Home", "TV", "Movies", "YouTube"], shell.Sections.Select(s => s.Title));
     }
 
