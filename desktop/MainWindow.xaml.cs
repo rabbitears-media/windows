@@ -136,7 +136,7 @@ public sealed partial class MainWindow : Window
         // Phase pages take their view model as the parameter; the shell takes a new one per sign-in.
         RootFrame.Navigate(page, key switch
         {
-            SignedIn signedIn => new ShellViewModel(signedIn),
+            SignedIn signedIn => new ShellViewModel(signedIn, lists: true),
             VersionMismatch => session,
             _ => key,
         });

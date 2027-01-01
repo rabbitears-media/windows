@@ -185,6 +185,21 @@ public class ShellViewModelTests
     }
 
     [Fact]
+    public async Task ASidebarPlaylistsMenuIsThePlaylistsOwnMoreAndItsDeleteReachesTheSidebar()
+    {
+        var signedIn = new FakeServer().SignIn(AdultMe());
+        await WriteAsync(signedIn, (db, _) => SeedList(db, "Road", "music", SyncKit.Admin));
+        var shell = await Listed(signedIn);
+
+        using var menu = await shell.ReadMenuAsync(shell.Sidebar.OfType<SidebarList>().Single());
+        Assert.Equal(("Road", true), (menu.Name, menu.CanManage));
+        await menu.DeleteCommand.ExecuteAsync(null);
+
+        await SyncKit.Until(() => Rows(shell).Length == 1);
+        Assert.Equal(["# Playlists"], Rows(shell));
+    }
+
+    [Fact]
     public async Task ASelectedPlaylistOrStationThatVanishesFallsBackToHome()
     {
         var signedIn = new FakeServer().SignIn(AdultMe());

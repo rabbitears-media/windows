@@ -94,6 +94,9 @@ public sealed partial class ShellViewModel : ScreenViewModel
         return section == Stations || Sections.Contains(section) ? section.Route : null;
     }
 
+    /// <summary>A sidebar playlist's right-click menu: its playlist's own view model (<see cref="PlaylistViewModel.ReadMenuAsync"/>).</summary>
+    public Task<PlaylistViewModel> ReadMenuAsync(SidebarList playlist) => PlaylistViewModel.ReadMenuAsync(signedIn, playlist.Id);
+
     private void OnMeChanged() => Profile = Browsing();
 
     private ProfileRow Browsing() =>
