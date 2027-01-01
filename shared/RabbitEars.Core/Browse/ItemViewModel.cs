@@ -672,7 +672,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
     /// The episode in progress (the latest played of several), else the one after the latest played that
     /// is watched, else the first unwatched, else the first.
     /// </summary>
-    private static Item? SeasonTarget(List<Item> pool, IReadOnlyDictionary<Guid, Mark> marks)
+    internal static Item? SeasonTarget(List<Item> pool, IReadOnlyDictionary<Guid, Mark> marks)
     {
         Mark Of(Item e) => marks.GetValueOrDefault(e.Id!.Value) ?? Mark.None;
         var progress = pool.Where(e => WatchSteps.IsPartial(Of(e).Step)).OrderByDescending(e => Of(e).LastPlayed).FirstOrDefault();
