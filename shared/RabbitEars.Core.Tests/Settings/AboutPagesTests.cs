@@ -4,6 +4,7 @@ using System.Text.Json;
 using RabbitEars.Core.Playback;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
+using RabbitEars.Core.Sync;
 using RabbitEars.Core.Tests.Session;
 
 namespace RabbitEars.Core.Tests.Settings;
@@ -33,14 +34,16 @@ public class AboutPagesTests
         var (session, server, _) = await SettingsTests.Settings();
         server.On("POST", "/client-errors", _ => FakeServer.Answer(204));
         for (var i = 1; i <= 12; i++) session.Reporter.Report("home", $"Failure {i}");
+        await session.Sync!.Started;
         var troubleshooting = (TroubleshootingViewModel)Screens.Create(new TroubleshootingRoute(), session);
         await troubleshooting.AppearAsync();
 
         Assert.Equal(
-            ["App", "Server", "Server address", "Server version", "Built for API", "Device", "Household", "Profile", "Network"],
+            ["App", "Server", "Server address", "Server version", "Built for API", "Last sync", "Device", "Household", "Profile", "Network"],
             troubleshooting.Rows.Select(r => r.Label));
-        Assert.Equal("Laptop · 01a2cbfa-61e9-7215-be1d-4ba0121021c3", troubleshooting.Rows[5].Value);
-        Assert.Equal(["admin@example.test", "admin@example.test", "Away"], troubleshooting.Rows.Skip(6).Select(r => r.Value));
+        Assert.Matches(@"^\d{1,2}/\d{1,2}/\d{4}, \d{1,2}:\d{2}:\d{2} [AP]M · Sync(ed|ing)$", troubleshooting.Rows[5].Value);
+        Assert.Equal("Laptop · 01a2cbfa-61e9-7215-be1d-4ba0121021c3", troubleshooting.Rows[6].Value);
+        Assert.Equal(["admin@example.test", "admin@example.test", "Away"], troubleshooting.Rows.Skip(7).Select(r => r.Value));
         Assert.Equal(10, troubleshooting.Errors.Count);
         Assert.EndsWith(" home: Failure 12", troubleshooting.Errors[0]);
         Assert.EndsWith(" home: Failure 3", troubleshooting.Errors[9]);
@@ -48,6 +51,19 @@ public class AboutPagesTests
         Assert.Equal(string.Join("\n", troubleshooting.Errors), troubleshooting.ErrorLines);
         Assert.StartsWith("Rabbit Ears troubleshooting\nApp: 0.1.0\nServer: ", troubleshooting.Text);
         Assert.Contains("\n\nRecent errors\n", troubleshooting.Text);
+    }
+
+    [Fact]
+    public async Task TroubleshootingSaysALastSyncTheReplicaNeverRecordedIsUnknown()
+    {
+        var (session, _, _) = await SettingsTests.Settings();
+        await session.Sync!.Started;
+        await session.Sync.Replica.WriteAsync(db => (db.Execute("UPDATE sync_state SET synced_at = NULL"), ReplicaChanges.None));
+        var troubleshooting = (TroubleshootingViewModel)Screens.Create(new TroubleshootingRoute(), session);
+
+        await troubleshooting.AppearAsync();
+
+        Assert.Matches("^Unknown · Sync(ed|ing)$", troubleshooting.Rows.Single(r => r.Label == "Last sync").Value);
     }
 
     [Fact]
@@ -87,7 +103,7 @@ public class AboutPagesTests
 
         Assert.Equal(
             [("Video", "H.264 up to 3840×2160, HEVC up to 3840×2160"), ("HDR", "hdr10"), ("Display", "3840×2160, 60 Hz, HDR"), ("Audio", "6 channels")],
-            troubleshooting.Rows.Skip(9).Select(r => (r.Label, r.Value)));
+            troubleshooting.Rows.Skip(10).Select(r => (r.Label, r.Value)));
         Assert.DoesNotContain("Capabilities", troubleshooting.Text);
 
         await troubleshooting.SendCommand.ExecuteAsync(null);

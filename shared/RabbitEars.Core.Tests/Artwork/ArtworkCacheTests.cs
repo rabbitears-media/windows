@@ -1,5 +1,7 @@
 using RabbitEars.Core.Artwork;
 using RabbitEars.Core.Server;
+using RabbitEars.Core.Tests.Session;
+using RabbitEars.Core.Tests.Sync;
 
 namespace RabbitEars.Core.Tests.Artwork;
 
@@ -193,5 +195,50 @@ public class ArtworkCacheTests
         var failure = await Assert.ThrowsAsync<ApiFailure>(() => cache.GetAsync("/api/v2/artwork/posters/gone.jpg", Cancel));
         Assert.Equal(404, failure.Status);
         Assert.False(cache.TryGet("/api/v2/artwork/posters/gone.jpg", out _));
+    }
+
+    private static HttpResponseMessage Image(byte[] bytes) => new(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+
+    [Fact]
+    public async Task WhatWasFetchedIsKeptOnTheShelfForWhenTheServerCannotBeReached()
+    {
+        var shelf = new ArtworkShelf(Scratch.Lasting());
+        var server = new FakeServer().On("GET", "/artwork/posters/p.jpg", _ => Image([1, 2, 3]));
+        using (var online = server.Connect())
+            Assert.Equal([1, 2, 3], await new ArtworkCache(online, shelf).GetAsync("/api/v2/artwork/posters/p.jpg", Cancel));
+        using var offline = new ServerConnection(FakeServer.Endpoint, FakeServer.Client, "device-token", new Network());
+        var cache = new ArtworkCache(offline, shelf);
+
+        Assert.Equal([1, 2, 3], await cache.GetAsync("/api/v2/artwork/posters/p.jpg", Cancel));
+        // Not kept in memory, so the server's own copy is fetched once it answers.
+        Assert.False(cache.TryGet("/api/v2/artwork/posters/p.jpg", out _));
+        await Assert.ThrowsAsync<HttpRequestException>(() => cache.GetAsync("/api/v2/artwork/posters/other.jpg", Cancel));
+    }
+
+    [Fact]
+    public async Task ImageTheServerNoLongerHasIsMissingWhateverTheShelfKept()
+    {
+        var shelf = new ArtworkShelf(Scratch.Lasting());
+        shelf.Write("/api/v2/artwork/posters/gone.jpg", [1, 2, 3]);
+        using var connection = new FakeServer().Connect();
+
+        var failure = await Assert.ThrowsAsync<ApiFailure>(() => new ArtworkCache(connection, shelf).GetAsync("/api/v2/artwork/posters/gone.jpg", Cancel));
+
+        Assert.Equal(404, failure.Status);
+    }
+
+    [Fact]
+    public void TheShelfLetsTheLeastRecentlyKeptGoPastItsBound()
+    {
+        var shelf = new ArtworkShelf(Scratch.Lasting(), maxBytes: 1000);
+        shelf.Write("/a", new byte[400]);
+        shelf.Write("/b", new byte[400]);
+        shelf.Write("/a", new byte[400]);
+        shelf.Write("/c", new byte[400]);
+
+        Assert.Null(shelf.Read("/b"));
+        Assert.NotNull(shelf.Read("/a"));
+        Assert.NotNull(shelf.Read("/c"));
+        Assert.Equal(800, Directory.GetFiles(shelf.Folder).Sum(f => new FileInfo(f).Length));
     }
 }

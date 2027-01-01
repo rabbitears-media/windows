@@ -16,5 +16,8 @@ public sealed partial class UnreachablePage : Page
 
     public ICommand SignOut => App.Session.SignOutCommand;
 
+    /// <summary>The launch waits for a library update the server must send.</summary>
+    public bool LibraryHeld => App.Session.LibraryHeld;
+
     private void OnLoaded(object sender, RoutedEventArgs e) => TvFocus.Later(RetryButton);
 }

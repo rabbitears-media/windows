@@ -1,6 +1,10 @@
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Data.Sqlite;
+using Microsoft.Kiota.Serialization.Json;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Artwork;
 using RabbitEars.Core.Live;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Sync;
@@ -62,6 +66,11 @@ public sealed partial class AppSession : ObservableObject
     private const string TokenSecret = "token";
     private const string PlainSetting = "plain-http-servers";
 
+    /// <summary>The stored server's features as its Health last named them, space-separated, for a launch that opens before it answers.</summary>
+    private const string FeaturesSetting = "server-features";
+
+    private const string CantReach = "Can’t reach that server.";
+
     /// <summary>The server's id from Me, which a server found at a new address must answer with.</summary>
     private const string IdSetting = "server-id";
 
@@ -85,6 +94,14 @@ public sealed partial class AppSession : ObservableObject
     private Task locking = Task.CompletedTask;
     private bool foreground = true;
 
+    /// <summary>The profile browsing was switched to here alone, the server unanswered; it is told once it answers.</summary>
+    private bool switchedOffline;
+
+    private Task telling = Task.CompletedTask;
+
+    /// <summary>Lines said while no profile was browsing, said once one is.</summary>
+    private readonly List<string> unsaid = [];
+
     /// <param name="replicaFolder">Where the signed-in server's replica and unsent actions are kept, in the app's own data.</param>
     /// <param name="transport">The network, which tests replace; by default each connection's own.</param>
     public AppSession(ClientInfo client, IAppStore store, string replicaFolder, HttpMessageHandler? transport = null, TimeProvider? time = null)
@@ -92,6 +109,7 @@ public sealed partial class AppSession : ObservableObject
         Client = client;
         Store = store;
         ReplicaFolder = replicaFolder;
+        Shelf = new ArtworkShelf(Path.Combine(replicaFolder, "artwork"));
         this.transport = transport;
         Time = time ?? TimeProvider.System;
         Reporter = new ErrorReporter(client.AppVersion, Time);
@@ -107,6 +125,9 @@ public sealed partial class AppSession : ObservableObject
     public IAppStore Store { get; }
 
     public string ReplicaFolder { get; }
+
+    /// <summary>The signed-in server's artwork kept for when it can't send it; it goes with the replica.</summary>
+    public ArtworkShelf Shelf { get; }
 
     public TimeProvider Time { get; }
 
@@ -148,6 +169,16 @@ public sealed partial class AppSession : ObservableObject
 
     [ObservableProperty]
     public partial VersionMismatch? Mismatch { get; private set; }
+
+    /// <summary>At Unreachable: the launch waits for a library this build can read, which the server must send.</summary>
+    [ObservableProperty]
+    public partial bool LibraryHeld { get; private set; }
+
+    /// <summary>
+    /// A line the person reads over whatever shows, as the replica's notices: a change the server
+    /// refused, changes lost, an update needed. Held until a profile is browsing.
+    /// </summary>
+    public event Action<string>? Said;
 
     /// <summary>The name of the server signed in at or being signed in at, as it last said; "Rabbit Ears" until one has.</summary>
     [ObservableProperty]
@@ -202,8 +233,10 @@ public sealed partial class AppSession : ObservableObject
     private string? Identity => StoredEndpoint()?.BaseUri.Authority;
 
     /// <summary>The household members to pick from: each with an id and a name, not invited nor removed.</summary>
-    internal IReadOnlyList<Account> Profiles =>
-        me?.Profiles?.Where(p => p.Id is not null && !string.IsNullOrEmpty(p.Name) && p.Pending != true && p.RevokedAt is null).ToList() ?? [];
+    internal IReadOnlyList<Account> Profiles => Pickable(me);
+
+    private static List<Account> Pickable(Me? from) =>
+        from?.Profiles?.Where(p => p.Id is not null && !string.IsNullOrEmpty(p.Name) && p.Pending != true && p.RevokedAt is null).ToList() ?? [];
 
     internal Me? Me => me;
 
@@ -230,7 +263,16 @@ public sealed partial class AppSession : ObservableObject
             return;
         }
         var signedIn = Connect(Hinted(endpoint), token);
-        if (!await OpenSyncAsync(signedIn, fresh: false)) return;
+        if (!await OpenSyncAsync(signedIn, fresh: false) || !await UpdateLibraryAsync(signedIn)) return;
+        if (await KeptMeAsync() is { } kept)
+        {
+            // Off the way in, as a launch offline must not wait on the server.
+            _ = LearnAsync(signedIn.Endpoint, cancel);
+            features = new ServerFeatures(Store.Get(FeaturesSetting)?.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            await EnterAsync(kept, launching: true, [], cancel);
+            await RefreshAsync(signedIn);
+            return;
+        }
         var health = LearnAsync(signedIn.Endpoint, cancel);
         Me? fresh;
         try
@@ -254,6 +296,73 @@ public sealed partial class AppSession : ObservableObject
         }
         features = new ServerFeatures((await health ?? Known(signedIn.Endpoint))?.Features);
         await EnterAsync(fresh, launching: true, [], cancel);
+    }
+
+    /// <summary>
+    /// A launch whose replica was dropped at open as outdated waits for its snapshot before any screen
+    /// reads the replica. A refusal, as a device locked at Who's watching, or a server that no longer
+    /// syncs with this build lets it go on with no replica, as after a sign-in. False holds the launch
+    /// at Unreachable, <see cref="LibraryHeld"/>, while the server can't be reached; Retry waits again.
+    /// </summary>
+    private async Task<bool> UpdateLibraryAsync(ServerConnection signedIn)
+    {
+        var opened = sync!;
+        if (!(opened.Outdated || LibraryHeld) || !opened.Replica.IsEmpty)
+        {
+            LibraryHeld = false;
+            return true;
+        }
+        try
+        {
+            await opened.Engine.CatchUpAsync();
+        }
+        catch (Exception e) when (opened.Replica.IsEmpty && e is not ApiFailure { Status: < 500 })
+        {
+            if (signedIn != connection) return false;
+            EndSession();
+            LibraryHeld = true;
+            Phase = Phase.Unreachable;
+            return false;
+        }
+        catch (Exception)
+        {
+            // Goes on with no replica, which the follow loop tries again for.
+        }
+        LibraryHeld = false;
+        return signedIn == connection;
+    }
+
+    /// <summary>
+    /// The server's Me after a launch entered on the kept one. What shows goes on with it while the
+    /// profile browsing is still active and unlocked here; otherwise the launch goes as it would have.
+    /// A server that does not answer leaves the kept one, a pick made meanwhile stands, and a refusal
+    /// is handled as it is raised.
+    /// </summary>
+    private async Task RefreshAsync(ServerConnection signedIn)
+    {
+        var (shown, profile) = (Phase, browsing);
+        Me? fresh;
+        try
+        {
+            fresh = await signedIn.Api.Me.GetAsync();
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        if (signedIn != connection || Phase != shown || browsing != profile || Readable(fresh) is not { } readable) return;
+        if (shown == Phase.Ready && (readable.Locked == true || readable.ActiveProfileId != profile || Pickable(readable).All(p => p.Id != profile)))
+        {
+            Phase = Phase.Starting;
+            await EnterAsync(readable, launching: true, [], default);
+            return;
+        }
+        // Who's watching locked this device as it showed.
+        if (shown == Phase.Who) readable.Locked = true;
+        me = readable;
+        KeepMe();
+        KeepKey();
+        if (SignedIn is { } browsingNow) browsingNow.Me = readable;
     }
 
     /// <summary>The app came to the foreground or went to the background: live updates and polls run only in the foreground.</summary>
@@ -346,7 +455,7 @@ public sealed partial class AppSession : ObservableObject
         }
         catch (Exception e) when (!cancel.IsCancellationRequested)
         {
-            if (e is not (ApiFailure or HttpRequestException or TimeoutException)) Reporter.Report("link", e);
+            if (e is not (ApiFailure or HttpRequestException or TimeoutException or Shown)) Reporter.Report("link", e);
             return false;
         }
     }
@@ -369,6 +478,7 @@ public sealed partial class AppSession : ObservableObject
         var at = me.Profiles?.FindIndex(p => p.Id == profile.Id) ?? -1;
         if (at >= 0) me.Profiles![at] = profile;
         if (me.Account?.Id == profile.Id) me.Account = profile;
+        KeepMe();
         signedIn.Me = me;
     }
 
@@ -377,6 +487,7 @@ public sealed partial class AppSession : ObservableObject
     {
         if (me is null || SignedIn is not { } signedIn) return;
         me.Household = household;
+        KeepMe();
         signedIn.Me = me;
     }
 
@@ -396,7 +507,11 @@ public sealed partial class AppSession : ObservableObject
         }
         try
         {
-            if (Readable(await from.Api.Me.GetAsync()) is { } fresh && from == connection) me = fresh;
+            if (Readable(await from.Api.Me.GetAsync()) is { } fresh && from == connection)
+            {
+                me = fresh;
+                KeepMe();
+            }
         }
         catch (Exception)
         {
@@ -405,19 +520,93 @@ public sealed partial class AppSession : ObservableObject
         if (from == connection && me is not null) ShowWho(null);
     }
 
-    /// <summary>Switches the server's active profile on this device and starts browsing as it; the server checks the PIN.</summary>
+    /// <summary>
+    /// Switches the server's active profile on this device and starts browsing as it; the server
+    /// checks the PIN. Offline, a profile the replica says has no PIN is switched to here alone, and
+    /// the server told once it answers; any other throws <see cref="Shown"/>.
+    /// </summary>
     internal async Task ChooseAsync(Account profile, string? pin, CancellationToken cancel)
     {
         var signedIn = connection ?? throw new InvalidOperationException("Not signed in.");
         var id = profile.Id!.Value;
         // Who's watching shows before its lock is answered; a lock the server took after this unlock would undo it.
         await locking;
-        await signedIn.Api.Profiles[id].Unlock.PostAsync(new UnlockRequest { Pin = pin }, cancellationToken: cancel);
+        var alone = false;
+        try
+        {
+            await UnlockAsync(signedIn, id, pin, cancel);
+        }
+        catch (Exception e) when (Unanswered(e) && !cancel.IsCancellationRequested)
+        {
+            if (!await NoPinAsync(id)) throw new Shown(CantReach);
+            alone = true;
+        }
         if (signedIn != connection || me is null) return;
         me.ActiveProfileId = id;
         me.Locked = false;
+        KeepMe();
         Memory = Memory with { LastProfileId = id };
         ShowReady();
+        switchedOffline = alone;
+    }
+
+    /// <summary>
+    /// The server refuses a PIN profile's queued actions once another is active, so they go first;
+    /// left unsent, the unlock is not sent either and fails as no answer.
+    /// </summary>
+    private async Task UnlockAsync(ServerConnection signedIn, Guid id, string? pin, CancellationToken cancel)
+    {
+        if (sync is { } opened && !opened.Replica.IsEmpty && await opened.Queue.FlushAsync() == FlushResult.Offline)
+            throw new HttpRequestException(HttpRequestError.ConnectionError, "Actions wait unsent.");
+        await signedIn.Api.Profiles[id].Unlock.PostAsync(new UnlockRequest { Pin = pin }, cancellationToken: cancel);
+    }
+
+    /// <summary>No answer came, as opposed to the server refusing.</summary>
+    private static bool Unanswered(Exception e) => e is HttpRequestException or TimeoutException or OperationCanceledException;
+
+    /// <summary>Whether the replica says the profile has no PIN; not without a replica, nor without the profile in it.</summary>
+    private async Task<bool> NoPinAsync(Guid id)
+    {
+        if (sync is not { } opened) return false;
+        try
+        {
+            return await opened.Replica.ReadAsync(db => db.Long("SELECT has_pin FROM account WHERE id = ?1", Sql.Bytes(id))) == 0;
+        }
+        catch (Exception e) when (e is ReplicaException or SqliteException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Tells the server of a switch made offline, once; see <see cref="UnlockSwitchedAsync"/>.</summary>
+    private void TellSwitched()
+    {
+        if (switchedOffline && telling.IsCompleted) telling = UnlockSwitchedAsync();
+    }
+
+    /// <summary>
+    /// Makes the profile switched to offline the server's active one. Still unanswered, the next
+    /// answer tries again; a profile the server no longer unlocks here goes back to Who's watching.
+    /// </summary>
+    private async Task UnlockSwitchedAsync()
+    {
+        if (connection is not { } signedIn || browsing is not { } id) return;
+        try
+        {
+            await UnlockAsync(signedIn, id, null, default);
+        }
+        catch (Exception e) when (Unanswered(e))
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            if (signedIn == connection && switchedOffline && browsing == id) LockedOut();
+            return;
+        }
+        if (signedIn != connection || browsing != id) return;
+        switchedOffline = false;
+        sync?.Engine.Wake();
     }
 
     /// <summary>Puts this device in a household; the first of them, the adult's own, is where it starts.</summary>
@@ -426,12 +615,16 @@ public sealed partial class AppSession : ObservableObject
         var signedIn = connection ?? throw new InvalidOperationException("Not signed in.");
         if (!own)
         {
+            // What is unsent belongs to the household the device is leaving.
+            if (sync is { } opened && !opened.Replica.IsEmpty && await opened.Queue.FlushAsync() != FlushResult.Done)
+                throw new Shown("Changes made here haven’t reached the server yet. Try again once it’s back.");
             await signedIn.Api.Me.Household.PutAsync(new DeviceHouseholdInput { HouseholdId = id }, cancellationToken: cancel);
             var fresh = await signedIn.Api.Me.GetAsync(cancellationToken: cancel);
             if (signedIn != connection) return;
             if (Readable(fresh) is null) throw new Shown("The server’s answer couldn’t be read. Try again.");
             me = fresh;
-            // The replica was the household left's; unsent actions stay, to be sent as ever.
+            KeepMe();
+            // The replica was the household left's.
             _ = sync?.Engine.ResetAsync();
         }
         if (await ChooseLinkedAsync(cancel)) return;
@@ -450,6 +643,7 @@ public sealed partial class AppSession : ObservableObject
             return;
         }
         me = readable;
+        KeepMe();
         Store.Set(IdSetting, readable.ServerKey?.ServerId?.ToString());
         Store.Set(KeySetting, Pin(readable));
         KeepKey();
@@ -463,6 +657,7 @@ public sealed partial class AppSession : ObservableObject
         if (await ChooseLinkedAsync(cancel)) return;
         if (launching && await ResumeAsync(cancel)) return;
         ShowWho(pinPrompt);
+        await locking;
     }
 
     private Account? pinPrompt;
@@ -499,7 +694,7 @@ public sealed partial class AppSession : ObservableObject
         }
         catch (Exception e) when (!cancel.IsCancellationRequested)
         {
-            if (e is not (ApiFailure or HttpRequestException or TimeoutException)) Reporter.Report("launch", e);
+            if (e is not (ApiFailure or HttpRequestException or TimeoutException or Shown)) Reporter.Report("launch", e);
             return false;
         }
     }
@@ -554,6 +749,7 @@ public sealed partial class AppSession : ObservableObject
     private void ShowWho(Account? prompt)
     {
         pinPrompt = null;
+        switchedOffline = false;
         SignedIn = null;
         // People show as to the profile the server has active until one is picked.
         if (sync is not null) sync.Replica.Viewer = me?.ActiveProfileId;
@@ -562,19 +758,37 @@ public sealed partial class AppSession : ObservableObject
         if (me?.Locked != true) locking = LockAsync();
     }
 
-    /// <summary>Holds this device at Who's watching on the server; a server that does not answer leaves it as it was.</summary>
+    /// <summary>
+    /// Holds this device at Who's watching on the server; a server that does not answer leaves it as
+    /// it was. The kept Me is locked first, so a launch that can't reach the server opens here too.
+    /// </summary>
     private async Task LockAsync()
     {
         if (connection is not { } signedIn) return;
+        if (me is not null)
+        {
+            me.Locked = true;
+            KeepMe();
+        }
         try
         {
+            // The server refuses a PIN profile's queued actions once the device is locked, so they go first.
+            if (sync is { } opened && !opened.Replica.IsEmpty) await opened.Queue.FlushAsync();
             await Within(TimeSpan.FromSeconds(10), c => signedIn.Api.Me.Lock.PostAsync(cancellationToken: c), default);
-            if (signedIn == connection && me is not null) me.Locked = true;
         }
         catch (Exception)
         {
             // The unlock that follows makes the server's active profile the one picked either way.
         }
+    }
+
+    /// <summary>The server answered device_locked, so a profile must be picked again.</summary>
+    private void LockedOut()
+    {
+        if (me is null) return;
+        me.Locked = true;
+        KeepMe();
+        ShowWho(null);
     }
 
     private void ShowReady()
@@ -599,12 +813,24 @@ public sealed partial class AppSession : ObservableObject
         Who = null;
         Household = null;
         Phase = Phase.Ready;
+        // The shell is up to show them.
+        List<string> lines = [.. unsaid];
+        unsaid.Clear();
+        foreach (var line in lines) Said?.Invoke(line);
+    }
+
+    /// <summary>Says line over the shell, or once a profile is browsing.</summary>
+    private void Say(string line)
+    {
+        if (Phase == Phase.Ready) Said?.Invoke(line);
+        else unsaid.Add(line);
     }
 
     private ServerConnection Connect(ServerEndpoint endpoint, string token)
     {
         var signedIn = new ServerConnection(endpoint, Client, token, transport);
         signedIn.Refused += failure => Refused(signedIn, failure);
+        signedIn.ReachedChanged += () => Reached(signedIn);
         signedIn.Lost = (from, cancel) => LostAsync(signedIn, from, cancel);
         signedIn.Proves = ProvesAsync;
         connection = signedIn;
@@ -630,9 +856,18 @@ public sealed partial class AppSession : ObservableObject
         }
         else if (failure.DeviceLocked && Phase != Phase.Who && me is not null)
         {
-            me.Locked = true;
-            ShowWho(null);
+            // A switch made offline leaves the server locked until it hears of it.
+            if (switchedOffline) TellSwitched();
+            else LockedOut();
         }
+    }
+
+    /// <summary>The server answers again: a switch made offline is told, and the replica catches up at once.</summary>
+    private void Reached(ServerConnection from)
+    {
+        if (from != connection || from.Reached != true) return;
+        TellSwitched();
+        sync?.Engine.Wake();
     }
 
     /// <summary>
@@ -642,6 +877,8 @@ public sealed partial class AppSession : ObservableObject
     private async Task RereadAsync()
     {
         if (Phase != Phase.Ready || connection is not { } signedIn) return;
+        TellSwitched();
+        await telling;
         Me? fresh;
         try
         {
@@ -654,6 +891,7 @@ public sealed partial class AppSession : ObservableObject
         }
         if (signedIn != connection || Phase != Phase.Ready || Readable(fresh) is not { } readable) return;
         me = readable;
+        KeepMe();
         KeepKey();
         if (readable.Locked == true || readable.ActiveProfileId != browsing || Profiles.All(p => p.Id != browsing))
         {
@@ -703,7 +941,46 @@ public sealed partial class AppSession : ObservableObject
             return false;
         }
         sync = opened;
+        opened.Said += line =>
+        {
+            if (opened == sync) Say(line);
+        };
+        if (opened.Replica.LostActions) Say("Some changes made offline were lost.");
         return true;
+    }
+
+    private string? KeptMeKey => StoredEndpoint() is { } stored ? $"me {stored.BaseUri}" : null;
+
+    /// <summary>Me as it is now, kept with the replica for the next launch to open on before the server answers.</summary>
+    private void KeepMe()
+    {
+        if (me is null || sync is null || KeptMeKey is not { } key || Store.GetSecret(TokenSecret) is null) return;
+        using var writer = new JsonSerializationWriter();
+        writer.WriteObjectValue(null, me);
+        using var content = writer.GetSerializedContent();
+        using var json = new MemoryStream();
+        content.CopyTo(json);
+        sync.Replica.Keep(key, json.ToArray());
+    }
+
+    /// <summary>The Me the last launch kept for this server, read off the UI's thread; null when none this build can use.</summary>
+    private async Task<Me?> KeptMeAsync()
+    {
+        if (sync is not { } opened || KeptMeKey is not { } key) return null;
+        var kept = await Task.Run(() =>
+        {
+            if (opened.Replica.Kept(key) is not { } json) return null;
+            try
+            {
+                using var document = JsonDocument.Parse(json);
+                return new JsonParseNode(document.RootElement).GetObjectValue(Me.CreateFromDiscriminatorValue);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        });
+        return Readable(kept);
     }
 
     /// <summary>
@@ -714,6 +991,11 @@ public sealed partial class AppSession : ObservableObject
     {
         var ended = sync;
         sync = null;
+        if (wipe)
+        {
+            unsaid.Clear();
+            LibraryHeld = false;
+        }
         if (ended is null && !wipe) return;
         var before = ending;
         ending = Task.Run(async () =>
@@ -747,6 +1029,8 @@ public sealed partial class AppSession : ObservableObject
         browsing = null;
         pinPrompt = null;
         locking = Task.CompletedTask;
+        switchedOffline = false;
+        telling = Task.CompletedTask;
         searching = null;
         proofs.Clear();
         restUntil = default;

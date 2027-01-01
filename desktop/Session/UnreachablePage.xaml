@@ -3,7 +3,8 @@
     x:Class="RabbitEars.Desktop.UnreachablePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:RabbitEars.Desktop">
+    xmlns:local="using:RabbitEars.Desktop"
+    xmlns:ui="using:RabbitEars.Ui">
     <Border Style="{StaticResource SessionCard}">
         <StackPanel Spacing="16">
             <FontIcon
@@ -13,7 +14,11 @@
                 Foreground="{StaticResource GoldBrush}"
                 Glyph="&#xE7BA;" />
             <TextBlock Style="{StaticResource SessionTitle}" Text="Can’t reach your server" />
-            <TextBlock Style="{StaticResource SessionNote}"><Run Text="{x:Bind ViewModel.ServerName, Mode=OneWay}" /><Run Text=" didn’t answer. Check that it is running and that this PC is online, then try again." /></TextBlock>
+            <TextBlock Style="{StaticResource SessionNote}" Visibility="{x:Bind ui:Show.Unless(ViewModel.LibraryHeld), Mode=OneWay}"><Run Text="{x:Bind ViewModel.ServerName, Mode=OneWay}" /><Run Text=" didn’t answer. Check that it is running and that this PC is online, then try again." /></TextBlock>
+            <TextBlock
+                Style="{StaticResource SessionNote}"
+                Text="Your library needs an update, and the server can’t be reached."
+                Visibility="{x:Bind ViewModel.LibraryHeld, Mode=OneWay}" />
             <TextBlock
                 Foreground="{StaticResource SubtleTextBrush}"
                 IsTextSelectionEnabled="True"

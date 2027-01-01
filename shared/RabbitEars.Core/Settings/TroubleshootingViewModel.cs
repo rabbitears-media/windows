@@ -11,8 +11,8 @@ namespace RabbitEars.Core.Settings;
 /// <summary>
 /// Settings' Troubleshooting: this device's details and its last errors, as text to copy and as a
 /// report to send to the server's Logs. Only the active profile, its household and this device are
-/// named; no other person. Nothing here keeps a cache, a replica or a download, so Reset is the
-/// only clear: everything this device keeps, then signed out.
+/// named; no other person. Reset is the only clear: everything this device keeps, the replica and
+/// its unsent changes included, then signed out.
 /// </summary>
 public sealed partial class TroubleshootingViewModel(AppSession session) : ScreenViewModel
 {
@@ -100,6 +100,7 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
         var endpoint = signedIn.Server.Endpoint;
         var me = signedIn.Me;
         List<AboutRow> rows = SettingsViewModel.AboutRows(session, endpoint);
+        rows.Add(new("Last sync", await LastSyncAsync(signedIn)));
         if (me.Device is { Id: { } id } device) rows.Add(new("Device", $"{device.Name} · {id}"));
         if (me.Household?.Name is { } household) rows.Add(new("Household", household));
         if (signedIn.Profile.Name is { } profile) rows.Add(new("Profile", profile));
@@ -113,6 +114,21 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
         Rows = rows;
         OffersReset = signedIn.Profile.Kind == AccountKind.Adult;
         Errors = [.. session.Reporter.Recent().Select(e => $"{Local(e.At)} {e.Context}: {e.Message}")];
+    }
+
+    /// <summary>
+    /// When the replica last caught up, then how sync stands: Never without a replica, Unknown for
+    /// one kept from before it recorded when.
+    /// </summary>
+    private async Task<string> LastSyncAsync(SignedIn signedIn)
+    {
+        var engine = signedIn.Sync.Engine;
+        var state = engine.Unsupported || engine.ServerBehind ? "Needs update"
+            : signedIn.Server.Reached == false ? "Offline"
+            : engine.Syncing ? "Syncing"
+            : "Synced";
+        var at = await signedIn.Sync.Replica.LastSyncAsync() is { } held ? held.At is { } when ? Local(when) : "Unknown" : "Never";
+        return $"{at} · {state}";
     }
 
     /// <summary>The Apple clients' Video, HDR, Display and Audio rows.</summary>

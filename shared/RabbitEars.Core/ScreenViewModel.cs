@@ -114,6 +114,7 @@ public abstract partial class ScreenViewModel : ObservableObject, IDisposable
     /// <summary>A failure as the screen says it.</summary>
     public static string Describe(Exception e) => e switch
     {
+        Session.Shown shown => shown.Message,
         ApiFailure { Code: not null } f => f.Message,
         ApiFailure f => $"The server answered {f.Status}.",
         HttpRequestException or TimeoutException or TaskCanceledException => "The server didn’t answer. Check your connection and try again.",
