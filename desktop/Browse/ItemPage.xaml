@@ -73,7 +73,10 @@
         </DataTemplate>
 
         <DataTemplate x:Key="EpisodeTemplate" x:DataType="browse:EpisodeRow">
-            <Grid ColumnSpacing="16" Padding="0,6">
+            <Grid
+                Padding="0,6"
+                ui:Dim.Key="{x:Bind Id}"
+                ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="168" />
                     <ColumnDefinition Width="*" />

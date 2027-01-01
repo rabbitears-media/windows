@@ -11,8 +11,8 @@ using Microsoft.UI.Xaml.Controls;
 namespace RabbitEars.Ui;
 
 /// <summary>
-/// <c>ui:Dim.Key</c> on a card's art fades it while the app says its title fades, as a title
-/// nothing of which plays from the device does until the server answers. <c>ui:Dim.Mark</c> on a
+/// <c>ui:Dim.Key</c> on a card's art or a row fades it while the app says its title fades, as a
+/// title nothing of which plays from the device does until the server answers. <c>ui:Dim.Mark</c> on a
 /// downloaded mark, collapsed by default, shows it with its label while the app says the title or
 /// list is downloaded. Nothing changes in an app that never calls <see cref="Use"/>.
 /// </summary>
@@ -22,12 +22,13 @@ public static class Dim
     private static Func<Guid, bool>? dims;
     private static Func<Guid, string?>? marks;
 
+    /// <summary>The id of the title, a Guid or its text.</summary>
     public static readonly DependencyProperty KeyProperty = DependencyProperty.RegisterAttached(
-        "Key", typeof(string), typeof(Dim), new PropertyMetadata(null, (o, _) => Track((UIElement)o)));
+        "Key", typeof(object), typeof(Dim), new PropertyMetadata(null, (o, _) => Track((UIElement)o)));
 
-    public static string? GetKey(UIElement element) => (string?)element.GetValue(KeyProperty);
+    public static object? GetKey(UIElement element) => element.GetValue(KeyProperty);
 
-    public static void SetKey(UIElement element, string? value) => element.SetValue(KeyProperty, value);
+    public static void SetKey(UIElement element, object? value) => element.SetValue(KeyProperty, value);
 
     /// <summary>The id of what the mark is for, a Guid or its text.</summary>
     public static readonly DependencyProperty MarkProperty = DependencyProperty.RegisterAttached(
@@ -64,7 +65,7 @@ public static class Dim
     private static void Apply(UIElement element)
     {
         if (GetKey(element) is { } key)
-            element.Opacity = dims is { } dimmed && Guid.TryParse(key, out var id) && dimmed(id) ? 0.35 : 1;
+            element.Opacity = dims is { } dimmed && Guid.TryParse(key.ToString(), out var id) && dimmed(id) ? 0.35 : 1;
         // x:Bind sets a local value even when it is null, as a recycled row's with nothing to mark.
         if (element.ReadLocalValue(MarkProperty) != DependencyProperty.UnsetValue)
         {

@@ -12,7 +12,10 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
         <DataTemplate x:Key="PopularLine" x:DataType="music:SongRow">
-            <Grid Padding="0,6" ColumnSpacing="12">
+            <Grid
+                Padding="0,6"
+                ui:Dim.Key="{x:Bind Id}"
+                ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="24" />
                     <ColumnDefinition Width="40" />

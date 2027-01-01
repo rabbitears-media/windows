@@ -19,7 +19,10 @@
                     Foreground="{StaticResource SubtleTextBrush}"
                     Text="{x:Bind Disc}"
                     Visibility="{x:Bind ui:Show.Text(Disc)}" />
-                <Grid Padding="0,8" ColumnSpacing="12">
+                <Grid
+                    Padding="0,8"
+                    ui:Dim.Key="{x:Bind Id}"
+                    ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="28" />
                         <ColumnDefinition Width="*" />
