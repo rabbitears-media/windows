@@ -27,6 +27,7 @@ public static class Screens
     {
         HomeRoute r => new HomeViewModel(signedIn, r),
         LibraryRoute r => new LibraryViewModel(signedIn, r),
+        DownloadsRoute => new DownloadsViewModel(signedIn),
         ItemRoute r => new ItemViewModel(signedIn, r),
         PersonRoute r => new PersonViewModel(signedIn, r),
         SearchRoute r => Search(signedIn, r),
