@@ -165,6 +165,10 @@ public class PlaylistImageViewModelTests
         var editor = rig.Vm.CreateImageEditor()!;
         Assert.False(await editor.SetLinkAsync("https://example.com/a.txt"));
         Assert.Equal(("That link is not an image.", true), (editor.ChangeError, editor.IsIdle));
+
+        rig.Server.Unreachable = true;
+        Assert.False(await editor.SetLinkAsync("https://example.com/a.png"));
+        Assert.Equal(("Can’t reach that server.", true), (editor.ChangeError, editor.IsIdle));
     }
 
     [Fact]
