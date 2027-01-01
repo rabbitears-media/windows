@@ -35,6 +35,9 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
     private (int Index, int Count)? audio;
     private bool stopOnly;
 
+    // Where the source was opened to start, until the opened player is sent there.
+    private long? startAt;
+
     /// <param name="artwork">Fetches a server-relative poster's bytes with the device's token, as ServerConnection.GetBytesAsync does.</param>
     public MediaPlayerAdapter(Func<string, CancellationToken, Task<byte[]>>? artwork = null)
     {
@@ -44,6 +47,7 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
         MediaPlayer = new MediaPlayer { AutoPlay = false, AudioCategory = MediaPlayerAudioCategory.Movie };
         MediaPlayer.PlaybackSession.PlaybackStateChanged += (session, _) => Post(() => Moved(Map(session.PlaybackState)));
         MediaPlayer.PlaybackSession.PositionChanged += (_, _) => Post(() => PositionChanged?.Invoke(PositionMs));
+        MediaPlayer.MediaOpened += (_, _) => Post(StartWhereAsked);
         MediaPlayer.MediaEnded += (_, _) => Current(() => Ended?.Invoke());
         MediaPlayer.MediaFailed += (_, e) => Current(() => Failed?.Invoke($"{e.Error}: {e.ErrorMessage} (0x{e.ExtendedErrorCode?.HResult:X8})"));
         MediaPlayer.CommandManager.FastForwardReceived += (_, e) =>
@@ -67,7 +71,7 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
 
     public PlayerState State { get; private set; }
 
-    public long PositionMs => (long)MediaPlayer.PlaybackSession.Position.TotalMilliseconds;
+    public long PositionMs => startAt ?? (long)MediaPlayer.PlaybackSession.Position.TotalMilliseconds;
 
     public long? DurationMs => MediaPlayer.PlaybackSession.NaturalDuration is { Ticks: > 0 } d && d != TimeSpan.MaxValue ? (long)d.TotalMilliseconds : null;
 
@@ -138,7 +142,9 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
             media = MediaSource.CreateFromAdaptiveMediaSource(adaptive);
         }
         else media = MediaSource.CreateFromUri(source.Url);
-        item = new MediaPlaybackItem(media, TimeSpan.FromMilliseconds(source.StartMs));
+        // Never MediaPlaybackItem's start time: it makes a clip, whose positions and length count from there.
+        item = new MediaPlaybackItem(media);
+        startAt = source.StartMs > 0 ? source.StartMs : null;
         var display = item.GetDisplayProperties();
         display.Type = MediaPlaybackType.Video;
         display.VideoProperties.Title = source.Title;
@@ -224,6 +230,7 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
     {
         generation++;
         playWanted = false;
+        startAt = null;
         ticker.Change(Timeout.Infinite, Timeout.Infinite);
         MediaPlayer.Source = null;
         item = null;
@@ -245,7 +252,18 @@ public sealed class MediaPlayerAdapter : IVideoPlayer, IDisposable
         if (item is not null) MediaPlayer.Pause();
     }
 
-    public void Seek(long ms) => MediaPlayer.PlaybackSession.Position = TimeSpan.FromMilliseconds(ms);
+    public void Seek(long ms)
+    {
+        if (startAt is not null) startAt = ms;
+        else MediaPlayer.PlaybackSession.Position = TimeSpan.FromMilliseconds(ms);
+    }
+
+    private void StartWhereAsked()
+    {
+        if (startAt is not { } ms) return;
+        startAt = null;
+        MediaPlayer.PlaybackSession.Position = TimeSpan.FromMilliseconds(ms);
+    }
 
     /// <summary>A whole file lists its audio in stream order; a list of another length is not trusted by place.</summary>
     public void SelectAudio(int index, int count)
