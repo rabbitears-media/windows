@@ -206,9 +206,9 @@ public sealed partial class ItemViewModel : ScreenViewModel
     [ObservableProperty]
     public partial IReadOnlyList<DetailRow> Details { get; private set; } = [];
 
-    /// <summary><see cref="Details"/> with the playability ending the Video line.</summary>
+    /// <summary>What a TV lists under the overview: an episode's Guest stars, then <see cref="Details"/> with the playability ending the Video line.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<DetailRow> DetailsWithPlayability { get; private set; } = [];
+    public partial IReadOnlyList<DetailRow> TvDetails { get; private set; } = [];
 
     // Editions.
 
@@ -656,7 +656,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
         FormatLine = MediaText.FormatLine(shownFile);
         PlayabilityLine = MediaText.Playability(verdict);
         Details = MediaText.Details(shownFile, audio, episode);
-        DetailsWithPlayability = MediaText.Details(shownFile, audio, episode, verdict);
+        TvDetails = [.. GuestStars.Length > 0 ? [new DetailRow("Guest stars", GuestStars)] : Array.Empty<DetailRow>(), .. MediaText.Details(shownFile, audio, episode, verdict)];
     }
 
     /// <summary>Asks the server how this device plays a movie or episode, once, while it answers; the line stays empty otherwise.</summary>

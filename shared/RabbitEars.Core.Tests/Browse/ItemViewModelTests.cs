@@ -705,7 +705,10 @@ public class ItemViewModelTests
 
         Assert.Equal("Ada, Bo, Cy", vm.GuestStars);
         Assert.Equal(["Video"], vm.Details.Select(d => d.Label));
-        Assert.Equal("", (await Shown(Seeded(db => Detailed(db)), 10)).GuestStars);
+        Assert.Equal(new DetailRow("Guest stars", "Ada, Bo, Cy"), vm.TvDetails[0]);
+        var movie = await Shown(Seeded(db => Detailed(db)), 10);
+        Assert.Equal("", movie.GuestStars);
+        Assert.DoesNotContain(movie.TvDetails, d => d.Label == "Guest stars");
     }
 
     [Fact]
@@ -748,7 +751,7 @@ public class ItemViewModelTests
 
         Assert.Equal("Remux on this device", vm.PlayabilityLine);
         Assert.Equal("4K HDR10 · HEVC · 38 Mb/s", vm.Details.Single(d => d.Label == "Video").Value);
-        Assert.Equal("4K HDR10 · HEVC · 38 Mb/s · Remux on this device", vm.DetailsWithPlayability.Single(d => d.Label == "Video").Value);
+        Assert.Equal("4K HDR10 · HEVC · 38 Mb/s · Remux on this device", vm.TvDetails.Single(d => d.Label == "Video").Value);
         await vm.ReloadAsync();
         Assert.Single(server.Sent("POST", "/items/{id}/playability"));
     }
