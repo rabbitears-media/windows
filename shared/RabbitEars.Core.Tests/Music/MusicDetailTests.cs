@@ -155,4 +155,33 @@ public class MusicDetailTests
         Assert.Equal([new ArtistRoute(song.AlbumArtistId!.Value), new AlbumRoute(song.AlbumId!.Value)], rig.Routes);
         Assert.Same(rig.Player, vm.Player);
     }
+
+    [Fact]
+    public async Task TheArtTurnsToTheFileDetailsOnlyWhileTheSongHasThem()
+    {
+        var rig = new MusicRig();
+        var vm = new NowPlayingViewModel(rig.SignedIn, new NowPlayingRoute(), rig.Player);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        await vm.AppearAsync();
+        vm.ToggleDetailsCommand.Execute(null);
+        Assert.False(vm.OffersDetails);
+        Assert.False(vm.ShowsDetails);
+
+        await rig.Player.PlayAsync([AudioQueueTests.Song("A")], 0, "In Rainbows");
+        Assert.True(vm.OffersDetails);
+        Assert.False(vm.ShowsDetails);
+        Assert.Contains(nameof(vm.OffersDetails), changed);
+        vm.ToggleDetailsCommand.Execute(null);
+        Assert.True(vm.ShowsDetails);
+        Assert.Contains(nameof(vm.ShowsDetails), changed);
+
+        await rig.Player.StopAsync();
+        Assert.False(vm.OffersDetails);
+        Assert.False(vm.ShowsDetails);
+        await rig.Player.PlayAsync([AudioQueueTests.Song("B")], 0, "In Rainbows");
+        Assert.True(vm.ShowsDetails);
+        vm.ToggleDetailsCommand.Execute(null);
+        Assert.False(vm.ShowsDetails);
+    }
 }

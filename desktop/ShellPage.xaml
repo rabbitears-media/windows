@@ -251,6 +251,13 @@
                         Orientation="Horizontal"
                         Spacing="4">
                         <Button
+                            AutomationProperties.Name="Previous"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{x:Bind Music.PreviousCommand}">
+                            <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE892;" />
+                        </Button>
+                        <Button
                             AutomationProperties.Name="{x:Bind Music.PlayPauseLabel, Mode=OneWay}"
                             Background="Transparent"
                             BorderThickness="0"
@@ -264,6 +271,29 @@
                             Command="{x:Bind Music.NextCommand}">
                             <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE893;" />
                         </Button>
+                        <Button
+                            AutomationProperties.Name="Stop"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{x:Bind Music.StopCommand}">
+                            <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE71A;" />
+                        </Button>
+                        <FontIcon
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Center"
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="14"
+                            Foreground="{StaticResource SubtleTextBrush}"
+                            Glyph="&#xE767;" />
+                        <Slider
+                            Width="90"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Volume"
+                            IsThumbToolTipEnabled="False"
+                            Maximum="1"
+                            Minimum="0"
+                            StepFrequency="0.01"
+                            Value="{x:Bind Music.Volume, Mode=TwoWay}" />
                     </StackPanel>
                 </Grid>
             </Border>

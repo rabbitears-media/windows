@@ -75,6 +75,22 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// The window shrinks to a small picture kept above every other window, Windows' compact overlay,
+    /// as the player's picture in picture asks; false puts it back as it was.
+    /// </summary>
+    public bool PictureInPicture
+    {
+        get => AppWindow.Presenter.Kind == AppWindowPresenterKind.CompactOverlay;
+        set
+        {
+            if (value == PictureInPicture) return;
+            FullScreen = false;
+            if (value) AppWindow.SetPresenter(AppWindowPresenterKind.CompactOverlay);
+            else AppWindow.SetPresenter(presenter);
+        }
+    }
+
     private double ApplyMinimumSize()
     {
         var scale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;

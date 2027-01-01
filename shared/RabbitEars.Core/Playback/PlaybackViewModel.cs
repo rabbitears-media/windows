@@ -3,7 +3,9 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Artwork;
 using RabbitEars.Core.Format;
+using RabbitEars.Core.Music;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Settings;
@@ -59,7 +61,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     {
         SignedIn = signedIn;
         values = new ProfileValues(signedIn);
-        Volume = double.TryParse(values.Get(VolumeKey), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v is >= 0 and <= 1 ? v : 1;
+        Volume = KeptVolume(values);
         Follow(signedIn.Live.On(EventKind.Playback, Heard));
     }
 
@@ -91,6 +93,12 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
 
     [ObservableProperty]
     public partial string Title { get; protected set; } = "";
+
+    /// <summary>The server-relative poster of what plays, for the system's media controls.</summary>
+    protected string? Poster { get; set; }
+
+    /// <summary>A station's: the system's media controls offer only Stop.</summary>
+    protected virtual bool StopOnly => false;
 
     /// <summary>The line under the title: an episode's code and name, a video's channel, what a station has on.</summary>
     [ObservableProperty]
@@ -134,6 +142,10 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     [ObservableProperty]
     public partial double Volume { get; set; }
 
+    /// <summary>Silent for as long as this player shows, whatever the volume.</summary>
+    [ObservableProperty]
+    public partial bool Muted { get; private set; }
+
     /// <summary>The subtitle menu shows: a live station's stream has no subtitles.</summary>
     [ObservableProperty]
     public partial bool OffersSubtitles { get; private set; }
@@ -155,14 +167,40 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         player.Ended += () => Run(EndedAsync);
         player.Failed += reason => Run(() => FailAsync(reason));
         player.SubtitlesFailed += SubtitlesFailed;
+        player.SkipRequested += Skipped;
+        player.StopRequested += Stopped;
     }
+
+    /// <summary>The system's media controls asked to skip ahead, or back for false.</summary>
+    protected virtual void Skipped(bool forward)
+    {
+    }
+
+    private void Stopped() => CloseCommand.Execute(null);
 
     partial void OnVolumeChanged(double value)
     {
         if (player is null) return;
         var clamped = Math.Clamp(value, 0, 1);
         player.Volume = clamped;
-        values.Set(VolumeKey, clamped.ToString("R", CultureInfo.InvariantCulture));
+        Keep(values, clamped);
+        MusicPlayer.Of(SignedIn)?.Volume = clamped;
+    }
+
+    /// <summary>The one volume the profile keeps on this device, for video and music alike.</summary>
+    internal static double KeptVolume(ProfileValues values) =>
+        double.TryParse(values.Get(VolumeKey), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v is >= 0 and <= 1 ? v : 1;
+
+    internal static void Keep(ProfileValues values, double volume) => values.Set(VolumeKey, volume.ToString("R", CultureInfo.InvariantCulture));
+
+    /// <summary>Up or Down: a tenth louder or softer.</summary>
+    public void StepVolume(bool louder) => Volume = Math.Round(Math.Clamp(Volume + (louder ? 0.1 : -0.1), 0, 1), 2);
+
+    [RelayCommand]
+    private void ToggleMute()
+    {
+        Muted = !Muted;
+        if (player is not null) player.Muted = Muted;
     }
 
     /// <summary>The snapshot a session starts with, for the quality asked.</summary>
@@ -192,7 +230,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         if (!subtitlesPicked)
             subtitles = s.Sidecars?.FirstOrDefault(c => c.Forced != true)?.TrackId is { } id ? (false, id) : (false, null);
         Player.Open(new PlayerSource(SignedIn.Server.MediaUri(s.StreamUrl ?? ""), s.StreamKind == PlaybackStream_streamKind.Hls, start, live,
-            s.Negotiated?.Bitrate ?? 0, s.Auto == true, Title, Subtitle));
+            s.Negotiated?.Bitrate ?? 0, s.Auto == true, Title, Subtitle, ArtworkUrl.At(Poster, 342, SignedIn.Features), StopOnly));
         ShowSubtitles();
         Track(s);
         Streamed(s);
@@ -334,6 +372,15 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
             ShowSubtitles();
             Refresh();
         }
+    }
+
+    /// <summary>C: the subtitle menu's choice after the one shown, round again.</summary>
+    [RelayCommand]
+    private Task NextSubtitlesAsync()
+    {
+        if (!OffersSubtitles || SubtitleOptions.Count == 0) return Task.CompletedTask;
+        var at = SubtitleOptions.ToList().FindIndex(o => o.Selected);
+        return SelectSubtitlesAsync(SubtitleOptions[(at + 1) % SubtitleOptions.Count]);
     }
 
     /// <summary>
@@ -593,6 +640,8 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         player.PositionChanged -= PositionChanged;
         player.StateChanged -= StateChanged;
         player.SubtitlesFailed -= SubtitlesFailed;
+        player.SkipRequested -= Skipped;
+        player.StopRequested -= Stopped;
         player.Close();
         IsPlaying = false;
         IsBuffering = false;

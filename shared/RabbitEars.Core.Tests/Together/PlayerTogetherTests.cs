@@ -119,6 +119,20 @@ public class PlayerTogetherTests
     }
 
     [Fact]
+    public async Task TheTitlesEndLeavesWithoutUpNext()
+    {
+        var s = await Loaded(Room.State(1, playing: true, positionMs: 60_000));
+        s.Server.Json("GET", "/profiles/{id}/up-next/{id}", """{"itemId":"01a2cbfa-0000-7000-8000-000000000005","title":"Salt and Ember","kind":"movie"}""");
+        var backs = 0;
+        s.SignedIn.Navigator.BackRequested += () => backs++;
+        s.Player.End();
+        await Wait.Until(() => backs == 1);
+        Assert.False(s.Vm.ShowsUpNext);
+        Assert.Empty(s.Server.Sent("GET", "/profiles/{id}/up-next/{id}"));
+        Assert.Single(s.Server.Sent("DELETE", "/playback/sessions/{id}"));
+    }
+
+    [Fact]
     public async Task EndedByAnotherClosesThePlayerSayingWho()
     {
         var s = await Loaded(Room.State(1, playing: true, positionMs: 60_000));

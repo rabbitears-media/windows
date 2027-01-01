@@ -43,6 +43,10 @@ internal sealed class Chapters
         return current == 0 ? null : Rows[current - 1].StartMs;
     }
 
+    /// <summary>Where a chapter step from ms goes, as Shift with an arrow does: null where it has nowhere to go, and 30 s either way without chapters.</summary>
+    public long? Step(long ms, bool forward) =>
+        Rows.Count == 0 ? Math.Max(0, ms + (forward ? 30_000 : -30_000)) : forward ? Next(ms) : Previous(ms);
+
     /// <summary>The chapter at ms, or "Chapters" before the first starts; null without chapters.</summary>
     public string? Line(long ms) => Rows.Count == 0 ? null : IndexAt(ms) is { } i ? Rows[i].Label : "Chapters";
 

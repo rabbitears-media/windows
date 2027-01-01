@@ -4,8 +4,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
+using RabbitEars.Core.Playback;
 using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
+using RabbitEars.Core.Settings;
 
 namespace RabbitEars.Core.Music;
 
@@ -34,6 +36,7 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     private readonly SignedIn signedIn;
     private readonly IAudioPlayer output;
     private readonly Func<CancellationToken, Task<CapabilitySnapshot>> snapshot;
+    private readonly ProfileValues values;
     private AudioQueue queue = new();
     private PlaybackStream? stream;
     private bool playing;
@@ -58,6 +61,8 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
         this.signedIn = signedIn;
         this.output = output;
         this.snapshot = snapshot;
+        values = new ProfileValues(signedIn);
+        output.Volume = Volume = PlaybackViewModel.KeptVolume(values);
         output.PositionChanged += PublishTime;
         output.Ended += OnEnded;
         output.Failed += OnFailed;
@@ -65,8 +70,9 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
     }
 
     /// <summary>The player of a sign-in, which made it.</summary>
-    public static MusicPlayer For(SignedIn signedIn) =>
-        Players.TryGetValue(signedIn, out var player) ? player : throw new InvalidOperationException("This sign-in has no music player.");
+    public static MusicPlayer For(SignedIn signedIn) => Of(signedIn) ?? throw new InvalidOperationException("This sign-in has no music player.");
+
+    internal static MusicPlayer? Of(SignedIn signedIn) => Players.TryGetValue(signedIn, out var player) ? player : null;
 
     /// <summary>Up next's order when shuffled; random but in tests.</summary>
     internal AudioQueue.Shuffler ShuffleOrder { get; set; } = AudioQueue.RandomOrder;
@@ -110,6 +116,17 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial Guid? AlbumId { get; private set; }
+
+    /// <summary>0 to 1: the volume the video player keeps too.</summary>
+    [ObservableProperty]
+    public partial double Volume { get; set; }
+
+    partial void OnVolumeChanged(double value)
+    {
+        var clamped = Math.Clamp(value, 0, 1);
+        output.Volume = clamped;
+        PlaybackViewModel.Keep(values, clamped);
+    }
 
     /// <summary>Playing, as the listener asked; the Play/Pause button shows Pause.</summary>
     [ObservableProperty]

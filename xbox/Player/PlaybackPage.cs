@@ -70,7 +70,7 @@ public abstract class PlaybackPage : ScreenPage
     {
         await MusicPlayer.For(App.Session.SignedIn!).PauseAsync();
         if (left) return;
-        adapter = new MediaPlayerAdapter();
+        adapter = new MediaPlayerAdapter(App.Session.SignedIn!.Server.GetBytesAsync);
         Surface.SetMediaPlayer(adapter.MediaPlayer);
         Playback.Attach(adapter, Facts());
         await Playback.AppearAsync();

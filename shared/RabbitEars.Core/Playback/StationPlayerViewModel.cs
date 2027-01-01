@@ -190,6 +190,7 @@ public sealed partial class StationPlayerViewModel : PlaybackViewModel
     private void Show(StationOnAir now)
     {
         onAir = now;
+        Poster = now.Now?.Item?.PosterUrl ?? now.Now?.Video?.PosterUrl ?? now.Now?.Song?.PosterUrl;
         Subtitle = StationText.Lines(now, station?.Kind, Time.LocalTimeZone, Time.GetUtcNow()).FirstOrDefault();
         Moved(0);
     }
@@ -237,6 +238,8 @@ public sealed partial class StationPlayerViewModel : PlaybackViewModel
         else if (wakeAt is { } at && at - Time.GetUtcNow() > TimeSpan.FromSeconds(2)) return;
         await TuneAsync();
     }
+
+    protected override bool StopOnly => true;
 
     /// <summary>No entry of the plan plays here: the station is asked again, which answers the program or says why not.</summary>
     protected override Task NothingLeftAsync() => TuneAsync();
