@@ -49,7 +49,7 @@ public sealed class ActionQueue(
     public const string ReplayVersion = "0.60.0";
 
     /// <summary>What ReplayVersionTests computes from openapi.yaml for the requests of <see cref="Operations"/>; the spec of <see cref="ReplayVersion"/> gives the same.</summary>
-    internal const string ReplayFingerprint = "064ee5af363bf572a5ec5903a7cfa981594f8b5986796632bf7537200325003d";
+    internal const string ReplayFingerprint = "0d9fcadd4a38a24c695e0bbdb077e6467d5c703a4f43b4519138dd28f1954ee7";
 
     /// <summary>SyncActionBatch's actions maxItems.</summary>
     internal const int BatchLimit = 100;
@@ -73,7 +73,16 @@ public sealed class ActionQueue(
     internal static readonly IReadOnlyDictionary<string, (string Method, string Path)> Operations = new Dictionary<string, (string, string)>
     {
         ["putWatchState"] = ("PUT", "/profiles/{profileId}/watch-state/{itemId}"),
+        ["putWatchStates"] = ("PUT", "/profiles/{profileId}/watch-state/batch"),
+        ["dismissWatchState"] = ("DELETE", "/profiles/{profileId}/watch-state/{itemId}/position"),
+        ["putFavorite"] = ("PUT", "/profiles/{profileId}/favorites/{itemId}"),
+        ["deleteFavorite"] = ("DELETE", "/profiles/{profileId}/favorites/{itemId}"),
+        ["setAudience"] = ("PUT", "/items/{itemId}/audience"),
+        ["clearAudience"] = ("DELETE", "/items/{itemId}/audience"),
     };
+
+    /// <summary>putWatchStates' itemIds maxItems: a larger selection is queued as several actions.</summary>
+    internal const int ItemsLimit = 2000;
 
     /// <summary>
     /// A create under a client id answered conflict met its own row: the server made it, lost the
@@ -104,6 +113,9 @@ public sealed class ActionQueue(
 
     /// <summary>The client whose To…RequestInformation builds an action's request.</summary>
     public RabbitEarsApiClient Api => connection.Api;
+
+    /// <summary>The replica each action writes.</summary>
+    public Replica Replica => replica;
 
     /// <summary>The server's refusal of the device, when the last flush ended <see cref="FlushResult.Refused"/>.</summary>
     public ApiFailure? Refusal { get; private set; }
