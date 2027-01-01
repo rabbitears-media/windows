@@ -7,9 +7,9 @@ namespace RabbitEars.Core.Browse;
 
 /// <summary>
 /// The profile's favorites, a section for each kind that has any, most recently favorited first within it.
-/// Songs and videos are not listed: nothing here opens one. The stars, titles and collections are read
-/// from the replica; it reads again on a star, library or playlist change, and on a watch change naming
-/// a starred title or a movie of a starred collection.
+/// Songs and videos are not listed: nothing here opens one. Everything is read from the replica; it
+/// reads again on a star, library or playlist change, and on a watch change naming a starred title or
+/// a movie of a starred collection.
 /// </summary>
 public sealed class FavoritesViewModel : ScreenViewModel
 {
@@ -48,7 +48,7 @@ public sealed class FavoritesViewModel : ScreenViewModel
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         var profile = signedIn.ProfileId;
-        var (starred, titles, marks, collections, movies) = await signedIn.Sync.Replica.ReadAsync(db =>
+        var (starred, titles, marks, collections, movies, others) = await signedIn.Sync.Replica.ReadAsync(db =>
         {
             var stars = CatalogRows.Starred(db, profile);
             var items = ReplicaRows.ItemsByIds(db, profile,
@@ -56,7 +56,8 @@ public sealed class FavoritesViewModel : ScreenViewModel
             var kept = stars.Where(s => s.Kind == FavoriteKind.Collection).Select(s => s.Id).ToHashSet();
             return (stars, items.ToDictionary(i => i.Id!.Value), ReplicaMarks.Read(db, profile, items),
                 CatalogRows.Collections(db, profile).Where(c => kept.Contains(c.Id!.Value)).ToDictionary(c => c.Id!.Value),
-                db.Rows($"SELECT item_id FROM collection_movie WHERE {ReplicaRows.InIds("collection_id", "?1")}", r => ReplicaRows.Id(r, "item_id")!.Value, ReplicaRows.Json(kept)));
+                db.Rows($"SELECT item_id FROM collection_movie WHERE {ReplicaRows.InIds("collection_id", "?1")}", r => ReplicaRows.Id(r, "item_id")!.Value, ReplicaRows.Json(kept)),
+                Others(db, profile, stars));
         });
         watched = [.. titles.Keys, .. movies];
 
@@ -70,8 +71,7 @@ public sealed class FavoritesViewModel : ScreenViewModel
             else if (kind == FavoriteKind.Collection)
                 cards.AddRange(ids.Select(id => collections.TryGetValue(id, out var collection) ? Cards.Collection(collection) : null));
             else
-                foreach (var chunk in ids.Chunk(8))
-                    cards.AddRange(await Task.WhenAll(chunk.Select(id => CardAsync(kind, id, cancel))));
+                cards.AddRange(ids.Select(id => others.GetValueOrDefault(id)));
             var list = cards.OfType<Card>().ToList();
             if (list.Count > 0) sections.Add(new CardSection(key, title, list));
         }
@@ -84,41 +84,21 @@ public sealed class FavoritesViewModel : ScreenViewModel
         if (ids is null || (await signedIn.Sync.Replica.ReadAsync(db => ReplicaMarks.Moved(db, ids))).Overlaps(watched)) Changed();
     }
 
-    /// <summary>
-    /// shortcut: playlist, album, artist and channel cards still come from the server, one call each, and
-    /// are left out when it cannot answer; read them from the replica once its playlist and music rows land.
-    /// </summary>
-    private async Task<Card?> CardAsync(FavoriteKind kind, Guid id, CancellationToken cancel)
+    /// <summary>The cards of the starred playlists, albums, artists and channels the profile reaches, by id.</summary>
+    private static Dictionary<Guid, Card> Others(Microsoft.Data.Sqlite.SqliteConnection db, Guid profile, List<(Guid Id, FavoriteKind Kind)> stars)
     {
-        var api = signedIn.Api;
-        try
-        {
-            switch (kind)
-            {
-                case FavoriteKind.Playlist:
-                    return await api.Profiles[signedIn.ProfileId].Playlists[id].GetAsync(cancellationToken: cancel).OrNoneAsync() is { } playlist
-                        ? Playlists.PlaylistTile.Of(playlist)?.Card
-                        : null;
-                case FavoriteKind.Album:
-                    return await api.Music.Albums[id].GetAsync(cancellationToken: cancel).OrNoneAsync() is { } album
-                        ? new Card(id.ToString(), album.Title ?? "", album.ArtistName, album.PosterUrl, CardShape.Square, Format.WatchSteps.Watched, new AlbumRoute(id))
-                        : null;
-                case FavoriteKind.Artist:
-                    return await api.Music.Artists[id].GetAsync(cancellationToken: cancel).OrNoneAsync() is { } artist
-                        ? new Card(id.ToString(), artist.Name ?? "", null, artist.PosterUrl, CardShape.Circle, Format.WatchSteps.Watched, new ArtistRoute(id))
-                        : null;
-                case FavoriteKind.Channel:
-                    return await api.Youtube.Channels[id].GetAsync(cancellationToken: cancel).OrNoneAsync() is { } channel
-                        ? new Card(id.ToString(), channel.Title ?? "", channel.VideoCount is { } n ? Format.Words.Count(n, "video") : null, channel.PosterUrl,
-                            CardShape.Square, channel.WatchStep ?? Format.WatchSteps.Watched, new ChannelRoute(id))
-                        : null;
-                default:
-                    return null;
-            }
-        }
-        catch (Exception) when (!cancel.IsCancellationRequested)
-        {
-            return null;
-        }
+        List<Guid> Of(FavoriteKind kind) => [.. stars.Where(s => s.Kind == kind).Select(s => s.Id)];
+        var only = (FavoriteKind kind) => new MusicFilter { Only = Of(kind), Limit = MusicFilter.All };
+        var cards = new List<Card?>();
+        cards.AddRange(Of(FavoriteKind.Playlist).Select(id => PlaylistRows.One(db, profile, id) is { } p ? Playlists.PlaylistTile.Of(p)?.Card : null));
+        cards.AddRange(MusicRows.Albums(db, profile, only(FavoriteKind.Album)).Rows.Select(a =>
+            new Card(a.Id!.Value.ToString(), a.Title ?? "", a.ArtistName, a.PosterUrl, CardShape.Square, Format.WatchSteps.Watched, new AlbumRoute(a.Id.Value))));
+        cards.AddRange(MusicRows.Artists(db, profile, only(FavoriteKind.Artist)).Rows.Select(a =>
+            new Card(a.Id!.Value.ToString(), a.Name ?? "", null, a.PosterUrl, CardShape.Circle, Format.WatchSteps.Watched, new ArtistRoute(a.Id.Value))));
+        cards.AddRange(Of(FavoriteKind.Channel).Select(id => YouTubeRows.Channels(db, profile, id: id).FirstOrDefault() is { } c
+            ? new Card(id.ToString(), c.Title ?? "", c.VideoCount is { } n ? Format.Words.Count(n, "video") : null, c.PosterUrl,
+                CardShape.Square, c.WatchStep ?? Format.WatchSteps.Watched, new ChannelRoute(id))
+            : null));
+        return cards.OfType<Card>().ToDictionary(c => Guid.Parse(c.Key));
     }
 }

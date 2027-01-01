@@ -72,7 +72,7 @@ public sealed partial class AppSession : ObservableObject
     /// <summary>The stored server's features as its Health last named them, space-separated, for a launch that opens before it answers.</summary>
     private const string FeaturesSetting = "server-features";
 
-    private const string CantReach = "Can’t reach that server.";
+    internal const string CantReach = "Can’t reach that server.";
 
     /// <summary>The server's id from Me, which a server found at a new address must answer with.</summary>
     private const string IdSetting = "server-id";

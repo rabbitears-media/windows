@@ -516,5 +516,95 @@ public class PlaylistViewModelTests
         Assert.Equal("Playing from Weekend", music.PlayingFrom);
     }
 
+    private static void Watch(Microsoft.Data.Sqlite.SqliteConnection db, Guid item, long position = 0, bool watched = false, long lastPlayed = 1) =>
+        db.Execute($"INSERT OR REPLACE INTO {ReplicaPeople.Stored("watch_state")} (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at) VALUES (?1, ?2, ?3, ?4, 0, ?5, 1)",
+            Admin, item, position, watched, lastPlayed);
+
+    [Fact]
+    public async Task AnAlbumAndAnArtistEntryReadTheMusicRowsAndOpenTheirPages()
+    {
+        Guid album = default, artist = default;
+        var rig = await Open("music", titles: 0, seed: (db, list, _) =>
+        {
+            artist = SeedTitle(db, "Ann", "artist");
+            album = SeedTitle(db, "Hits", "album", parent: artist);
+            SeedTitle(db, "Song 1", "song", parent: album, number: 1);
+            SeedTitle(db, "Song 2", "song", parent: album, number: 2);
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, item_id, rank, added_at) VALUES (?1, ?2, ?3, 'a0', 1), (?4, ?2, ?5, 'a1', 1)",
+                Guid.CreateVersion7(), list, album, Guid.CreateVersion7(), artist);
+        });
+        await rig.Vm.AppearAsync();
+        Assert.Equal([("Hits", "Ann · 2 songs", (Route?)new AlbumRoute(album)), ("Ann", "2 songs", new ArtistRoute(artist))],
+            rig.Vm.Entries.Select(e => (e.Title, e.Detail, e.Route)));
+    }
+
+    [Fact]
+    public async Task AChannelEntryPlaysItsNewestVideoInProgressElseItsNewest()
+    {
+        Guid channel = default;
+        var videos = new Guid[3];
+        var rig = await Open("youtube", titles: 0, seed: (db, list, _) =>
+        {
+            channel = SeedTitle(db, "Chan", "channel");
+            foreach (var (n, day) in new[] { (0, 10), (1, 20), (2, 15) })
+            {
+                videos[n] = SeedTitle(db, $"Clip {n}", "video", parent: channel);
+                db.Execute("INSERT INTO item_metadata (item_id, source, published_at) VALUES (?1, 'local', ?2)", videos[n], new DateTimeOffset(2026, 12, day, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds());
+            }
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, item_id, rank, added_at) VALUES (?1, ?2, ?3, 'a0', 1)", Guid.CreateVersion7(), list, channel);
+        });
+        await rig.Vm.AppearAsync();
+        Assert.Equal(("Chan", "3 videos", (Route?)new ChannelRoute(channel)), (rig.Vm.Entries[0].Title, rig.Vm.Entries[0].Detail, rig.Vm.Entries[0].Route));
+
+        await rig.Vm.PlayEntryCommand.ExecuteAsync(rig.Vm.Entries[0]);
+        Assert.Equal((videos[1], 2), (Played(rig.Trail).ItemId, Played(rig.Trail).Index));
+
+        rig.Trail.Routes.Clear();
+        await WriteAsync(rig.SignedIn, (db, changes) =>
+        {
+            Watch(db, videos[2], position: 60_000);
+            changes.Add("watch_state", new RowKey([Admin, videos[2]]));
+        });
+        await Until(() => rig.Vm.Entries[0].WatchStep > 0);
+        await rig.Vm.PlayEntryCommand.ExecuteAsync(rig.Vm.Entries[0]);
+        Assert.Equal((videos[2], 1), (Played(rig.Trail).ItemId, Played(rig.Trail).Index));
+    }
+
+    [Fact]
+    public async Task ACollectionEntryResumesItsMovieInProgressElseTheOneAfterTheLastWatchedElseItsFirst()
+    {
+        var movies = new Guid[3];
+        var rig = await Open(titles: 0, seed: (db, list, _) =>
+        {
+            db.Execute("INSERT INTO collection (id, name) VALUES (?1, 'Saga')", P(70));
+            for (var n = 0; n < 3; n++)
+            {
+                movies[n] = SeedTitle(db, $"Saga {n + 1}");
+                // A collection plays in release order, which the year sets here.
+                db.Execute("UPDATE item SET parsed_year = ?1 WHERE id = ?2", 2000 + n, movies[n]);
+                db.Execute("INSERT INTO collection_movie (collection_id, item_id) VALUES (?1, ?2)", P(70), movies[n]);
+            }
+            // The last watched is the last movie: nothing comes after it, so Play starts at the first, watched or not.
+            Watch(db, movies[0], watched: true, lastPlayed: 1);
+            Watch(db, movies[2], watched: true, lastPlayed: 2);
+            db.Execute("INSERT INTO playlist_entry (id, playlist_id, collection_id, rank, added_at) VALUES (?1, ?2, ?3, 'a0', 1)", Guid.CreateVersion7(), list, P(70));
+        });
+        await rig.Vm.AppearAsync();
+        Assert.Equal(("Saga", "3 movies", (Route?)new CollectionRoute(P(70))), (rig.Vm.Entries[0].Title, rig.Vm.Entries[0].Detail, rig.Vm.Entries[0].Route));
+
+        await rig.Vm.PlayEntryCommand.ExecuteAsync(rig.Vm.Entries[0]);
+        Assert.Equal(movies[0], Played(rig.Trail).ItemId);
+
+        rig.Trail.Routes.Clear();
+        await WriteAsync(rig.SignedIn, (db, changes) =>
+        {
+            Watch(db, movies[0], watched: true, lastPlayed: 3);
+            changes.Add("watch_state", new RowKey([Admin, movies[0]]));
+        });
+        await rig.Vm.ReloadAsync();
+        await rig.Vm.PlayEntryCommand.ExecuteAsync(rig.Vm.Entries[0]);
+        Assert.Equal(movies[1], Played(rig.Trail).ItemId);
+    }
+
     private static Task Until(Func<bool> condition) => RabbitEars.Core.Tests.Sync.SyncKit.Until(condition);
 }
