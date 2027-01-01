@@ -338,7 +338,7 @@ public sealed partial class StationEditViewModel : ScreenViewModel
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            FormError = Describe(e);
+            FormError = Playlists.Access.Say(e);
         }
         finally
         {
@@ -404,7 +404,7 @@ public sealed partial class StationEditViewModel : ScreenViewModel
         var fields = Access.FieldsOf(failure);
         if (fields.Count == 0)
         {
-            FormError = Describe(failure);
+            FormError = Playlists.Access.Say(failure);
             return;
         }
         var other = new List<string>();

@@ -136,7 +136,7 @@ public sealed partial class AddToStationViewModel : ScreenViewModel
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            AddError = Describe(e);
+            AddError = Playlists.Access.Say(e);
         }
         finally
         {

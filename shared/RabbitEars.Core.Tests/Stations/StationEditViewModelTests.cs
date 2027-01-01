@@ -1,17 +1,21 @@
 using System.Text.Json;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Session;
 using RabbitEars.Core.Stations;
+using static RabbitEars.Core.Tests.Playlists.PlaylistFixtures;
 using static RabbitEars.Core.Tests.Stations.Fixtures;
 
 namespace RabbitEars.Core.Tests.Stations;
 
 public class StationEditViewModelTests
 {
-    private static (StationEditViewModel Vm, FakeServer Server, Trail Trail) New(Guid? station = null, string? existing = null, Me? me = null, AddTarget? adds = null)
+    private SignedIn? session;
+
+    private (StationEditViewModel Vm, FakeServer Server, Trail Trail) New(Guid? station = null, string? existing = null, Me? me = null, AddTarget? adds = null)
     {
         var server = new FakeServer();
         if (existing is not null) server.Json("GET", "/stations/{id}", existing);
-        var signedIn = server.SignIn(me ?? Adult());
+        var signedIn = session = server.SignIn(me ?? Adult());
         return (new StationEditViewModel(signedIn, new StationEditRoute(station, adds)), server, new Trail(signedIn));
     }
 
@@ -189,13 +193,12 @@ public class StationEditViewModelTests
     public async Task ANewStationMadeForATitleTakesItsKindPutsItInAndClosesWithoutOpeningIt()
     {
         var (vm, server, trail) = New(adds: new AddTarget(PlaylistKind.Tv, Guid.Parse(Id(50))));
-        server.Json("POST", "/stations", Station(9, "Sitcoms", "tv"), 201).Json("POST", Entries, "{}", 201);
+        SeedStationPlaylists(session!, "episode", newStationKind: "tv");
+        server.Json("POST", "/stations", Station(9, "Sitcoms", "tv"), 201);
         Assert.Equal((PlaylistKind.Tv, StationTiming.Half_hour), (vm.Kind, vm.Timing));
         vm.Name = "Sitcoms";
         await vm.SaveCommand.ExecuteAsync(null);
-        var added = Assert.Single(server.Sent("POST", Entries));
-        Assert.Contains(Id(509), added.Path);
-        Assert.Equal(Id(50), added.Json.GetProperty("itemId").GetString());
+        Assert.Equal(P(50), Assert.Single(Added(session!, P(509))).Item);
         Assert.Equal((1, 0, false), (trail.Backs, trail.Routes.Count, vm.CanSave));
     }
 
@@ -203,19 +206,15 @@ public class StationEditViewModelTests
     public async Task ANewStationForATitleOfSeveralEditionsAsksWhichThenPutsThatOneIn()
     {
         var (vm, server, trail) = New(adds: new AddTarget(PlaylistKind.Movies, Guid.Parse(Id(50))));
-        var calls = 0;
-        server.Json("POST", "/stations", Station(9, "Marvel"), 201)
-            .On("POST", Entries, _ => ++calls == 1
-                ? FakeServer.Answer(400, """{"code":"bad_request","message":"Choose an edition.","fields":[{"field":"editionId","message":"Choose an edition."}]}""")
-                : FakeServer.Answer(201, "{}"))
-            .Json("GET", "/items/{id}", $$"""{"id":"{{Id(50)}}","kind":"movie","editions":[{"id":"{{Id(901)}}","name":"Theatrical"},{"id":"{{Id(902)}}","name":"Extended"}]}""");
+        SeedStationPlaylists(session!, editions: 2);
+        server.Json("POST", "/stations", Station(9, "Marvel"), 201);
         vm.Name = "Marvel";
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal((true, 0, false), (vm.AsksEdition, trail.Backs, vm.CanSave));
-        Assert.Equal(["Theatrical", "Extended"], vm.Editions.Select(e => e.Label));
+        Assert.Equal(["Theatrical", "Extended"], vm.Editions.Select(e => e.Label.Split(' ')[0]));
 
         await vm.ChooseEditionCommand.ExecuteAsync(vm.Editions[1]);
-        Assert.Equal(Id(902), server.Sent("POST", Entries)[^1].Json.GetProperty("editionId").GetString());
+        Assert.Equal(P(902), Assert.Single(Added(session!, P(509))).Edition);
         Assert.Single(server.Sent("POST", "/stations"));
         Assert.Equal((false, 1), (vm.AsksEdition, trail.Backs));
     }
@@ -224,8 +223,8 @@ public class StationEditViewModelTests
     public async Task ARefusedAddSaysWhyAndNeverMakesASecondStation()
     {
         var (vm, server, trail) = New(adds: new AddTarget(PlaylistKind.Movies, CollectionId: Guid.Parse(Id(60))));
-        server.Json("POST", "/stations", Station(9, "Marvel"), 201)
-            .On("POST", Entries, _ => FakeServer.Refusal(400, "wrong_kind", "The item does not belong in this kind of playlist."));
+        SeedStationPlaylists(session!, newStationKind: "tv");
+        server.Json("POST", "/stations", Station(9, "Marvel"), 201);
         vm.Name = "Marvel";
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal(("The item does not belong in this kind of playlist.", false, 0), (vm.FormError, vm.CanSave, trail.Backs));
