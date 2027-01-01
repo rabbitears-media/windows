@@ -357,13 +357,13 @@ public class OtherScreensTests
 
     // Search.
 
-    private static (FakeServer, SearchViewModel) Search(string? query = null)
+    /// <summary>A search over Dune's titles and person in the replica, with the server's music and YouTube for "dune".</summary>
+    private static (FakeServer, SignedIn, SearchViewModel) Search(string? query = null, FakeServer? server = null)
     {
-        var server = Base().On("GET", "/search", sent => FakeServer.Answer(200, B.Query(sent, "q") switch
+        server ??= new FakeServer().On("GET", "/search", sent => FakeServer.Answer(200, B.Query(sent, "q") switch
         {
             "dune" => $$"""
-                {"movies":[{{B.Movie(10, "Dune")}}],"shows":[{{B.Show(20, "Dune: Prophecy")}}],"episodes":[{{B.Episode(41, 21, 20, 1, "Dune ep")}}],
-                 "people":[{"id":"{{B.Id(80)}}","name":"Dune Person"}],
+                {"movies":[{{B.Movie(90, "Ignored")}}],
                  "songs":[{"id":"{{B.Id(70)}}","title":"Song","albumId":"{{B.Id(72)}}","artistName":"Art"}],
                  "albums":[{"id":"{{B.Id(72)}}","title":"Album","artistName":"Art","year":1999}],
                  "artists":[{"id":"{{B.Id(73)}}","name":"Artist"}],
@@ -372,17 +372,28 @@ public class OtherScreensTests
                 """,
             _ => "{}",
         }));
-        return (server, new SearchViewModel(B.SignIn(server), new SearchRoute(query)));
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "Dune");
+            R.Show(db, 20, "Dune: Prophecy");
+            R.Season(db, 21, 20, 1, 41);
+            db.Execute("UPDATE shown_metadata SET title = 'Dune ep' WHERE item_id = ?1", B.Id(41));
+            R.Person(db, 80, "Dune Person", null);
+            R.Index(db);
+        }, server: server);
+        return (server, signedIn, new SearchViewModel(signedIn, new SearchRoute(query)));
     }
 
     [Fact]
     public async Task SearchSectionsFollowAppleOrderAndOpenTheRightScreens()
     {
-        var (server, search) = Search("dune");
+        var (server, _, search) = Search("dune");
         await search.AppearAsync();
+        await B.Until(() => search.Sections.Count == 8);
 
         Assert.Equal(["Movies", "TV", "Songs", "Albums", "Artists", "Videos", "Channels", "People"], search.Sections.Select(s => s.Title));
-        Assert.Equal(["Dune: Prophecy", "Dune ep"], search.Sections[1].Cards.Select(c => c.Title));
+        Assert.Equal(["Dune"], search.Sections[0].Cards.Select(c => c.Title));
+        Assert.Equal([new ItemRoute(B.Id(41)), new ItemRoute(B.Id(20))], search.Sections[1].Cards.Select(c => c.Route));
         Assert.Equal(new AlbumRoute(B.Id(72)), search.Sections[2].Cards[0].Route);
         Assert.Equal(new AddTarget(PlaylistKind.Music, B.Id(70)), search.Sections[2].Cards[0].Add);
         Assert.Equal(new ArtistRoute(B.Id(73)), search.Sections[4].Cards[0].Route);
@@ -394,16 +405,46 @@ public class OtherScreensTests
     }
 
     [Fact]
+    public async Task ASongFoundPlaysAloneAndNothingElseDoes()
+    {
+        var (_, _, search) = Search("dune");
+        var played = new List<MusicSong>();
+        search.SongPlayRequested += played.Add;
+        await search.AppearAsync();
+        await B.Until(() => search.Sections.Count == 8);
+
+        var song = search.Sections[2].Cards[0];
+        Assert.True(search.Plays(song));
+        Assert.DoesNotContain(search.Sections.Where(s => s.Key != "songs").SelectMany(s => s.Cards), search.Plays);
+        search.PlayChosen(song);
+        Assert.Equal(B.Id(70), Assert.Single(played).Id);
+    }
+
+    [Fact]
+    public async Task OfflineTheReplicaStillAnswersAndAWatchChangeMarksWhatItFound()
+    {
+        var offline = new FakeServer().OnAsync("GET", "/search", _ => throw new HttpRequestException("offline"));
+        var (_, signedIn, search) = Search("dune", offline);
+        await search.AppearAsync();
+        await B.Until(() => search.Sections.Count == 3);
+        Assert.Null(search.SearchError);
+        Assert.Equal(["Movies", "TV", "People"], search.Sections.Select(s => s.Title));
+
+        await R.Write(signedIn, db => R.State(db, 10, watched: true), ("watch_state", [Admin, B.Id(10)]));
+        await B.Until(() => search.Sections[0].Cards.Single().WatchStep == Core.Format.WatchSteps.Watched);
+    }
+
+    [Fact]
     public async Task TypingWaitsForAPauseAndAsksOnceForTheLastText()
     {
-        var (server, search) = Search();
+        var (server, _, search) = Search();
         await search.AppearAsync();
         Assert.Empty(server.Sent("GET", "/search"));
 
         search.Query = "du";
         await Task.Delay(100, TestContext.Current.CancellationToken);
         search.Query = "dune";
-        await B.Until(() => search.Sections.Count > 0);
+        await B.Until(() => search.Sections.Count == 8);
 
         var asked = server.Sent("GET", "/search");
         Assert.Equal("dune", B.Query(asked.Single(), "q"));
@@ -413,12 +454,12 @@ public class OtherScreensTests
     public async Task AnAnswerToOlderTextIsDroppedAndNothingFoundIsSaid()
     {
         var gate = new TaskCompletionSource();
-        var server = Base().OnAsync("GET", "/search", async sent =>
+        var server = new FakeServer().OnAsync("GET", "/search", async sent =>
         {
             if (B.Query(sent, "q") == "slow") await gate.Task;
-            return FakeServer.Answer(200, B.Query(sent, "q") == "slow" ? $$"""{"movies":[{{B.Movie(10, "Slow")}}]}""" : "{}");
+            return FakeServer.Answer(200, B.Query(sent, "q") == "slow" ? $$"""{"artists":[{"id":"{{B.Id(73)}}","name":"Slow"}]}""" : "{}");
         });
-        var search = new SearchViewModel(B.SignIn(server), new SearchRoute(null));
+        var (_, _, search) = Search(server: server);
         await search.AppearAsync();
 
         search.Query = "slow";
@@ -435,9 +476,9 @@ public class OtherScreensTests
     [Fact]
     public async Task BlankTextClearsTheResultsAndAsksNothing()
     {
-        var (server, search) = Search("dune");
+        var (server, _, search) = Search("dune");
         await search.AppearAsync();
-        Assert.NotEmpty(search.Sections);
+        await B.Until(() => search.Sections.Count == 8);
         search.Query = "   ";
         await B.Until(() => search.Sections.Count == 0);
         Assert.Single(server.Sent("GET", "/search"));

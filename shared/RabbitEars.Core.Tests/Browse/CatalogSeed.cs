@@ -98,6 +98,14 @@ internal static class R
             db.Execute("INSERT INTO credit (id, item_id, person_id, kind, position) VALUES (?1, ?2, ?3, 'cast', 0)", Guid.CreateVersion7(), B.Id(item), B.Id(n));
     }
 
+    /// <summary>Indexes every title and person for search again, as a diff's apply does for what it writes.</summary>
+    public static void Index(SqliteConnection db) =>
+        ReplicaSearch.Update(db, new Dictionary<string, List<object>>
+        {
+            ["server_info"] = [],
+            ["person"] = db.Rows("SELECT id FROM person", r => (object)ReplicaRows.Id(r, "id")!.Value),
+        });
+
     /// <summary>Collection n holding movies.</summary>
     public static void Collection(SqliteConnection db, int n, string name, params int[] movies)
     {

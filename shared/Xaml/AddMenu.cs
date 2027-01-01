@@ -38,17 +38,29 @@ public static partial class AddMenu
         if (Browsing() is { } signedIn) Show(at, new AddToStationViewModel(signedIn, target));
     }
 
-    /// <summary>A page's ContextRequested that nothing under it took: the menu of the tile or row it came from, when that adds something.</summary>
+    /// <summary>
+    /// A page's ContextRequested that nothing under it took: the menu of the tile or row it came from,
+    /// when that adds something, or is a song the screen plays on choosing it, whose menu opens its album.
+    /// </summary>
     public static void Open(FrameworkElement page, ContextRequestedEventArgs e)
     {
-        if (e.Handled || !IsAdult) return;
+        if (e.Handled) return;
         for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, page); node = VisualTreeHelper.GetParent(node))
         {
             if (node is not FrameworkElement element) continue;
-            if ((AddTarget.Of((element as ContentControl)?.Content) ?? AddTarget.Of(element.DataContext)) is not { } target) continue;
+            var content = (element as ContentControl)?.Content ?? element.DataContext;
+            var target = IsAdult ? AddTarget.Of((element as ContentControl)?.Content) ?? AddTarget.Of(element.DataContext) : null;
+            var album = page is ScreenPage { Screen: { } screen, Navigator: { } navigator } && content is Card { Route: AlbumRoute route } card && screen.Plays(card)
+                ? () => navigator.Go(route)
+                : (Action?)null;
+            if (target is null && album is null) continue;
             var menu = new MenuFlyout();
-            menu.Items.Add(Item("Add to playlist", () => AddToPlaylist(page, target)));
-            menu.Items.Add(Item("Add to station", () => AddToStation(page, target)));
+            if (album is not null) menu.Items.Add(Item("Go to album", album));
+            if (target is not null)
+            {
+                menu.Items.Add(Item("Add to playlist", () => AddToPlaylist(page, target)));
+                menu.Items.Add(Item("Add to station", () => AddToStation(page, target)));
+            }
 #if UWP
             menu.ShowAt(element);
 #else
