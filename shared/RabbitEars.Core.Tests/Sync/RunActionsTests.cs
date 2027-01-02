@@ -216,6 +216,60 @@ public class RunActionsTests
         Assert.All(paths, p => Assert.Equal(runs, p.Contains("clearPosition=true")));
     }
 
+    private static readonly Guid Saga = Guid.Parse("01a2d45c-7111-7000-8000-000000000001");
+    private static readonly Guid[] Films = [.. Enumerable.Range(1, 3).Select(n => Guid.Parse($"01a2d45c-7112-7000-8000-00000000000{n}"))];
+
+    /// <summary>A collection of three films, 2001 to 2003, and a playlist of the first two, each with a run at the first.</summary>
+    private static async Task<Replica> WithContainers(Scratch scratch, Guid playlist)
+    {
+        var replica = await Adopted(scratch);
+        await Seed(replica, db =>
+        {
+            for (var i = 0; i < 3; i++) PlayerRowsTests.Movie(db, Films[i], $"Film {i}", 2001 + i);
+            db.Execute("INSERT INTO collection (id, tmdb_id, name, overview) VALUES (?1, 1, 'Saga', '')", Saga);
+            foreach (var film in Films) db.Execute("INSERT INTO collection_movie VALUES (?1, ?2)", Saga, film);
+            PlayerRowsTests.Playlist(db, playlist, "Mix", Films[0], Films[1]);
+            db.Execute($"INSERT INTO {ReplicaPeople.Stored("collection_progress")} VALUES (?1, ?2, ?3, 0, 1, 1)", Admin, Saga, Films[0]);
+            db.Execute($"INSERT INTO {ReplicaPeople.Stored("playlist_progress")} (account_id, playlist_id, item_id, seq, started_at, changed_at) VALUES (?1, ?2, ?3, 0, 1, 1)", Admin, playlist, Films[0]);
+        });
+        return replica;
+    }
+
+    private static Task<List<(Guid? Item, long Seq)>> Anchors(Replica replica, string table) =>
+        replica.ReadAsync(db => db.Rows($"SELECT item_id, seq FROM {table} WHERE account_id = ?1", r => (ReplicaRows.Id(r, "item_id"), ReplicaRows.Long(r, "seq") ?? 0), Admin));
+
+    [Fact]
+    public async Task MarkingAFilmWatchedMovesTheCollectionsAndThePlaylistsRunsOnPastEveryFilmMarked()
+    {
+        using var scratch = new Scratch();
+        var playlist = Guid.CreateVersion7();
+        using var replica = await WithContainers(scratch, playlist);
+        var queue = Queue(replica, null, ServerFeatures.ShowRuns);
+
+        await queue.PutWatchStateAsync(true, Films[0], Admin);
+        Assert.Equal([(Films[1], 1L)], await Anchors(replica, ReplicaPeople.Stored("collection_progress")));
+        Assert.Equal([(Films[1], 1L)], await Anchors(replica, ReplicaPeople.Stored("playlist_progress")));
+
+        await queue.PutWatchStatesAsync(true, [Films[1], Films[2]], Admin);
+        Assert.Equal([(null, 3L)], await Anchors(replica, ReplicaPeople.Stored("collection_progress")));
+        // The playlist has no third row: its run is over too.
+        Assert.Equal([(null, 2L)], await Anchors(replica, ReplicaPeople.Stored("playlist_progress")));
+    }
+
+    [Fact]
+    public async Task DismissingTheCurrentFilmEndsTheRunsOfItsCollectionAndPlaylist()
+    {
+        using var scratch = new Scratch();
+        var playlist = Guid.CreateVersion7();
+        using var replica = await WithContainers(scratch, playlist);
+
+        await Queue(replica, null, ServerFeatures.ShowRuns).DismissWatchStateAsync(Films[0], Admin);
+
+        Assert.Empty(await Anchors(replica, ReplicaPeople.Stored("collection_progress")));
+        Assert.Empty(await Anchors(replica, ReplicaPeople.Stored("playlist_progress")));
+        Assert.Equal(["dismissWatchState"], Queued(scratch.Folder).Select(a => a.Operation));
+    }
+
     [Fact]
     public async Task ABatchWithTheNewParametersClaimsTheReplayFloor()
     {

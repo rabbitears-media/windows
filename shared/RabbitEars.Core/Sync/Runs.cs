@@ -126,14 +126,15 @@ internal static class Runs
                 continue;
             }
             var rows = table == "playlist_progress"
-                ? PlaylistRows.PlayOrder(db, profile, container).Select(r => (Item: r.ItemId!.Value, Entry: r.EntryId, Gone: r.Item?.Unavailable == true || r.Video?.Unavailable == true)).ToList()
-                : CatalogRows.CollectionMovies(db, profile, container).Select(m => (Item: m.Id!.Value, Entry: (Guid?)null, Gone: m.Unavailable == true)).ToList();
+                ? PlaylistRows.PlayOrder(db, profile, container).Select(r => (Item: r.ItemId!.Value, Gone: r.Item?.Unavailable == true || r.Video?.Unavailable == true)).ToList()
+                : CatalogRows.CollectionMovies(db, profile, container).Select(m => (Item: m.Id!.Value, Gone: m.Unavailable == true)).ToList();
             var from = run.Item is { } current ? rows.FindIndex(r => r.Item == current) : -1;
             if (from < 0) continue;
             var to = rows.FindIndex(from + 1, r => !r.Gone && !items.Contains(r.Item));
-            var entry = table == "playlist_progress" ? ", entry_id = ?6" : "";
-            object?[] args = [profile, container, to < 0 ? null : rows[to].Item, to < 0 ? rows.Count : to, ms, to < 0 ? null : rows[to].Entry];
-            db.Execute($"UPDATE {table} SET item_id = ?3, seq = ?4, changed_at = ?5{entry} WHERE account_id = ?1 AND {column} = ?2", args[..(entry.Length > 0 ? 6 : 5)]);
+            // As a move by hand stores its anchor: the row by seq and item, with no entry.
+            var entry = table == "playlist_progress" ? ", entry_id = NULL" : "";
+            db.Execute($"UPDATE {table} SET item_id = ?3, seq = ?4, changed_at = ?5{entry} WHERE account_id = ?1 AND {column} = ?2",
+                profile, container, to < 0 ? null : rows[to].Item, to < 0 ? rows.Count : to, ms);
         }
     }
 }
