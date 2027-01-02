@@ -35,6 +35,7 @@ public abstract class PlaybackPage : ScreenPage
         PreviewKeyDown += Pressed;
         // A mouse brings the controls back as a press does.
         PointerMoved += (_, _) => ShowControls();
+        LosingFocus += KeepFocusOffPicture;
         Loaded += (_, _) => Anchor.Focus(FocusState.Programmatic);
         Unloaded += (_, _) => _ = LeaveAsync();
     }
@@ -160,6 +161,15 @@ public abstract class PlaybackPage : ScreenPage
         Controls.Opacity = 1;
         fade.Stop();
         fade.Start();
+    }
+
+    // A click on the picture would take focus off the controls, and the keys with it.
+    private void KeepFocusOffPicture(UIElement sender, LosingFocusEventArgs e)
+    {
+        if (e.InputDevice is not (FocusInputDeviceKind.Mouse or FocusInputDeviceKind.Touch or FocusInputDeviceKind.Pen)) return;
+        for (var at = e.NewFocusedElement; at is not null && at != Surface; at = VisualTreeHelper.GetParent(at))
+            if (at == this) return;
+        e.Cancel = true;
     }
 
     /// <summary>Focuses target once a binding just changed has shown it.</summary>
