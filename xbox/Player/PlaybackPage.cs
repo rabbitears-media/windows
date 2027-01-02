@@ -109,6 +109,8 @@ public abstract class PlaybackPage : ScreenPage
         if (left) return;
         left = true;
         fade.Stop();
+        // An element still showing a closed player takes the app down.
+        Surface.SetMediaPlayer(null);
         Application.Current.EnteredBackground -= OnBackground;
         Application.Current.LeavingBackground -= OnForeground;
         if (Playback.Notice is { } notice) Toasts.Show(notice);
