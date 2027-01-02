@@ -128,7 +128,12 @@ public static partial class AddMenu
         return flyout;
     }
 
+#if UWP
     private const long ReleaseGuardMs = 600;
+#else
+    // A mouse opens and clicks faster than that.
+    private const long ReleaseGuardMs = 0;
+#endif
 
     /// <summary>For's choices, the mark checked.</summary>
     private static MenuFlyoutSubItem For(MenuEntry entry, Action<MenuEntry> choose)
