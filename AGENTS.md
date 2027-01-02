@@ -41,6 +41,9 @@
   release's spec (`v0.60.0`'s `server/api/openapi.yaml`, copied over the
   test build's `Repository/openapi.yaml`) gives the same fingerprint, and
   raise it otherwise. `make spec` leaves both alone.
+- An optional part that `Health.features` names never raises
+  `ReplayVersion`: record it only when the server's last known features list
+  it, and add it to `ActionQueue.GatedParts`.
 - Only the owner raises `M.m`, in `version.json`'s `version`; the build
   number is stamped by the build and never committed.
 - Store temporal values as UTC instants.
