@@ -205,7 +205,7 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
 
     /// <summary>The file details panel of the song playing; empty when the stream has none.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<AudioDetailGroup> Details { get; private set; } = [];
+    public partial IReadOnlyList<AudioDetailGroup> Details { get; private set; } = new List<AudioDetailGroup>();
 
     /// <summary>One line for an alert with OK; DismissAlert clears it.</summary>
     [ObservableProperty]
@@ -734,7 +734,7 @@ public sealed partial class MusicPlayer : ObservableObject, IDisposable
             UpNextLine = song is null ? "" : $"{PlayingFrom} · {MusicText.Songs(upNext.Count, upNext.Sum(e => e.Song.DurationMs ?? 0))}";
             UpNextHint = upNext.Count > 0 && queue.Repeat == RepeatMode.Off ? $"Drag a song to reorder. The queue ends after {upNext[^1].Song.Title}." : null;
         }
-        Details = stream?.Audio is { } audio ? MusicText.AudioDetails(audio) : [];
+        Details = stream?.Audio is { } audio ? MusicText.AudioDetails(audio) : new List<AudioDetailGroup>();
         PublishTime();
     }
 

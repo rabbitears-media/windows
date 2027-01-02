@@ -106,7 +106,7 @@ public sealed partial class TroubleshootingViewModel(AppSession session) : Scree
     };
 
     [ObservableProperty]
-    public partial IReadOnlyList<AboutRow> Rows { get; private set; } = [];
+    public partial IReadOnlyList<AboutRow> Rows { get; private set; } = new List<AboutRow>();
 
     /// <summary>The last errors this device reported this launch, newest first.</summary>
     [ObservableProperty]

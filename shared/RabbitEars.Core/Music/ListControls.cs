@@ -30,7 +30,7 @@ public sealed partial class ListSort : ObservableObject
     public ListSort(SignedIn signedIn, string? list, IReadOnlyList<SortOption> options)
     {
         values = new ProfileValues(signedIn);
-        Options = options;
+        Options = options.ToList();
         key = list is null ? null : $"sort.{list}";
         var stored = key is null ? null : options.FirstOrDefault(o => o.Value.ToString() == values.Get(key));
         Chosen = stored ?? options[0];
@@ -103,7 +103,7 @@ public sealed partial class ListFilters : ObservableObject
         pickTitle = pick ?? "";
         OffersPick = pick is not null;
         Picked = Any;
-        Choices = [Any];
+        Choices = new List<ListChoice> { Any };
         held = Lists.GetOrCreateValue(signedIn);
         key = $"{signedIn.ProfileId}/{list}";
         if (held.GetValueOrDefault(key) is { } kept) (Unwatched, Favorites, wanted) = (kept.Unwatched, kept.Favorites, kept.Pick);
@@ -190,7 +190,7 @@ public sealed partial class ListFilters : ObservableObject
     /// <summary>The choices a listing offers; a pick no longer among them reads as Any, and one kept from before is picked again.</summary>
     internal void Offer(IEnumerable<ListChoice> choices)
     {
-        Choices = [Any, .. choices];
+        Choices = choices.Prepend(Any).ToList();
         var pick = Picked.Id ?? wanted;
         wanted = null;
         quiet = true;

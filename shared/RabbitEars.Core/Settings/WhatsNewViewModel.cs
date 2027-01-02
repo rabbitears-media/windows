@@ -32,7 +32,7 @@ public sealed class WhatsNewViewModel(ClientInfo client) : ScreenViewModel
     {
         var resource = name == ClientName.Xbox ? "changelog-xbox.json" : "changelog-windows.json";
         using var stream = typeof(WhatsNewViewModel).Assembly.GetManifestResourceStream(resource);
-        return stream is null ? [] : Read(stream);
+        return stream is null ? new List<ChangelogDay>() : Read(stream);
     }
 
     /// <summary>A malformed changelog, one out of order included, reads as empty, which the tests catch before it ships.</summary>
@@ -46,9 +46,9 @@ public sealed class WhatsNewViewModel(ClientInfo client) : ScreenViewModel
             foreach (var entry in document.RootElement.EnumerateArray())
             {
                 var date = DateOnly.ParseExact(entry.GetProperty("date").GetString() ?? "", "yyyy-MM-dd", CultureInfo.InvariantCulture);
-                if (date > previous) return [];
+                if (date > previous) return new List<ChangelogDay>();
                 List<string> changes = [.. entry.GetProperty("changes").EnumerateArray().Select(c => c.GetString() ?? "")];
-                if (changes.Count == 0 || changes.Any(c => c.Length == 0)) return [];
+                if (changes.Count == 0 || changes.Any(c => c.Length == 0)) return new List<ChangelogDay>();
                 days.Add(new ChangelogDay(date.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture), changes, days.Count == 0));
                 previous = date;
             }
@@ -56,7 +56,7 @@ public sealed class WhatsNewViewModel(ClientInfo client) : ScreenViewModel
         }
         catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException or KeyNotFoundException)
         {
-            return [];
+            return new List<ChangelogDay>();
         }
     }
 }

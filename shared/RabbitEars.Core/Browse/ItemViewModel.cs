@@ -239,7 +239,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
 
     /// <summary>The collections a movie is in, each opening its page; empty for anything else.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<DetailLink> CollectionLinks { get; private set; } = [];
+    public partial IReadOnlyList<DetailLink> CollectionLinks { get; private set; } = new List<DetailLink>();
 
     /// <summary>An episode's first three cast names, "Ana Reyes, Bo Lin"; "" for anything else.</summary>
     [ObservableProperty]
@@ -267,7 +267,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
 
     /// <summary>What a TV lists under the overview: an episode's Guest stars, then <see cref="Details"/> with the playability ending the Video line.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<DetailRow> TvDetails { get; private set; } = [];
+    public partial IReadOnlyList<DetailRow> TvDetails { get; private set; } = new List<DetailRow>();
 
     // Editions.
 
@@ -656,9 +656,9 @@ public sealed partial class ItemViewModel : ScreenViewModel
                 (r.Items ?? []).Where(i => i.Id != id).Select(i => Cards.Item(i)).OfType<Card>().ToList(),
                 new CollectionRoute(r.Collection.Id!.Value), $"See all {r.Collection.Name}")).Where(s => s.Cards.Count > 0).ToList(), s => s.Key);
         OccasionShelves.Patch([.. read.Occasions.Select(o => new HomeShelf(o.Occasion.Id!.ToString()!, o.Occasion.Name ?? "",
-            [.. o.Items.Select(i => Cards.Item(i, read.ShelfMarks)).OfType<Card>()], new OccasionRoute(o.Occasion.Id!.Value), $"See all {o.Occasion.Name}"))], s => s.Key);
-        CollectionLinks = [.. (read.Related?.Collections ?? []).Where(r => r.Collection?.Id is not null)
-            .Select(r => new DetailLink(r.Collection!.Name ?? "", new CollectionRoute(r.Collection.Id!.Value)))];
+            o.Items.Select(i => Cards.Item(i, read.ShelfMarks)).OfType<Card>().ToList(), new OccasionRoute(o.Occasion.Id!.Value), $"See all {o.Occasion.Name}"))], s => s.Key);
+        CollectionLinks = (read.Related?.Collections ?? []).Where(r => r.Collection?.Id is not null)
+            .Select(r => new DetailLink(r.Collection!.Name ?? "", new CollectionRoute(r.Collection.Id!.Value))).ToList();
         Previous = Neighbor(read.Related?.Previous);
         Next = Neighbor(read.Related?.Next);
         Neighbors = [.. new[] { ("Next", read.Related?.Next), ("Previous", read.Related?.Previous) }
@@ -734,7 +734,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
         PlayabilityLine = MediaText.Playability(verdict);
         PlayabilityDirect = verdict == Verdict.Direct_play;
         Details = MediaText.Details(shownFile, audio, episode);
-        TvDetails = [.. GuestStars.Length > 0 ? [new DetailRow("Guest stars", GuestStars)] : Array.Empty<DetailRow>(), .. MediaText.Details(shownFile, audio, episode, verdict)];
+        TvDetails = (GuestStars.Length > 0 ? new[] { new DetailRow("Guest stars", GuestStars) } : Array.Empty<DetailRow>()).Concat(MediaText.Details(shownFile, audio, episode, verdict)).ToList();
     }
 
     /// <summary>Asks the server how this device plays a movie or episode, once, while it answers; the line stays empty otherwise.</summary>

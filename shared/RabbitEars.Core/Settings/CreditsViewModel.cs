@@ -73,7 +73,7 @@ public sealed partial class CreditsViewModel(SignedIn signedIn, ClientInfo clien
     internal static IReadOnlyList<OpenSourcePackage> Bundled(string app)
     {
         using var stream = typeof(CreditsViewModel).Assembly.GetManifestResourceStream("open-source.json");
-        return stream is null ? [] : Read(stream, app);
+        return stream is null ? new List<OpenSourcePackage>() : Read(stream, app);
     }
 
     /// <summary>The packages the given app ships; a malformed list reads as empty, which the tests catch before it ships.</summary>
@@ -82,14 +82,15 @@ public sealed partial class CreditsViewModel(SignedIn signedIn, ClientInfo clien
         try
         {
             using var document = JsonDocument.Parse(json);
-            return [.. document.RootElement.EnumerateArray()
+            return document.RootElement.EnumerateArray()
                 .Where(p => p.GetProperty("apps").EnumerateArray().Any(a => a.GetString() == app))
                 .Select(p => new OpenSourcePackage(
-                    Text(p, "name"), Text(p, "version"), Text(p, "license"), Web(Text(p, "url")), Text(p, "text")))];
+                    Text(p, "name"), Text(p, "version"), Text(p, "license"), Web(Text(p, "url")), Text(p, "text")))
+                .ToList();
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {
-            return [];
+            return new List<OpenSourcePackage>();
         }
     }
 }

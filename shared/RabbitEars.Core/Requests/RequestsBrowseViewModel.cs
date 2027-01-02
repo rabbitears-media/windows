@@ -109,7 +109,7 @@ public sealed partial class RequestsBrowseViewModel : RequestsScreenViewModel
         var feeds = (rows?.Rows ?? []).Where(r => r.Id is not null).ToList();
         var openable = await RequestCards.OpenableAsync(signedIn.Sync, signedIn.ProfileId, feeds.SelectMany(r => r.Titles ?? []).Select(t => t.ItemId));
         return [.. feeds
-            .Select(r => new CardSection(r.Id!, RequestsText.RowLabel(r.Id!), [.. (r.Titles ?? []).Select(t => RequestCards.Of(t, openable)).OfType<Card>()]))
+            .Select(r => new CardSection(r.Id!, RequestsText.RowLabel(r.Id!), (r.Titles ?? []).Select(t => RequestCards.Of(t, openable)).OfType<Card>().ToList()))
             .Where(s => s.Cards.Count > 0)];
     }
 

@@ -37,7 +37,7 @@ internal sealed record LibraryFilters(bool Unwatched, bool FavoritesOnly, Guid? 
 /// </summary>
 public sealed partial class LibraryViewModel : PagedViewModel
 {
-    private static readonly AudienceChoice[] Audiences =
+    private static readonly List<AudienceChoice> Audiences =
     [
         new(null, "Anyone"), new(Api.Models.Audience.Adults, "Adults"), new(Api.Models.Audience.Everyone, "Everyone"), new(Api.Models.Audience.Kids, "Kids"),
     ];
