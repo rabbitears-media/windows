@@ -114,7 +114,10 @@ public sealed partial class CollectionViewModel : PagedViewModel
         PlayCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>Start over, Skip to next and Clear progress are offered: the profile has a place that is not finished.</summary>
+    /// <summary>"Dismiss" where the server has runs, else "Clear progress": what ends the profile's place in it.</summary>
+    public string ClearLabel => signedIn.Features.Has(ServerFeatures.ShowRuns) ? "Dismiss" : "Clear progress";
+
+    /// <summary>Start over, Skip to next and Clear progress (Dismiss, with runs) are offered: the profile has a place that is not finished.</summary>
     [ObservableProperty]
     public partial bool HasProgress { get; private set; }
 
@@ -138,9 +141,12 @@ public sealed partial class CollectionViewModel : PagedViewModel
     {
         var profile = signedIn.ProfileId;
         var replica = signedIn.Sync.Replica;
-        var (collection, read, starred) = await replica.ReadAsync(db =>
-            (CatalogRows.Collections(db, profile, collectionId).SingleOrDefault(), CatalogRows.CollectionMovies(db, profile, collectionId),
-                CatalogRows.IsFavorite(db, profile, collectionId)));
+        var (collection, read, starred, done) = await replica.ReadAsync(db =>
+        {
+            var movies = CatalogRows.CollectionMovies(db, profile, collectionId);
+            return (CatalogRows.Collections(db, profile, collectionId).SingleOrDefault(), movies, CatalogRows.IsFavorite(db, profile, collectionId),
+                ReplicaRows.WatchStates(db, profile, movies.Select(m => m.Id!.Value).ToList()).Where(w => w.Watched == true).Select(w => w.ItemId!.Value).ToHashSet());
+        });
         // One the profile does not browse is not found, as the server answers it.
         if (collection is null) throw new ApiFailure(404, "not_found", "Not available.");
         var ids = read.Select(m => m.Id!.Value).ToList();
@@ -161,13 +167,16 @@ public sealed partial class CollectionViewModel : PagedViewModel
         CurrentKey = current?.ToString();
         HasProgress = current is not null;
         var resumes = place?.Status == ContainerProgressStatus.Resuming && saved?.PositionMs is > 0;
-        var target = current ?? (ids.Count > 0 ? ids[0] : null);
+        // On a server with runs, with none active a partly watched collection plays its first unwatched movie.
+        var runs = signedIn.Features.Has(ServerFeatures.ShowRuns);
+        var first = runs && done.Count > 0 && done.Count < ids.Count ? ids.FirstOrDefault(m => !done.Contains(m)) : ids.FirstOrDefault();
+        var target = current ?? (first == Guid.Empty ? (Guid?)null : first);
         play = target is { } t ? new PlayRequest(t) { CollectionId = collectionId, EditionId = resumes ? saved!.EditionId : null } : null;
         CanPlay = play is not null;
         PlayItemId = target;
-        PlayLabel = resumes ? "Resume" : "Play";
-        StartLabel = current is null ? "Play" : "Resume";
-        var at = Math.Max(0, ids.IndexOf(current ?? Guid.Empty));
+        PlayLabel = runs ? RunWords.Of(current is not null, ids.Count, done.Count) : resumes ? "Resume" : "Play";
+        StartLabel = runs ? PlayLabel : current is null ? "Play" : "Resume";
+        var at = Math.Max(0, ids.IndexOf(target ?? Guid.Empty));
         Span = ids.Count > 0 ? $"{at + 1} of {ids.Count} · {Titles.Title(read[at])}" : "";
         OffersShuffle = read.Any(m => m.Unavailable != true);
         PlayLine = current is not null && read.FirstOrDefault(m => m.Id == current) is { } currentMovie

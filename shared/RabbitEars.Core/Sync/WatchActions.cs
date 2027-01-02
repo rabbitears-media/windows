@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Server;
 
 namespace RabbitEars.Core.Sync;
 
@@ -24,10 +25,12 @@ public static class WatchActions
     /// putWatchState without a position: marks the item watched or unwatched, counting a play when
     /// it becomes watched, with no resume point, in the default edition.
     /// </summary>
-    public static Task PutWatchStateAsync(this ActionQueue queue, bool watched, Guid item, Guid profileId) =>
-        queue.ActAsync(profileId, "putWatchState",
+    public static async Task PutWatchStateAsync(this ActionQueue queue, bool watched, Guid item, Guid profileId)
+    {
+        var runs = await RunsAtAsync(queue, profileId, watched, [item]).ConfigureAwait(false);
+        await queue.ActAsync(profileId, "putWatchState",
             at => queue.Api.Profiles[profileId].WatchState[item].ToPutRequestInformation(new WatchStateInput { Watched = watched, At = at }),
-            [ActionQueue.Touch("watch_state", profileId, item)],
+            [ActionQueue.Touch("watch_state", profileId, item), .. Touched(profileId, runs)],
             (db, at) =>
             {
                 object?[] args = [profileId, item, watched, at.ToUnixTimeMilliseconds()];
@@ -40,7 +43,16 @@ public static class WatchActions
                     INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
                     VALUES (?1, ?2, 0, ?3, ?3, ?4, ?4, {DefaultEdition("?2")})
                     """, args);
-            });
+                if (runs.Count > 0) Runs.MoveOn(db, profileId, [item], at.ToUnixTimeMilliseconds());
+            }).ConfigureAwait(false);
+    }
+
+    /// <summary>The runs at items that a mark of them by hand moves on, for a server with show-runs; none for an unwatched mark or any other server.</summary>
+    private static async Task<List<(string Table, Guid Container)>> RunsAtAsync(ActionQueue queue, Guid profileId, bool watched, IReadOnlyCollection<Guid> items) =>
+        watched && queue.Lists(ServerFeatures.ShowRuns) ? await queue.Replica.ReadAsync(db => Runs.At(db, profileId, items)).ConfigureAwait(false) : [];
+
+    private static IEnumerable<SyncTouched> Touched(Guid profileId, IEnumerable<(string Table, Guid Container)> runs) =>
+        runs.Select(r => ActionQueue.Touch(r.Table, profileId, r.Container));
 
     /// <summary>watchstate.MinResumeMs: a position under it is stored as 0.</summary>
     internal const long MinResumeMs = 5000;
@@ -53,13 +65,16 @@ public static class WatchActions
     /// watch state and has the same watched: the server ends the same with the newer one alone,
     /// play count included. Every putWatchState queued carries a position, a mark's 0.
     /// </summary>
-    public static Task PutWatchStateAsync(this ActionQueue queue, bool watched, long positionMs, Guid? edition, Guid item, Guid profileId)
+    public static async Task PutWatchStateAsync(this ActionQueue queue, bool watched, long positionMs, Guid? edition, Guid item, Guid profileId)
     {
         var position = positionMs < MinResumeMs ? 0 : positionMs;
-        return queue.ActAsync(profileId, "putWatchState",
+        // An unwatched episode played for 5 s puts its show's run at it.
+        var show = !watched && position > 0 && queue.Lists(ServerFeatures.ShowRuns)
+            ? await queue.Replica.ReadAsync(db => Runs.ShowOf(db, item)).ConfigureAwait(false) : null;
+        await queue.ActAsync(profileId, "putWatchState",
             at => queue.Api.Profiles[profileId].WatchState[item].ToPutRequestInformation(
                 new WatchStateInput { Watched = watched, PositionMs = position, EditionId = edition, At = at }),
-            [ActionQueue.Touch("watch_state", profileId, item)],
+            [ActionQueue.Touch("watch_state", profileId, item), .. show is { } s ? [ActionQueue.Touch("show_progress", profileId, s)] : Array.Empty<SyncTouched>()],
             (db, at) =>
             {
                 if (db.Long("""
@@ -78,7 +93,8 @@ public static class WatchActions
                     INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
                     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?5, COALESCE(?6, {DefaultEdition("?2")}))
                     """, args);
-            });
+                if (show is { } runShow) Runs.Start(db, profileId, runShow, item, at.ToUnixTimeMilliseconds());
+            }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -86,14 +102,19 @@ public static class WatchActions
     /// for a play the server did not stream. The count only adds and lastPlayedAt goes to the later
     /// play; over a state that changed no later, the item is watched from the start of that edition.
     /// </summary>
-    public static Task RecordPlayAsync(this ActionQueue queue, Guid item, Guid? edition, DateTimeOffset ended, Guid profileId) =>
-        queue.ActAsync(profileId, "recordPlay",
+    public static async Task RecordPlayAsync(this ActionQueue queue, Guid item, Guid? edition, DateTimeOffset ended, Guid profileId)
+    {
+        // A finished play of an unwatched episode puts its show's run at it, then every run at it moves on.
+        var (show, runs) = queue.Lists(ServerFeatures.ShowRuns)
+            ? await queue.Replica.ReadAsync(db => (Runs.ShowOf(db, item), Runs.At(db, profileId, [item]))).ConfigureAwait(false) : (null, []);
+        await queue.ActAsync(profileId, "recordPlay",
             _ => queue.Api.Profiles[profileId].WatchState[item].Plays.ToPostRequestInformation(new PlayInput { At = ended, EditionId = edition }),
-            [ActionQueue.Touch("watch_state", profileId, item)],
+            [ActionQueue.Touch("watch_state", profileId, item), .. show is { } s ? [ActionQueue.Touch("show_progress", profileId, s)] : Array.Empty<SyncTouched>(), .. Touched(profileId, runs)],
             (db, at) =>
             {
                 // The server takes a time ahead of its own as now.
                 object?[] args = [profileId, item, Math.Min(ended.ToUnixTimeMilliseconds(), at.ToUnixTimeMilliseconds()), edition];
+                var unwatched = db.Long("SELECT watched FROM watch_state WHERE account_id = ?1 AND item_id = ?2", profileId, item) != 1;
                 db.Execute($"""
                     UPDATE watch_state SET play_count = play_count + 1, last_played_at = MAX(COALESCE(last_played_at, 0), ?3),
                         watched = CASE WHEN changed_at <= ?3 THEN 1 ELSE watched END,
@@ -106,7 +127,11 @@ public static class WatchActions
                     INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id)
                     VALUES (?1, ?2, 0, 1, 1, ?3, ?3, COALESCE(?4, {DefaultEdition("?2")}))
                     """, args);
-            });
+                var ms = (long)args[2]!;
+                if (unwatched && show is { } runShow) Runs.Start(db, profileId, runShow, item, ms);
+                if (show is not null || runs.Count > 0) Runs.MoveOn(db, profileId, [item], ms);
+            }).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// putWatchStates: marks a selection with no position, a show or season as each episode of it
@@ -119,11 +144,18 @@ public static class WatchActions
     {
         var targets = await queue.Replica.ReadAsync(db => Targets(db, items, profileId)).ConfigureAwait(false);
         foreach (var chunk in targets.Chunk(ActionQueue.ItemsLimit))
+        {
+            var runs = await RunsAtAsync(queue, profileId, watched, chunk).ConfigureAwait(false);
             await queue.ActAsync(profileId, "putWatchStates",
                 at => queue.Api.Profiles[profileId].WatchState.Batch.ToPutRequestInformation(
                     new WatchStateBatchInput { ItemIds = [.. chunk.Select(id => (Guid?)id)], Watched = watched, At = at }),
-                [.. chunk.Select(id => ActionQueue.Touch("watch_state", profileId, id))],
-                (db, at) => Mark(db, profileId, chunk, watched, at)).ConfigureAwait(false);
+                [.. chunk.Select(id => ActionQueue.Touch("watch_state", profileId, id)), .. Touched(profileId, runs)],
+                (db, at) =>
+                {
+                    Mark(db, profileId, chunk, watched, at);
+                    if (runs.Count > 0) Runs.MoveOn(db, profileId, chunk, at.ToUnixTimeMilliseconds());
+                }).ConfigureAwait(false);
+        }
         return targets;
     }
 
@@ -145,15 +177,27 @@ public static class WatchActions
         }
     }
 
-    /// <summary>dismissWatchState: takes the item out of progress, keeping watched, plays and the cut, unless its state changed later or is not in progress.</summary>
-    public static Task DismissWatchStateAsync(this ActionQueue queue, Guid item, Guid profileId) =>
-        queue.ActAsync(profileId, "dismissWatchState",
-            at => queue.Api.Profiles[profileId].WatchState[item].Position.ToDeleteRequestInformation(q => q.QueryParameters.At = at),
-            [ActionQueue.Touch("watch_state", profileId, item)],
-            (db, at) => db.Execute("""
-                UPDATE watch_state SET position_ms = 0, changed_at = ?3
-                WHERE account_id = ?1 AND item_id = ?2 AND position_ms > 0 AND changed_at <= ?3
-                """, profileId, item, at.ToUnixTimeMilliseconds()));
+    /// <summary>
+    /// dismissWatchState: takes the item out of progress, keeping watched, plays and the cut, unless its state changed later or is not in progress.
+    /// For a server with show-runs it also ends every run whose current item this is, in progress or not.
+    /// </summary>
+    public static async Task DismissWatchStateAsync(this ActionQueue queue, Guid item, Guid profileId)
+    {
+        var ends = queue.Lists(ServerFeatures.ShowRuns);
+        var runs = ends ? await queue.Replica.ReadAsync(db => Runs.At(db, profileId, [item])).ConfigureAwait(false) : [];
+        await queue.ActAsync(profileId, "dismissWatchState",
+            at => queue.Api.Profiles[profileId].WatchState[item].Position.ToDeleteRequestInformation(q =>
+            {
+                q.QueryParameters.At = at;
+                if (ends) q.QueryParameters.EndRuns = true;
+            }),
+            [ActionQueue.Touch("watch_state", profileId, item), .. Touched(profileId, runs)],
+            (db, at) =>
+            {
+                Runs.ClearPositions(db, profileId, [item], at.ToUnixTimeMilliseconds());
+                Runs.End(db, profileId, runs, at.ToUnixTimeMilliseconds());
+            }).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// edition.DefaultOf: the item's first untagged edition with a file on disk, else the first with

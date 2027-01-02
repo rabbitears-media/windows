@@ -88,6 +88,13 @@ public sealed record PlayRequest(Guid ItemId)
     /// <summary>The items that follow this one, in order, as a shuffle plays them; null lets the server's Up next decide.</summary>
     public IReadOnlyList<Guid>? Queue { get; init; }
 
+    /// <summary>
+    /// The show whose run this play moves to the episode: set only where a show's or season's own Play
+    /// starts it, and kept for the episodes that follow in that sitting. Never with a playlist,
+    /// collection or shuffle.
+    /// </summary>
+    public Guid? ShowId { get; init; }
+
     /// <summary>The Watch together this plays in.</summary>
     public Guid? WatchTogetherId { get; init; }
 }

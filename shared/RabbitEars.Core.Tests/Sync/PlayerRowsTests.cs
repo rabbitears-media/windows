@@ -112,6 +112,28 @@ public class PlayerRowsTests
     }
 
     [Fact]
+    public async Task TheEpisodeAfterAShowsOwnPlayIsPlayedForTheShowAndAfterAnyOtherPlayIsNot()
+    {
+        using var scratch = new Scratch();
+        using var replica = Adopted(scratch.Folder);
+
+        Assert.Equal(Show, (await NextAsync(replica, new PlayRequest(Watched) { ShowId = Show }))!.Request.ShowId);
+        Assert.Null((await NextAsync(replica, new PlayRequest(Watched)))!.Request.ShowId);
+    }
+
+    [Fact]
+    public async Task WhatFollowsAShufflePlayedAsAPlaylistOrInACollectionNeverCarriesAShowId()
+    {
+        using var scratch = new Scratch();
+        using var replica = Adopted(scratch.Folder);
+        var playlist = Guid.CreateVersion7();
+        await Seed(replica, db => Playlist(db, playlist, "Mix", Watched, Next));
+
+        Assert.Null((await NextAsync(replica, new PlayRequest(Watched) { ShowId = Show, Queue = [Next] }))!.Request.ShowId);
+        Assert.Null((await NextAsync(replica, new PlayRequest(Watched) { ShowId = Show, PlaylistId = playlist, Index = 0 }))!.Request.ShowId);
+    }
+
+    [Fact]
     public async Task AMovieIsFollowedByTheNextOfItsFranchiseByRelease()
     {
         using var scratch = new Scratch();

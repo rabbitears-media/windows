@@ -64,6 +64,8 @@ public sealed class ActionQueue(
         new(ServerFeatures.ShowRuns, "dismissWatchState", Parameter: "endRuns"),
         new(ServerFeatures.ShowRuns, "deletePlaylistProgress", Parameter: "clearPosition"),
         new(ServerFeatures.ShowRuns, "deleteCollectionProgress", Parameter: "clearPosition"),
+        new(ServerFeatures.ShowRuns, "putShowRun"),
+        new(ServerFeatures.ShowRuns, "deleteShowRun"),
         new(ServerFeatures.SubtitleMode, "setProfilePreferences", BodyProperty: "subtitleMode"),
     ];
 
@@ -114,6 +116,8 @@ public sealed class ActionQueue(
         ["setProfilePreferences"] = ("PUT", "/profiles/{profileId}/preferences"),
         ["putCollectionProgress"] = ("PUT", "/profiles/{profileId}/collections/{collectionId}/progress"),
         ["deleteCollectionProgress"] = ("DELETE", "/profiles/{profileId}/collections/{collectionId}/progress"),
+        ["putShowRun"] = ("PUT", "/profiles/{profileId}/shows/{showId}/run"),
+        ["deleteShowRun"] = ("DELETE", "/profiles/{profileId}/shows/{showId}/run"),
         ["createStation"] = ("POST", "/stations"),
         ["replaceStation"] = ("PUT", "/stations/{stationId}"),
         ["deleteStation"] = ("DELETE", "/stations/{stationId}"),

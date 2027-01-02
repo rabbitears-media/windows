@@ -17,9 +17,9 @@ namespace RabbitEars.Core.Tests;
 public class ItemMenuTests
 {
     /// <summary>The set's admin, or its kid, over a replica of only what seed writes, with the music and YouTube rows, its queue held unsent.</summary>
-    private static SignedIn Seeded(Action<SqliteConnection> seed, bool kid = false, FakeServer? server = null)
+    private static SignedIn Seeded(Action<SqliteConnection> seed, bool kid = false, FakeServer? server = null, params string[] features)
     {
-        var signedIn = R.SignIn(server, kid: kid, time: new ManualTime());
+        var signedIn = R.SignIn(server, kid: kid, time: new ManualTime(), features: features);
         R.Write(signedIn, db =>
         {
             R.Clear(db);
@@ -151,6 +151,130 @@ public class ItemMenuTests
         Assert.Equal([new PlayerRoute(new PlayRequest(B.Id(23)))], routes);
         Assert.Null(await menu.RunAsync(Entry(menu, MenuAction.MarkWatched)));
         Assert.Equal([("putWatchStates", $"/profiles/{Admin}/watch-state/batch")], Sent(signedIn));
+    }
+
+    [Fact]
+    public async Task APlayOnAFullyWatchedShowsTileReadsRewatchPlaysItsFirstEpisodeAndSendsItsShowId()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Show(db, 20, "Severance");
+            R.Season(db, 21, 20, 1, 22, 23);
+            R.State(db, 22, watched: true, lastPlayed: 5);
+            R.State(db, 23, watched: true, lastPlayed: 6);
+        }, features: "show-runs");
+        var routes = B.Navigated(signedIn);
+        var menu = await ItemMenu.ReadAsync(signedIn, Tile(new ItemRoute(B.Id(20))));
+
+        Assert.Equal(["Rewatch", "Mark as Unwatched", "Favorite"], Titles(menu)[0]);
+        Assert.Null(await menu!.RunAsync(Entry(menu, MenuAction.Play)));
+
+        Assert.Equal([new PlayerRoute(new PlayRequest(B.Id(22)) { ShowId = B.Id(20) })], routes);
+    }
+
+    [Fact]
+    public async Task ASeasonsTileSaysWhatItsButtonDoesAndPlaysForItsShow()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Show(db, 20, "Severance");
+            R.Season(db, 21, 20, 1, 22, 23);
+            R.State(db, 22, watched: true, lastPlayed: 5);
+        }, features: "show-runs");
+        var routes = B.Navigated(signedIn);
+        var menu = await ItemMenu.ReadAsync(signedIn, Tile(new ItemRoute(B.Id(21))));
+
+        Assert.Equal("Continue", Entry(menu!, MenuAction.Play).Title);
+        Assert.Null(await menu!.RunAsync(Entry(menu, MenuAction.Play)));
+        Assert.Equal([new PlayerRoute(new PlayRequest(B.Id(23)) { ShowId = B.Id(20) })], routes);
+    }
+
+    [Fact]
+    public async Task AServerWithoutRunsKeepsPlayAndResumeAndNoShowIdOnAShowsTile()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Show(db, 20, "Severance");
+            R.Season(db, 21, 20, 1, 22, 23);
+            R.State(db, 22, watched: true, lastPlayed: 5);
+            R.State(db, 23, watched: true, lastPlayed: 6);
+        });
+        var routes = B.Navigated(signedIn);
+        var menu = await ItemMenu.ReadAsync(signedIn, Tile(new ItemRoute(B.Id(20))));
+
+        Assert.Equal("Play", Entry(menu!, MenuAction.Play).Title);
+        Assert.Null(await menu!.RunAsync(Entry(menu, MenuAction.Play)));
+        Assert.Null(((PlayerRoute)Assert.Single(routes)).Request.ShowId);
+    }
+
+    [Fact]
+    public async Task AnEpisodeTileOnHomeOrSearchPlaysWithNoShowIdAndOffersDismissOnlyWhereInProgress()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Show(db, 20, "Severance");
+            R.Season(db, 21, 20, 1, 22, 23);
+            R.State(db, 23, positionMs: 60_000, lastPlayed: 6);
+        }, features: "show-runs");
+        var routes = B.Navigated(signedIn);
+        var menu = await ItemMenu.ReadAsync(signedIn, Tile(new ItemRoute(B.Id(23))));
+        var idle = await ItemMenu.ReadAsync(signedIn, Tile(new ItemRoute(B.Id(22))));
+
+        Assert.Null(await menu!.RunAsync(Entry(menu, MenuAction.Play)));
+        Assert.Null(((PlayerRoute)Assert.Single(routes)).Request.ShowId);
+        Assert.Contains("Dismiss", Titles(menu).SelectMany(t => t));
+        Assert.DoesNotContain("Dismiss", Titles(idle).SelectMany(t => t));
+    }
+
+    [Fact]
+    public async Task AShowWithAnActiveRunOffersDismissWhichEndsItAndAnIdleOneDoesNot()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Show(db, 20, "Severance");
+            R.Season(db, 21, 20, 1, 22, 23);
+            db.Execute($"INSERT INTO {ReplicaPeople.Stored("show_progress")} (account_id, show_id, item_id, seq, started_at, changed_at) VALUES (?1, ?2, ?3, 1, 1, 1)",
+                Admin, B.Id(20), B.Id(23));
+            R.Show(db, 30, "Idle");
+            R.Season(db, 31, 30, 1, 32);
+        }, features: "show-runs");
+        var menu = await ItemMenu.ReadAsync(signedIn, Tile(new ItemRoute(B.Id(20))));
+        var season = await ItemMenu.ReadAsync(signedIn, new ItemRoute(B.Id(21)), tile: false);
+        var idle = await ItemMenu.ReadAsync(signedIn, Tile(new ItemRoute(B.Id(30))));
+
+        Assert.Equal("Dismiss", Entry(menu!, MenuAction.DismissRun).Title);
+        Assert.Contains("Dismiss", Titles(season).SelectMany(t => t));
+        Assert.DoesNotContain("Dismiss", Titles(idle).SelectMany(t => t));
+        Assert.Null(await menu!.RunAsync(Entry(menu, MenuAction.DismissRun)));
+        Assert.Equal([("deleteShowRun", $"/profiles/{Admin}/shows/{B.Id(20)}/run")], Sent(signedIn).Select(a => (a.Operation, a.Path[..a.Path.IndexOf('?')])));
+    }
+
+    [Theory]
+    [InlineData(0, false, "Start")]
+    [InlineData(1, false, "Continue")]
+    [InlineData(2, false, "Rewatch")]
+    [InlineData(1, true, "Continue")]
+    public async Task ACollectionsPlayReadsStartContinueOrRewatchAndItsPlaceIsDismissed(int watched, bool run, string word)
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "One", 2001);
+            R.Movie(db, 11, "Two", 2002);
+            R.Collection(db, 600, "Saga", 10, 11);
+            for (var i = 0; i < watched; i++) R.State(db, 10 + i, watched: true, lastPlayed: i + 1);
+            if (run)
+                db.Execute("INSERT INTO collection_progress (account_id, collection_id, item_id, seq, started_at, changed_at) VALUES (?1, ?2, ?3, 1, 1, 1)", Admin, B.Id(600), B.Id(11));
+        }, features: "show-runs");
+        var routes = B.Navigated(signedIn);
+        var menu = await ItemMenu.ReadAsync(signedIn, Tile(new CollectionRoute(B.Id(600))));
+
+        Assert.Equal(word, Entry(menu!, MenuAction.Play).Title);
+        Assert.Null(await menu!.RunAsync(Entry(menu, MenuAction.Play)));
+        var plays = ((PlayerRoute)Assert.Single(routes)).Request;
+        Assert.Equal((B.Id(600), null), (plays.CollectionId, plays.ShowId));
+        Assert.Equal(B.Id(watched == 1 ? 11 : 10), plays.ItemId);
+        Assert.Equal(run, menu.Sections.SelectMany(s => s).Any(e => e.Action == MenuAction.DismissRun));
+        Assert.DoesNotContain(menu.Sections.SelectMany(s => s), e => e.Action == MenuAction.ClearProgress);
     }
 
     [Fact]

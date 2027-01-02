@@ -299,6 +299,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
                 PlaylistId = current.PlaylistId,
                 Index = current.PlaylistId is null ? null : current.Index,
                 CollectionId = current.CollectionId,
+                ShowId = RunShow(current),
                 AudioTrackId = AudioTrackId,
                 SubtitleTrackId = SubtitleTrackId,
                 Snapshot = await SnapshotAsync(Quality),
@@ -325,6 +326,10 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         HasNext = next is not null;
         NextLabel = next?.Episode == true ? "Next episode" : "Next";
     }
+
+    /// <summary>The show whose run a play moves: only for a server with show-runs, and never with a playlist, collection or shuffle.</summary>
+    private Guid? RunShow(PlayRequest r) =>
+        r is { ShowId: { } show, PlaylistId: null, CollectionId: null, Queue: null } && SignedIn.Features.Has(ServerFeatures.ShowRuns) ? show : null;
 
     /// <summary>The title, the line under it and its runtime; none leaves them empty, as playback goes on without.</summary>
     private async Task NameAsync(PlayRequest r)

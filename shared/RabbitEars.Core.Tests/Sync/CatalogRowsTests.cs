@@ -134,6 +134,82 @@ public class CatalogRowsTests
         Same(await Json(progress!), await Json(Assert.Single(await replica.ReadAsync(db => CatalogRows.ShowProgress(db, ids.Profile, runs: set != "0.60.0")))));
     }
 
+    /// <summary>The show's button as the replica reads it, with the files of the episodes named gone, and the run at where.</summary>
+    private static async Task<(PlayButton? Show, PlayButton? Season)> ButtonAsync(Replica replica, Guid? runAt, params Guid[] gone)
+    {
+        await Seed(replica, db =>
+        {
+            foreach (var episode in new[] { Watched, Next })
+            {
+                var (edition, file) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+                db.Execute("INSERT INTO edition (id, item_id) VALUES (?1, ?2)", edition, episode);
+                db.Execute("INSERT INTO media_file (id, missing_at) VALUES (?1, ?2)", file, gone.Contains(episode) ? 1 : null);
+                db.Execute("INSERT INTO edition_file VALUES (?1, ?2)", edition, file);
+            }
+            db.Execute($"DELETE FROM {ReplicaPeople.Stored("show_progress")}");
+            if (runAt is { } at)
+                db.Execute($"INSERT INTO {ReplicaPeople.Stored("show_progress")} VALUES (?1, ?2, ?3, ?4, 1, 1)", Admin, Show, at, at == Watched ? 0 : 1);
+        });
+        var progress = (await replica.ReadAsync(db => CatalogRows.ShowProgress(db, Admin, [Show], runs: true))).Single();
+        return (progress.PlayButton, progress.SeasonProgress?.Single().PlayButton);
+    }
+
+    [Theory]
+    [InlineData("none", PlayButtonState.Partly_watched, "next")]
+    [InlineData("run", PlayButtonState.Active_run, "next")]
+    [InlineData("run-at-watched", PlayButtonState.Active_run, "watched")]
+    public async Task AButtonIsTheRunsEpisodeElseTheFirstUnwatchedOfTheEpisodesOnDisk(string case_, PlayButtonState state, string plays)
+    {
+        using var scratch = new Scratch();
+        using var replica = Adopted(scratch.Folder);
+        replica.Viewer = Admin;
+
+        var (show, season) = await ButtonAsync(replica, case_ == "none" ? null : case_ == "run" ? Next : Watched);
+
+        Assert.Equal((state, plays == "next" ? Next : Watched), (show!.State, show.EpisodeId));
+        Assert.Equal((show.State, show.EpisodeId), (season!.State, season.EpisodeId));
+    }
+
+    [Fact]
+    public async Task ARunAtAnEpisodeWhoseFileIsGoneIsAtTheFirstOnDiskAfterIt()
+    {
+        using var scratch = new Scratch();
+        using var replica = Adopted(scratch.Folder);
+        replica.Viewer = Admin;
+
+        var (show, _) = await ButtonAsync(replica, Watched, gone: Watched);
+
+        Assert.Equal((PlayButtonState.Active_run, Next), (show!.State, show.EpisodeId));
+    }
+
+    [Fact]
+    public async Task WithNothingOnAfterTheRunOnDiskTheButtonRewatchesAndWithNothingOnDiskThereIsNone()
+    {
+        using var scratch = new Scratch();
+        using var replica = Adopted(scratch.Folder);
+        replica.Viewer = Admin;
+
+        var (ended, _) = await ButtonAsync(replica, Next, gone: Next);
+        Assert.Equal((PlayButtonState.All_watched, Watched), (ended!.State, ended.EpisodeId));
+
+        await Seed(replica, db => db.Execute("UPDATE media_file SET missing_at = 1"));
+        var progress = (await replica.ReadAsync(db => CatalogRows.ShowProgress(db, Admin, [Show], runs: true))).Single();
+        Assert.Null(progress.PlayButton);
+        Assert.Null(progress.SeasonProgress!.Single().PlayButton);
+    }
+
+    [Fact]
+    public async Task WithoutRunsTheReplicaSendsNoButton()
+    {
+        using var scratch = new Scratch();
+        using var replica = Adopted(scratch.Folder);
+        replica.Viewer = Admin;
+
+        var progress = (await replica.ReadAsync(db => CatalogRows.ShowProgress(db, Admin, [Show]))).Single();
+
+        Assert.Null(progress.PlayButton);
+    }
+
     [Fact]
     public async Task AProfileReadsOnlyWhatItMayOpen()
     {

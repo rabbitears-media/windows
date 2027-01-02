@@ -121,9 +121,9 @@ public class OtherScreensTests
     // One collection.
 
     /// <summary>Saga of One, Two and Three (whose file is missing), in release order, with the server answering its place as place says.</summary>
-    private static (SignedIn, CollectionViewModel, List<Route>) Saga(FakeServer server, Action<Microsoft.Data.Sqlite.SqliteConnection>? more = null, TimeProvider? time = null)
+    private static (SignedIn, CollectionViewModel, List<Route>) Saga(FakeServer server, Action<Microsoft.Data.Sqlite.SqliteConnection>? more = null, TimeProvider? time = null, params string[] features)
     {
-        var signedIn = R.SignIn(server, time: time);
+        var signedIn = R.SignIn(server, time: time, features: features);
         R.Write(signedIn, db =>
         {
             R.Clear(db);
@@ -224,6 +224,39 @@ public class OtherScreensTests
         Assert.Equal(B.Id(10), collection.PlayItemId);
         collection.PlayCommand.Execute(null);
         Assert.Equal(B.Id(10), Assert.IsType<PlayerRoute>(routes[^1]).Request.ItemId);
+    }
+
+    [Theory]
+    [InlineData("none", "Start", 10)]
+    [InlineData("one", "Continue", 11)]
+    [InlineData("all", "Rewatch", 10)]
+    [InlineData("run", "Continue", 11)]
+    public async Task OnAServerWithRunsACollectionsButtonStartsContinuesOrRewatchesAndSendsItsCollection(string watched, string label, int plays)
+    {
+        var (_, collection, routes) = Saga(watched == "run" ? Placed("next") : new FakeServer(), db =>
+        {
+            if (watched is "one") R.State(db, 10, watched: true, lastPlayed: 1);
+            if (watched is "all")
+                foreach (var movie in new[] { 10, 11, 12 }) R.State(db, movie, watched: true, lastPlayed: movie);
+            if (watched is "run") R.State(db, 10, watched: true, lastPlayed: 1);
+            if (watched is "run")
+                db.Execute($"INSERT INTO {ReplicaPeople.Stored("collection_progress")} VALUES (?1, ?2, ?3, 1, 1, 1)", Admin, B.Id(600), B.Id(11));
+        }, null, "show-runs");
+        await collection.AppearAsync();
+
+        Assert.Equal((label, label, "Dismiss"), (collection.PlayLabel, collection.StartLabel, collection.ClearLabel));
+        collection.PlayCommand.Execute(null);
+        var request = Assert.IsType<PlayerRoute>(routes[^1]).Request;
+        Assert.Equal((B.Id(plays), B.Id(600), null), (request.ItemId, request.CollectionId, request.ShowId));
+    }
+
+    [Fact]
+    public async Task OnAServerWithoutRunsACollectionKeepsPlayResumeAndClearProgress()
+    {
+        var (_, collection, _) = Saga(Placed("next"));
+        await collection.AppearAsync();
+
+        Assert.Equal(("Play", "Resume", "Clear progress"), (collection.PlayLabel, collection.StartLabel, collection.ClearLabel));
     }
 
     [Fact]

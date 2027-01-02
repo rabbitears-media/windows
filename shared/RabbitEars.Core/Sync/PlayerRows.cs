@@ -144,7 +144,8 @@ internal static class PlayerRows
                 AND (item.id = ?2 OR {ReplicaRows.Seen("item.id")} AND NOT {ReplicaRows.Unavailable("item.id")}))
             SELECT id FROM o WHERE pos > (SELECT pos FROM o WHERE id = ?2) ORDER BY pos LIMIT 1
             """, r => ReplicaRows.Id(r, "id"), profile, cur.ItemId).FirstOrDefault();
-        return next is { } id ? new(new PlayRequest(id) { PositionMs = 0 }, null) : null;
+        // What follows an episode of a show's own Play is a play of the same sitting.
+        return next is { } id ? new(new PlayRequest(id) { PositionMs = 0, ShowId = from == ShowEpisodes ? cur.ShowId : null }, null) : null;
     }
 
     private sealed record Row(Guid Item, Guid? Edition, bool Gone);

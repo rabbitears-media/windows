@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Stations;
 using RabbitEars.Core.Sync;
@@ -56,6 +57,9 @@ public sealed partial class HomeViewModel : ScreenViewModel
     private readonly SignedIn signedIn;
     private readonly CancellationTokenSource lifetime = new();
     private readonly Dictionary<string, PlayRequest> plays = [];
+    private readonly HashSet<Guid> dismissed = [];
+    private readonly HashSet<Guid> continuing = [];
+    private readonly HashSet<Guid> following = [];
     private List<HomeRow> rows = [];
     private HashSet<Guid> shown = [];
     private bool loaded;
@@ -133,7 +137,10 @@ public sealed partial class HomeViewModel : ScreenViewModel
         if (Hero is { } hero) signedIn.Navigator.Go(hero.Details);
     }
 
-    /// <summary>Takes a title or video out of Continue watching, keeping whether it was watched; at once here, and offline too.</summary>
+    /// <summary>
+    /// Takes a title or video out of Continue watching and Next up, keeping whether it was watched; at
+    /// once here, and offline too.
+    /// </summary>
     [RelayCommand]
     private async Task DismissAsync(Card card)
     {
@@ -148,6 +155,36 @@ public sealed partial class HomeViewModel : ScreenViewModel
             return;
         }
         Notice = null;
+        Hide(id);
+    }
+
+    /// <summary>
+    /// Whether the menu of a tile or the hero offers Dismiss: what is in Continue watching, and on a
+    /// server with runs what is in Next up, whose run Dismiss ends.
+    /// </summary>
+    internal bool Dismisses(object? row) => row switch
+    {
+        HomeHero => true,
+        Card card when Guid.TryParse(card.Key, out var id) => continuing.Contains(id) || following.Contains(id) && signedIn.Features.Has(ServerFeatures.ShowRuns),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Drops a dismissed title from both rows at once, and keeps it out of what the server answers until
+    /// an answer no longer has it.
+    /// </summary>
+    internal void Hide(Guid id)
+    {
+        dismissed.Add(id);
+        Show(rows);
+    }
+
+    /// <summary>A dismissed title a fresh answer no longer lists has been dismissed there too.</summary>
+    private void Forgive(IEnumerable<HomeRow> answer)
+    {
+        var listed = answer.Where(r => r.Kind is HomeRowKind.Continue_watching or HomeRowKind.Next_up).SelectMany(r => r.Entries ?? [])
+            .SelectMany(e => new[] { e.Item?.Id, e.Video?.Id }).OfType<Guid>().ToHashSet();
+        dismissed.RemoveWhere(id => !listed.Contains(id));
     }
 
     /// <summary>Why the last Dismiss failed; null after one that works.</summary>
@@ -278,6 +315,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
             Changed();
             return;
         }
+        Forgive(fresh.Rows ?? []);
         var patched = HomeAnswer.Patched(kept, fresh.Rows ?? [], kinds);
         signedIn.Sync.Replica.Keep(Key, await HomeAnswer.EncodeAsync(patched));
         await ShowAsync(patched, mine);
@@ -454,6 +492,7 @@ public sealed partial class HomeViewModel : ScreenViewModel
         }
         var bytes = await HomeAnswer.EncodeAsync(fresh);
         if (mine != loads) return;
+        Forgive(fresh.Rows ?? []);
         signedIn.Sync.Replica.Keep(Key, bytes);
         loaded = true;
         if (!await ShowAsync(fresh, mine)) return;
@@ -475,6 +514,10 @@ public sealed partial class HomeViewModel : ScreenViewModel
         rows = read;
         plays.Clear();
         shown = [];
+        continuing.Clear();
+        following.Clear();
+        foreach (var row in read.Where(r => r.Kind is HomeRowKind.Continue_watching or HomeRowKind.Next_up))
+            row.Entries = [.. (row.Entries ?? []).Where(e => (e.Item?.Id ?? e.Video?.Id) is not { } id || !dismissed.Contains(id))];
         var today = Today;
         var shelves = new List<HomeShelf>();
         HomeHero? hero = null;
@@ -485,6 +528,8 @@ public sealed partial class HomeViewModel : ScreenViewModel
                 foreach (var id in new[] { e.Item?.Id, e.Video?.Id, e.Playlist?.Id, e.Collection?.Id })
                     if (id is { } known) shown.Add(known);
             var entries = row.Entries ?? [];
+            if (row.Kind is HomeRowKind.Continue_watching or HomeRowKind.Next_up)
+                (row.Kind == HomeRowKind.Continue_watching ? continuing : following).UnionWith(entries.Select(e => e.Item?.Id ?? e.Video?.Id).OfType<Guid>());
             switch (row.Kind)
             {
                 case HomeRowKind.Continue_watching:

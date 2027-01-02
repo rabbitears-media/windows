@@ -172,6 +172,8 @@ public sealed partial class DownloadStore
             Sidecars = sidecars,
         };
         lock (gate) sessions[id] = new LocalSession(item, profile, title.EditionId, stream);
+        // The server, out of reach, would have moved the show's run itself.
+        if (play.ShowId is { } show) await signedIn.Sync.Queue.PutShowRunAsync(profile, show, item).ConfigureAwait(false);
         return await JsonAsync(request, HttpStatusCode.Created, stream).ConfigureAwait(false);
     }
 

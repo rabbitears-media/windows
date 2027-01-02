@@ -15,9 +15,9 @@ public class LocalPlaybackTests
 {
     private static readonly Guid Other = Guid.Parse("01a2cbfa-621e-7000-8000-000000000001");
 
-    private static async Task<DownloadKit> KeptAsync()
+    private static async Task<DownloadKit> KeptAsync(params string[] features)
     {
-        var kit = new DownloadKit();
+        var kit = new DownloadKit(features: features);
         await kit.KeptAsync(KeepTarget.Title(Movie, ItemKind.Movie, "Lantern"), Movie);
         // Queued writes stay in the queue, where the test reads them.
         kit.Server.OnAsync("POST", "/sync/actions", async _ =>
@@ -64,6 +64,21 @@ public class LocalPlaybackTests
         Assert.Empty(kit.Server.Sent("PUT", "/playback/sessions/{id}/position"));
         // Ended, the session is the server's to answer again.
         await Assert.ThrowsAsync<ApiFailure>(() => session.GetAsync());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AKeptEpisodePlayedFromAShowsButtonQueuesTheRunsMoveOnlyForAServerWithRuns(bool runs)
+    {
+        await using var kit = await KeptAsync(runs ? ["show-runs"] : []);
+        kit.Store.SetSettings(Admin, new DownloadSettings { PreferLocal = true });
+        var show = Guid.CreateVersion7();
+
+        var stream = await kit.SignedIn.Api.Playback.Sessions.PostAsync(new PlaybackRequest { ProfileId = Admin, ItemId = Movie, ShowId = show });
+
+        Assert.Equal(PlaybackStream_streamKind.File, stream!.StreamKind);
+        Assert.Equal(runs ? ["putShowRun"] : [], Queue(kit).Select(q => q.Operation));
     }
 
     [Fact]

@@ -5,6 +5,7 @@ using RabbitEars.Core.Downloads;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Music;
 using RabbitEars.Core.Playlists;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
 using RabbitEars.Core.YouTube;
@@ -23,10 +24,11 @@ public sealed class ItemMenu
     private readonly SignedIn signedIn;
     private readonly Facts facts;
     private readonly Func<Task>? play;
+    private readonly HomeViewModel? home;
 
-    private ItemMenu(SignedIn signedIn, Facts facts, Func<Task>? play, IReadOnlyList<IReadOnlyList<MenuEntry>> sections)
+    private ItemMenu(SignedIn signedIn, Facts facts, Func<Task>? play, IReadOnlyList<IReadOnlyList<MenuEntry>> sections, HomeViewModel? home)
     {
-        (this.signedIn, this.facts, this.play) = (signedIn, facts, play);
+        (this.signedIn, this.facts, this.play, this.home) = (signedIn, facts, play, home);
         Sections = [.. sections.Select(s => (IReadOnlyList<MenuEntry>)[.. s.Where(Runs)]).Where(s => s.Count > 0)];
     }
 
@@ -57,13 +59,15 @@ public sealed class ItemMenu
     {
         if (Of(row, screen) is not { } subject) return null;
         var profile = signedIn.ProfileId;
-        var facts = await signedIn.Sync.Replica.ReadAsync(db => Read(db, profile, subject.Kind, subject.Id));
+        var runs = signedIn.Features.Has(ServerFeatures.ShowRuns);
+        var facts = await signedIn.Sync.Replica.ReadAsync(db => Read(db, profile, subject.Kind, subject.Id, runs));
         if (facts is null) return null;
         var adult = signedIn.Me.Profiles?.FirstOrDefault(p => p.Id == profile)?.Kind == AccountKind.Adult;
         var downloaded = signedIn.Downloads?.Request(Keep(facts), profile) is not null;
         var sections = MoreMenu.Sections(facts.Subject, adult, inProgress ?? facts.InProgress, facts.Place is not null, signedIn.Downloads is not null, Here(screen),
-            facts.Mark, tile ? new MenuTile(facts.Resume, facts.Step is { } step ? WatchSteps.IsWatched(step) : null, facts.Favorite) : null, watchTogether, downloaded);
-        return new ItemMenu(signedIn, facts, PlayHere(signedIn, screen, row) ?? Play(signedIn, facts), sections);
+            facts.Mark, tile ? new MenuTile(facts.Resume, facts.Watched ?? (facts.Step is { } step ? WatchSteps.IsWatched(step) : null), facts.Favorite, facts.Word) : null,
+            watchTogether, downloaded, runs, facts.Run, screen is HomeViewModel shown && shown.Dismisses(row));
+        return new ItemMenu(signedIn, facts, PlayHere(signedIn, screen, row) ?? Play(signedIn, facts), sections, screen as HomeViewModel);
     }
 
     /// <summary>Whether <paramref name="row"/> is of something with a menu, before the replica says whether it still is.</summary>
@@ -101,8 +105,9 @@ public sealed class ItemMenu
                 MenuAction.StartOverProgress => queue.MoveCollectionProgressAsync(profile, id, 0, facts.Movies[0], restart: true),
                 MenuAction.SkipToNext => SkipAsync(),
                 MenuAction.ClearProgress => queue.ClearCollectionProgressAsync(profile, id),
+                MenuAction.DismissRun => facts.Subject == MenuSubject.Collection ? queue.ClearCollectionProgressAsync(profile, id) : queue.DeleteShowRunAsync(profile, facts.Show ?? id),
                 MenuAction.StartOver => Go(new PlayerRoute(new PlayRequest(id) { PositionMs = 0 })),
-                MenuAction.Dismiss => queue.DismissWatchStateAsync(id, profile),
+                MenuAction.Dismiss => DismissAsync(),
                 MenuAction.GoToShow => Go(new ItemRoute(facts.Show!.Value)),
                 MenuAction.GoToSeason => Go(new ItemRoute(facts.Season!.Value)),
                 MenuAction.GoToArtist => Go(new ArtistRoute(facts.Artist!.Value)),
@@ -135,6 +140,13 @@ public sealed class ItemMenu
     private static KeepTarget Keep(Facts facts) => facts.Subject == MenuSubject.Collection
         ? KeepTarget.Collection(facts.Id, "")
         : new(KeepScope.Item, facts.Id, "", false, facts.Subject is MenuSubject.Song or MenuSubject.Album or MenuSubject.Artist);
+
+    /// <summary>Dismiss: the title's position and runs, and from Home, its tiles.</summary>
+    private async Task DismissAsync()
+    {
+        await signedIn.Sync.Queue.DismissWatchStateAsync(facts.Id, signedIn.ProfileId);
+        home?.Hide(facts.Id);
+    }
 
     private Task SkipAsync()
     {
@@ -275,9 +287,18 @@ public sealed class ItemMenu
         public Guid? Holder { get; init; }
 
         public Audience? Mark { get; init; }
+
+        /// <summary>The mark the menu's toggle reads when it is not the step's: an item with a resume position offers Mark as Watched.</summary>
+        public bool? Watched { get; init; }
+
+        /// <summary>What Play says where it starts, continues or restarts a run; null for Play and Resume.</summary>
+        public string? Word { get; init; }
+
+        /// <summary>A show's or season's run is active.</summary>
+        public bool Run { get; init; }
     }
 
-    private static Facts? Read(SqliteConnection db, Guid profile, Kind kind, Guid id)
+    private static Facts? Read(SqliteConnection db, Guid profile, Kind kind, Guid id, bool runs)
     {
         var favorite = CatalogRows.IsFavorite(db, profile, id);
         WatchState? StateOf(Guid? item) => item is { } i ? ReplicaRows.WatchStates(db, profile, [i]).FirstOrDefault() : null;
@@ -285,16 +306,19 @@ public sealed class ItemMenu
         switch (kind)
         {
             case Kind.Title:
-                return CatalogRows.Item(db, profile, id) is { } item ? Title(db, profile, item, favorite, StateOf, MarkOf) : null;
+                return CatalogRows.Item(db, profile, id) is { } item ? Title(db, profile, item, favorite, StateOf, MarkOf, runs) : null;
             case Kind.Collection:
                 if (CatalogRows.Collections(db, profile, id).SingleOrDefault() is not { } collection) return null;
                 var movies = CatalogRows.CollectionMovies(db, profile, id).Select(m => m.Id!.Value).ToList();
                 var place = CatalogRows.CollectionPlace(db, profile, id, movies);
                 var current = place is { Status: ContainerProgressStatus.Resuming or ContainerProgressStatus.Next, ItemId: { } at } ? at : (Guid?)null;
                 var resumes = place?.Status == ContainerProgressStatus.Resuming;
-                var target = current ?? (movies.Count > 0 ? movies[0] : null);
+                var held = runs ? ReplicaRows.WatchStates(db, profile, movies).Where(w => w.Watched == true).Select(w => w.ItemId).ToHashSet() : [];
+                var first = runs && held.Count > 0 && held.Count < movies.Count ? movies.FirstOrDefault(m => !held.Contains(m)) : movies.FirstOrDefault();
+                var target = current ?? (first == Guid.Empty ? (Guid?)null : first);
                 return new(MenuSubject.Collection, id, favorite)
                 {
+                    Word = runs ? RunWords.Of(current is not null, movies.Count, held.Count) : null,
                     Step = collection.WatchStep ?? WatchSteps.Unwatched,
                     Place = current is null ? null : place,
                     Movies = movies,
@@ -340,7 +364,7 @@ public sealed class ItemMenu
     }
 
     /// <summary>A movie, show, season or episode, its Play and watching as its details read them; null for another kind.</summary>
-    private static Facts? Title(SqliteConnection db, Guid profile, Item item, bool favorite, Func<Guid?, WatchState?> stateOf, Func<Guid?, Audience?> markOf)
+    private static Facts? Title(SqliteConnection db, Guid profile, Item item, bool favorite, Func<Guid?, WatchState?> stateOf, Func<Guid?, Audience?> markOf, bool runs)
     {
         var id = item.Id!.Value;
         switch (item.Kind)
@@ -351,6 +375,7 @@ public sealed class ItemMenu
                 return new(episode ? MenuSubject.Episode : MenuSubject.Movie, id, favorite)
                 {
                     Step = state is null ? WatchSteps.Unwatched : Mark.Of(state, item).Step,
+                    Watched = state?.PositionMs > 0 ? false : null,
                     InProgress = state?.PositionMs > 0,
                     Resume = state?.PositionMs > 0,
                     Play = item.Unavailable == true ? null : new PlayRequest(id),
@@ -360,11 +385,11 @@ public sealed class ItemMenu
                     Mark = episode ? markOf(item.ShowId) : item.Audience,
                 };
             case ItemKind.Show:
-                var progress = CatalogRows.ShowProgress(db, profile, [id]).FirstOrDefault();
+                var progress = CatalogRows.ShowProgress(db, profile, [id], runs).FirstOrDefault();
 #pragma warning disable CS0618
-                var next = progress?.NextEpisodeId is { } n ? ReplicaRows.ItemsByIds(db, profile, [n]).FirstOrDefault() : null;
+                var next = (runs ? progress?.PlayButton?.EpisodeId : progress?.NextEpisodeId) is { } n ? ReplicaRows.ItemsByIds(db, profile, [n]).FirstOrDefault() : null;
 #pragma warning restore CS0618
-                return Container(MenuSubject.Show, item, favorite, progress?.WatchStep ?? WatchSteps.Unwatched, next, stateOf) with
+                return Container(MenuSubject.Show, item, favorite, progress?.WatchStep ?? WatchSteps.Unwatched, next, stateOf, runs ? id : null, progress?.PlayButton) with
                 {
                     Holder = id,
                     Mark = item.Audience,
@@ -372,8 +397,11 @@ public sealed class ItemMenu
             case ItemKind.Season:
                 var episodes = CatalogRows.Children(db, profile, id);
                 var marks = ReplicaMarks.Read(db, profile, [item, .. episodes]);
+                var pressed = runs && item.ShowId is { } showId
+                    ? CatalogRows.ShowProgress(db, profile, [showId], runs: true).FirstOrDefault()?.SeasonProgress?.FirstOrDefault(p => p.SeasonId == id)?.PlayButton : null;
+                var target = runs ? episodes.FirstOrDefault(e => e.Id == pressed?.EpisodeId) : ItemViewModel.SeasonTarget(episodes, marks);
                 return Container(MenuSubject.Season, item, favorite, marks.GetValueOrDefault(id)?.Step ?? WatchSteps.Watched,
-                    ItemViewModel.SeasonTarget(episodes, marks), stateOf) with
+                    target, stateOf, runs ? item.ShowId : null, pressed) with
                 {
                     Show = item.ShowId,
                     Holder = item.ShowId,
@@ -385,7 +413,7 @@ public sealed class ItemMenu
     }
 
     /// <summary>A show or season, whose Play plays the episode its details pick, resumed in its edition.</summary>
-    private static Facts Container(MenuSubject subject, Item item, bool favorite, int step, Item? target, Func<Guid?, WatchState?> stateOf)
+    private static Facts Container(MenuSubject subject, Item item, bool favorite, int step, Item? target, Func<Guid?, WatchState?> stateOf, Guid? show, PlayButton? button)
     {
         var state = stateOf(target?.Id);
         var resumes = state?.PositionMs > 0;
@@ -393,7 +421,9 @@ public sealed class ItemMenu
         {
             Step = step,
             Resume = resumes,
-            Play = target is { Id: { } t, Unavailable: not true } ? new PlayRequest(t) { EditionId = resumes ? state!.EditionId : null } : null,
+            Play = target is { Id: { } t, Unavailable: not true } ? new PlayRequest(t) { EditionId = resumes ? state!.EditionId : null, ShowId = show } : null,
+            Word = show is not null && button is not null ? RunWords.Of(button.State) : null,
+            Run = show is not null && button?.State == PlayButtonState.Active_run,
         };
     }
 }

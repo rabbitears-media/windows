@@ -138,7 +138,7 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
     [ObservableProperty]
     public partial bool CanEditRules { get; private set; }
 
-    /// <summary>"Play", or "Resume" while the profile is part of the way through it.</summary>
+    /// <summary>"Play", or "Resume" while the profile is part of the way through it; where the server has runs, "Start", "Continue" or "Rewatch".</summary>
     [ObservableProperty]
     public partial string PlayLabel { get; private set; } = "Play";
 
@@ -236,7 +236,13 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         var music = read.Playlist.Kind == PlaylistKind.Music;
         var progress = music ? null : await ReadProgressAsync(read.Anchor, cancel);
         var resumes = progress is { Status: not ContainerProgressStatus.Complete, Index: { } i, Count: { } c } && i < c;
-        var index = resumes ? Math.Min(progress!.Index!.Value, Math.Max(0, read.Order.Count - 1)) : 0;
+        // On a server with runs, with none active a partly watched playlist plays its first unwatched row.
+        var runs = !music && signedIn.Features.Has(ServerFeatures.ShowRuns);
+        var done = read.States.Where(s => s.Watched == true && s.ItemId is not null).Select(s => s.ItemId!.Value).ToHashSet();
+        var rowsDone = read.Order.Count(r => r.ItemId is { } item && done.Contains(item));
+        var unwatched = runs && !resumes && rowsDone > 0 && rowsDone < read.Order.Count ? read.Order.FindIndex(r => r.ItemId is { } item && !done.Contains(item)) : -1;
+        var index = resumes ? Math.Min(progress!.Index!.Value, Math.Max(0, read.Order.Count - 1)) : Math.Max(0, unwatched);
+        playWord = runs ? RunWords.Of(resumes, read.Order.Count, rowsDone) : null;
         var row = music || read.Order.Count == 0 ? null : read.Order[index];
         starred = read.Starred;
         seasons = read.Seasons;
@@ -264,7 +270,17 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         }
     }
 
-    private int PlayIndex => place is { Index: { } i } ? i : 0;
+    private string? playWord;
+
+    /// <summary>The server has runs: a place is dismissed rather than cleared.</summary>
+    public bool Runs => signedIn.Features.Has(ServerFeatures.ShowRuns);
+
+    /// <summary>"Dismiss" where the server has runs, else "Clear progress": what ends the profile's place in it.</summary>
+    public string ClearLabel => Runs ? "Dismiss" : "Clear progress";
+
+    private int PlayIndex => place is { Index: { } i } ? i : unwatchedIndex;
+
+    private int unwatchedIndex;
 
     private void Render(int index)
     {
@@ -284,7 +300,8 @@ public sealed partial class PlaylistViewModel : ScreenViewModel
         CanMarkWatched = !IsMusic && p.WatchStep is not null;
         WatchStep = p.WatchStep ?? WatchSteps.Unwatched;
         HasProgress = place is not null;
-        PlayLabel = HasProgress ? "Resume" : "Play";
+        PlayLabel = playWord ?? (HasProgress ? "Resume" : "Play");
+        unwatchedIndex = place is null ? index : 0;
         CanPlay = IsMusic ? (p.ItemCount ?? 0) > 0 : playRow is not null;
         PlayItemId = IsMusic ? null : playRow?.ItemId;
         PlaySpan = playRow is { } r && !IsMusic ? $"{index + 1} of {p.ItemCount ?? 0} · {RowTitle(r)}" : null;

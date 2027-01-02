@@ -16,9 +16,9 @@ public class ItemViewModelTests
     private static readonly Guid Directors = B.Id(702);
 
     /// <summary>A signed-in admin whose replica holds only what seed writes, its queue held unsent.</summary>
-    private static SignedIn Seeded(Action<SqliteConnection> seed, bool kid = false, FakeServer? server = null)
+    private static SignedIn Seeded(Action<SqliteConnection> seed, bool kid = false, FakeServer? server = null, params string[] features)
     {
-        var signedIn = R.SignIn(server, kid: kid, time: new ManualTime());
+        var signedIn = R.SignIn(server, kid: kid, time: new ManualTime(), features: features);
         R.Write(signedIn, db =>
         {
             R.Clear(db);
@@ -950,6 +950,148 @@ public class ItemViewModelTests
 
         await B.Until(() => vm.IsFavorite);
         Assert.Equal("Lantern", vm.Title);
+    }
+
+    // Runs.
+
+    private static void Run(SqliteConnection db, int show, int? episode, int seq) =>
+        db.Execute($"INSERT OR REPLACE INTO {ReplicaPeople.Stored("show_progress")} (account_id, show_id, item_id, seq, started_at, changed_at) VALUES (?1, ?2, ?3, ?4, 1, 1)",
+            Admin, B.Id(show), episode is { } e ? B.Id(e) : null, seq);
+
+    /// <summary>Alpha's season 1 holds episodes 41 to 43 and its season 2 episodes 44 and 45; the first n episodes are watched.</summary>
+    private static void Alpha(SqliteConnection db, int watched, int? runAt = null)
+    {
+        R.Show(db, 20, "Alpha");
+        Season(db, 21, 20, 1, 41, 42, 43);
+        Season(db, 22, 20, 2, 44, 45);
+        for (var i = 0; i < watched; i++) Place(db, 41 + i, 0, watched: true, lastPlayed: i + 1);
+        if (runAt is { } at) Run(db, 20, at, at - 41);
+    }
+
+    [Theory]
+    [InlineData(0, null, "Start", 41)]
+    [InlineData(2, null, "Continue", 43)]
+    [InlineData(5, null, "Rewatch", 41)]
+    [InlineData(2, 42, "Continue", 42)]
+    public async Task AShowsButtonStartsContinuesOrRewatchesAndPlaysItsEpisodeForItsShow(int watched, int? runAt, string label, int plays)
+    {
+        var signedIn = Seeded(db => Alpha(db, watched, runAt), features: "show-runs");
+        var routes = B.Navigated(signedIn);
+        var vm = await Shown(signedIn, 20);
+
+        Assert.Equal(label, vm.PlayLabel);
+        Assert.Equal(B.Id(plays), vm.NextUp!.Id);
+        vm.PlayCommand.Execute(null);
+
+        Assert.Equal(new PlayerRoute(new PlayRequest(B.Id(plays)) { ShowId = B.Id(20) }), Assert.Single(routes));
+    }
+
+    [Fact]
+    public async Task AButtonWithAResumePositionOnItsEpisodeResumesIt()
+    {
+        var signedIn = Seeded(db =>
+        {
+            Alpha(db, 1, 42);
+            Place(db, 42, 600_000, lastPlayed: 9);
+        }, features: "show-runs");
+        var routes = B.Navigated(signedIn);
+        var vm = await Shown(signedIn, 20);
+
+        vm.PlayCommand.Execute(null);
+
+        Assert.Equal("Continue", vm.PlayLabel);
+        var play = ((PlayerRoute)Assert.Single(routes)).Request;
+        Assert.Equal((B.Id(42), B.Id(20), null), (play.ItemId, play.ShowId, play.PositionMs));
+    }
+
+    [Fact]
+    public async Task ASeasonsButtonReadsTheShowsRunWhereItIsInTheSeasonElseItsOwnEpisodes()
+    {
+        var signedIn = Seeded(db => Alpha(db, 2, 43), features: "show-runs");
+        var routes = B.Navigated(signedIn);
+
+        var first = await Shown(signedIn, 21);
+        var second = await Shown(signedIn, 22);
+        first.PlayCommand.Execute(null);
+        second.PlayCommand.Execute(null);
+
+        Assert.Equal(("Continue", "Start"), (first.PlayLabel, second.PlayLabel));
+        Assert.Equal([new PlayerRoute(new PlayRequest(B.Id(43)) { ShowId = B.Id(20) }), new PlayerRoute(new PlayRequest(B.Id(44)) { ShowId = B.Id(20) })], routes);
+    }
+
+    [Fact]
+    public async Task AServerWithoutRunsKeepsTodaysLabelsAndSendsNoShowId()
+    {
+        var signedIn = Seeded(db =>
+        {
+            Alpha(db, 2);
+            Place(db, 43, 600_000, lastPlayed: 9);
+        });
+        var routes = B.Navigated(signedIn);
+        var show = await Shown(signedIn, 20);
+        var season = await Shown(signedIn, 21);
+
+        show.PlayCommand.Execute(null);
+        season.PlayCommand.Execute(null);
+
+        Assert.Equal(("Resume", "Resume"), (show.PlayLabel, season.PlayLabel));
+        Assert.Equal([null, null], routes.Select(r => ((PlayerRoute)r).Request.ShowId));
+    }
+
+    [Fact]
+    public async Task AnEpisodePlayedFromItsPageOrItsRowSendsNoShowId()
+    {
+        var signedIn = Seeded(db => Alpha(db, 1, 42), features: "show-runs");
+        var routes = B.Navigated(signedIn);
+        var season = await Shown(signedIn, 21);
+        var episode = await Shown(signedIn, 42);
+
+        season.PlayEpisodeCommand.Execute(season.Episodes[2]);
+        episode.PlayCommand.Execute(null);
+
+        Assert.Equal([new PlayerRoute(new PlayRequest(B.Id(43))), new PlayerRoute(new PlayRequest(B.Id(42)))], routes);
+    }
+
+    [Fact]
+    public async Task DismissOnAShowOrSeasonWithAnActiveRunEndsItAndClearsTheEpisodesPosition()
+    {
+        var signedIn = Seeded(db =>
+        {
+            Alpha(db, 1, 42);
+            Place(db, 42, 600_000, lastPlayed: 9);
+        }, features: "show-runs");
+        var show = await Shown(signedIn, 20);
+        var idle = await Shown(Seeded(db => Alpha(db, 0), features: "show-runs"), 20);
+
+        Assert.True(show.CanDismiss);
+        Assert.False(idle.CanDismiss);
+        await show.DismissCommand.ExecuteAsync(null);
+
+        var (operation, _, path, _) = Assert.Single(Sent(signedIn));
+        Assert.Equal("deleteShowRun", operation);
+        Assert.Contains("clearPosition=true", path);
+        Assert.Equal(0L, await signedIn.Sync.Replica.ReadAsync(db => db.Long("SELECT position_ms FROM watch_state WHERE account_id = ?1 AND item_id = ?2", Admin, B.Id(42))));
+        Assert.Equal(0L, await signedIn.Sync.Replica.ReadAsync(db => db.Long($"SELECT count(*) FROM {ReplicaPeople.Stored("show_progress")} WHERE show_id = ?1", B.Id(20))));
+    }
+
+    [Fact]
+    public async Task AnItemWithAResumePositionOffersMarkAsWatchedEvenWhenItWasWatchedBefore()
+    {
+        var signedIn = Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            Place(db, 10, 600_000, watched: true);
+        });
+        var vm = await Shown(signedIn, 10);
+        var plain = await Shown(Seeded(db =>
+        {
+            R.Movie(db, 10, "Lantern");
+            Place(db, 10, 0, watched: true);
+        }), 10);
+
+        Assert.Equal(("Mark as Watched", "Mark as Unwatched"), (vm.WatchedLabel, plain.WatchedLabel));
+        await vm.ToggleWatchedCommand.ExecuteAsync(null);
+        Assert.True(Body(signedIn, "putWatchState").GetProperty("watched").GetBoolean());
     }
 
     // Recorded servers.

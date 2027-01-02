@@ -25,9 +25,11 @@ public class HomeViewModelTests
     private static readonly Me Adult = new() { ActiveProfileId = Admin, Profiles = [new Account { Id = Admin, Name = "Me", Kind = AccountKind.Adult }] };
 
     /// <summary>The admin signed in, with titles B.Id(n) of each n in the replica for it to open.</summary>
-    private static SignedIn SignIn(FakeServer server, TimeProvider? time = null, params int[] titles)
+    private static SignedIn SignIn(FakeServer server, TimeProvider? time = null, params int[] titles) => SignIn(server, time, null, titles);
+
+    private static SignedIn SignIn(FakeServer server, TimeProvider? time, string[]? features, params int[] titles)
     {
-        var signedIn = server.SignIn(Adult, time: time);
+        var signedIn = server.SignIn(Adult, features, time: time);
         Write(signedIn, db =>
         {
             foreach (var n in titles) Title(db, n);
@@ -318,11 +320,88 @@ public class HomeViewModelTests
         Assert.Equal(("dismissWatchState", "DELETE"), (operation, method));
         Assert.StartsWith($"/profiles/{Admin}/watch-state/{B.Id(10)}/position?at=", path);
         Assert.Empty(server.Sent("DELETE", "/profiles/{id}/watch-state/{id}/position"));
-        // The change names a title Home shows, so the watching rows are read at once; the answer still holds it, less its progress.
+        // The tile goes at once, and stays gone while the server's answer, which holds it until the dismissal reaches it, still lists it.
+        Assert.Null(home.Hero);
         await B.Until(() => Reads(server).Count == 2);
         Assert.Contains("rows=continue_watching", Reads(server)[1].Query);
-        await B.Until(() => home.Hero?.Progress is null);
-        Assert.NotNull(home.Hero);
+        Assert.Null(home.Hero);
+    }
+
+    private static readonly string TwoRows = Home(
+        Row("continue_watching", Entry(B.Movie(10, "Lantern"), B.State(10, positionMs: 600_000))),
+        Row("next_up", Entry(B.Movie(20, "Pilot")) + "," + Entry(B.Movie(21, "Second"))));
+
+    [Fact]
+    public async Task ADismissedNextUpTileLeavesItsRowAtOnceAndStaysGoneWhileTheServerStillListsIt()
+    {
+        var server = new FakeServer().Json("GET", "/profiles/{id}/home", TwoRows);
+        var signedIn = SignIn(server, null, ["show-runs"], 10, 20, 21);
+        var home = new HomeViewModel(signedIn, new HomeRoute());
+        await home.AppearAsync();
+        Assert.Equal(["Pilot", "Second"], home.Shelves.Single().Cards.Select(c => c.Title));
+
+        await home.DismissCommand.ExecuteAsync(Tile(20));
+
+        Assert.Equal(["Second"], home.Shelves.Single().Cards.Select(c => c.Title));
+        Assert.Equal("dismissWatchState", Assert.Single(Queued(signedIn.Sync.Replica.Folder)).Operation);
+        // The answer read again still lists it, as the queue has not reached the server.
+        await Write(signedIn, _ => { }, Watch(20));
+        await B.Until(() => Reads(server).Count >= 2);
+        Assert.Equal(["Second"], home.Shelves.Single().Cards.Select(c => c.Title));
+    }
+
+    [Fact]
+    public async Task ADismissedTitleComesBackOnceAnAnswerNoLongerListsItAndItIsPlayedAgain()
+    {
+        var server = new FakeServer().Json("GET", "/profiles/{id}/home", TwoRows);
+        var signedIn = SignIn(server, null, ["show-runs"], 10, 20, 21, 22);
+        var home = new HomeViewModel(signedIn, new HomeRoute());
+        await home.AppearAsync();
+        await home.DismissCommand.ExecuteAsync(Tile(20));
+        // Its own watch change reads Home again, and the answer, which the queue has not reached, still lists it.
+        await B.Until(() => Reads(server).Count == 2);
+
+        server.Json("GET", "/profiles/{id}/home", Home(Row("next_up", Entry(B.Movie(21, "Second")) + "," + Entry(B.Movie(22, "Third")))));
+        await Write(signedIn, _ => { }, Watch(21));
+        await B.Until(() => home.Shelves.SingleOrDefault()?.Cards.Count == 2 && home.Shelves[0].Cards[1].Title == "Third");
+
+        server.Json("GET", "/profiles/{id}/home", Home(Row("next_up", Entry(B.Movie(20, "Pilot")) + "," + Entry(B.Movie(21, "Second")))));
+        await Write(signedIn, _ => { }, Watch(21));
+        await B.Until(() => home.Shelves.SingleOrDefault()?.Cards.Select(c => c.Title).SequenceEqual(["Pilot", "Second"]) == true);
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    public async Task TheMenuOfAContinueWatchingTileAlwaysOffersDismissAndOfANextUpTileOnlyWithRuns(bool runs, bool continues, bool nextUp)
+    {
+        var server = new FakeServer().Json("GET", "/profiles/{id}/home", Home(
+            Row("continue_watching", Entry(B.Movie(10, "Lantern"), B.State(10, positionMs: 600_000)) + "," + Entry(B.Movie(11, "Second"), B.State(11, positionMs: 60_000))),
+            Row("next_up", Entry(B.Movie(20, "Pilot"))), Row("recently_added", Entry(B.Movie(40, "Fresh")))));
+        var signedIn = SignIn(server, null, runs ? ["show-runs"] : null, 10, 11, 20, 40);
+        var home = new HomeViewModel(signedIn, new HomeRoute());
+        await home.AppearAsync();
+        bool Offers(ItemMenu? menu) => menu!.Sections.SelectMany(s => s).Any(e => e.Action == MenuAction.Dismiss);
+
+        Assert.Equal(continues, Offers(await ItemMenu.ReadAsync(signedIn, home.AlsoInProgress.Single(), home)));
+        Assert.True(Offers(await ItemMenu.ReadAsync(signedIn, home.Hero, home)));
+        Assert.Equal(nextUp, Offers(await ItemMenu.ReadAsync(signedIn, Tile(20), home)));
+        Assert.False(Offers(await ItemMenu.ReadAsync(signedIn, Tile(40), home)));
+    }
+
+    [Fact]
+    public async Task DismissInAMenuQueuesItWithEndRunsAndTakesTheTileAway()
+    {
+        var server = new FakeServer().Json("GET", "/profiles/{id}/home", TwoRows);
+        var signedIn = SignIn(server, null, ["show-runs"], 10, 20, 21);
+        var home = new HomeViewModel(signedIn, new HomeRoute());
+        await home.AppearAsync();
+        var menu = await ItemMenu.ReadAsync(signedIn, Tile(20), home);
+
+        Assert.Null(await menu!.RunAsync(menu.Sections.SelectMany(s => s).Single(e => e.Action == MenuAction.Dismiss)));
+
+        Assert.Contains("endRuns=true", Assert.Single(Queued(signedIn.Sync.Replica.Folder)).Path);
+        Assert.Equal(["Second"], home.Shelves.Single().Cards.Select(c => c.Title));
     }
 
     [Fact]

@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using RabbitEars.Api.Models;
 using RabbitEars.Core.Format;
 using RabbitEars.Core.Playback;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Session;
 using RabbitEars.Core.Sync;
 
@@ -90,6 +91,8 @@ public sealed partial class ItemViewModel : ScreenViewModel
     private Item? targetItem;
     private WatchState? targetState;
     private ShowProgress? progress;
+    private PlayButton? button;
+    private bool marksWatched = true;
     private PlayRequest? play;
     private PlayRequest? startOver;
     private List<Item> children = [];
@@ -116,6 +119,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
         Follow(replica.OnChange(c =>
         {
             if (c.Group == ReplicaGroup.Watched) _ = WatchedAsync(c);
+            else if (c.Group == ReplicaGroup.Progress) _ = RunAsync(c);
             else if (c.Group == ReplicaGroup.Favorites && c.Names("favorite", new RowKey(signedIn.ProfileId, id))) _ = StarAsync();
         }));
         Follow(signedIn.OnReach(() =>
@@ -179,8 +183,8 @@ public sealed partial class ItemViewModel : ScreenViewModel
     [ObservableProperty]
     public partial int WatchStep { get; private set; }
 
-    /// <summary>"Mark as Watched" or "Mark as Unwatched".</summary>
-    public string WatchedLabel => WatchSteps.ButtonLabel(WatchStep);
+    /// <summary>"Mark as Watched" or "Mark as Unwatched": the opposite of the mark, but an item with a resume position always offers Mark as Watched.</summary>
+    public string WatchedLabel => marksWatched ? "Mark as Watched" : "Mark as Unwatched";
 
     [ObservableProperty]
     public partial bool IsFavorite { get; private set; }
@@ -200,7 +204,10 @@ public sealed partial class ItemViewModel : ScreenViewModel
     [ObservableProperty]
     public partial bool CanPlay { get; private set; }
 
-    /// <summary>"Resume" while what Play starts has a saved place, else "Play".</summary>
+    /// <summary>
+    /// "Resume" while what Play starts has a saved place, else "Play"; a show's or season's, on a server with show-runs,
+    /// "Start", "Continue" or "Rewatch".
+    /// </summary>
     [ObservableProperty]
     public partial string PlayLabel { get; private set; } = "Play";
 
@@ -223,7 +230,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
     [ObservableProperty]
     public partial bool CanStartOver { get; private set; }
 
-    /// <summary>Whether Dismiss is offered: a movie or episode with a saved place.</summary>
+    /// <summary>Whether Dismiss is offered: a movie or episode with a saved place, a show or season whose run is active.</summary>
     [ObservableProperty]
     public partial bool CanDismiss { get; private set; }
 
@@ -364,6 +371,8 @@ public sealed partial class ItemViewModel : ScreenViewModel
 
     partial void OnWatchStepChanged(int value) => OnPropertyChanged(nameof(WatchedLabel));
 
+    private bool Runs => signedIn.Features.Has(ServerFeatures.ShowRuns);
+
     partial void OnIsFavoriteChanged(bool value) => OnPropertyChanged(nameof(FavoriteLabel));
 
     [RelayCommand(CanExecute = nameof(PlaysNow))]
@@ -416,7 +425,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
     private Task ToggleWatchedAsync() =>
         WriteAsync(() =>
         {
-            var watched = WatchSteps.Toggled(WatchStep);
+            var watched = marksWatched;
             var queue = signedIn.Sync.Queue;
             return Kind is DetailKind.Movie or DetailKind.Episode
                 ? queue.PutWatchStateAsync(watched, id, signedIn.ProfileId)
@@ -429,9 +438,13 @@ public sealed partial class ItemViewModel : ScreenViewModel
             ? signedIn.Sync.Queue.DeleteFavoriteAsync(id, signedIn.ProfileId)
             : signedIn.Sync.Queue.PutFavoriteAsync(id, signedIn.ProfileId));
 
-    /// <summary>Takes a movie or episode out of Continue watching, keeping whether it was watched.</summary>
+    /// <summary>Takes a movie or episode out of Continue watching, keeping whether it was watched; ends a show's or season's run, and with it the resume position of the episode it is at.</summary>
     [RelayCommand]
-    private Task DismissAsync() => WriteAsync(() => signedIn.Sync.Queue.DismissWatchStateAsync(id, signedIn.ProfileId));
+    private Task DismissAsync() => WriteAsync(() => Kind is DetailKind.Show or DetailKind.Season
+        ? signedIn.Sync.Queue.DeleteShowRunAsync(signedIn.ProfileId, ShowId)
+        : signedIn.Sync.Queue.DismissWatchStateAsync(id, signedIn.ProfileId));
+
+    private Guid ShowId => Kind == DetailKind.Show ? id : item?.ShowId ?? id;
 
     /// <summary>
     /// Marks the movie, or the show of a season or episode. The write's own library change is
@@ -540,15 +553,29 @@ public sealed partial class ItemViewModel : ScreenViewModel
             Changed();
             return;
         }
-        var (profile, read, kids) = (signedIn.ProfileId, item!, children);
-        ShowWatch(await signedIn.Sync.Replica.ReadAsync(db => ReadWatch(db, profile, Kind, read, kids)));
+        var (profile, read, kids, runs) = (signedIn.ProfileId, item!, children, Runs);
+        ShowWatch(await signedIn.Sync.Replica.ReadAsync(db => ReadWatch(db, profile, Kind, read, kids, runs)));
+    }
+
+    /// <summary>A move of this show's run reads the page's watching again, in place, and only while it is shown.</summary>
+    private async Task RunAsync(ReplicaChange change)
+    {
+        if (!loaded || Kind is not (DetailKind.Show or DetailKind.Season) || !change.Names("show_progress", new RowKey(signedIn.ProfileId, ShowId))) return;
+        if (!IsShown)
+        {
+            Changed();
+            return;
+        }
+        var (profile, read, kids, runs) = (signedIn.ProfileId, item!, children, Runs);
+        ShowWatch(await signedIn.Sync.Replica.ReadAsync(db => ReadWatch(db, profile, Kind, read, kids, runs)));
     }
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
         var profile = signedIn.ProfileId;
         var today = Pages.Today(signedIn);
-        var read = await signedIn.Sync.Replica.ReadAsync(db => Read(db, profile, new DateOnly(today.Year, today.Month, today.Day)));
+        var runs = Runs;
+        var read = await signedIn.Sync.Replica.ReadAsync(db => Read(db, profile, new DateOnly(today.Year, today.Month, today.Day), runs));
         cancel.ThrowIfCancellationRequested();
         Show(read);
     }
@@ -561,9 +588,9 @@ public sealed partial class ItemViewModel : ScreenViewModel
     /// <summary>What a page says of watching: the saved place of a movie or episode, the progress of a show, the marks of a season's episodes, and what Play starts.</summary>
     private sealed record Watching(
         WatchState? State, ShowProgress? Progress, IReadOnlyDictionary<Guid, Mark> Marks, Item? Target, WatchState? TargetState, int Step,
-        IReadOnlyDictionary<Guid, WatchState>? States = null);
+        IReadOnlyDictionary<Guid, WatchState>? States = null, PlayButton? Button = null);
 
-    private Loaded Read(SqliteConnection db, Guid profile, DateOnly day)
+    private Loaded Read(SqliteConnection db, Guid profile, DateOnly day, bool runs)
     {
         var read = CatalogRows.Item(db, profile, id) ?? throw new InvalidOperationException("This title is not available.");
         var kind = read.Kind switch
@@ -581,14 +608,14 @@ public sealed partial class ItemViewModel : ScreenViewModel
         var occasions = kind == DetailKind.Movie ? DetailRows.OccasionShelves(db, profile, DetailRows.ActiveOccasions(db, profile, day, id), id) : [];
         var related = title ? DetailRows.Related(db, profile, id, read.Kind!.Value) : null;
         var around = new[] { related?.Next, related?.Previous }.OfType<Item>().ToList();
-        return new Loaded(read, kind, show, season, kids, ReadWatch(db, profile, kind, read, kids), CatalogRows.IsFavorite(db, profile, id),
+        return new Loaded(read, kind, show, season, kids, ReadWatch(db, profile, kind, read, kids, runs), CatalogRows.IsFavorite(db, profile, id),
             kind != DetailKind.Season ? CatalogRows.Credits(db, profile, id) : null,
             related, occasions, ReplicaMarks.Read(db, profile, [.. occasions.SelectMany(o => o.Items), .. around]),
             ReplicaRows.WatchStates(db, profile, around.Select(n => n.Id!.Value)).ToDictionary(s => s.ItemId!.Value),
             title ? DetailRows.Files(db, id) : []);
     }
 
-    private static Watching ReadWatch(SqliteConnection db, Guid profile, DetailKind kind, Item read, List<Item> kids)
+    private static Watching ReadWatch(SqliteConnection db, Guid profile, DetailKind kind, Item read, List<Item> kids, bool runs)
     {
         var id = read.Id!.Value;
         Item? Target(Guid? next) => next is { } n ? ReplicaRows.ItemsByIds(db, profile, [n]).FirstOrDefault() : null;
@@ -597,16 +624,18 @@ public sealed partial class ItemViewModel : ScreenViewModel
         switch (kind)
         {
             case DetailKind.Show:
-                var progress = CatalogRows.ShowProgress(db, profile, [id]).FirstOrDefault();
+                var progress = CatalogRows.ShowProgress(db, profile, [id], runs).FirstOrDefault();
 #pragma warning disable CS0618
-                var next = Target(progress?.NextEpisodeId);
+                var next = Target(runs ? progress?.PlayButton?.EpisodeId : progress?.NextEpisodeId);
 #pragma warning restore CS0618
-                return new Watching(null, progress, none, next, StateOf(next), progress?.WatchStep ?? WatchSteps.Unwatched);
+                return new Watching(null, progress, none, next, StateOf(next), progress?.WatchStep ?? WatchSteps.Unwatched, Button: progress?.PlayButton);
             case DetailKind.Season:
                 var marks = ReplicaMarks.Read(db, profile, [read, .. kids]);
-                var target = SeasonTarget(kids, marks);
+                var pressed = runs && read.ShowId is { } showId
+                    ? CatalogRows.ShowProgress(db, profile, [showId], runs: true).FirstOrDefault()?.SeasonProgress?.FirstOrDefault(p => p.SeasonId == id)?.PlayButton : null;
+                var target = runs ? kids.FirstOrDefault(k => k.Id == pressed?.EpisodeId) : SeasonTarget(kids, marks);
                 var states = ReplicaRows.WatchStates(db, profile, kids.Select(k => k.Id!.Value)).ToDictionary(s => s.ItemId!.Value);
-                return new Watching(null, null, marks, target, states.GetValueOrDefault(target?.Id ?? Guid.Empty), marks.GetValueOrDefault(id)?.Step ?? WatchSteps.Watched, states);
+                return new Watching(null, null, marks, target, states.GetValueOrDefault(target?.Id ?? Guid.Empty), marks.GetValueOrDefault(id)?.Step ?? WatchSteps.Watched, states, pressed);
             default:
                 var saved = StateOf(read);
                 return new Watching(saved, null, none, null, null, saved is null ? WatchSteps.Unwatched : Mark.Of(saved, read).Step);
@@ -687,8 +716,10 @@ public sealed partial class ItemViewModel : ScreenViewModel
     /// <summary>Shows what the page says of watching, leaving the rest as it is.</summary>
     private void ShowWatch(Watching watch)
     {
-        (state, progress, targetItem, targetState) = (watch.State, watch.Progress, watch.Target, watch.TargetState);
+        (state, progress, targetItem, targetState, button) = (watch.State, watch.Progress, watch.Target, watch.TargetState, watch.Button);
+        marksWatched = Kind is DetailKind.Movie or DetailKind.Episode && watch.State?.PositionMs is > 0 || !WatchSteps.IsWatched(watch.Step);
         WatchStep = watch.Step;
+        OnPropertyChanged(nameof(WatchedLabel));
         var seasonMarks = progress?.SeasonProgress?.Where(p => p.SeasonId is not null).ToDictionary(p => p.SeasonId!.Value) ?? [];
         Seasons.Patch(Kind == DetailKind.Show
             ? children.Select(s => Cards.Item(s, seasonMarks.GetValueOrDefault(s.Id ?? Guid.Empty)?.WatchStep ?? WatchSteps.Watched,
@@ -833,9 +864,11 @@ public sealed partial class ItemViewModel : ScreenViewModel
         }
         var target = NextUp;
         var resumes = target is not null && targetState?.PositionMs is > 0;
-        play = target is null ? null : new PlayRequest(target.Id) { EditionId = resumes ? targetState!.EditionId : null };
+        // On a server with show-runs the button is the show's own: it starts, continues or restarts the run.
+        var running = Runs;
+        play = target is null ? null : new PlayRequest(target.Id) { EditionId = resumes ? targetState!.EditionId : null, ShowId = running ? ShowId : null };
         startOver = null;
-        PlayLabel = resumes ? "Resume" : "Play";
+        PlayLabel = running && button is not null ? RunWords.Of(button.State) : resumes ? "Resume" : "Play";
         PlayLine = target is null ? "" : Words.Join(target.Code, target.Title, resumes && targetItem is not null ? Left(targetItem, targetState!) : null);
         CanPlay = target is not null && !target.Unavailable;
         HasPlay = target is not null;
@@ -843,7 +876,7 @@ public sealed partial class ItemViewModel : ScreenViewModel
         ResumePercent = 0;
         Facts = Words.Join(headFacts, resumes && targetItem is not null ? Left(targetItem, targetState!) : null);
         CanStartOver = false;
-        CanDismiss = false;
+        CanDismiss = running && button?.State == PlayButtonState.Active_run;
         CanShuffle = Kind == DetailKind.Show ? children.Count > 0 : children.Any(e => e.Unavailable != true);
         PlaysChanged();
     }

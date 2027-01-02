@@ -320,6 +320,35 @@ public class PlayerViewModelTests
         Assert.True(vm.SubtitleOptions[3].Selected);
     }
 
+    private static SignedIn SignedWith(FakeServer server, params string[] features) => server.SignIn(Me(), features);
+
+    [Fact]
+    public async Task AShowsOwnPlayNamesItsShowToAServerWithRunsAndNeverWithAPlaylistOrAShuffle()
+    {
+        await UiThread.Enter();
+        var (episode, show, playlist) = (Guid.Parse(Next), Guid.CreateVersion7(), Guid.Parse(Playlist));
+        var server = Server();
+        var signedIn = SignedWith(server, "show-runs");
+        await Open(signedIn, new FakePlayer(), new PlayRequest(episode) { ShowId = show });
+        await Open(signedIn, new FakePlayer(), new PlayRequest(episode) { ShowId = show, PlaylistId = playlist, Index = 0 });
+        await Open(signedIn, new FakePlayer(), new PlayRequest(episode) { ShowId = show, Queue = [Guid.Parse(Movie)] });
+        await Open(signedIn, new FakePlayer(), new PlayRequest(episode));
+
+        var posts = server.Sent("POST", "/playback/sessions");
+        Assert.Equal([show.ToString(), null, null, null], posts.Select(p => p.Json.TryGetProperty("showId", out var id) ? id.GetString() : null));
+    }
+
+    [Fact]
+    public async Task AServerWithoutRunsIsSentNoShowId()
+    {
+        await UiThread.Enter();
+        var server = Server();
+
+        await Open(SignedWith(server), new FakePlayer(), new PlayRequest(Guid.Parse(Next)) { ShowId = Guid.CreateVersion7() });
+
+        Assert.False(Body(server, "POST", "/playback/sessions").TryGetProperty("showId", out _));
+    }
+
     [Fact]
     public async Task ARefusedSubtitlePickPutsTheOneBeforeBack()
     {

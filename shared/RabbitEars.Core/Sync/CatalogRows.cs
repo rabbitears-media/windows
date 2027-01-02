@@ -343,12 +343,8 @@ internal static class CatalogRows
     /// The episode a run is at: the first with a file on disk from the index of its item in the play
     /// order, else from its seq; null with no run or none after. A complete run sits past the last.
     /// </summary>
-    private static Guid? CurrentOf(List<Episode> all, (Guid? Item, long Seq) run)
-    {
-        var order = RunOrder(all);
-        var at = run.Item is { } item && order.FindIndex(e => e.Id == item) is >= 0 and var found ? found : run.Seq;
-        return order.Skip((int)Math.Min(at, order.Count)).FirstOrDefault(e => !e.Gone)?.Id;
-    }
+    private static Guid? CurrentOf(List<Episode> all, (Guid? Item, long Seq) run) =>
+        Runs.Current([.. RunOrder(all).Select(e => new Runs.Step(e.Id, e.Gone))], run);
 
     /// <summary>
     /// PlayButton over a pool of episodes with a file on disk, in play order: Continue at the run's

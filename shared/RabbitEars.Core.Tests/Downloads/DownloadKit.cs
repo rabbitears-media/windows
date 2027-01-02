@@ -26,7 +26,7 @@ internal sealed class DownloadKit : IAsyncDisposable
 
     private readonly Scratch scratch = new();
 
-    public DownloadKit(long free = 100L << 30)
+    public DownloadKit(long free = 100L << 30, params string[] features)
     {
         Free = free;
         Catalog[Movie] = ("movie", Movies, Bytes(3000, 1), false);
@@ -40,7 +40,7 @@ internal sealed class DownloadKit : IAsyncDisposable
             .On("DELETE", "/profiles/{id}/downloads/{id}", _ => FakeServer.Answer(204))
             .On("POST", "/profiles/{id}/downloads/sync", _ => FakeServer.Answer(200, """{"keep":[],"remove":[]}"""));
         Store = new DownloadStore(Path.Combine(scratch.Folder, "Downloads"), () => Free, pollInterval: TimeSpan.FromMilliseconds(20));
-        SignedIn = Server.SignIn(Me, downloads: Store);
+        SignedIn = Server.SignIn(Me, features, downloads: Store);
     }
 
     public static Me Me => new() { ActiveProfileId = SyncKit.Admin, Profiles = [new Account { Id = SyncKit.Admin, Kind = AccountKind.Adult }] };

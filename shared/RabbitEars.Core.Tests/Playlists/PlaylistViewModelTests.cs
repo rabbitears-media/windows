@@ -21,10 +21,10 @@ public class PlaylistViewModelTests
     }
 
     /// <summary>The admin's (or the named owner's) list of three movies; the server answers only the place, as it still does.</summary>
-    private static async Task<Rig> Open(string kind = "movies", string access = "owner", bool smart = false, Me? me = null, string? progress = null, int titles = 3, Action<Microsoft.Data.Sqlite.SqliteConnection, Guid, Guid[]>? seed = null)
+    private static async Task<Rig> Open(string kind = "movies", string access = "owner", bool smart = false, Me? me = null, string? progress = null, int titles = 3, Action<Microsoft.Data.Sqlite.SqliteConnection, Guid, Guid[]>? seed = null, string[]? features = null)
     {
         var server = new FakeServer();
-        var signedIn = server.SignIn(me ?? AdultMe());
+        var signedIn = server.SignIn(me ?? AdultMe(), features);
         var (list, items) = (Guid.Empty, new Guid[titles]);
         await WriteAsync(signedIn, (db, _) =>
         {
@@ -68,6 +68,36 @@ public class PlaylistViewModelTests
 
         var play = Played(rig.Trail);
         Assert.Equal((rig.Items[0], rig.Edition(0), rig.List, 0, null), (play.ItemId, play.EditionId, play.PlaylistId, play.Index, play.PositionMs));
+    }
+
+    [Theory]
+    [InlineData(0, null, "Start", 0)]
+    [InlineData(1, null, "Continue", 1)]
+    [InlineData(3, null, "Rewatch", 0)]
+    [InlineData(1, "next", "Continue", 1)]
+    public async Task OnAServerWithRunsAPlaylistsButtonStartsContinuesOrRewatchesAndSendsNoShowId(int watched, string? place, string label, int plays)
+    {
+        var rig = await Open(progress: place is null ? null : Place(place, 1), features: ["show-runs"], seed: (db, _, items) =>
+        {
+            foreach (var item in items.Take(watched))
+                db.Execute($"INSERT OR REPLACE INTO {ReplicaPeople.Stored("watch_state")} (account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at) VALUES (?1, ?2, 0, 1, 1, 1, 1)", Admin, item);
+        });
+        await rig.Vm.AppearAsync();
+
+        Assert.Equal((label, "Dismiss"), (rig.Vm.PlayLabel, rig.Vm.ClearLabel));
+        await rig.Vm.PlayCommand.ExecuteAsync(null);
+
+        var play = Played(rig.Trail);
+        Assert.Equal((rig.Items[plays], rig.List, plays, null), (play.ItemId, play.PlaylistId, play.Index, play.ShowId));
+    }
+
+    [Fact]
+    public async Task OnAServerWithoutRunsAPlaylistKeepsPlayResumeAndClearProgress()
+    {
+        var rig = await Open(progress: Place("next", 1));
+        await rig.Vm.AppearAsync();
+
+        Assert.Equal(("Resume", "Clear progress"), (rig.Vm.PlayLabel, rig.Vm.ClearLabel));
     }
 
     [Theory]

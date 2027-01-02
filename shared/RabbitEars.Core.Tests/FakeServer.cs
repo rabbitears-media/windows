@@ -82,12 +82,13 @@ public sealed partial class FakeServer : HttpMessageHandler
     {
         var connection = Connect(endpoint: endpoint);
         var reporter = new ErrorReporter();
+        var known = new ServerFeatures(features);
         int before;
         lock (Requests) before = Requests.Count;
         // Off any test context, which the session would raise its notices on.
         var sync = Task.Run(async () =>
         {
-            var session = await SyncSession.OpenAsync(SyncKit.Seeded(set), connection, reporter, () => Task.CompletedTask, time);
+            var session = await SyncSession.OpenAsync(SyncKit.Seeded(set), connection, reporter, () => Task.CompletedTask, time, () => known);
             session.Replica.Viewer = me.ActiveProfileId;
             await session.Started;
             return session;
@@ -98,7 +99,7 @@ public sealed partial class FakeServer : HttpMessageHandler
             Server = connection,
             Sync = sync,
             Reporter = reporter,
-            Features = new ServerFeatures(features),
+            Features = known,
             Downloads = downloads,
             Me = me,
             Live = new LiveEvents(connection.Api, time),

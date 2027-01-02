@@ -17,14 +17,14 @@ internal static class R
     public static readonly Guid Tv = Guid.Parse("01a2d45c-7104-7195-82a6-b9a23fb7a2db");
 
     /// <summary>The set's admin, or its kid, browsing; the admin may hide kids' content.</summary>
-    public static SignedIn SignIn(FakeServer? server = null, bool kid = false, bool hideKids = false, TimeProvider? time = null)
+    public static SignedIn SignIn(FakeServer? server = null, bool kid = false, bool hideKids = false, TimeProvider? time = null, IEnumerable<string>? features = null)
     {
         var profile = kid ? Kid : Admin;
         var signedIn = (server ?? new FakeServer()).SignIn(new Me
         {
             ActiveProfileId = profile,
             Profiles = [new Account { Id = profile, Name = "Me", Kind = kid ? AccountKind.Kid : AccountKind.Adult, HideKidsContent = hideKids }],
-        }, time: time);
+        }, features, time: time);
         if (hideKids) Write(signedIn, db => db.Execute($"UPDATE {ReplicaPeople.Stored("account")} SET hide_kids_content = 1 WHERE id = ?1", Admin)).Wait();
         return signedIn;
     }
