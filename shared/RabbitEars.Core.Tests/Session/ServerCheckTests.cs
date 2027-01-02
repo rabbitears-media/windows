@@ -6,7 +6,7 @@ namespace RabbitEars.Core.Tests.Session;
 
 public class ServerCheckTests
 {
-    private const string Key = "66ad04e138192eee755453c1b00476460f773e36816abd0d920c740f2029e183";
+    private const string Key = "b2b861aadd582baf747bacf4c4848bbfc2bfc918188a1f79406a1b5adff1b40d";
     private const string Lan = "192.168.1.5";
 
     private static async Task Check(AppSession session, string address)

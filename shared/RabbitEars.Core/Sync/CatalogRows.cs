@@ -38,9 +38,10 @@ internal static class CatalogRows
     /// The profile's progress through each show of shows, or every show, over the seasons and
     /// episodes it may open: what getShowProgress answers for it, counted as the replica clients
     /// count a show's tile and details. The seasons leave out specials, every episode counts, and the
-    /// next episode is the one Play starts.
+    /// next episode is the one Play starts. With runs, the show's and each season's Play button is read
+    /// from the run the replica holds, as PlayButton says.
     /// </summary>
-    internal static List<ShowProgress> ShowProgress(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid>? shows = null)
+    internal static List<ShowProgress> ShowProgress(SqliteConnection db, Guid profile, IReadOnlyCollection<Guid>? shows = null, bool runs = false)
     {
         // A few shows look each row up in the view; every show reads the view once.
         string Scoped(string show) => shows is null ? "1" : ReplicaRows.InIds(show, "?2");
@@ -52,14 +53,16 @@ internal static class CatalogRows
             ORDER BY COALESCE(se.season_number, 0) = 0, se.season_number, se.id
             """, r => (Show: ReplicaRows.Id(r, "parent_id")!.Value, Season: ReplicaRows.Id(r, "id")!.Value, Number: ReplicaRows.Long(r, "season_number")), args);
         var episodes = db.Rows($"""
-            SELECT se.parent_id AS show_id, se.id AS season_id, item.id, COALESCE(w.watched, 0) AS watched,
-                COALESCE(w.position_ms, 0) > 0 AS going, w.last_played_at
+            SELECT se.parent_id AS show_id, se.id AS season_id, se.season_number, item.id, COALESCE(w.watched, 0) AS watched,
+                COALESCE(w.position_ms, 0) > 0 AS going, w.last_played_at, {ReplicaRows.Unavailable("item.id")} AS gone
             FROM item JOIN item se ON se.id = item.parent_id
                 LEFT JOIN watch_state w ON w.account_id = ?1 AND w.item_id = item.id
             WHERE +item.kind = 'episode' AND +se.kind = 'season' AND {Scoped("se.parent_id")} AND {Open("item.id")}
             ORDER BY se.parent_id, {EpisodeOrder}
             """, r => new Episode(ReplicaRows.Id(r, "show_id")!.Value, ReplicaRows.Id(r, "season_id")!.Value, ReplicaRows.Id(r, "id")!.Value,
-                ReplicaRows.Long(r, "watched") == 1, ReplicaRows.Long(r, "going") == 1, ReplicaRows.Instant(ReplicaRows.Long(r, "last_played_at"))), args);
+                ReplicaRows.Long(r, "watched") == 1, ReplicaRows.Long(r, "going") == 1, ReplicaRows.Instant(ReplicaRows.Long(r, "last_played_at")),
+                ReplicaRows.Long(r, "season_number"), ReplicaRows.Long(r, "gone") == 1), args);
+        var held = runs ? RunsOf(db, profile) : [];
         var ids = shows ?? db.Rows($"SELECT i.id FROM item i WHERE +i.kind = 'show' AND i.id {ReplicaRows.SeenBy}", r => ReplicaRows.Id(r, "id")!.Value, profile);
         var open = shows is null ? ids.ToHashSet() : db.Rows(
             $"SELECT i.id FROM item i WHERE +i.kind = 'show' AND {ReplicaRows.InIds("i.id", "?2")} AND {ReplicaRows.Seen("i.id")}",
@@ -71,6 +74,7 @@ internal static class CatalogRows
             var all = episodesOf[show].ToList();
             var bySeason = all.ToLookup(e => e.Season);
             var progress = Count(all);
+            var current = runs && held.TryGetValue(show, out var run) ? CurrentOf(all, run) : null;
             return new ShowProgress
             {
                 ShowId = show,
@@ -80,13 +84,17 @@ internal static class CatalogRows
                 InProgress = progress.InProgress,
                 WatchStep = progress.WatchStep,
                 LastPlayedAt = all.Max(e => e.LastPlayed),
+#pragma warning disable CS0618
                 NextEpisodeId = Target(all)?.Id,
+#pragma warning restore CS0618
+                PlayButton = runs ? Button(RunOrder(all).Where(e => !e.Gone).ToList(), current) : null,
                 SeasonProgress = [.. seasonsOf[show].Select(s =>
                 {
                     var season = Count(bySeason[s.Season].ToList());
                     return new SeasonProgress
                     {
                         SeasonId = s.Season, Episodes = season.Episodes, Unwatched = season.Unwatched, InProgress = season.InProgress, WatchStep = season.WatchStep,
+                        PlayButton = runs ? Button(bySeason[s.Season].Where(e => !e.Gone).ToList(), current) : null,
                     };
                 })],
             };
@@ -319,7 +327,43 @@ internal static class CatalogRows
             $"i.id IN (SELECT item_id FROM occasion_member WHERE occasion_id = ?2) AND {ReplicaRows.Browsed("i.id")} ORDER BY {ReplicaRows.TitleOrder} LIMIT ?3 OFFSET ?4",
             occasion, limit, offset);
 
-    private sealed record Episode(Guid Show, Guid Season, Guid Id, bool Watched, bool Going, DateTimeOffset? LastPlayed);
+    private sealed record Episode(Guid Show, Guid Season, Guid Id, bool Watched, bool Going, DateTimeOffset? LastPlayed, long? SeasonNumber, bool Gone);
+
+    /// <summary>The profile's show_progress rows, each show's item and seq.</summary>
+    private static Dictionary<Guid, (Guid? Item, long Seq)> RunsOf(SqliteConnection db, Guid profile) =>
+        db.Rows("SELECT show_id, item_id, seq FROM show_progress WHERE account_id = ?1",
+            r => (Show: ReplicaRows.Id(r, "show_id")!.Value, Item: ReplicaRows.Id(r, "item_id"), Seq: ReplicaRows.Long(r, "seq") ?? 0), profile)
+            .ToDictionary(x => x.Show, x => (x.Item, x.Seq));
+
+    /// <summary>A show's episodes in its run's play order: the specials (season 0 or none) only when nothing else is there.</summary>
+    private static List<Episode> RunOrder(List<Episode> all) =>
+        all.Any(e => e.SeasonNumber is not (null or 0)) ? [.. all.Where(e => e.SeasonNumber is not (null or 0))] : all;
+
+    /// <summary>
+    /// The episode a run is at: the first with a file on disk from the index of its item in the play
+    /// order, else from its seq; null with no run or none after. A complete run sits past the last.
+    /// </summary>
+    private static Guid? CurrentOf(List<Episode> all, (Guid? Item, long Seq) run)
+    {
+        var order = RunOrder(all);
+        var at = run.Item is { } item && order.FindIndex(e => e.Id == item) is >= 0 and var found ? found : run.Seq;
+        return order.Skip((int)Math.Min(at, order.Count)).FirstOrDefault(e => !e.Gone)?.Id;
+    }
+
+    /// <summary>
+    /// PlayButton over a pool of episodes with a file on disk, in play order: Continue at the run's
+    /// episode when it is in the pool, else Start or Rewatch at the first, or Continue at the first
+    /// unwatched once some but not all are watched; null for an empty pool.
+    /// </summary>
+    private static PlayButton? Button(List<Episode> pool, Guid? current)
+    {
+        if (pool.Count == 0) return null;
+        if (current is { } run && pool.Any(e => e.Id == run)) return new PlayButton { State = PlayButtonState.Active_run, EpisodeId = run };
+        var watched = pool.Count(e => e.Watched);
+        return watched == 0 ? new PlayButton { State = PlayButtonState.None_watched, EpisodeId = pool[0].Id }
+            : watched < pool.Count ? new PlayButton { State = PlayButtonState.Partly_watched, EpisodeId = pool.First(e => !e.Watched).Id }
+            : new PlayButton { State = PlayButtonState.All_watched, EpisodeId = pool[0].Id };
+    }
 
     private static (int Episodes, int Unwatched, bool InProgress, int WatchStep) Count(List<Episode> episodes)
     {

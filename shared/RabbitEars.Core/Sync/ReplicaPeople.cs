@@ -48,6 +48,7 @@ internal static class ReplicaPeople
         ["favorite_collection"] = new(Rows: ["account_id"]),
         ["playlist_progress"] = new(Rows: ["account_id"]),
         ["collection_progress"] = new(Rows: ["account_id"]),
+        ["show_progress"] = new(Rows: ["account_id"]),
         ["home_row"] = new(Rows: ["account_id"]),
         ["account_allow"] = new(Rows: ["account_id"]),
         ["download"] = new(Blank: ["account_id", .. Editors]),

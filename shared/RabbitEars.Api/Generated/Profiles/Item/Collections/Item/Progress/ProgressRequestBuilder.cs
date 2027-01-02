@@ -22,7 +22,7 @@ namespace RabbitEars.Api.Profiles.Item.Collections.Item.Progress
         /// </summary>
         /// <param name="pathParameters">Path parameters for the request</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public ProgressRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/profiles/{profileId}/collections/{collectionId}/progress{?at*}", pathParameters)
+        public ProgressRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/profiles/{profileId}/collections/{collectionId}/progress{?at*,clearPosition*}", pathParameters)
         {
         }
         /// <summary>
@@ -30,11 +30,11 @@ namespace RabbitEars.Api.Profiles.Item.Collections.Item.Progress
         /// </summary>
         /// <param name="rawUrl">The raw URL to use for the request builder.</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public ProgressRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/profiles/{profileId}/collections/{collectionId}/progress{?at*}", rawUrl)
+        public ProgressRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/profiles/{profileId}/collections/{collectionId}/progress{?at*,clearPosition*}", rawUrl)
         {
         }
         /// <summary>
-        /// Clear the profile&apos;s progress through the collection.
+        /// With clearPosition it also clears the resume position of the run&apos;s current item, as dismissWatchState does, read before the run ends; watched marks, play counts and last-played times never change. Health.features lists show-runs.
         /// </summary>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
@@ -114,7 +114,7 @@ namespace RabbitEars.Api.Profiles.Item.Collections.Item.Progress
             return await RequestAdapter.SendAsync<global::RabbitEars.Api.Models.CollectionProgress>(requestInfo, global::RabbitEars.Api.Models.CollectionProgress.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// Clear the profile&apos;s progress through the collection.
+        /// With clearPosition it also clears the resume position of the run&apos;s current item, as dismissWatchState does, read before the run ends; watched marks, play counts and last-played times never change. Health.features lists show-runs.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
@@ -183,7 +183,7 @@ namespace RabbitEars.Api.Profiles.Item.Collections.Item.Progress
             return new global::RabbitEars.Api.Profiles.Item.Collections.Item.Progress.ProgressRequestBuilder(rawUrl, RequestAdapter);
         }
         /// <summary>
-        /// Clear the profile&apos;s progress through the collection.
+        /// With clearPosition it also clears the resume position of the run&apos;s current item, as dismissWatchState does, read before the run ends; watched marks, play counts and last-played times never change. Health.features lists show-runs.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
         public partial class ProgressRequestBuilderDeleteQueryParameters 
@@ -191,6 +191,9 @@ namespace RabbitEars.Api.Profiles.Item.Collections.Item.Progress
             /// <summary>When it was cleared, as a device that was offline knows it; a time ahead of the server&apos;s is taken as now. Progress that changed later stays, and the answer is still 204.</summary>
             [QueryParameter("at")]
             public DateTimeOffset? At { get; set; }
+            /// <summary>Also clear the resume position of the run&apos;s current item, in the same transaction and as of the same instant. Absent or false, the run ends and every watch state stays as it is.</summary>
+            [QueryParameter("clearPosition")]
+            public bool? ClearPosition { get; set; }
         }
     }
 }

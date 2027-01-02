@@ -32,6 +32,8 @@ namespace RabbitEars.Api.Models
         public long? PositionMs { get; set; }
         /// <summary>The profileId property</summary>
         public Guid? ProfileId { get; set; }
+        /// <summary>The show, one the profile may see, this episode plays in: the profile&apos;s run of it (ShowRun) moves to the episode, as putShowRun. Send it when the Play button of the show or a season starts the play, and for the episodes that follow in that sitting; an episode played on its own moves the run only as ShowRun says. An episode outside the run&apos;s play order, as a special of a show with other episodes is, plays and moves nothing. Not with playlistId or collectionId. A show the profile may not see is not found; an item that is no episode of it answers 400 with the field itemId. Health.features lists show-runs on a server that takes it.</summary>
+        public Guid? ShowId { get; set; }
         /// <summary>Groups A to D on every play request, with the latest throughput when known.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -40,6 +42,8 @@ namespace RabbitEars.Api.Models
 #else
         public global::RabbitEars.Api.Models.CapabilitySnapshot Snapshot { get; set; }
 #endif
+        /// <summary>When a player shows subtitles the viewer has not chosen, as Account.subtitleMode states: always shows the full track in the viewer&apos;s language, whatever the audio; foreign shows it only while the audio is in another language, and the forced track in the viewer&apos;s language while it is not; never shows none, a forced track included. Any other value is a bad_request.</summary>
+        public global::RabbitEars.Api.Models.SubtitleMode? SubtitleMode { get; set; }
         /// <summary>The subtitleTrackId property</summary>
         public Guid? SubtitleTrackId { get; set; }
         /// <summary>
@@ -76,7 +80,9 @@ namespace RabbitEars.Api.Models
                 { "playlistId", n => { PlaylistId = n.GetGuidValue(); } },
                 { "positionMs", n => { PositionMs = n.GetLongValue(); } },
                 { "profileId", n => { ProfileId = n.GetGuidValue(); } },
+                { "showId", n => { ShowId = n.GetGuidValue(); } },
                 { "snapshot", n => { Snapshot = n.GetObjectValue<global::RabbitEars.Api.Models.CapabilitySnapshot>(global::RabbitEars.Api.Models.CapabilitySnapshot.CreateFromDiscriminatorValue); } },
+                { "subtitleMode", n => { SubtitleMode = n.GetEnumValue<global::RabbitEars.Api.Models.SubtitleMode>(); } },
                 { "subtitleTrackId", n => { SubtitleTrackId = n.GetGuidValue(); } },
             };
         }
@@ -96,7 +102,9 @@ namespace RabbitEars.Api.Models
             writer.WriteGuidValue("playlistId", PlaylistId);
             writer.WriteLongValue("positionMs", PositionMs);
             writer.WriteGuidValue("profileId", ProfileId);
+            writer.WriteGuidValue("showId", ShowId);
             writer.WriteObjectValue<global::RabbitEars.Api.Models.CapabilitySnapshot>("snapshot", Snapshot);
+            writer.WriteEnumValue<global::RabbitEars.Api.Models.SubtitleMode>("subtitleMode", SubtitleMode);
             writer.WriteGuidValue("subtitleTrackId", SubtitleTrackId);
             writer.WriteAdditionalData(AdditionalData);
         }

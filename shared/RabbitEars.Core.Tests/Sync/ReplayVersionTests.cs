@@ -10,7 +10,8 @@ namespace RabbitEars.Core.Tests.Sync;
 /// <summary>
 /// ActionQueue.ReplayVersion stays the oldest server release that replays what this build queues:
 /// the requests of the operations it queues, as openapi.yaml describes them, hash to
-/// ActionQueue.ReplayFingerprint.
+/// ActionQueue.ReplayFingerprint, less the parts ActionQueue.GatedParts names: each is recorded only for
+/// a server that lists its feature, so a batch claiming the replay version never holds one for an older server.
 /// </summary>
 public class ReplayVersionTests
 {
@@ -23,7 +24,7 @@ public class ReplayVersionTests
     public void TheQueuedRequestsAreTheReplayVersions()
     {
         var spec = Spec();
-        var fingerprint = ReplayFingerprint.Of(spec, ActionQueue.Operations.Keys);
+        var fingerprint = ReplayFingerprint.Of(spec, ActionQueue.Operations.Keys, ActionQueue.GatedParts);
         Assert.True(ActionQueue.ReplayFingerprint == fingerprint,
             $"A request this build queues differs from the one fingerprinted, or the queue sends another operation "
             + $"({string.Join(", ", ActionQueue.Operations.Keys)}): set ActionQueue.ReplayVersion to openapi.yaml's version, "
@@ -51,16 +52,56 @@ public class ReplayVersionTests
     }
 
     [Fact]
+    public void EveryGatedPartIsInTheSpecAndIsWhatTheFingerprintLeavesOut()
+    {
+        var spec = Spec();
+        var all = ActionQueue.GatedParts;
+        var fingerprint = ReplayFingerprint.Of(spec, ActionQueue.Operations.Keys, all);
+        foreach (var part in all)
+            Assert.NotEqual(fingerprint, ReplayFingerprint.Of(spec, ActionQueue.Operations.Keys, [.. all.Where(g => g != part)]));
+    }
+
+    [Fact]
+    public void EveryGatedPartNamesAFeatureTheSpecSaysTheServerLists()
+    {
+        var text = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Repository", "openapi.yaml")), @"\s+", " ");
+        foreach (var gated in ActionQueue.GatedParts)
+            Assert.Contains($"lists {gated.Feature}", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheFingerprintLeavesOutGatedPartsAndSeesEveryOtherParameterChange()
+    {
+        var operations = ActionQueue.Operations.Keys;
+        var fingerprint = ReplayFingerprint.Of(Spec(), operations, ActionQueue.GatedParts);
+        string Changed(string operationId, Action<List<object>> change)
+        {
+            var spec = Spec();
+            var operation = ReplayFingerprint.Operation(spec, operationId);
+            change((List<object>)operation["parameters"]);
+            return ReplayFingerprint.Of(spec, operations, ActionQueue.GatedParts);
+        }
+        static void Drop(List<object> parameters, string name) =>
+            parameters.RemoveAll(x => x is Dictionary<object, object> d && (d.GetValueOrDefault("name") as string == name || d.GetValueOrDefault("$ref") as string == name));
+
+        // Dropping a parameter the gate names changes nothing; an ungated one does.
+        Assert.Equal(fingerprint, Changed("dismissWatchState", p => p.Add(new Dictionary<object, object> { ["name"] = "endRuns", ["in"] = "query", ["schema"] = new Dictionary<object, object> { ["type"] = "string" } })));
+        Assert.NotEqual(fingerprint, Changed("dismissWatchState", p => Drop(p, "at")));
+        Assert.NotEqual(fingerprint, Changed("dismissWatchState", p => p.Add(new Dictionary<object, object> { ["name"] = "force", ["in"] = "query", ["schema"] = new Dictionary<object, object> { ["type"] = "boolean" } })));
+        Assert.NotEqual(fingerprint, Changed("deletePlaylistProgress", p => Drop(p, "#/components/parameters/ProgressAt")));
+    }
+
+    [Fact]
     public void TheFingerprintSeesARequestBodyChangeAndNoProseChange()
     {
         var operations = ActionQueue.Operations.Keys;
-        var fingerprint = ReplayFingerprint.Of(Spec(), operations);
+        var fingerprint = ReplayFingerprint.Of(Spec(), operations, ActionQueue.GatedParts);
         string Changed(Action<Dictionary<object, object>> change)
         {
             var spec = Spec();
             var schemas = (Dictionary<object, object>)((Dictionary<object, object>)spec["components"])["schemas"];
             change((Dictionary<object, object>)((Dictionary<object, object>)schemas["WatchStateInput"])["properties"]);
-            return ReplayFingerprint.Of(spec, operations);
+            return ReplayFingerprint.Of(spec, operations, ActionQueue.GatedParts);
         }
 
         Assert.Equal(fingerprint, Changed(p => ((Dictionary<object, object>)p["positionMs"])["description"] = "Reworded."));
@@ -83,8 +124,18 @@ internal static class ReplayFingerprint
     private static readonly HashSet<string> Prose = ["description", "summary", "example", "examples"];
     private static readonly HashSet<string> Methods = ["get", "put", "post", "delete", "patch"];
 
-    public static string Of(Dictionary<object, object> spec, IEnumerable<string> operations)
+    /// <summary>The operation operationId names, as the spec's map of it.</summary>
+    public static Dictionary<object, object> Operation(Dictionary<object, object> spec, string operationId) =>
+        ((Dictionary<object, object>)spec["paths"]).Values.Cast<Dictionary<object, object>>()
+            .SelectMany(item => item.Values.OfType<Dictionary<object, object>>())
+            .Single(o => Equals(o.GetValueOrDefault("operationId"), operationId));
+
+    /// <summary>The hash of operations' requests, less each of gated: a named parameter or body property, or a whole operation.</summary>
+    public static string Of(Dictionary<object, object> spec, IEnumerable<string> operations, IReadOnlyList<ActionQueue.GatedPart> gated)
     {
+        var whole = gated.Where(g => g.Parameter is null && g.BodyProperty is null).Select(g => g.Operation).ToHashSet();
+        operations = operations.Where(o => !whole.Contains(o)).ToList();
+        var left = gated.Where(g => g.Parameter is not null || g.BodyProperty is not null).ToList();
         var found = new SortedDictionary<string, JsonNode?>(StringComparer.Ordinal);
         foreach (var (path, item) in (Dictionary<object, object>)spec["paths"])
         {
@@ -93,7 +144,7 @@ internal static class ReplayFingerprint
             {
                 if (!Methods.Contains((string)method) || value is not Dictionary<object, object> operation) continue;
                 if (operation.GetValueOrDefault("operationId") is not string id || !operations.Contains(id)) continue;
-                found[id] = Sorted(new()
+                var request = Sorted(new()
                 {
                     ["method"] = JsonValue.Create((string)method),
                     ["path"] = JsonValue.Create((string)path),
@@ -102,6 +153,14 @@ internal static class ReplayFingerprint
                     ["requestBody"] = Resolve(spec, operation.GetValueOrDefault("requestBody"), []),
                     ["x-replayable"] = Resolve(spec, operation.GetValueOrDefault("x-replayable"), []),
                 });
+                foreach (var part in left.Where(g => g.Operation == id))
+                {
+                    if (part.Parameter is { } name && request["parameters"] is JsonArray parameters)
+                        foreach (var named in parameters.Where(x => x?["name"]?.ToString() == name).ToList()) parameters.Remove(named);
+                    else if (request["requestBody"]?["content"]?["application/json"]?["schema"]?["properties"] is JsonObject properties)
+                        properties.Remove(part.BodyProperty!);
+                }
+                found[id] = request;
             }
         }
         Assert.Empty(operations.Except(found.Keys));

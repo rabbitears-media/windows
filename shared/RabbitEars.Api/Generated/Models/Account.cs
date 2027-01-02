@@ -15,7 +15,7 @@ namespace RabbitEars.Api.Models
     {
         /// <summary>Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.</summary>
         public IDictionary<string, object> AdditionalData { get; set; }
-        /// <summary>The profile&apos;s default audio language; absent while blank, as for a new profile. Set with setProfilePreferences. A client that chooses the audio track itself, as for direct play, plays the first audio track in this language, compared ignoring case, when the file has one, else the file&apos;s default audio track; blank, the file&apos;s default. startPlayback, startStationPlayback, createDownload and resolveDownloads pick so when the request names no audio track.</summary>
+        /// <summary>The profile&apos;s default audio language; absent while blank, as for a new profile. Set with setProfilePreferences. A client that chooses the audio track itself, as for direct play, plays the first audio track in this language, compared as subtitleMode describes, when the file has one, else the file&apos;s default audio track; blank, the file&apos;s default. startPlayback, startStationPlayback, createDownload and resolveDownloads pick so when the request names no audio track.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? AudioLanguage { get; set; }
@@ -121,7 +121,7 @@ namespace RabbitEars.Api.Models
         public int? SkipBackSeconds { get; set; }
         /// <summary>The seconds one press of a skip control jumps. Any other value is a bad_request.</summary>
         public int? SkipForwardSeconds { get; set; }
-        /// <summary>The profile&apos;s default subtitle language; absent while blank, as for a new profile. Set with setProfilePreferences. A client that chooses subtitles itself, with it set: when the audio played is in another language, turns on the first subtitle track in this language that is not forced; when the audio is in this language, or its language is absent or und, turns on the first forced track in this language; and otherwise, or when there is no such track, leaves subtitles off. Languages compare ignoring case. Blank, it turns on only a forced track, one in the audio&apos;s language first. startPlayback and startStationPlayback pick so when the request names no subtitle track, and createDownload and resolveDownloads so for a bitmap track to burn in. selectPlaybackTracks does not: there, no subtitleTrackId leaves only a forced track.</summary>
+        /// <summary>The profile&apos;s default subtitle language; absent while blank, as for a new profile. Set with setProfilePreferences. Blank, the subtitle language is the audioLanguage, and while that is blank too, the language of the audio played; subtitleMode says what follows.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? SubtitleLanguage { get; set; }
@@ -129,6 +129,8 @@ namespace RabbitEars.Api.Models
 #else
         public string SubtitleLanguage { get; set; }
 #endif
+        /// <summary>When a player shows subtitles the viewer has not chosen, as Account.subtitleMode states: always shows the full track in the viewer&apos;s language, whatever the audio; foreign shows it only while the audio is in another language, and the forced track in the viewer&apos;s language while it is not; never shows none, a forced track included. Any other value is a bad_request.</summary>
+        public global::RabbitEars.Api.Models.SubtitleMode? SubtitleMode { get; set; }
         /// <summary>TV Parental Guidelines rating used as a kid&apos;s TV ceiling.</summary>
         public global::RabbitEars.Api.Models.TvRating? TvCeiling { get; set; }
         /// <summary>Adults only, always present on them: whether this adult shows their Gravatar picture while the gravatar setting (Me.gravatar) is on; true for every existing and new adult. Set with setProfilePreferences, or by an admin with replaceAccount.</summary>
@@ -191,6 +193,7 @@ namespace RabbitEars.Api.Models
                 { "skipBackSeconds", n => { SkipBackSeconds = n.GetIntValue(); } },
                 { "skipForwardSeconds", n => { SkipForwardSeconds = n.GetIntValue(); } },
                 { "subtitleLanguage", n => { SubtitleLanguage = n.GetStringValue(); } },
+                { "subtitleMode", n => { SubtitleMode = n.GetEnumValue<global::RabbitEars.Api.Models.SubtitleMode>(); } },
                 { "tvCeiling", n => { TvCeiling = n.GetEnumValue<global::RabbitEars.Api.Models.TvRating>(); } },
                 { "useGravatar", n => { UseGravatar = n.GetBoolValue(); } },
             };
@@ -235,6 +238,7 @@ namespace RabbitEars.Api.Models
             writer.WriteIntValue("skipBackSeconds", SkipBackSeconds);
             writer.WriteIntValue("skipForwardSeconds", SkipForwardSeconds);
             writer.WriteStringValue("subtitleLanguage", SubtitleLanguage);
+            writer.WriteEnumValue<global::RabbitEars.Api.Models.SubtitleMode>("subtitleMode", SubtitleMode);
             writer.WriteEnumValue<global::RabbitEars.Api.Models.TvRating>("tvCeiling", TvCeiling);
             writer.WriteBoolValue("useGravatar", UseGravatar);
             writer.WriteAdditionalData(AdditionalData);

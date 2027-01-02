@@ -29,7 +29,7 @@ public sealed class SyncSession
     private bool unsupportedOnce;
     private bool told;
 
-    private SyncSession(Replica replica, bool outdated, ServerConnection connection, ErrorReporter reporter, Func<Task> signOut, TimeProvider? time)
+    private SyncSession(Replica replica, bool outdated, ServerConnection connection, ErrorReporter reporter, Func<Task> signOut, TimeProvider? time, Func<ServerFeatures>? features)
     {
         this.time = time ?? TimeProvider.System;
         Replica = replica;
@@ -40,7 +40,7 @@ public sealed class SyncSession
                 if (code is not null && ClientBugs.Contains(code)) reporter.Report("sync.replay", $"{operation} was rejected as {code}");
                 Say(Rejected(operation));
             },
-            afterFlush: () => Engine?.Wake(), time: time);
+            afterFlush: () => Engine?.Wake(), time: time, features: features);
         Engine = new SyncEngine(replica, connection.Api, FlushAsync, signOut, time);
         Started = Task.Run(async () =>
         {
@@ -76,7 +76,7 @@ public sealed class SyncSession
     /// Opens the replica in folder off the caller's thread, as a launch waits on it: one that does
     /// not open stays empty, and every read finds nothing until a snapshot; why goes to reporter.
     /// </summary>
-    public static async Task<SyncSession> OpenAsync(string folder, ServerConnection connection, ErrorReporter reporter, Func<Task> signOut, TimeProvider? time = null)
+    public static async Task<SyncSession> OpenAsync(string folder, ServerConnection connection, ErrorReporter reporter, Func<Task> signOut, TimeProvider? time = null, Func<ServerFeatures>? features = null)
     {
         var (replica, unopened, outdated) = await Task.Run(() =>
         {
@@ -93,7 +93,7 @@ public sealed class SyncSession
             return (replica, unopened ?? replica.Unopened, replica.DropOutdated());
         }).ConfigureAwait(true);
         if (unopened is not null) reporter.Report("launch.replica", "The replica failed to open.", unopened);
-        return new SyncSession(replica, outdated, connection, reporter, signOut, time);
+        return new SyncSession(replica, outdated, connection, reporter, signOut, time, features);
     }
 
     /// <summary>Raised when <see cref="Start"/> begins following, as on the app's return to the foreground.</summary>

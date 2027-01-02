@@ -9,9 +9,9 @@ namespace RabbitEars.Core.Tests.Sync;
 /// <summary>The player's queued writes: a local play's position and finished play, and the Up next card's Autoplay.</summary>
 public class PlayerActionsTests
 {
-    private static readonly ManualTime Time = new(new DateTimeOffset(2027, 1, 2, 0, 0, 0, TimeSpan.Zero));
+    private static readonly ManualTime Time = new(new DateTimeOffset(2027, 1, 3, 0, 0, 0, TimeSpan.Zero));
 
-    private static readonly Guid Edition = Guid.Parse("01a2cfb3-6506-7509-9f56-ee06ce4bb027");
+    private static readonly Guid Edition = Guid.Parse("01a2d45c-7107-7410-b693-9e60d4a6917d");
 
     private static ActionQueue Queue(Replica replica) =>
         new(replica, new FakeServer().Connect(), null, null, () => Task.Delay(Timeout.Infinite), Time);

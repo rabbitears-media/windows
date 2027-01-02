@@ -19,11 +19,11 @@ public class CatalogRowsTests
     public static TheoryData<string> Sets => [.. Contract.Sets];
 
     /// <summary>The current set's show, its season, and the episode after <see cref="SyncKit.Watched"/>; the kid may open none of them.</summary>
-    internal static readonly Guid Show = Guid.Parse("01a2cfb3-6507-7bcb-8c68-a93406608544");
+    internal static readonly Guid Show = Guid.Parse("01a2d45c-7108-7aea-bcd3-da20f7abb5d0");
 
-    internal static readonly Guid Season = Guid.Parse("01a2cfb3-6508-7957-95da-6462fb1ed660");
+    internal static readonly Guid Season = Guid.Parse("01a2d45c-7109-7b3b-933a-2d36abe6ebee");
 
-    internal static readonly Guid Next = Guid.Parse("01a2cfb3-650c-77e0-b6fe-c73919f1224e");
+    internal static readonly Guid Next = Guid.Parse("01a2d45c-710e-70ca-bf0a-7933e2824286");
 
     internal static Task Seed(Replica replica, Action<SqliteConnection> body) => replica.WriteAsync(db =>
     {
@@ -130,8 +130,8 @@ public class CatalogRowsTests
         Same(await Json(states.Items!.Where(s => s.ItemId == ids.Movie)), await Json(named));
 
         var progress = await Answer(set, "getShowProgress.json", ShowProgress.CreateFromDiscriminatorValue);
-        Same(await Json(progress!), await Json(Assert.Single(await replica.ReadAsync(db => CatalogRows.ShowProgress(db, ids.Profile, [ids.Show])))));
-        Same(await Json(progress!), await Json(Assert.Single(await replica.ReadAsync(db => CatalogRows.ShowProgress(db, ids.Profile)))));
+        Same(await Json(progress!), await Json(Assert.Single(await replica.ReadAsync(db => CatalogRows.ShowProgress(db, ids.Profile, [ids.Show], runs: set != "0.60.0")))));
+        Same(await Json(progress!), await Json(Assert.Single(await replica.ReadAsync(db => CatalogRows.ShowProgress(db, ids.Profile, runs: set != "0.60.0")))));
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public class CatalogRowsTests
     {
         using var scratch = new Scratch();
         using var replica = Adopted(scratch.Folder);
-        var standard = Guid.Parse("01a2cfb3-6506-7509-9f56-ee06ce4bb027");
+        var standard = Guid.Parse("01a2d45c-7107-7410-b693-9e60d4a6917d");
         var (longer, directors, empty) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         await Seed(replica, db =>
         {
@@ -267,7 +267,9 @@ public class CatalogRowsTests
 
         var watched = (firstWatched ? 1 : 0) + (nextWatched ? 1 : 0);
         Assert.Equal((1, 3, 3 - watched, firstAt + nextAt > 0), (progress.Seasons, progress.Episodes, progress.Unwatched, progress.InProgress));
+#pragma warning disable CS0618
         Assert.Equal(target switch { "next" => Next, "special" => special, _ => Watched }, progress.NextEpisodeId);
+#pragma warning restore CS0618
         Assert.Equal([(Season, 2), (specials, 1)], progress.SeasonProgress!.Select(s => (s.SeasonId!.Value, s.Episodes!.Value)));
     }
 }

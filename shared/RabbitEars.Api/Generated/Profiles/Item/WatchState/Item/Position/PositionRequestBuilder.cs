@@ -22,7 +22,7 @@ namespace RabbitEars.Api.Profiles.Item.WatchState.Item.Position
         /// </summary>
         /// <param name="pathParameters">Path parameters for the request</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public PositionRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/profiles/{profileId}/watch-state/{itemId}/position{?at*}", pathParameters)
+        public PositionRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/profiles/{profileId}/watch-state/{itemId}/position{?at*,endRuns*}", pathParameters)
         {
         }
         /// <summary>
@@ -30,11 +30,11 @@ namespace RabbitEars.Api.Profiles.Item.WatchState.Item.Position
         /// </summary>
         /// <param name="rawUrl">The raw URL to use for the request builder.</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public PositionRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/profiles/{profileId}/watch-state/{itemId}/position{?at*}", rawUrl)
+        public PositionRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/profiles/{profileId}/watch-state/{itemId}/position{?at*,endRuns*}", rawUrl)
         {
         }
         /// <summary>
-        /// positionMs becomes 0, so the item is no longer in progress anywhere; watched, playCount, lastPlayedAt and editionId stay. Playing it again starts at the beginning. A state not in progress is left as it is.
+        /// positionMs becomes 0, so the item is no longer in progress anywhere; watched, playCount, lastPlayedAt and editionId stay. Playing it again starts at the beginning. A state not in progress is left as it is. With endRuns it also ends every run of the profile, of a show, a playlist or a collection, whose current item this is, and it works, answering 204, on an item with no resume position or no watch state at all. A run&apos;s current item is the one listShowRuns, listPlaylistProgress and listCollectionProgress name for the profile: the row its audience sees, files missing from disk passed over. Watched marks, play counts and last-played times never change, and nothing remembers that the item was dismissed. Health.features lists show-runs.
         /// </summary>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
@@ -60,7 +60,7 @@ namespace RabbitEars.Api.Profiles.Item.WatchState.Item.Position
             await RequestAdapter.SendNoContentAsync(requestInfo, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// positionMs becomes 0, so the item is no longer in progress anywhere; watched, playCount, lastPlayedAt and editionId stay. Playing it again starts at the beginning. A state not in progress is left as it is.
+        /// positionMs becomes 0, so the item is no longer in progress anywhere; watched, playCount, lastPlayedAt and editionId stay. Playing it again starts at the beginning. A state not in progress is left as it is. With endRuns it also ends every run of the profile, of a show, a playlist or a collection, whose current item this is, and it works, answering 204, on an item with no resume position or no watch state at all. A run&apos;s current item is the one listShowRuns, listPlaylistProgress and listCollectionProgress name for the profile: the row its audience sees, files missing from disk passed over. Watched marks, play counts and last-played times never change, and nothing remembers that the item was dismissed. Health.features lists show-runs.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
@@ -88,14 +88,17 @@ namespace RabbitEars.Api.Profiles.Item.WatchState.Item.Position
             return new global::RabbitEars.Api.Profiles.Item.WatchState.Item.Position.PositionRequestBuilder(rawUrl, RequestAdapter);
         }
         /// <summary>
-        /// positionMs becomes 0, so the item is no longer in progress anywhere; watched, playCount, lastPlayedAt and editionId stay. Playing it again starts at the beginning. A state not in progress is left as it is.
+        /// positionMs becomes 0, so the item is no longer in progress anywhere; watched, playCount, lastPlayedAt and editionId stay. Playing it again starts at the beginning. A state not in progress is left as it is. With endRuns it also ends every run of the profile, of a show, a playlist or a collection, whose current item this is, and it works, answering 204, on an item with no resume position or no watch state at all. A run&apos;s current item is the one listShowRuns, listPlaylistProgress and listCollectionProgress name for the profile: the row its audience sees, files missing from disk passed over. Watched marks, play counts and last-played times never change, and nothing remembers that the item was dismissed. Health.features lists show-runs.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
         public partial class PositionRequestBuilderDeleteQueryParameters 
         {
-            /// <summary>When it was dismissed, as a device that was offline knows it; a time ahead of the server&apos;s is taken as now. A state that changed later stays, and the answer is still 204.</summary>
+            /// <summary>When it was dismissed, as a device that was offline knows it; a time ahead of the server&apos;s is taken as now. A state or run that changed later stays, and the answer is still 204.</summary>
             [QueryParameter("at")]
             public DateTimeOffset? At { get; set; }
+            /// <summary>End the runs whose current item this is too. The position is cleared and every run ended in one transaction, and the profile&apos;s clients are told of each change. Absent or false, only the position is cleared, as before.</summary>
+            [QueryParameter("endRuns")]
+            public bool? EndRuns { get; set; }
         }
     }
 }

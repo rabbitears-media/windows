@@ -50,7 +50,7 @@ public class HouseholdSettingsTests
         Assert.True(household.OffersShare);
         Assert.False(household.RenameCommand.CanExecute(null));
 
-        server.On("PUT", "/household", sent => FakeServer.Answer(200, $$"""{"id":"01a2cfb3-64c9-7ebd-926f-b1a917b32106","name":"{{sent.Json.GetProperty("name").GetString()}}"}"""));
+        server.On("PUT", "/household", sent => FakeServer.Answer(200, $$"""{"id":"01a2d45c-70bf-77c6-84a8-c577af02c58a","name":"{{sent.Json.GetProperty("name").GetString()}}"}"""));
         household.NewName = "  The Smiths ";
         await household.RenameCommand.ExecuteAsync(null);
 

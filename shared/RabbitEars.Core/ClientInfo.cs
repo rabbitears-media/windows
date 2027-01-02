@@ -11,7 +11,7 @@ public enum ClientName
 public sealed record ClientInfo(ClientName Name, string AppVersion, string DeviceModel)
 {
     /// <summary>The server release this build is written against: openapi.yaml's info.version.</summary>
-    public const string ApiVersion = "0.64.0";
+    public const string ApiVersion = "0.65.0";
 
     /// <summary>
     /// The oldest server this build works with, the oldest whose recorded answers the contract

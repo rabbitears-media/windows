@@ -1,5 +1,5 @@
 {
-  "version": "0.64.0",
+  "version": "0.65.0",
   "future": false,
   "files": [
     {
@@ -34,14 +34,14 @@
       "file": "setProfilePreferences.json",
       "operationId": "setProfilePreferences",
       "method": "PUT",
-      "path": "/api/v2/profiles/01a2cfb3-64c8-78ca-8d17-bd2827ad9daf/preferences",
+      "path": "/api/v2/profiles/01a2d45c-70be-7269-8fa1-7139b049beed/preferences",
       "status": 200
     },
     {
       "file": "getHome.json",
       "operationId": "getHome",
       "method": "GET",
-      "path": "/api/v2/profiles/01a2cfb3-64c8-78ca-8d17-bd2827ad9daf/home?date=2026-12-20",
+      "path": "/api/v2/profiles/01a2d45c-70be-7269-8fa1-7139b049beed/home?date=2026-12-20",
       "status": 200
     },
     {
@@ -55,49 +55,49 @@
       "file": "listItems-library.json",
       "operationId": "listItems",
       "method": "GET",
-      "path": "/api/v2/items?libraryId=01a2cfb3-6501-7ed0-828e-13eaf810b98c",
+      "path": "/api/v2/items?libraryId=01a2d45c-7102-7cb2-8f13-b116e2d817de",
       "status": 200
     },
     {
       "file": "getItem-movie.json",
       "operationId": "getItem",
       "method": "GET",
-      "path": "/api/v2/items/01a2cfb3-6504-7357-9182-5679fc5a64ed",
+      "path": "/api/v2/items/01a2d45c-7105-70d4-9cd6-001ab393370e",
       "status": 200
     },
     {
       "file": "getItem-show.json",
       "operationId": "getItem",
       "method": "GET",
-      "path": "/api/v2/items/01a2cfb3-6507-7bcb-8c68-a93406608544",
+      "path": "/api/v2/items/01a2d45c-7108-7aea-bcd3-da20f7abb5d0",
       "status": 200
     },
     {
       "file": "listItems-seasons.json",
       "operationId": "listItems",
       "method": "GET",
-      "path": "/api/v2/items?parentId=01a2cfb3-6507-7bcb-8c68-a93406608544",
+      "path": "/api/v2/items?parentId=01a2d45c-7108-7aea-bcd3-da20f7abb5d0",
       "status": 200
     },
     {
       "file": "listItems-episodes.json",
       "operationId": "listItems",
       "method": "GET",
-      "path": "/api/v2/items?parentId=01a2cfb3-6508-7957-95da-6462fb1ed660",
+      "path": "/api/v2/items?parentId=01a2d45c-7109-7b3b-933a-2d36abe6ebee",
       "status": 200
     },
     {
       "file": "getShowProgress.json",
       "operationId": "getShowProgress",
       "method": "GET",
-      "path": "/api/v2/profiles/01a2cfb3-64c8-78ca-8d17-bd2827ad9daf/show-progress/01a2cfb3-6507-7bcb-8c68-a93406608544",
+      "path": "/api/v2/profiles/01a2d45c-70be-7269-8fa1-7139b049beed/show-progress/01a2d45c-7108-7aea-bcd3-da20f7abb5d0",
       "status": 200
     },
     {
       "file": "listWatchStates.json",
       "operationId": "listWatchStates",
       "method": "GET",
-      "path": "/api/v2/profiles/01a2cfb3-64c8-78ca-8d17-bd2827ad9daf/watch-state",
+      "path": "/api/v2/profiles/01a2d45c-70be-7269-8fa1-7139b049beed/watch-state",
       "status": 200
     },
     {
@@ -139,7 +139,7 @@
       "file": "getSyncChanges-diff.json",
       "operationId": "getSyncChanges",
       "method": "GET",
-      "path": "/api/v2/sync/changes?schema=1\u0026afterVersion=42",
+      "path": "/api/v2/sync/changes?schema=1\u0026afterVersion=43",
       "status": 200
     },
     {

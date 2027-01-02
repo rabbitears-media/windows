@@ -61,7 +61,7 @@ internal sealed class FakeAudio : IAudioPlayer
 
 public class MusicPlayerTests
 {
-    private static readonly Guid Profile = Guid.Parse("01a2cfb3-64c8-78ca-8d17-bd2827ad9daf");
+    private static readonly Guid Profile = Guid.Parse("01a2d45c-70be-7269-8fa1-7139b049beed");
 
     private readonly FakeServer server = new();
     private readonly FakeAudio audio = new();
@@ -89,7 +89,7 @@ public class MusicPlayerTests
     internal static Guid Session(Guid? song) => Guid.Parse("5" + song!.Value.ToString()[1..]);
 
     internal static string Stream(Guid session, long positionMs) =>
-        $$$"""{"sessionId":"{{{session}}}","mediaFileId":"01a2cfb3-6506-71c7-a749-efe566e1dc9a","entry":{"position":0,"verdict":"direct_play","videoAction":"copy","audioAction":"copy","subtitleAction":"none","bad":false},"streamUrl":"/api/v2/streams/{{{session:N}}}/0/file","streamKey":"{{{session:N}}}","streamKind":"file","positionMs":{{{positionMs}}},"negotiated":{"verdict":"direct_play","width":0,"height":0,"bitrate":0,"audioCodec":"flac","lossless":true},"rungs":[],"sidecars":[],"audio":{"source":{"codec":"flac","lossless":true},"delivered":{"verdict":"direct_play","codec":"flac","lossless":true}},"newField":1}""";
+        $$$"""{"sessionId":"{{{session}}}","mediaFileId":"01a2d45c-7107-70d4-9276-08aeda967157","entry":{"position":0,"verdict":"direct_play","videoAction":"copy","audioAction":"copy","subtitleAction":"none","bad":false},"streamUrl":"/api/v2/streams/{{{session:N}}}/0/file","streamKey":"{{{session:N}}}","streamKind":"file","positionMs":{{{positionMs}}},"negotiated":{"verdict":"direct_play","width":0,"height":0,"bitrate":0,"audioCodec":"flac","lossless":true},"rungs":[],"sidecars":[],"audio":{"source":{"codec":"flac","lossless":true},"delivered":{"verdict":"direct_play","codec":"flac","lossless":true}},"newField":1}""";
 
     /// <summary>Waits, at most five seconds, for work the player does off this thread.</summary>
     internal static async Task Until(Func<bool> done)

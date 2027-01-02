@@ -91,7 +91,7 @@ namespace RabbitEars.Api.Profiles.Item.WatchState.Item
             return await RequestAdapter.SendAsync<global::RabbitEars.Api.Models.WatchState>(requestInfo, global::RabbitEars.Api.Models.WatchState.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// A positionMs under 5 s is stored as 0.
+        /// A positionMs under 5 s is stored as 0.Watched with no positionMs, or with one under 5 s and no editionId, is a mark by hand: it moves every run at the item on, watched already or not (ShowRun, ContainerProgressStatus). A device playing its own copy sends its position with the editionId, and watched as it was when the play began: an unwatched episode at 5 s or later then starts its show&apos;s run, or moves it there, as playing it in a session does.
         /// </summary>
         /// <returns>A <see cref="global::RabbitEars.Api.Models.WatchState"/></returns>
         /// <param name="body">The request body</param>
@@ -152,7 +152,7 @@ namespace RabbitEars.Api.Profiles.Item.WatchState.Item
             return requestInfo;
         }
         /// <summary>
-        /// A positionMs under 5 s is stored as 0.
+        /// A positionMs under 5 s is stored as 0.Watched with no positionMs, or with one under 5 s and no editionId, is a mark by hand: it moves every run at the item on, watched already or not (ShowRun, ContainerProgressStatus). A device playing its own copy sends its position with the editionId, and watched as it was when the play began: an unwatched episode at 5 s or later then starts its show&apos;s run, or moves it there, as playing it in a session does.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="body">The request body</param>

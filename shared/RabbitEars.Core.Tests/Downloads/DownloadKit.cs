@@ -16,13 +16,13 @@ namespace RabbitEars.Core.Tests.Downloads;
 internal sealed class DownloadKit : IAsyncDisposable
 {
     public static readonly Guid Movie = SyncKit.Started;
-    public static readonly Guid LanternEdition = Guid.Parse("01a2cfb3-6506-7509-9f56-ee06ce4bb027");
-    public static readonly Guid Movies = Guid.Parse("01a2cfb3-6501-7ed0-828e-13eaf810b98c");
-    public static readonly Guid Show = Guid.Parse("01a2cfb3-6507-7bcb-8c68-a93406608544");
-    public static readonly Guid Season = Guid.Parse("01a2cfb3-6508-7957-95da-6462fb1ed660");
+    public static readonly Guid LanternEdition = Guid.Parse("01a2d45c-7107-7410-b693-9e60d4a6917d");
+    public static readonly Guid Movies = Guid.Parse("01a2d45c-7102-7cb2-8f13-b116e2d817de");
+    public static readonly Guid Show = Guid.Parse("01a2d45c-7108-7aea-bcd3-da20f7abb5d0");
+    public static readonly Guid Season = Guid.Parse("01a2d45c-7109-7b3b-933a-2d36abe6ebee");
     public static readonly Guid Pilot = SyncKit.Watched;
-    public static readonly Guid Second = Guid.Parse("01a2cfb3-650c-77e0-b6fe-c73919f1224e");
-    public static readonly Guid Tv = Guid.Parse("01a2cfb3-6503-7279-80a2-f1d34de490de");
+    public static readonly Guid Second = Guid.Parse("01a2d45c-710e-70ca-bf0a-7933e2824286");
+    public static readonly Guid Tv = Guid.Parse("01a2d45c-7104-7195-82a6-b9a23fb7a2db");
 
     private readonly Scratch scratch = new();
 

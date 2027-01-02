@@ -34,7 +34,7 @@ namespace RabbitEars.Api.Profiles.Item.WatchState.Batch
         {
         }
         /// <summary>
-        /// Marks each item as `putWatchState` does with positionMs 0: a movie, episode or YouTube video itself, a show or season every episode of it the profile may see, a channel every video of it, a collection every movie of it the profile may see, and a movies, tv or youtube playlist the profile may read every item of its play order it may see. Another kind, and a music playlist, answers 400 with the field itemIds; an item, collection or playlist the profile may not see is not found. Nothing is marked unless every one may be.
+        /// Marks each item as `putWatchState` does with positionMs 0: a movie, episode or YouTube video itself, a show or season every episode of it the profile may see, a channel every video of it, a collection every movie of it the profile may see, and a movies, tv or youtube playlist the profile may read every item of its play order it may see. Another kind, and a music playlist, answers 400 with the field itemIds; an item, collection or playlist the profile may not see is not found. Nothing is marked unless every one may be. Marked watched, they move every run at one of them past them all.
         /// </summary>
         /// <param name="body">The request body</param>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
@@ -64,7 +64,7 @@ namespace RabbitEars.Api.Profiles.Item.WatchState.Batch
             await RequestAdapter.SendNoContentAsync(requestInfo, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// Marks each item as `putWatchState` does with positionMs 0: a movie, episode or YouTube video itself, a show or season every episode of it the profile may see, a channel every video of it, a collection every movie of it the profile may see, and a movies, tv or youtube playlist the profile may read every item of its play order it may see. Another kind, and a music playlist, answers 400 with the field itemIds; an item, collection or playlist the profile may not see is not found. Nothing is marked unless every one may be.
+        /// Marks each item as `putWatchState` does with positionMs 0: a movie, episode or YouTube video itself, a show or season every episode of it the profile may see, a channel every video of it, a collection every movie of it the profile may see, and a movies, tv or youtube playlist the profile may read every item of its play order it may see. Another kind, and a music playlist, answers 400 with the field itemIds; an item, collection or playlist the profile may not see is not found. Nothing is marked unless every one may be. Marked watched, they move every run at one of them past them all.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="body">The request body</param>

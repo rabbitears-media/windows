@@ -28,7 +28,7 @@ namespace RabbitEars.Api.Models
         public Guid? DeviceId { get; set; }
         /// <summary>The itemId property</summary>
         public Guid? ItemId { get; set; }
-        /// <summary>watch_state: the profile&apos;s position or watched mark on `itemId`changed, by hand, by a video&apos;s first position report, seek or end.playback: a video session of the profile `started`, `ended` or was`moved` to another device; any session of it an admin stopped`ended`. station: `stationId`&apos;s settings,schedule or program on air changed, the last `aired`; without`stationId`, the stations the profile sees. watch_together: one it finds was`opened`, `joined` or `ended`. playlist: `playlistId` or itsentries or shares changed; without `playlistId`, the profile&apos;splaylists. library: a scan of `libraryId` finished having added,updated or removed something in it, once per scan; or `libraryId`was created, changed or deleted. household: thedevice household&apos;s profiles, a profile&apos;s preferences or profileoffers changed, or the offers made to the profile; or the server&apos;srequests setting changed, and Me.requests with it. progress: theprofile&apos;s progress through `playlistId` or `collectionId` moved orwas cleared. request: the status of `requestId` changed, or it waswithdrawn from or deleted, heard byan admin and by the profiles that requested it, who name the kind;a server that tells requesters lists`request-events-to-requesters` in Health.features.</summary>
+        /// <summary>watch_state: the profile&apos;s position or watched mark on `itemId`changed, by hand, by a video&apos;s first position report, seek or end.playback: a video session of the profile `started`, `ended` or was`moved` to another device; any session of it an admin stopped`ended`. station: `stationId`&apos;s settings,schedule or program on air changed, the last `aired`; without`stationId`, the stations the profile sees. watch_together: one it finds was`opened`, `joined` or `ended`. playlist: `playlistId` or itsentries or shares changed; without `playlistId`, the profile&apos;splaylists. library: a scan of `libraryId` finished having added,updated or removed something in it, once per scan; or `libraryId`was created, changed or deleted. household: thedevice household&apos;s profiles, a profile&apos;s preferences or profileoffers changed, or the offers made to the profile; or the server&apos;srequests setting changed, and Me.requests with it. progress: theprofile&apos;s progress through `playlistId` or `collectionId`, or itsrun of `showId`, moved or was cleared. request: the status of`requestId` changed, or it was withdrawn from or deleted, heard byan admin and by the profiles that requested it, who name the kind;a server that tells requesters lists`request-events-to-requesters` in Health.features.</summary>
         public global::RabbitEars.Api.Models.EventKind? Kind { get; set; }
         /// <summary>The libraryId property</summary>
         public Guid? LibraryId { get; set; }
@@ -38,6 +38,8 @@ namespace RabbitEars.Api.Models
         public Guid? RequestId { get; set; }
         /// <summary>The playback session of a playback event. On a watch_together `opened`, the session it was opened from: the device playing that session joins at once and plays, as Watch together in &quot;Playing on&quot; asks.</summary>
         public Guid? SessionId { get; set; }
+        /// <summary>On a progress event, the show whose run moved or ended. Health.features lists show-runs on a server that sends it.</summary>
+        public Guid? ShowId { get; set; }
         /// <summary>The stationId property</summary>
         public Guid? StationId { get; set; }
         /// <summary>The watchTogetherId property</summary>
@@ -76,6 +78,7 @@ namespace RabbitEars.Api.Models
                 { "playlistId", n => { PlaylistId = n.GetGuidValue(); } },
                 { "requestId", n => { RequestId = n.GetGuidValue(); } },
                 { "sessionId", n => { SessionId = n.GetGuidValue(); } },
+                { "showId", n => { ShowId = n.GetGuidValue(); } },
                 { "stationId", n => { StationId = n.GetGuidValue(); } },
                 { "watchTogetherId", n => { WatchTogetherId = n.GetGuidValue(); } },
             };
@@ -96,6 +99,7 @@ namespace RabbitEars.Api.Models
             writer.WriteGuidValue("playlistId", PlaylistId);
             writer.WriteGuidValue("requestId", RequestId);
             writer.WriteGuidValue("sessionId", SessionId);
+            writer.WriteGuidValue("showId", ShowId);
             writer.WriteGuidValue("stationId", StationId);
             writer.WriteGuidValue("watchTogetherId", WatchTogetherId);
             writer.WriteAdditionalData(AdditionalData);

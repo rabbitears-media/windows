@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Rabbit Ears API
-  version: 0.64.0
+  version: 0.65.0
   description: |
     REST API of the Rabbit Ears media server. This document's version is the
     server's. A breaking change takes a new path; additive changes bump the
@@ -1592,7 +1592,16 @@ paths:
       operationId: putWatchState
       tags: [profiles]
       summary: Mark watched or unwatched, or set a resume position.
-      description: A positionMs under 5 s is stored as 0.
+      description: >-
+        A positionMs under 5 s is stored as 0.
+
+        Watched with no positionMs, or with one under 5 s and no editionId,
+        is a mark by hand: it moves every run at the item on, watched
+        already or not (ShowRun, ContainerProgressStatus). A device playing
+        its own copy sends its position with the editionId, and watched as
+        it was when the play began: an unwatched episode at 5 s or later
+        then starts its show's run, or moves it there, as playing it in a
+        session does.
       x-replayable: true
       requestBody:
         required: true
@@ -1638,15 +1647,32 @@ paths:
         positionMs becomes 0, so the item is no longer in progress anywhere;
         watched, playCount, lastPlayedAt and editionId stay. Playing it again
         starts at the beginning. A state not in progress is left as it is.
+        With endRuns it also ends every run of the profile, of a show, a
+        playlist or a collection, whose current item this is, and it works,
+        answering 204, on an item with no resume position or no watch state at
+        all. A run's current item is the one listShowRuns,
+        listPlaylistProgress and listCollectionProgress name for the
+        profile: the row its audience sees, files missing from disk passed
+        over. Watched marks, play counts and last-played times never change,
+        and nothing remembers that the item was dismissed. Health.features
+        lists show-runs.
       x-replayable: true
       parameters:
         - name: at
           in: query
           description: >-
             When it was dismissed, as a device that was offline knows it; a
-            time ahead of the server's is taken as now. A state that changed
-            later stays, and the answer is still 204.
+            time ahead of the server's is taken as now. A state or run that
+            changed later stays, and the answer is still 204.
           schema: { type: string, format: date-time }
+        - name: endRuns
+          in: query
+          description: >-
+            End the runs whose current item this is too. The position is
+            cleared and every run ended in one transaction, and the profile's
+            clients are told of each change. Absent or false, only the
+            position is cleared, as before.
+          schema: { type: boolean, default: false }
       responses:
         "204": { description: Dismissed. }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -1672,6 +1698,10 @@ paths:
         reaches the end (90% of the file), whether or not the item was
         already watched, so a client sends no putWatchState with watched
         true for a play it records.
+
+        It moves the profile's runs as a streamed play does (ShowRun,
+        ContainerProgressStatus): an unwatched episode's show's run moves to
+        it first, then every run at the item moves on.
       x-replayable: true
       requestBody:
         required: true
@@ -1772,6 +1802,10 @@ paths:
         the anchor row that was not played to the end there in the run and
         has a file on disk, in the play order the profile browses; none
         answers 204.
+
+        An episode's next one follows whether or not the profile's run of
+        the show is at the episode. Asking moves no run; playing the answer
+        does as any play does (ShowRun).
       parameters:
         - name: playlistId
           in: query
@@ -1895,9 +1929,15 @@ paths:
       operationId: deletePlaylistProgress
       tags: [profiles]
       summary: Clear the profile's progress through the playlist.
+      description: >-
+        With clearPosition it also clears the resume position of the run's
+        current item, as dismissWatchState does, read before the run ends;
+        watched marks, play counts and last-played times never change.
+        Health.features lists show-runs.
       x-replayable: true
       parameters:
         - $ref: "#/components/parameters/ProgressAt"
+        - $ref: "#/components/parameters/ClearPosition"
       responses:
         "204": { description: Cleared. }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -1950,11 +1990,120 @@ paths:
       operationId: deleteCollectionProgress
       tags: [profiles]
       summary: Clear the profile's progress through the collection.
+      description: >-
+        With clearPosition it also clears the resume position of the run's
+        current item, as dismissWatchState does, read before the run ends;
+        watched marks, play counts and last-played times never change.
+        Health.features lists show-runs.
       x-replayable: true
       parameters:
         - $ref: "#/components/parameters/ProgressAt"
+        - $ref: "#/components/parameters/ClearPosition"
       responses:
         "204": { description: Cleared. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # A profile's run of a show, its place in the episodes.
+  /profiles/{profileId}/show-runs:
+    parameters:
+      - $ref: "#/components/parameters/ProfileId"
+      - $ref: "#/components/parameters/Limit"
+      - $ref: "#/components/parameters/Offset"
+    get:
+      operationId: listShowRuns
+      tags: [profiles]
+      summary: The profile's runs of shows, latest activity first.
+      description: >-
+        Only of the shows listShowProgress lists, a complete run included.
+        Activity is the later of changedAt and the last play of the episode
+        the run last moved to. Health.features lists show-runs.
+      responses:
+        "200":
+          description: Runs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShowRunPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /profiles/{profileId}/shows/{showId}/run:
+    parameters:
+      - $ref: "#/components/parameters/ProfileId"
+      - name: showId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+    get:
+      operationId: getShowRun
+      tags: [profiles]
+      summary: The profile's run of the show.
+      description: >-
+        A show with none, or one getShowProgress would not find, is not
+        found. getShowProgress counts what is watched; this is where the
+        profile is. Health.features lists show-runs.
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShowRun" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: putShowRun
+      tags: [profiles]
+      summary: Start the profile's run of the show, or move it.
+      description: >-
+        Moves it to episodeId; else to the episode the Play button of
+        seasonId plays; else, with neither, to the episode the show's Play
+        button plays (PlayButton), which is where an active run already is.
+        An episode outside the run's play order (ShowRun), as a special of a
+        show with other episodes is, answers 400 with the field episodeId; a
+        season with no episode of that order on disk answers 400 with the
+        field seasonId; neither, of a show with no such episode, answers
+        409. It plays nothing: startPlayback with showId moves the run
+        itself.
+
+        The server works out seasonId and neither when it runs the call, so
+        a client that queues it while offline works the episode out itself,
+        as PlayButton says, and sends episodeId and at. Health.features
+        lists show-runs.
+      x-replayable: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ShowRunInput" }
+      responses:
+        "200":
+          description: The run stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShowRun" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      operationId: deleteShowRun
+      tags: [profiles]
+      summary: End the profile's run of the show.
+      description: >-
+        Watch state stays as it is, resume positions included, unless
+        clearPosition clears the resume position of the run's current item,
+        as dismissWatchState does, read before the run ends; watched marks,
+        play counts and last-played times never change. Health.features lists
+        show-runs.
+      x-replayable: true
+      parameters:
+        - $ref: "#/components/parameters/ProgressAt"
+        - $ref: "#/components/parameters/ClearPosition"
+      responses:
+        "204": { description: Ended. }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1975,7 +2124,8 @@ paths:
         playlist the profile may read every item of its play order it may
         see. Another kind, and a music playlist, answers 400 with the field
         itemIds; an item, collection or playlist the profile may not see is
-        not found. Nothing is marked unless every one may be.
+        not found. Nothing is marked unless every one may be. Marked
+        watched, they move every run at one of them past them all.
       x-replayable: true
       requestBody:
         required: true
@@ -2992,23 +3142,18 @@ paths:
           first. A title or video that is the current item of a playlist or
           collection whose progress is resuming carries it, the latest
           active of several (listPlaylistProgress).
-        - next_up: of the shows the profile has played (ShowProgress
-          lastPlayedAt), the episode ShowProgress.nextEpisodeId names,
-          watched or not, and
-          of the playlists and collections with progress at status next,
-          the current item, a video of a YouTube playlist as video, with its
-          container; most recent activity first
-          (a show's lastPlayedAt, a container's as listPlaylistProgress
-          has it), then shows by Item.sortTitle. A show's episode every
-          file of which is missing gives way to the next episode after it
-          in play order that has a file on disk, as getUpNext skips, but
-          not to a special after the show's other episodes; a show with
-          none is left out. A show whose next episode is in progress is
-          left out, since continue_watching holds it. Specials (season 0)
-          are in play order, last, and count only in a show with no
-          others. An item in continue_watching or earlier in next_up is left out; where a
-          show and a container would show the same item, the container's
-          entry takes the show's place. At most 12.
+        - next_up: one entry for each of the profile's runs at status
+          next, of shows (listShowRuns), playlists (listPlaylistProgress)
+          and collections (listCollectionProgress), most recent activity
+          first as those lists have it; on a tie shows come first, by
+          Item.sortTitle. It is the run's current item, past any whose
+          every file is missing, a video of a YouTube playlist as video,
+          and a playlist's or collection's entry carries it. What is
+          watched makes no entry: a show with no run is left out. So is a
+          run at an item in progress, which continue_watching holds. An
+          item in continue_watching or earlier in next_up is left out;
+          where a show and a container are at the same item, the
+          container's entry takes the show's place. At most 12.
         - on_now: the stations listStations lists with something on air,
           by name. At most 20.
         - occasion: one row per occasion listActiveOccasions lists for
@@ -3410,8 +3555,8 @@ paths:
         picture beyond the display, then the higher bitrate. A copy holding
         audioTrackId or subtitleTrackId is taken outright. The session's
         mediaFileId names the file picked. A track the request leaves out
-        is picked by the playing profile's audioLanguage and
-        subtitleLanguage, as Account describes. An editionId of another item
+        is picked by the playing profile's audioLanguage,
+        subtitleLanguage and subtitleMode, as Account describes. An editionId of another item
         answers 404; an edition without files answers 409.
 
         Only files on disk when the call is made are picked from, whatever
@@ -7931,6 +8076,10 @@ paths:
         where its replacement is NULL each holds
         00000000-0000-7000-8000-000000000000, which names no row. A station
         is the active profile's own when `owner_id` is that profile.
+
+        Its table show_progress holds each profile's run of a show (ShowRun);
+        PlayButton says how a client works out the run's episode and a show's
+        or season's Play button from it.
       parameters:
         - name: schema
           in: query
@@ -8301,6 +8450,14 @@ components:
         ahead of the server's is taken as now. Progress that changed later
         stays, and the answer is still 204.
       schema: { type: string, format: date-time }
+    ClearPosition:
+      name: clearPosition
+      in: query
+      description: >-
+        Also clear the resume position of the run's current item, in the same
+        transaction and as of the same instant. Absent or false, the run ends
+        and every watch state stays as it is.
+      schema: { type: boolean, default: false }
     WatchTogetherId:
       name: watchTogetherId
       in: path
@@ -8987,27 +9144,79 @@ components:
             The profile's default audio language; absent while blank, as for
             a new profile. Set with setProfilePreferences. A client that
             chooses the audio track itself, as for direct play, plays the
-            first audio track in this language, compared ignoring case, when
-            the file has one, else the file's default audio track; blank,
-            the file's default. startPlayback, startStationPlayback, createDownload
-            and resolveDownloads pick so when the request names no audio
-            track.
+            first audio track in this language, compared as subtitleMode
+            describes, when the file has one, else the file's default audio
+            track; blank, the file's default. startPlayback,
+            startStationPlayback, createDownload and resolveDownloads pick
+            so when the request names no audio track.
         subtitleLanguage:
           $ref: "#/components/schemas/LanguageCode"
           description: >-
             The profile's default subtitle language; absent while blank, as
-            for a new profile. Set with setProfilePreferences. A client that
-            chooses subtitles itself, with it set: when the audio played is
-            in another language, turns on the first subtitle track in this
-            language that is not forced; when the audio is in this language,
-            or its language is absent or und, turns on the first forced track
-            in this language; and otherwise, or when there is no such track,
-            leaves subtitles off. Languages compare ignoring case. Blank, it
-            turns on only a forced track, one in the audio's language first.
-            startPlayback and startStationPlayback pick so when the request names no
-            subtitle track, and createDownload and resolveDownloads so for a
-            bitmap track to burn in. selectPlaybackTracks does not: there, no
-            subtitleTrackId leaves only a forced track.
+            for a new profile. Set with setProfilePreferences. Blank, the
+            subtitle language is the audioLanguage, and while that is blank
+            too, the language of the audio played; subtitleMode says what
+            follows.
+        subtitleMode:
+          $ref: "#/components/schemas/SubtitleMode"
+          description: |-
+            Always present. When the profile's players show subtitles;
+            foreign for a new profile. Set with setProfilePreferences, which
+            a client sends it with only to a server whose Health.features
+            lists subtitle-mode. A viewer's own choice of a subtitle track,
+            in the player, wins over it.
+
+            A client that picks subtitles itself, as for direct play, and
+            for a downloaded file, applies this rule when the viewer has
+            chosen no track; startPlayback and startStationPlayback do when
+            the request names no subtitleTrackId, and createDownload and
+            resolveDownloads do for a bitmap track to burn in. The
+            fixtures/subtitle-pick.json of the server's repository lists
+            cases every such client checks. The rule:
+
+            Tracks. A track is commentary when its title contains
+            "commentary", ignoring case; SDH when its title contains "sdh",
+            "hearing", "deaf" or "captions", or "cc" as a whole word,
+            ignoring case; forced when its forced is true. A commentary
+            track is never picked by the rule. A regular track is a
+            non-forced one that is not SDH. The audio's language is its
+            Track.language; blank or "und" is no language, and such audio
+            is untagged.
+
+            Languages. Two tags are one language when the text of each
+            before its first "-", ignoring case, stands for the same ISO
+            639-2/T three-letter code: a two-letter ISO 639-1 code stands
+            for its three-letter code (en for eng), an ISO 639-2/B code that
+            differs from its /T code stands for that (fre for fra, ger for
+            deu, chi for zho), and any other code stands for itself. So eng,
+            en and ENG are one language, as are fra, fr and fre, and pt-BR
+            and por. A blank tag is no language and matches none.
+
+            Steps, for a file's subtitle tracks in file order and the
+            language of the audio played, heard (none when the audio is
+            untagged):
+            1. Never: no subtitle.
+            2. named is true when subtitleLanguage or audioLanguage is set.
+               want is subtitleLanguage, else audioLanguage, when named;
+               otherwise heard (none when heard is none).
+            3. full is the first regular track in want; else the first SDH
+               non-forced track in want; else none.
+            4. forced is, when named, the first forced track in want, else
+               none; when not named, the first forced track in heard, else
+               the first forced track of any language, else none.
+            5. Always: full, else forced.
+            6. Foreign: when heard and want are both set and are not one
+               language, the speech is foreign and the subtitle is full,
+               else none; otherwise it is forced.
+
+            A track the viewer named that the file lacks is no subtitle.
+            startPlayback and selectPlaybackTracks take a subtitleMode of
+            their own in place of the profile's, which the session keeps.
+            A player's menu of subtitles sends, with no subtitleTrackId,
+            never for Off and foreign for For foreign speech, and
+            subtitleTrackId for a track. selectPlaybackTracks with neither
+            applies the rule as if named were false and the mode foreign,
+            except that never stays never.
         revokedAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
         modifiedAt: { type: string, format: date-time }
@@ -9072,6 +9281,12 @@ components:
           description: >-
             Sets Account.subtitleLanguage; an empty string blanks it. The
             active profile's own, or an adult's for a kid of the household.
+        subtitleMode:
+          $ref: "#/components/schemas/SubtitleMode"
+          description: >-
+            Sets Account.subtitleMode. Sent only to a server whose
+            Health.features lists subtitle-mode. The active profile's own, or
+            an adult's for a kid of the household.
 
     LanguageCode:
       type: string
@@ -9119,6 +9334,17 @@ components:
         auto skips it by itself; off does neither. Any other value is a
         bad_request.
       enum: [button, auto, "off"]
+
+    SubtitleMode:
+      type: string
+      description: >-
+        When a player shows subtitles the viewer has not chosen, as
+        Account.subtitleMode states: always shows the full track in the
+        viewer's language, whatever the audio; foreign shows it only while
+        the audio is in another language, and the forced track in the
+        viewer's language while it is not; never shows none, a forced track
+        included. Any other value is a bad_request.
+      enum: [always, foreign, never]
 
     SkipSeconds:
       type: integer
@@ -10817,12 +11043,16 @@ components:
       required: [id, streamIndex, kind, codec, isDefault, forced, isForced]
       properties:
         id: { $ref: "#/components/schemas/Id" }
-        streamIndex: { type: integer }
+        streamIndex:
+          type: integer
+          description: |
+            Orders a file's tracks. A subtitle file beside the video has
+            10000 or more, and is no stream of the video.
         kind: { $ref: "#/components/schemas/TrackKind" }
         codec: { type: string }
         profile: { type: string }
         level: { type: integer }
-        language: { type: string, description: ISO 639-2 code as probed. }
+        language: { type: string, description: "ISO 639-2 code as probed, or as a subtitle file's name gives it." }
         title: { type: string }
         isDefault: { type: boolean }
         forced: { type: boolean }
@@ -10937,7 +11167,7 @@ components:
         positionMs: { type: integer, format: int64, minimum: 0, default: 0, description: A position under 5 s is stored as 0. }
         editionId:
           $ref: "#/components/schemas/Id"
-          description: The edition, of this item, positionMs was reached in; absent is the default edition.
+          description: The edition, of this item, positionMs was reached in; absent is the default edition. With positionMs it says a device is playing that edition (putWatchState).
         at:
           type: string
           format: date-time
@@ -10979,10 +11209,16 @@ components:
         unwatched: { type: integer, description: Episodes not marked watched. }
         inProgress: { type: boolean, description: "An episode has a resume position, watched or not." }
         lastPlayedAt: { type: string, format: date-time, description: Latest across the show's episodes; absent when none was played. }
+        playButton:
+          $ref: "#/components/schemas/PlayButton"
+          description: The show's Play button; absent when no episode of it has a file on disk. Health.features lists show-runs on a server that sends it.
         nextEpisodeId:
           $ref: "#/components/schemas/Id"
+          deprecated: true
+          x-deprecated-reason: Use playButton.episodeId.
           description: >-
-            Of the show's episodes in play order, its specials (season 0)
+            From what is watched alone, whatever the profile's run of the
+            show. Of the show's episodes in play order, its specials (season 0)
             only when it has no others: the episode in progress, the latest
             played of several. Else the episode right after the latest
             played watched one, watched or not. Else, with none watched or
@@ -11012,6 +11248,66 @@ components:
         unwatched: { type: integer, minimum: 0, description: "Of those, the ones not marked watched." }
         inProgress: { type: boolean, description: "Of those, one has a resume position, watched or not." }
         watchStep: { $ref: "#/components/schemas/WatchStep" }
+        playButton:
+          $ref: "#/components/schemas/PlayButton"
+          description: The season's Play button; absent when no episode of it has a file on disk. Health.features lists show-runs on a server that sends it.
+
+    PlayButtonState:
+      type: string
+      description: |
+        What a show's or season's Play button does, the first that holds:
+        - active_run: the profile's run of the show is at an episode of it.
+          Labeled Continue; plays that episode.
+        - none_watched: nothing is watched. Labeled Start; plays the first
+          episode.
+        - partly_watched: something is watched and something not. Labeled
+          Continue; plays the first unwatched episode.
+        - all_watched: everything is watched. Labeled Rewatch; plays the
+          first episode.
+      enum: [active_run, none_watched, partly_watched, all_watched]
+
+    PlayButton:
+      type: object
+      description: |
+        A show's or season's one Play button: its label and the episode it
+        plays. To press it, call startPlayback with that episode as itemId
+        and the show as showId, which starts the profile's run of the show
+        (ShowRun) or moves it there. putShowRun moves the run without
+        playing.
+
+        A client with a replica computes it offline, for a profile and a
+        show:
+        - Episodes: the item rows of kind episode whose season's (the item
+          of parent_id) parent_id is the show and whose id is in
+          profile_item_open for the profile's account_id, in order of: the
+          season's season_number with NULL and then 0 last, the season's id,
+          the episode_number with NULL first, the id.
+        - Watched: watch_state.watched for the profile's account_id; no row
+          is unwatched.
+        - On disk: not when the item has media_file rows, by edition and
+          edition_file, and every one has missing_at set. An episode with no
+          media_file row is.
+        - The run's play order: those episodes, less the ones of a season
+          whose season_number is 0 or NULL when any other episode is there.
+          Indexes count from 0, episodes not on disk included.
+        - The run's episode: with a show_progress row for the account_id and
+          show_id, take the index of its item_id in the play order, or its
+          seq when item_id is NULL or not in the order. The run is at the
+          first episode on disk from that index on. With none, or no row, no
+          run is active. A complete run has item_id NULL and seq 2147483647.
+        - The show's button: PlayButtonState over the play order's episodes
+          on disk. A season's: over the season's own episodes on disk, a
+          season of specials included. With no such episode there is no
+          button.
+
+        The replica's show_progress is the run as the server moved it: each
+        time the run moves, its row is written with the new item_id and seq,
+        the episode's index. A client that moves the run offline writes its
+        replica's row so and queues putShowRun with episodeId and at.
+      required: [state, episodeId]
+      properties:
+        state: { $ref: "#/components/schemas/PlayButtonState" }
+        episodeId: { $ref: "#/components/schemas/Id", description: The episode the button plays. }
 
     UpNext:
       type: object
@@ -11040,11 +11336,18 @@ components:
         collection is the row of the play order it last started from or
         moved to, the anchor, and when its run began. What plays now is
         derived from it whenever it is read, over the play order the
-        profile browses (listPlaylistPlayOrder, listCollectionMovies). Only
-        two things move it on: an item played to the end (as marks it
-        watched) in a session startPlayback began in the container, and
-        skip. Marking watched or unwatched never moves it, and it never
-        changes a watch state.
+        profile browses (listPlaylistPlayOrder, listCollectionMovies).
+
+        It moves on when the current item is played to the end (as marks it
+        watched), whatever the play was started from, or is marked watched
+        by hand, watched already or not; of items marked in one call, it
+        moves past them all. Skip moves it on too. Playing or marking any
+        other item, and marking unwatched, leave it, and so does a change
+        made before it last moved. It never changes a watch state.
+
+        A play to the end in a session startPlayback began in the container
+        leaves the anchor, which getUpNext follows; the rest move the anchor
+        to the first later row not played to the end there during the run.
 
         The anchor row is the anchor's entry with its item, else the item's
         first row. It is current until it is played to the end in the
@@ -11057,6 +11360,8 @@ components:
         - resuming: the current item has a resume position.
         - next: it has none.
         - complete: no row is current; the next move begins a new run.
+
+        A show's run has these statuses too, by rules of its own (ShowRun).
       enum: [resuming, next, complete]
 
     PlaylistProgress:
@@ -11083,6 +11388,83 @@ components:
         count: { type: integer, minimum: 0, description: Movies of the collection the profile may see. }
         startedAt: { type: string, format: date-time, description: When the current run began. }
         changedAt: { type: string, format: date-time, description: When the anchor last moved. }
+
+    ShowRun:
+      type: object
+      description: |
+        A profile's run of a show: where it is in the episodes, one run per
+        profile and show. A season has none of its own; its Play button
+        moves the show's run there, and the run goes on into later seasons.
+
+        The run's play order is the show's episodes the profile may see,
+        seasons by number, then episodes by number, and specials (season 0
+        or none) only in a show with no others. The run is at one episode of
+        it. When every file of that episode is missing, the run is at the
+        first episode after it with a file on disk; when the episode is gone
+        from the order, at the first from its former index on.
+
+        putShowRun starts it or moves it, and so does startPlayback with
+        showId. Playing an episode that was unwatched when the play began,
+        whatever it was started from, starts the run there or moves it there
+        once the position reaches 5 s. Playing a watched one without showId
+        leaves the run, unless the run is at it.
+
+        The run moves on to the next episode, watched or not, when the
+        episode it is at is played to the end (as marks it watched),
+        whatever the play was started from, or is marked watched by hand,
+        watched already or not. It moves past every episode marked in the
+        same call: marking its season moves it past the season, and marking
+        the show completes it. Marking the episode unwatched clears its
+        resume position and leaves the run at it. No mark starts a run, and
+        a change made before the run last moved leaves it.
+
+        After the last episode the run is complete. An episode added later
+        does not reopen it, but when a library scan adds an episode after
+        the last one in the play order that the profile has watched, and
+        the profile has no run going (it has none, or a complete one), a run
+        starts at its first unwatched episode with a file on disk. A new,
+        replaced or renamed file of an episode the library has adds none.
+      required: [showId, status, index, count, startedAt, changedAt]
+      properties:
+        showId: { $ref: "#/components/schemas/Id" }
+        status: { $ref: "#/components/schemas/ContainerProgressStatus" }
+        episodeId: { $ref: "#/components/schemas/Id", description: "The episode the run is at; absent when complete." }
+        index: { type: integer, minimum: 0, description: "That episode's index in the run's play order, from 0; count when complete." }
+        count: { type: integer, minimum: 0, description: "Episodes of the run's play order, those with no file on disk included." }
+        startedAt: { type: string, format: date-time, description: When the run began. }
+        changedAt: { type: string, format: date-time, description: When it last moved. }
+
+    ShowRunPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ShowRun" }
+        nextOffset: { type: integer }
+
+    ShowRunInput:
+      type: object
+      description: Where the run moves. An empty object moves it to the episode the show's Play button plays.
+      properties:
+        episodeId: { $ref: "#/components/schemas/Id", description: "The episode, watched or not. Not with seasonId." }
+        seasonId: { $ref: "#/components/schemas/Id", description: "The season whose Play button's episode it moves to. Not with episodeId." }
+        restart:
+          type: boolean
+          default: false
+          description: >-
+            Begin a new run (Start over), and without episodeId at the first
+            episode of the season or show with a file on disk, whatever is
+            watched and wherever the run is. Otherwise a move continues the
+            run unless there is none or it is complete.
+        at:
+          type: string
+          format: date-time
+          description: >-
+            When the move happened, as a device that was offline knows it;
+            absent is now, and a time ahead of the server's is taken as now.
+            The move applies only over a run that changed no later;
+            otherwise the stored run stays and is the answer.
 
     PlaylistProgressPage:
       type: object
@@ -11889,6 +12271,18 @@ components:
           description: An edition of the item; absent plays the default. The server picks the file.
         audioTrackId: { $ref: "#/components/schemas/Id" }
         subtitleTrackId: { $ref: "#/components/schemas/Id" }
+        subtitleMode:
+          $ref: "#/components/schemas/SubtitleMode"
+          description: >-
+            Only to a server whose Health.features lists subtitle-mode.
+            Stands in for the profile's subtitleMode for this session:
+            with no subtitleTrackId, the rule of Account.subtitleMode runs
+            with it and the profile's audioLanguage and subtitleLanguage.
+            An explicit subtitleTrackId wins over it. never is an explicit
+            Off: no subtitle, a forced one included. foreign is For foreign
+            speech, whatever the profile's mode. The session keeps it, so
+            each later decision of the stream picks alike. Absent means the
+            profile's.
         positionMs: { type: integer, format: int64, minimum: 0, description: Absent resumes from watch state. }
         platform:
           $ref: "#/components/schemas/PlaybackPlatform"
@@ -11918,6 +12312,20 @@ components:
             and playing it to the end moves that progress on. Not with
             playlistId. A collection the profile may not see is not found;
             one without the movie answers 400 with the field itemId.
+        showId:
+          $ref: "#/components/schemas/Id"
+          description: >-
+            The show, one the profile may see, this episode plays in: the
+            profile's run of it (ShowRun) moves to the episode, as
+            putShowRun. Send it when the Play button of the show or a season
+            starts the play, and for the episodes that follow in that
+            sitting; an episode played on its own moves the run only as
+            ShowRun says. An episode outside the run's play order, as a
+            special of a show with other episodes is, plays and moves
+            nothing. Not with playlistId or collectionId. A show the profile
+            may not see is not found; an item that is no episode of it
+            answers 400 with the field itemId. Health.features lists
+            show-runs on a server that takes it.
         snapshot: { $ref: "#/components/schemas/CapabilitySnapshot" }
 
     TrackSelection:
@@ -11926,7 +12334,22 @@ components:
         audioTrackId: { $ref: "#/components/schemas/Id" }
         subtitleTrackId:
           $ref: "#/components/schemas/Id"
-          description: Absent turns subtitles off, except a forced track.
+          description: >-
+            The subtitle to show; it wins over subtitleMode. Absent, with no
+            subtitleMode, turns subtitles off except a forced track, and
+            off entirely while the session's subtitle mode is never.
+        subtitleMode:
+          $ref: "#/components/schemas/SubtitleMode"
+          description: >-
+            Only to a server whose Health.features lists subtitle-mode.
+            With no subtitleTrackId, the rule of Account.subtitleMode runs
+            with this mode and the profile's audioLanguage and
+            subtitleLanguage, and the session keeps the mode, so each later
+            decision of the stream picks alike. never is an explicit Off: no
+            subtitle, a forced one included. foreign is For foreign speech,
+            whatever the profile's mode, and always the full track. With
+            audioTrackId absent too the audio is picked as startPlayback
+            picks it. Ignored beside a subtitleTrackId.
 
     PlaybackEventKind:
       type: string
@@ -13695,9 +14118,9 @@ components:
         device household's profiles, a profile's preferences or profile
         offers changed, or the offers made to the profile; or the server's
         requests setting changed, and Me.requests with it. progress: the
-        profile's progress through `playlistId` or `collectionId` moved or
-        was cleared. request: the status of `requestId` changed, or it was
-        withdrawn from or deleted, heard by
+        profile's progress through `playlistId` or `collectionId`, or its
+        run of `showId`, moved or was cleared. request: the status of
+        `requestId` changed, or it was withdrawn from or deleted, heard by
         an admin and by the profiles that requested it, who name the kind;
         a server that tells requesters lists
         `request-events-to-requesters` in Health.features.
@@ -13728,6 +14151,7 @@ components:
         stationId: { $ref: "#/components/schemas/Id" }
         playlistId: { $ref: "#/components/schemas/Id" }
         collectionId: { $ref: "#/components/schemas/Id" }
+        showId: { $ref: "#/components/schemas/Id", description: "On a progress event, the show whose run moved or ended. Health.features lists show-runs on a server that sends it." }
         watchTogetherId: { $ref: "#/components/schemas/Id" }
         libraryId: { $ref: "#/components/schemas/Id" }
         requestId: { $ref: "#/components/schemas/Id", description: "The request of a request event; `change` is its new status, `withdrawn` when a requester took back their ask, or `deleted`." }

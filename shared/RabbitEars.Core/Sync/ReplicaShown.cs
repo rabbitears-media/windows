@@ -60,6 +60,7 @@ internal static class ReplicaShown
         if (state.Count > 0 && !state.Contains("synced_at")) db.Execute($"ALTER TABLE main.sync_state ADD COLUMN {SyncedAt}");
         Install(db);
         ReplicaSkipSegments.Install(db);
+        ReplicaRuns.Install(db);
         var moved = ReplicaPeople.Install(db);
         ReplicaSearch.Install(db);
         return moved;
@@ -86,5 +87,27 @@ internal static class ReplicaSkipSegments
         var columns = db.Rows("SELECT name FROM pragma_table_info('account', 'main')", r => r.GetString(0));
         foreach (var column in new[] { "intro_skip", "credits_skip" }.Except(columns))
             db.Execute($"ALTER TABLE main.account ADD COLUMN {column} TEXT");
+    }
+}
+
+/// <summary>
+/// What a snapshot from a server older than 0.65.0 lacks for runs and the subtitle mode, put in so
+/// every read runs unchanged on it: show_progress as an empty table of its name, and account's
+/// subtitle_mode as a NULL column, which reads as the default. Runs before account moves under its
+/// private name; one already moved without it fails <see cref="Replica.DropOutdated"/>, so a
+/// snapshot replaces it.
+/// </summary>
+internal static class ReplicaRuns
+{
+    internal static void Install(SqliteConnection db)
+    {
+        if (!ReplicaShown.Holds(db, "show_progress"))
+            db.Execute("""
+                CREATE TABLE main.show_progress (account_id BLOB, show_id BLOB, item_id BLOB, seq INTEGER, started_at INTEGER,
+                    changed_at INTEGER, PRIMARY KEY (account_id, show_id))
+                """);
+        if (!ReplicaShown.Holds(db, "account", "table")) return;
+        if (!db.Rows("SELECT name FROM pragma_table_info('account', 'main')", r => r.GetString(0)).Contains("subtitle_mode"))
+            db.Execute("ALTER TABLE main.account ADD COLUMN subtitle_mode TEXT");
     }
 }

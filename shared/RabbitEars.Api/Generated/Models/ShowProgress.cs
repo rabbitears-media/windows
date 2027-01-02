@@ -20,8 +20,17 @@ namespace RabbitEars.Api.Models
         public bool? InProgress { get; set; }
         /// <summary>Latest across the show&apos;s episodes; absent when none was played.</summary>
         public DateTimeOffset? LastPlayedAt { get; set; }
-        /// <summary>Of the show&apos;s episodes in play order, its specials (season 0) only when it has no others: the episode in progress, the latest played of several. Else the episode right after the latest played watched one, watched or not. Else, with none watched or the latest played watched one the last, the first unwatched episode, or none and this is absent. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the one after it, unless another is in progress, and marking one unwatched makes it this when it is right after the latest played watched one and none is in progress.</summary>
+        /// <summary>From what is watched alone, whatever the profile&apos;s run of the show. Of the show&apos;s episodes in play order, its specials (season 0) only when it has no others: the episode in progress, the latest played of several. Else the episode right after the latest played watched one, watched or not. Else, with none watched or the latest played watched one the last, the first unwatched episode, or none and this is absent. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the one after it, unless another is in progress, and marking one unwatched makes it this when it is right after the latest played watched one and none is in progress.</summary>
+        [Obsolete("")]
         public Guid? NextEpisodeId { get; set; }
+        /// <summary>A show&apos;s or season&apos;s one Play button: its label and the episode itplays. To press it, call startPlayback with that episode as itemIdand the show as showId, which starts the profile&apos;s run of the show(ShowRun) or moves it there. putShowRun moves the run withoutplaying.A client with a replica computes it offline, for a profile and ashow:- Episodes: the item rows of kind episode whose season&apos;s (the item  of parent_id) parent_id is the show and whose id is in  profile_item_open for the profile&apos;s account_id, in order of: the  season&apos;s season_number with NULL and then 0 last, the season&apos;s id,  the episode_number with NULL first, the id.- Watched: watch_state.watched for the profile&apos;s account_id; no row  is unwatched.- On disk: not when the item has media_file rows, by edition and  edition_file, and every one has missing_at set. An episode with no  media_file row is.- The run&apos;s play order: those episodes, less the ones of a season  whose season_number is 0 or NULL when any other episode is there.  Indexes count from 0, episodes not on disk included.- The run&apos;s episode: with a show_progress row for the account_id and  show_id, take the index of its item_id in the play order, or its  seq when item_id is NULL or not in the order. The run is at the  first episode on disk from that index on. With none, or no row, no  run is active. A complete run has item_id NULL and seq 2147483647.- The show&apos;s button: PlayButtonState over the play order&apos;s episodes  on disk. A season&apos;s: over the season&apos;s own episodes on disk, a  season of specials included. With no such episode there is no  button.The replica&apos;s show_progress is the run as the server moved it: eachtime the run moves, its row is written with the new item_id and seq,the episode&apos;s index. A client that moves the run offline writes itsreplica&apos;s row so and queues putShowRun with episodeId and at.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public global::RabbitEars.Api.Models.PlayButton? PlayButton { get; set; }
+#nullable restore
+#else
+        public global::RabbitEars.Api.Models.PlayButton PlayButton { get; set; }
+#endif
         /// <summary>Each season the profile may see, specials included, by season number with specials (season 0 or none) last. Present only on getShowProgress.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -67,6 +76,7 @@ namespace RabbitEars.Api.Models
                 { "inProgress", n => { InProgress = n.GetBoolValue(); } },
                 { "lastPlayedAt", n => { LastPlayedAt = n.GetDateTimeOffsetValue(); } },
                 { "nextEpisodeId", n => { NextEpisodeId = n.GetGuidValue(); } },
+                { "playButton", n => { PlayButton = n.GetObjectValue<global::RabbitEars.Api.Models.PlayButton>(global::RabbitEars.Api.Models.PlayButton.CreateFromDiscriminatorValue); } },
                 { "seasonProgress", n => { SeasonProgress = n.GetCollectionOfObjectValues<global::RabbitEars.Api.Models.SeasonProgress>(global::RabbitEars.Api.Models.SeasonProgress.CreateFromDiscriminatorValue)?.AsList(); } },
                 { "seasons", n => { Seasons = n.GetIntValue(); } },
                 { "showId", n => { ShowId = n.GetGuidValue(); } },
@@ -85,6 +95,7 @@ namespace RabbitEars.Api.Models
             writer.WriteBoolValue("inProgress", InProgress);
             writer.WriteDateTimeOffsetValue("lastPlayedAt", LastPlayedAt);
             writer.WriteGuidValue("nextEpisodeId", NextEpisodeId);
+            writer.WriteObjectValue<global::RabbitEars.Api.Models.PlayButton>("playButton", PlayButton);
             writer.WriteCollectionOfObjectValues<global::RabbitEars.Api.Models.SeasonProgress>("seasonProgress", SeasonProgress);
             writer.WriteIntValue("seasons", Seasons);
             writer.WriteGuidValue("showId", ShowId);

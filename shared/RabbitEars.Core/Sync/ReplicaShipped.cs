@@ -5,7 +5,7 @@ internal static class ReplicaShipped
 {
     /// <summary>Each table and view of the sync schema as the server ships it, a line each: its name, then its columns.</summary>
     internal const string Schema = """
-        account id kind email name is_admin household_id birthday filter_mode movie_ceiling tv_ceiling revoked_at created_at modified_at created_by modified_by hide_kids_content color no_autoplay no_gravatar skip_forward_seconds skip_back_seconds audio_language subtitle_language intro_skip credits_skip has_pin pending
+        account id kind email name is_admin household_id birthday filter_mode movie_ceiling tv_ceiling revoked_at created_at modified_at created_by modified_by hide_kids_content color no_autoplay no_gravatar skip_forward_seconds skip_back_seconds audio_language subtitle_language intro_skip credits_skip subtitle_mode has_pin pending
         account_allow account_id item_id
         account_card id name kind color household_id revoked_at pending
         account_visible profile_id account_id
@@ -79,6 +79,7 @@ internal static class ReplicaShipped
         profile_station account_id station_id
         replica_meta schema version household_id
         server_info id name metadata_source metadata_mode
+        show_progress account_id show_id item_id seq started_at changed_at
         shown_credit credit_id
         shown_genre item_id genre_id
         shown_keyword item_id keyword_id

@@ -16,7 +16,9 @@ namespace RabbitEars.Api.Models
         public IDictionary<string, object> AdditionalData { get; set; }
         /// <summary>The audioTrackId property</summary>
         public Guid? AudioTrackId { get; set; }
-        /// <summary>Absent turns subtitles off, except a forced track.</summary>
+        /// <summary>When a player shows subtitles the viewer has not chosen, as Account.subtitleMode states: always shows the full track in the viewer&apos;s language, whatever the audio; foreign shows it only while the audio is in another language, and the forced track in the viewer&apos;s language while it is not; never shows none, a forced track included. Any other value is a bad_request.</summary>
+        public global::RabbitEars.Api.Models.SubtitleMode? SubtitleMode { get; set; }
+        /// <summary>The subtitle to show; it wins over subtitleMode. Absent, with no subtitleMode, turns subtitles off except a forced track, and off entirely while the session&apos;s subtitle mode is never.</summary>
         public Guid? SubtitleTrackId { get; set; }
         /// <summary>
         /// Instantiates a new <see cref="global::RabbitEars.Api.Models.TrackSelection"/> and sets the default values.
@@ -44,6 +46,7 @@ namespace RabbitEars.Api.Models
             return new Dictionary<string, Action<IParseNode>>
             {
                 { "audioTrackId", n => { AudioTrackId = n.GetGuidValue(); } },
+                { "subtitleMode", n => { SubtitleMode = n.GetEnumValue<global::RabbitEars.Api.Models.SubtitleMode>(); } },
                 { "subtitleTrackId", n => { SubtitleTrackId = n.GetGuidValue(); } },
             };
         }
@@ -55,6 +58,7 @@ namespace RabbitEars.Api.Models
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
             writer.WriteGuidValue("audioTrackId", AudioTrackId);
+            writer.WriteEnumValue<global::RabbitEars.Api.Models.SubtitleMode>("subtitleMode", SubtitleMode);
             writer.WriteGuidValue("subtitleTrackId", SubtitleTrackId);
             writer.WriteAdditionalData(AdditionalData);
         }

@@ -312,7 +312,7 @@ public class SettingsTests
     {
         var (session, _, _) = await Settings();
         Assert.Equal(
-            [new("App", "0.1.0"), new("Server", "Test"), new("Server address", "media.example.com"), new("Server version", "0.64.0"), new AboutRow("Built for API", "0.64.0")],
+            [new("App", "0.1.0"), new("Server", "Test"), new("Server address", "media.example.com"), new("Server version", "0.65.0"), new AboutRow("Built for API", "0.65.0")],
             SettingsViewModel.AboutRows(session, session.SignedIn!.Server.Endpoint));
     }
 

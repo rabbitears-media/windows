@@ -19,6 +19,12 @@ public sealed class ServerFeatures(IEnumerable<string>? names)
     /// <summary>0.64.0: DELETE /requests/{id}?withdraw=true takes back the active profile's own ask.</summary>
     public const string RequestWithdraw = "request-withdraw";
 
+    /// <summary>0.65.0: runs of shows, playButton, showId on startPlayback, endRuns and clearPosition.</summary>
+    public const string ShowRuns = "show-runs";
+
+    /// <summary>0.65.0: Account.subtitleMode, and subtitleMode on preferences, startPlayback and selectPlaybackTracks.</summary>
+    public const string SubtitleMode = "subtitle-mode";
+
     public static readonly ServerFeatures None = new(null);
 
     private readonly HashSet<string> names = names is null ? [] : [.. names];

@@ -598,7 +598,9 @@ public sealed partial class ItemViewModel : ScreenViewModel
         {
             case DetailKind.Show:
                 var progress = CatalogRows.ShowProgress(db, profile, [id]).FirstOrDefault();
+#pragma warning disable CS0618
                 var next = Target(progress?.NextEpisodeId);
+#pragma warning restore CS0618
                 return new Watching(null, progress, none, next, StateOf(next), progress?.WatchStep ?? WatchSteps.Unwatched);
             case DetailKind.Season:
                 var marks = ReplicaMarks.Read(db, profile, [read, .. kids]);

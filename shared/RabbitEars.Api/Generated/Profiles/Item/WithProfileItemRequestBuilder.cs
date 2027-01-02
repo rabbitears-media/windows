@@ -22,6 +22,8 @@ using RabbitEars.Api.Profiles.Item.Preferences;
 using RabbitEars.Api.Profiles.Item.ShareCandidates;
 using RabbitEars.Api.Profiles.Item.ShareHouseholds;
 using RabbitEars.Api.Profiles.Item.ShowProgress;
+using RabbitEars.Api.Profiles.Item.ShowRuns;
+using RabbitEars.Api.Profiles.Item.Shows;
 using RabbitEars.Api.Profiles.Item.Unlock;
 using RabbitEars.Api.Profiles.Item.UpNext;
 using RabbitEars.Api.Profiles.Item.WatchState;
@@ -128,6 +130,16 @@ namespace RabbitEars.Api.Profiles.Item
         public global::RabbitEars.Api.Profiles.Item.ShowProgress.ShowProgressRequestBuilder ShowProgress
         {
             get => new global::RabbitEars.Api.Profiles.Item.ShowProgress.ShowProgressRequestBuilder(PathParameters, RequestAdapter);
+        }
+        /// <summary>The showRuns property</summary>
+        public global::RabbitEars.Api.Profiles.Item.ShowRuns.ShowRunsRequestBuilder ShowRuns
+        {
+            get => new global::RabbitEars.Api.Profiles.Item.ShowRuns.ShowRunsRequestBuilder(PathParameters, RequestAdapter);
+        }
+        /// <summary>The shows property</summary>
+        public global::RabbitEars.Api.Profiles.Item.Shows.ShowsRequestBuilder Shows
+        {
+            get => new global::RabbitEars.Api.Profiles.Item.Shows.ShowsRequestBuilder(PathParameters, RequestAdapter);
         }
         /// <summary>The unlock property</summary>
         public global::RabbitEars.Api.Profiles.Item.Unlock.UnlockRequestBuilder Unlock

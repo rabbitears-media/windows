@@ -38,7 +38,7 @@ public sealed class UnsendableActionException(string what) : Exception($"The act
 /// <param name="debounce">The wait between an action and the flush it schedules.</param>
 public sealed class ActionQueue(
     Replica replica, ServerConnection connection, Action<string, string?>? notice = null, Action? afterFlush = null,
-    Func<Task>? debounce = null, TimeProvider? time = null)
+    Func<Task>? debounce = null, TimeProvider? time = null, Func<ServerFeatures>? features = null)
 {
     /// <summary>
     /// The apiVersion every batch carries: the oldest server release whose replaySyncActions takes
@@ -50,6 +50,22 @@ public sealed class ActionQueue(
 
     /// <summary>What ReplayVersionTests computes from openapi.yaml for the requests of <see cref="Operations"/>; the spec of <see cref="ReplayVersion"/> gives the same.</summary>
     internal const string ReplayFingerprint = "52143ca6ae4f11eee1d0f77047b7170dc0c45a383942ddca64f0bd3d9db66b28";
+
+    /// <summary>
+    /// A part of a queued request that only a server whose Health.features lists Feature takes: an
+    /// action records it only then (<see cref="Lists"/>), so a batch claiming <see cref="ReplayVersion"/>
+    /// holds none for an older server. The fingerprint leaves these parts out, and only these: a
+    /// Parameter, a BodyProperty of the request's JSON, or with neither the whole Operation.
+    /// </summary>
+    internal sealed record GatedPart(string Feature, string Operation, string? Parameter = null, string? BodyProperty = null);
+
+    internal static readonly IReadOnlyList<GatedPart> GatedParts =
+    [
+        new(ServerFeatures.ShowRuns, "dismissWatchState", Parameter: "endRuns"),
+        new(ServerFeatures.ShowRuns, "deletePlaylistProgress", Parameter: "clearPosition"),
+        new(ServerFeatures.ShowRuns, "deleteCollectionProgress", Parameter: "clearPosition"),
+        new(ServerFeatures.SubtitleMode, "setProfilePreferences", BodyProperty: "subtitleMode"),
+    ];
 
     /// <summary>SyncActionBatch's actions maxItems.</summary>
     internal const int BatchLimit = 100;
@@ -141,6 +157,9 @@ public sealed class ActionQueue(
 
     /// <summary>A call of the flush running failed in transport.</summary>
     private bool unreached;
+
+    /// <summary>Whether the server's last known Health.features lists feature, which an action asks as it is recorded; unknown is not listed.</summary>
+    public bool Lists(string feature) => (features?.Invoke() ?? ServerFeatures.None).Has(feature);
 
     /// <summary>The client whose To…RequestInformation builds an action's request.</summary>
     public RabbitEarsApiClient Api => connection.Api;

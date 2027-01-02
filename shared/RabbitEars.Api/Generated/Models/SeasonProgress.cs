@@ -18,6 +18,14 @@ namespace RabbitEars.Api.Models
         public int? Episodes { get; set; }
         /// <summary>Of those, one has a resume position, watched or not.</summary>
         public bool? InProgress { get; set; }
+        /// <summary>A show&apos;s or season&apos;s one Play button: its label and the episode itplays. To press it, call startPlayback with that episode as itemIdand the show as showId, which starts the profile&apos;s run of the show(ShowRun) or moves it there. putShowRun moves the run withoutplaying.A client with a replica computes it offline, for a profile and ashow:- Episodes: the item rows of kind episode whose season&apos;s (the item  of parent_id) parent_id is the show and whose id is in  profile_item_open for the profile&apos;s account_id, in order of: the  season&apos;s season_number with NULL and then 0 last, the season&apos;s id,  the episode_number with NULL first, the id.- Watched: watch_state.watched for the profile&apos;s account_id; no row  is unwatched.- On disk: not when the item has media_file rows, by edition and  edition_file, and every one has missing_at set. An episode with no  media_file row is.- The run&apos;s play order: those episodes, less the ones of a season  whose season_number is 0 or NULL when any other episode is there.  Indexes count from 0, episodes not on disk included.- The run&apos;s episode: with a show_progress row for the account_id and  show_id, take the index of its item_id in the play order, or its  seq when item_id is NULL or not in the order. The run is at the  first episode on disk from that index on. With none, or no row, no  run is active. A complete run has item_id NULL and seq 2147483647.- The show&apos;s button: PlayButtonState over the play order&apos;s episodes  on disk. A season&apos;s: over the season&apos;s own episodes on disk, a  season of specials included. With no such episode there is no  button.The replica&apos;s show_progress is the run as the server moved it: eachtime the run moves, its row is written with the new item_id and seq,the episode&apos;s index. A client that moves the run offline writes itsreplica&apos;s row so and queues putShowRun with episodeId and at.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public global::RabbitEars.Api.Models.PlayButton? PlayButton { get; set; }
+#nullable restore
+#else
+        public global::RabbitEars.Api.Models.PlayButton PlayButton { get; set; }
+#endif
         /// <summary>The seasonId property</summary>
         public Guid? SeasonId { get; set; }
         /// <summary>Of those, the ones not marked watched.</summary>
@@ -51,6 +59,7 @@ namespace RabbitEars.Api.Models
             {
                 { "episodes", n => { Episodes = n.GetIntValue(); } },
                 { "inProgress", n => { InProgress = n.GetBoolValue(); } },
+                { "playButton", n => { PlayButton = n.GetObjectValue<global::RabbitEars.Api.Models.PlayButton>(global::RabbitEars.Api.Models.PlayButton.CreateFromDiscriminatorValue); } },
                 { "seasonId", n => { SeasonId = n.GetGuidValue(); } },
                 { "unwatched", n => { Unwatched = n.GetIntValue(); } },
                 { "watchStep", n => { WatchStep = n.GetIntValue(); } },
@@ -65,6 +74,7 @@ namespace RabbitEars.Api.Models
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
             writer.WriteIntValue("episodes", Episodes);
             writer.WriteBoolValue("inProgress", InProgress);
+            writer.WriteObjectValue<global::RabbitEars.Api.Models.PlayButton>("playButton", PlayButton);
             writer.WriteGuidValue("seasonId", SeasonId);
             writer.WriteIntValue("unwatched", Unwatched);
             writer.WriteIntValue("watchStep", WatchStep);

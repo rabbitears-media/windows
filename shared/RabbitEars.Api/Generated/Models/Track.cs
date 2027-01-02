@@ -69,7 +69,7 @@ namespace RabbitEars.Api.Models
         public bool? IsForced { get; set; }
         /// <summary>The kind property</summary>
         public global::RabbitEars.Api.Models.TrackKind? Kind { get; set; }
-        /// <summary>ISO 639-2 code as probed.</summary>
+        /// <summary>ISO 639-2 code as probed, or as a subtitle file&apos;s name gives it.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? Language { get; set; }
@@ -97,7 +97,7 @@ namespace RabbitEars.Api.Models
 #endif
         /// <summary>The sampleRate property</summary>
         public int? SampleRate { get; set; }
-        /// <summary>The streamIndex property</summary>
+        /// <summary>Orders a file&apos;s tracks. A subtitle file beside the video has10000 or more, and is no stream of the video.</summary>
         public int? StreamIndex { get; set; }
         /// <summary>The subtitleIsText property</summary>
         public bool? SubtitleIsText { get; set; }

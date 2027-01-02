@@ -982,7 +982,7 @@ public sealed partial class AppSession : ObservableObject
     {
         if (fresh) EndSync(wipe: true, flush: false);
         await ending;
-        var opened = await SyncSession.OpenAsync(ReplicaFolder, signedIn, Reporter, signOut: () => Task.CompletedTask, Time);
+        var opened = await SyncSession.OpenAsync(ReplicaFolder, signedIn, Reporter, signOut: () => Task.CompletedTask, Time, () => features);
         if (signedIn != connection)
         {
             await opened.EndAsync(wipe: false);

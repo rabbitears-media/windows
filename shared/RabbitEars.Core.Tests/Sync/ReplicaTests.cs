@@ -30,7 +30,7 @@ public class ReplicaTests
         using (var replica = Adopted(scratch.Folder, set))
         {
             replica.Viewer = Admin;
-            Assert.Equal(42, await Count(replica, "SELECT version FROM sync_state"));
+            Assert.Equal(43, await Count(replica, "SELECT version FROM sync_state"));
             Assert.Equal(2, await Count(replica, "SELECT count(*) FROM watch_state"));
         }
         using var reopened = new Replica(scratch.Folder) { Viewer = Admin };
@@ -127,6 +127,19 @@ public class ReplicaTests
         Assert.True(reopened.IsEmpty);
     }
 
+    [Fact]
+    public async Task ASnapshotBeforeRunsHoldsAnEmptyRunTableAndASubtitleModeNobodySet()
+    {
+        using var scratch = new Scratch();
+        Adopted(scratch.Folder, "0.60.0").Dispose();
+
+        using var reopened = new Replica(scratch.Folder);
+        reopened.Open();
+        Assert.False(reopened.DropOutdated());
+        Assert.Equal(0, await Count(reopened, "SELECT count(*) FROM show_progress"));
+        Assert.Equal(0, await Count(reopened, "SELECT count(subtitle_mode) FROM account"));
+    }
+
     [Theory]
     [InlineData("DROP VIEW shown_credit")]
     [InlineData("DROP VIEW shown_credit; CREATE TABLE shown_credit (credit_id BLOB, PRIMARY KEY (credit_id))")]
@@ -155,7 +168,7 @@ public class ReplicaTests
         Assert.Equal(ReplicaFailure.Unsupported, refused.Failure);
         Assert.Equal(2, refused.Schema);
         Assert.False(File.Exists(part));
-        Assert.Equal(42, await Count(replica, "SELECT version FROM sync_state"));
+        Assert.Equal(43, await Count(replica, "SELECT version FROM sync_state"));
     }
 
     [Fact]

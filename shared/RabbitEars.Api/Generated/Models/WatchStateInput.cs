@@ -16,7 +16,7 @@ namespace RabbitEars.Api.Models
         public IDictionary<string, object> AdditionalData { get; set; }
         /// <summary>When the change happened, as a device that played offline knows it; absent is now, and a time ahead of the server&apos;s is taken as now. The change applies only over a state that changed no later, and is lastPlayedAt; otherwise the stored state stays and is the answer.</summary>
         public DateTimeOffset? At { get; set; }
-        /// <summary>The edition, of this item, positionMs was reached in; absent is the default edition.</summary>
+        /// <summary>The edition, of this item, positionMs was reached in; absent is the default edition. With positionMs it says a device is playing that edition (putWatchState).</summary>
         public Guid? EditionId { get; set; }
         /// <summary>A position under 5 s is stored as 0.</summary>
         public long? PositionMs { get; set; }

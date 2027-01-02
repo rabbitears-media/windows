@@ -84,7 +84,7 @@ public sealed class ReplicaChanges
             "holiday", "holiday_date", "holiday_color", "smart_list", "shown_metadata", "shown_genre", "shown_keyword",
         ],
         [ReplicaGroup.Watched] = ["watch_state"],
-        [ReplicaGroup.Progress] = ["playlist_progress", "collection_progress"],
+        [ReplicaGroup.Progress] = ["playlist_progress", "collection_progress", "show_progress"],
         [ReplicaGroup.Playlists] = ["playlist", "playlist_entry", "playlist_share", "playlist_household_share", "cover", "smart_list"],
         [ReplicaGroup.Stations] = ["station", "station_day", "station_time", "station_program", "station_loop", "cover"],
         [ReplicaGroup.Household] =
@@ -99,7 +99,7 @@ public sealed class ReplicaChanges
     /// <summary>Tables whose rows are each one profile's, its id first in their key.</summary>
     internal static readonly IReadOnlySet<string> ProfileRows = new HashSet<string>
     {
-        "watch_state", "playlist_progress", "collection_progress", "favorite", "favorite_playlist",
+        "watch_state", "playlist_progress", "collection_progress", "show_progress", "favorite", "favorite_playlist",
         "favorite_collection", "account_allow", "home_row",
     };
 

@@ -24,7 +24,7 @@ CREATE TABLE server_info (id INTEGER, name TEXT, metadata_source TEXT, metadata_
 CREATE TABLE collection (id BLOB, tmdb_id INTEGER, name TEXT, overview TEXT, poster_path TEXT, backdrop_path TEXT, created_at INTEGER, modified_at INTEGER, PRIMARY KEY (id));
 CREATE TABLE collection_movie (collection_id BLOB, item_id BLOB, PRIMARY KEY (collection_id, item_id));
 CREATE TABLE household (id BLOB, name TEXT, adult_id BLOB, created_at INTEGER, modified_at INTEGER, created_by BLOB, modified_by BLOB, PRIMARY KEY (id));
-CREATE TABLE account (id BLOB, kind TEXT, email TEXT COLLATE NOCASE, name TEXT, is_admin INTEGER, household_id BLOB, birthday TEXT, filter_mode TEXT, movie_ceiling TEXT, tv_ceiling TEXT, revoked_at INTEGER, created_at INTEGER, modified_at INTEGER, created_by BLOB, modified_by BLOB, hide_kids_content INTEGER, color TEXT, no_autoplay INTEGER, no_gravatar INTEGER, skip_forward_seconds INTEGER, skip_back_seconds INTEGER, audio_language TEXT, subtitle_language TEXT, intro_skip TEXT, credits_skip TEXT, has_pin, pending, PRIMARY KEY (id));
+CREATE TABLE account (id BLOB, kind TEXT, email TEXT COLLATE NOCASE, name TEXT, is_admin INTEGER, household_id BLOB, birthday TEXT, filter_mode TEXT, movie_ceiling TEXT, tv_ceiling TEXT, revoked_at INTEGER, created_at INTEGER, modified_at INTEGER, created_by BLOB, modified_by BLOB, hide_kids_content INTEGER, color TEXT, no_autoplay INTEGER, no_gravatar INTEGER, skip_forward_seconds INTEGER, skip_back_seconds INTEGER, audio_language TEXT, subtitle_language TEXT, intro_skip TEXT, credits_skip TEXT, subtitle_mode TEXT, has_pin, pending, PRIMARY KEY (id));
 CREATE TABLE account_card (id BLOB, name TEXT, kind TEXT, color TEXT, household_id BLOB, revoked_at INTEGER, pending, PRIMARY KEY (id));
 CREATE TABLE friend_card (id BLOB, email TEXT COLLATE NOCASE, PRIMARY KEY (id));
 CREATE TABLE account_visible (profile_id BLOB, account_id BLOB, PRIMARY KEY (profile_id, account_id));
@@ -41,6 +41,7 @@ CREATE TABLE account_allow (account_id BLOB, item_id BLOB, PRIMARY KEY (account_
 CREATE TABLE watch_state (account_id BLOB, item_id BLOB, position_ms INTEGER, watched INTEGER, play_count INTEGER, last_played_at INTEGER, changed_at INTEGER, edition_id BLOB, PRIMARY KEY (account_id, item_id));
 CREATE TABLE playlist_progress (account_id BLOB, playlist_id BLOB, entry_id BLOB, item_id BLOB, seq INTEGER, started_at INTEGER, changed_at INTEGER, PRIMARY KEY (account_id, playlist_id));
 CREATE TABLE collection_progress (account_id BLOB, collection_id BLOB, item_id BLOB, seq INTEGER, started_at INTEGER, changed_at INTEGER, PRIMARY KEY (account_id, collection_id));
+CREATE TABLE show_progress (account_id BLOB, show_id BLOB, item_id BLOB, seq INTEGER, started_at INTEGER, changed_at INTEGER, PRIMARY KEY (account_id, show_id));
 CREATE TABLE favorite (account_id BLOB, item_id BLOB, created_at INTEGER, PRIMARY KEY (account_id, item_id));
 CREATE TABLE favorite_playlist (account_id BLOB, playlist_id BLOB, created_at INTEGER, PRIMARY KEY (account_id, playlist_id));
 CREATE TABLE favorite_collection (account_id BLOB, collection_id BLOB, created_at INTEGER, PRIMARY KEY (account_id, collection_id));
@@ -534,6 +535,8 @@ CREATE INDEX profile_offer_email ON profile_offer(email);
 CREATE INDEX profile_offer_expires ON profile_offer(expires_at);
 CREATE INDEX profile_offer_from ON profile_offer(from_id);
 CREATE INDEX profile_offer_household ON profile_offer(household_id);
+CREATE INDEX show_progress_item ON show_progress(item_id);
+CREATE INDEX show_progress_show ON show_progress(show_id);
 CREATE INDEX shown_genre_genre ON shown_genre(genre_id);
 CREATE INDEX shown_keyword_keyword ON shown_keyword(keyword_id);
 CREATE INDEX station_account ON station(account_id);

@@ -361,7 +361,9 @@ public sealed class ItemMenu
                 };
             case ItemKind.Show:
                 var progress = CatalogRows.ShowProgress(db, profile, [id]).FirstOrDefault();
+#pragma warning disable CS0618
                 var next = progress?.NextEpisodeId is { } n ? ReplicaRows.ItemsByIds(db, profile, [n]).FirstOrDefault() : null;
+#pragma warning restore CS0618
                 return Container(MenuSubject.Show, item, favorite, progress?.WatchStep ?? WatchSteps.Unwatched, next, stateOf) with
                 {
                     Holder = id,

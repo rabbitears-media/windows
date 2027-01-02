@@ -59,6 +59,8 @@ namespace RabbitEars.Api.Models
 #else
         public string SubtitleLanguage { get; set; }
 #endif
+        /// <summary>When a player shows subtitles the viewer has not chosen, as Account.subtitleMode states: always shows the full track in the viewer&apos;s language, whatever the audio; foreign shows it only while the audio is in another language, and the forced track in the viewer&apos;s language while it is not; never shows none, a forced track included. Any other value is a bad_request.</summary>
+        public global::RabbitEars.Api.Models.SubtitleMode? SubtitleMode { get; set; }
         /// <summary>Sets Account.useGravatar. The active adult&apos;s own only; on any other profile it answers 403.</summary>
         public bool? UseGravatar { get; set; }
         /// <summary>
@@ -96,6 +98,7 @@ namespace RabbitEars.Api.Models
                 { "skipBackSeconds", n => { SkipBackSeconds = n.GetIntValue(); } },
                 { "skipForwardSeconds", n => { SkipForwardSeconds = n.GetIntValue(); } },
                 { "subtitleLanguage", n => { SubtitleLanguage = n.GetStringValue(); } },
+                { "subtitleMode", n => { SubtitleMode = n.GetEnumValue<global::RabbitEars.Api.Models.SubtitleMode>(); } },
                 { "useGravatar", n => { UseGravatar = n.GetBoolValue(); } },
             };
         }
@@ -116,6 +119,7 @@ namespace RabbitEars.Api.Models
             writer.WriteIntValue("skipBackSeconds", SkipBackSeconds);
             writer.WriteIntValue("skipForwardSeconds", SkipForwardSeconds);
             writer.WriteStringValue("subtitleLanguage", SubtitleLanguage);
+            writer.WriteEnumValue<global::RabbitEars.Api.Models.SubtitleMode>("subtitleMode", SubtitleMode);
             writer.WriteBoolValue("useGravatar", UseGravatar);
             writer.WriteAdditionalData(AdditionalData);
         }
