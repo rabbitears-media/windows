@@ -3,8 +3,7 @@
     "date": "2027-01-01",
     "changes": [
       "Back returns focus and scroll to where you were; each tab keeps its screens.",
-      "Scrub as on other TVs; the triggers scrub, the bumpers and media keys skip.",
-      "The player has a chapter strip, and Subtitles and quality in its controls.",
+      "The player scrubs as on other TVs, with a chapter strip, Subtitles and quality.",
       "Settings opens in three levels: sections, then rows, then choices.",
       "Search is the last tab, Now Playing comes first, and your profile opens a menu.",
       "Screens open from the library kept here; offline, Play turns off, changes sync.",
@@ -13,7 +12,8 @@
       "Launch shows each step until Home is ready; Troubleshooting clears cached data.",
       "Menu opens an item’s full menu, details show More, and Play plays the tile.",
       "Detail pages add time left, format, guest stars, collections and file info.",
-      "The profile menu adds Requests: browse, search, ask for titles and withdraw."
+      "The profile menu adds Requests: browse, search, ask for titles and withdraw.",
+      "Start, Continue, Rewatch and Dismiss on shows; Show subtitles in Settings."
     ]
   },
   {

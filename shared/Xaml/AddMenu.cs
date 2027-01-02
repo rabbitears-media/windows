@@ -99,6 +99,8 @@ public static partial class AddMenu
     private static MenuFlyout Build(IReadOnlyList<IReadOnlyList<MenuEntry>> sections, Action<MenuEntry> choose, Func<MenuEntry, bool>? needsServer = null)
     {
         var flyout = new MenuFlyout();
+        var opened = 0L;
+        flyout.Opened += (_, _) => opened = Environment.TickCount64;
         foreach (var section in sections)
         {
             if (flyout.Items.Count > 0) flyout.Items.Add(new MenuFlyoutSeparator());
@@ -109,7 +111,12 @@ public static partial class AddMenu
                     flyout.Items.Add(For(entry, choose));
                     continue;
                 }
-                var item = Item(entry.Title, () => choose(entry));
+                // Dismiss has no undo: the release of the press that opened the menu must not press it.
+                var item = Item(entry.Title, () =>
+                {
+                    if (entry.Action is MenuAction.Dismiss or MenuAction.DismissRun && Environment.TickCount64 - opened < ReleaseGuardMs) return;
+                    choose(entry);
+                });
                 if (needsServer?.Invoke(entry) == true)
                 {
                     item.IsEnabled = false;
@@ -120,6 +127,8 @@ public static partial class AddMenu
         }
         return flyout;
     }
+
+    private const long ReleaseGuardMs = 600;
 
     /// <summary>For's choices, the mark checked.</summary>
     private static MenuFlyoutSubItem For(MenuEntry entry, Action<MenuEntry> choose)

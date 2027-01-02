@@ -74,7 +74,7 @@ public static class PlaylistMenu
         {
             Item("Start over", () => menu.StartOverCommand.Execute(null));
             Item("Skip to next", () => Changed(menu.SkipToNextCommand.ExecuteAsync(null)));
-            Item("Clear progress", () => Changed(menu.ClearProgressCommand.ExecuteAsync(null)));
+            Item(menu.ClearLabel, () => Changed(menu.ClearProgressCommand.ExecuteAsync(null)));
             Section();
         }
         if (together?.CanOpen == true) Item("Watch Together", () => together.OpenCommand.Execute(null));

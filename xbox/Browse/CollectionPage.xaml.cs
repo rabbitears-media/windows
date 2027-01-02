@@ -57,7 +57,7 @@ public sealed partial class CollectionPage : ScreenPage
         {
             MenuAction.StartOverProgress => ViewModel.StartOverProgressCommand,
             MenuAction.SkipToNext => ViewModel.SkipToNextCommand,
-            MenuAction.ClearProgress => ViewModel.ClearProgressCommand,
+            MenuAction.ClearProgress or MenuAction.DismissRun => ViewModel.ClearProgressCommand,
             MenuAction.WatchTogether => Together.OpenCommand,
             _ => null,
         };

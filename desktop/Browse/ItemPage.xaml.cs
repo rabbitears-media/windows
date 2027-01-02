@@ -90,7 +90,7 @@ public sealed partial class ItemPage : ScreenPage
             case MenuAction.StartOver:
                 ViewModel.StartOverCommand.Execute(null);
                 return true;
-            case MenuAction.Dismiss:
+            case MenuAction.Dismiss or MenuAction.DismissRun:
                 ViewModel.DismissCommand.Execute(null);
                 return true;
             case MenuAction.WatchTogether:

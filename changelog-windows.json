@@ -2,8 +2,7 @@
   {
     "date": "2027-01-01",
     "changes": [
-      "Screens open at once from the library kept on this PC, offline too.",
-      "Offline, changes save here and sync later; Play and server-only actions stop.",
+      "Screens open from the library kept on this PC; offline, changes sync later.",
       "Sorts add Reverse Order and Ctrl+Alt+1 to 9; Filter shows a count and Clear.",
       "Music stations play in the music player and show on Now playing.",
       "Launch shows each step until Home is ready; Troubleshooting clears cached data.",
@@ -13,7 +12,8 @@
       "Library pages add Playlists and Stations tabs, and Select to pick many at once.",
       "Every profile gets More on album, artist, channel and collection pages.",
       "Detail pages show audio, subtitles, video and how it plays, with linked names.",
-      "The profile menu adds Requests: browse, search, ask for titles and withdraw."
+      "The profile menu adds Requests: browse, search, ask for titles and withdraw.",
+      "Start, Continue, Rewatch and Dismiss on shows; Show subtitles in Settings."
     ]
   },
   {

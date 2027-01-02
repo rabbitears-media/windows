@@ -55,6 +55,7 @@ public sealed partial class SettingsPage : ScreenPage
         Pick(CreditsBox, SettingsViewModel.CreditsChoices, () => model.CreditsSkip, v => model.CreditsSkip = v);
         Pick(AudioBox, model.AudioLanguages, () => model.AudioLanguage, v => model.AudioLanguage = v);
         Pick(SubtitleBox, model.SubtitleLanguages, () => model.SubtitleLanguage, v => model.SubtitleLanguage = v);
+        Pick(SubtitleModeBox, SettingsViewModel.SubtitleModes, () => model.SubtitleMode, v => model.SubtitleMode = v);
         foreach (var choice in SettingsViewModel.Colors) Swatches.Children.Add(Swatch(choice));
         model.PropertyChanged += OnChanged;
         ShowColor();

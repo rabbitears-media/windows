@@ -200,6 +200,21 @@
                             Width="180"
                             AutomationProperties.Name="Subtitle language" />
                     </Grid>
+                    <Grid ColumnSpacing="16" Visibility="{x:Bind ui:Show.If(ViewModel.OffersSubtitleMode)}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource SettingsLabel}"
+                            Text="Show subtitles" />
+                        <ComboBox
+                            x:Name="SubtitleModeBox"
+                            Grid.Column="1"
+                            Width="180"
+                            AutomationProperties.Name="Show subtitles" />
+                    </Grid>
                 </StackPanel>
 
                 <StackPanel x:Name="AccountPane" Spacing="14">

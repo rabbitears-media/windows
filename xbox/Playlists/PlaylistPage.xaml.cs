@@ -55,7 +55,7 @@ public sealed partial class PlaylistPage : ScreenPage
     {
         var subject = ViewModel.IsMusic ? MenuSubject.MusicPlaylist : MenuSubject.Playlist;
         AddMenu.ShowMore((FrameworkElement)sender,
-            MoreMenu.Sections(subject, AddMenu.IsAdult && ViewModel.Adds is not null, hasProgress: ViewModel.HasProgress, watchTogether: Together.CanOpen), Run);
+            MoreMenu.Sections(subject, AddMenu.IsAdult && ViewModel.Adds is not null, hasProgress: ViewModel.HasProgress, watchTogether: Together.CanOpen, runs: ViewModel.Runs), Run);
     }
 
     private void Run(MenuEntry entry)
@@ -68,7 +68,7 @@ public sealed partial class PlaylistPage : ScreenPage
             case MenuAction.SkipToNext:
                 ViewModel.SkipToNextCommand.Execute(null);
                 break;
-            case MenuAction.ClearProgress:
+            case MenuAction.ClearProgress or MenuAction.DismissRun:
                 ViewModel.ClearProgressCommand.Execute(null);
                 break;
             case MenuAction.WatchTogether:
