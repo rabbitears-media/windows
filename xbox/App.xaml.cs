@@ -30,8 +30,7 @@ public sealed partial class App : Application
         SQLitePCL.raw.sqlite3_win32_set_directory(2, ApplicationData.Current.TemporaryFolder.Path);
         InitializeComponent();
         // What took the app down, kept in the app's own folder: nothing else survives the crash.
-        UnhandledException += (_, e) => File.AppendAllText(
-            Path.Combine(ApplicationData.Current.LocalFolder.Path, "crash.log"), $"{DateTimeOffset.UtcNow:o} {e.Message}\n{e.Exception}\n\n");
+        UnhandledException += (_, e) => Crashed(e.Exception);
         // The controller drives focus; there is no cursor.
         RequiresPointerMode = ApplicationRequiresPointerMode.WhenRequested;
         // Live updates and polls run only while the app is in the foreground.
@@ -47,7 +46,24 @@ public sealed partial class App : Application
         new WindowsStore(),
         Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "Replica"));
 
+    private static void Crashed(Exception e) => File.AppendAllText(
+        Path.Combine(ApplicationData.Current.LocalFolder.Path, "crash.log"), $"{DateTimeOffset.UtcNow:o} {e}\n\n");
+
+    // A failure here leaves the system's splash up with no unhandled exception raised, so it is logged here.
     protected override void OnLaunched(LaunchActivatedEventArgs e)
+    {
+        try
+        {
+            Launch(e);
+        }
+        catch (Exception failure)
+        {
+            Crashed(failure);
+            throw;
+        }
+    }
+
+    private void Launch(LaunchActivatedEventArgs e)
     {
         // Xbox scales XAML 2x by default; the app lays itself out at 1920x1080 effective pixels.
         ApplicationViewScaling.TrySetDisableLayoutScaling(true);
