@@ -60,12 +60,12 @@ function New-Assets([string] $Folder) {
         $k = $scale / 100
         New-Logo "$Folder/Square150x150Logo.scale-$scale.png" (150 * $k) (150 * $k) 0.6 $true
         New-Logo "$Folder/Wide310x150Logo.scale-$scale.png" (310 * $k) (150 * $k) 0.6 $true
-        New-Logo "$Folder/Square44x44Logo.scale-$scale.png" (44 * $k) (44 * $k) 0.75 $true
-        New-Logo "$Folder/StoreLogo.scale-$scale.png" (50 * $k) (50 * $k) 0.75 $true
+        New-Logo "$Folder/Square44x44Logo.scale-$scale.png" (44 * $k) (44 * $k) 0.67 $true -Rounded
+        New-Logo "$Folder/StoreLogo.scale-$scale.png" (50 * $k) (50 * $k) 0.67 $true -Rounded
         New-Logo "$Folder/SplashScreen.scale-$scale.png" (620 * $k) (300 * $k) 0.6 $false
     }
     foreach ($size in 16, 24, 32, 48, 256) {
-        New-Logo "$Folder/Square44x44Logo.targetsize-$size.png" $size $size 0.75 $true
+        New-Logo "$Folder/Square44x44Logo.targetsize-$size.png" $size $size 0.67 $true -Rounded
         New-Logo "$Folder/Square44x44Logo.targetsize-${size}_altform-unplated.png" $size $size 0.9 $false
     }
     New-Logo "$Folder/TitleBarIcon.png" 48 48 0.95 $false
