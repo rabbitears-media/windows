@@ -4,7 +4,6 @@ using RabbitEars.Core.Music;
 using RabbitEars.Core.Shell;
 using RabbitEars.Core.Together;
 using RabbitEars.Ui;
-using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -52,7 +51,6 @@ public sealed partial class ShellPage : ScreenPage
         tab = ViewModel.Tabs[0];
         navigation = new ShellNavigation(ContentFrame, App.Session, Pages.For);
         navigation.Start(tab.Route);
-        SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
         Toasts.Shown += ShowToast;
         Banner = new WatchTogetherBanner(ViewModel.SignedIn);
         Banner.PropertyChanged += OnBannerChanged;
@@ -61,7 +59,6 @@ public sealed partial class ShellPage : ScreenPage
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
-        SystemNavigationManager.GetForCurrentView().BackRequested -= OnBackRequested;
         settle.Stop();
         Toasts.Shown -= ShowToast;
         Banner.PropertyChanged -= OnBannerChanged;
@@ -70,12 +67,13 @@ public sealed partial class ShellPage : ScreenPage
         base.OnNavigatedFrom(e);
     }
 
-    private void OnBackRequested(object? sender, BackRequestedEventArgs e)
+    /// <summary>Back: a player handles its own, ending its session first; false with nowhere to go back to.</summary>
+    internal bool Back()
     {
-        // A player handles its own Back, ending its session first.
-        if (navigation?.CanGoBack != true || ContentFrame.Content is PlaybackPage) return;
-        e.Handled = true;
-        navigation?.Back();
+        if (ContentFrame.Content is PlaybackPage player) player.Back();
+        else if (navigation?.CanGoBack == true) navigation.Back();
+        else return false;
+        return true;
     }
 
     // Home is showing, so its tab is the one marked.

@@ -8,6 +8,7 @@ using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.Storage;
+using Windows.System;
 using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
@@ -59,7 +60,9 @@ public sealed partial class App : Application
             Session.Launching.PropertyChanged += OnLaunchingChanged;
             Covered();
             Session.PropertyChanged += OnSessionChanged;
-            SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
+            SystemNavigationManager.GetForCurrentView().BackRequested += (_, b) => b.Handled = b.Handled || Back();
+            // A keyboard's Escape is Back wherever nothing nearer took it.
+            Window.Current.Content.KeyDown += (_, k) => k.Handled = k.Key == VirtualKey.Escape && Back();
             Show();
         }
         if (e.PrelaunchActivated) return;
@@ -121,10 +124,7 @@ public sealed partial class App : Application
         root.BackStack.Clear();
     }
 
-    private void OnBackRequested(object? sender, BackRequestedEventArgs e)
-    {
-        if (!e.Handled) e.Handled = GoBack();
-    }
+    private bool Back() => root.Content is ShellPage shell && shell.Back() || GoBack();
 
     // Back on a root page that has somewhere to go back to; the signed-in shell handles its own.
     private static bool GoBack()

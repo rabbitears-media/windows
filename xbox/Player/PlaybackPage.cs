@@ -33,6 +33,8 @@ public abstract class PlaybackPage : ScreenPage
     {
         fade.Tick += (_, _) => Fade();
         PreviewKeyDown += Pressed;
+        // A mouse brings the controls back as a press does.
+        PointerMoved += (_, _) => ShowControls();
         Loaded += (_, _) => Anchor.Focus(FocusState.Programmatic);
         Unloaded += (_, _) => _ = LeaveAsync();
     }
@@ -63,7 +65,6 @@ public abstract class PlaybackPage : ScreenPage
 
     protected override void Appear(ScreenViewModel screen)
     {
-        SystemNavigationManager.GetForCurrentView().BackRequested += OnBack;
         Application.Current.EnteredBackground += OnBackground;
         Application.Current.LeavingBackground += OnForeground;
         fade.Start();
@@ -107,7 +108,6 @@ public abstract class PlaybackPage : ScreenPage
         if (left) return;
         left = true;
         fade.Stop();
-        SystemNavigationManager.GetForCurrentView().BackRequested -= OnBack;
         Application.Current.EnteredBackground -= OnBackground;
         Application.Current.LeavingBackground -= OnForeground;
         if (Playback.Notice is { } notice) Toasts.Show(notice);
@@ -115,11 +115,8 @@ public abstract class PlaybackPage : ScreenPage
         adapter?.Dispose();
     }
 
-    private void OnBack(object? sender, BackRequestedEventArgs e)
-    {
-        e.Handled = true;
-        GoBack();
-    }
+    /// <summary>Back, from the controller or the keyboard.</summary>
+    internal void Back() => GoBack();
 
     /// <summary>B: an open list closes; focus away from the bar goes back to it; then the player closes.</summary>
     protected virtual void GoBack()
