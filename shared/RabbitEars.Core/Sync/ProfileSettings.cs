@@ -12,7 +12,7 @@ internal static class ProfileSettings
 {
     private sealed record Row(
         string? Color, bool Hide, bool Stopped, bool NoGravatar, int? Forward, int? Back, SkipMode? Intro, SkipMode? Credits,
-        string? Audio, string? Subtitle, IReadOnlyList<HomeRowSetting>? HomeRows);
+        string? Audio, string? Subtitle, IReadOnlyList<HomeRowSetting>? HomeRows, SubtitleMode? Mode = null);
 
     /// <summary>
     /// Replaces in me's account and each profile that has a row in the replica its color, Autoplay,
@@ -38,13 +38,14 @@ internal static class ProfileSettings
     private static Dictionary<Guid, Row> Read(SqliteConnection db, IReadOnlyList<Guid> ids) =>
         db.Rows($"""
             SELECT id, color, hide_kids_content, no_autoplay, no_gravatar, skip_forward_seconds, skip_back_seconds, intro_skip,
-                credits_skip, audio_language, subtitle_language FROM account WHERE {ReplicaRows.InIds("id", "?1")}
+                credits_skip, audio_language, subtitle_language, subtitle_mode FROM account WHERE {ReplicaRows.InIds("id", "?1")}
             """,
             r => (Id: ReplicaRows.Id(r, "id")!.Value, Row: new Row(
                 ReplicaRows.Text(r, "color"), ReplicaRows.Long(r, "hide_kids_content") == 1, ReplicaRows.Long(r, "no_autoplay") == 1,
                 ReplicaRows.Long(r, "no_gravatar") == 1, (int?)ReplicaRows.Long(r, "skip_forward_seconds"), (int?)ReplicaRows.Long(r, "skip_back_seconds"),
                 ReplicaRows.Known<SkipMode>(ReplicaRows.Text(r, "intro_skip")), ReplicaRows.Known<SkipMode>(ReplicaRows.Text(r, "credits_skip")),
-                ReplicaRows.Text(r, "audio_language"), ReplicaRows.Text(r, "subtitle_language"), null)),
+                ReplicaRows.Text(r, "audio_language"), ReplicaRows.Text(r, "subtitle_language"), null,
+                ReplicaRows.Known<SubtitleMode>(ReplicaRows.Text(r, "subtitle_mode")))),
             ReplicaRows.Json(ids))
         .ToDictionary(r => r.Id, r => r.Row with { HomeRows = Rows(HomeRows.Settings(db, r.Id)) });
 
@@ -65,6 +66,7 @@ internal static class ProfileSettings
         profile.HomeRows = [.. row.HomeRows!];
         profile.AudioLanguage = row.Audio;
         profile.SubtitleLanguage = row.Subtitle;
+        profile.SubtitleMode = row.Mode ?? profile.SubtitleMode;
         if (profile.Kind != AccountKind.Adult) return;
         profile.HideKidsContent = row.Hide;
         profile.UseGravatar = !row.NoGravatar;

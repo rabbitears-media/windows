@@ -27,7 +27,7 @@ public class SettingsLevelsTests
         Assert.Equal(["Hide kids’ content", "Next up", "On now", "Occasions", "Recently added", "New from your channels"], Labels(levels.Right));
 
         levels.Focused(1);
-        Assert.Equal(["Autoplay", "Skip forward", "Skip back", "Audio language", "Subtitle language"], Labels(levels.Right));
+        Assert.Equal(["Autoplay", "Skip forward", "Skip back", "Audio language", "Subtitle language", "Show subtitles"], Labels(levels.Right));
         Assert.Equal("10 seconds", levels.Right[1].Value);
         levels.Focused(6);
         Assert.Empty(levels.Right);
@@ -55,7 +55,7 @@ public class SettingsLevelsTests
         Assert.Equal(["10 seconds", "20 seconds", "30 seconds", "60 seconds"], Labels(levels.Right));
         levels.Enter();
         Assert.Equal((Choices, 3, "Settings › Playback › Skip back"), (levels.Level, levels.Focus, levels.Crumbs));
-        Assert.Equal(["Autoplay", "Skip forward", "Skip back", "Audio language", "Subtitle language"], Labels(levels.Left));
+        Assert.Equal(["Autoplay", "Skip forward", "Skip back", "Audio language", "Subtitle language", "Show subtitles"], Labels(levels.Left));
 
         levels.Focused(1);
         levels.Select();

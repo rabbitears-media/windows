@@ -1,5 +1,6 @@
 using System.Text.Json;
 using RabbitEars.Api.Models;
+using RabbitEars.Core.Server;
 using RabbitEars.Core.Sync;
 using RabbitEars.Core.Tests.Session;
 using static RabbitEars.Core.Tests.Sync.CatalogRowsTests;
@@ -158,6 +159,25 @@ public class ProfileActionsTests
         await ProfileSettings.LayOverAsync(me, replica);
 
         Assert.False(me.Profiles![0].Autoplay);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheSubtitleModeIsSentAndKeptOnlyForAServerThatListsIt(bool listed)
+    {
+        using var scratch = new Scratch();
+        using var replica = Adopted(scratch.Folder);
+        replica.Viewer = Admin;
+        var queue = new ActionQueue(replica, new FakeServer().Connect(), null, null, () => Task.Delay(Timeout.Infinite), Time, () => new ServerFeatures(listed ? [ServerFeatures.SubtitleMode] : []));
+
+        await queue.SetPreferencesAsync(Admin, new ProfilePreferences { SubtitleMode = SubtitleMode.Never, Autoplay = false }, Admin);
+
+        var (_, _, _, sent) = Assert.Single(Queued(scratch.Folder));
+        var body = JsonDocument.Parse(sent!).RootElement;
+        Assert.Equal(listed, body.TryGetProperty("subtitleMode", out var mode) && mode.GetString() == "never");
+        Assert.False(body.GetProperty("autoplay").GetBoolean());
+        Assert.Equal(listed ? "never" : "foreign", await replica.ReadAsync(db => db.Text($"SELECT subtitle_mode FROM {ReplicaPeople.Stored("account")} WHERE id = ?1", Admin)));
     }
 
     private static string SessionPalette(Guid id) => RabbitEars.Core.Session.SessionText.Color(null, id);

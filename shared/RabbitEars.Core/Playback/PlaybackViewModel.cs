@@ -91,6 +91,20 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
     /// <summary>The subtitle track picked, which every track pick names again; null for Off and for forced only.</summary>
     protected Guid? SubtitleTrackId => subtitles.Off ? null : subtitles.TrackId;
 
+    /// <summary>The audio track in play, which a pick of tracks always names: the viewer's pick, else the one the file plays by default.</summary>
+    protected virtual Guid? PlayingAudioId => AudioTrackId;
+
+    /// <summary>
+    /// What the viewer's pick of Off or For foreign speech sends in place of a track: never or foreign,
+    /// for a server that has the setting. Null before a pick, beside a track, and for any other server.
+    /// </summary>
+    protected SubtitleMode? PickedMode =>
+        subtitlesPicked && subtitles.TrackId is null && SignedIn.Features.Has(ServerFeatures.SubtitleMode) ? subtitles.Off ? SubtitleMode.Never : SubtitleMode.Foreign : null;
+
+    /// <summary>A pick of tracks: the audio in play with the subtitle the viewer chose, as a track or as the mode it is.</summary>
+    protected TrackSelection Selection(Guid? audio) =>
+        new() { AudioTrackId = audio ?? PlayingAudioId, SubtitleTrackId = SubtitleTrackId, SubtitleMode = PickedMode };
+
     /// <summary>"This title can’t play on this Xbox."</summary>
     protected string CannotPlay => $"This title can’t play on this {DeviceName}.";
 
@@ -241,8 +255,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         rolling = false;
         lastTelemetry = Time.GetUtcNow();
         sidecarFailures.Clear();
-        if (!subtitlesPicked)
-            subtitles = s.Sidecars?.FirstOrDefault(c => c.Forced != true)?.TrackId is { } id ? (false, id) : (false, null);
+        if (!subtitlesPicked) subtitles = Initial(s);
         Player.Open(new PlayerSource(SignedIn.Server.MediaUri(s.StreamUrl ?? ""), s.StreamKind == PlaybackStream_streamKind.Hls, start, live,
             s.Negotiated?.Bitrate ?? 0, s.Auto == true, Title, Subtitle, ArtworkUrl.At(Poster, 342, SignedIn.Features), StopOnly));
         ShowSubtitles();
@@ -331,13 +344,12 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         List<TrackOption> options =
         [
             new("off", null, "Off", null, subtitles.Off),
-            new("forced", null, "Only for non-English", "Shows the forced track when another language is spoken", !subtitles.Off && subtitles.TrackId is null),
+            new("forced", null, "For foreign speech", null, !subtitles.Off && subtitles.TrackId is null),
         ];
         options.AddRange((OffersTracks ? subtitleTracks : []).Select(t =>
         {
             var label = MediaText.TrackLabel(t);
-            return new TrackOption(t.Id!.Value.ToString(), t.Id, label, label.Contains("SDH", StringComparison.OrdinalIgnoreCase) ? "Includes sound cues" : null,
-                !subtitles.Off && subtitles.TrackId == t.Id);
+            return new TrackOption(t.Id!.Value.ToString(), t.Id, label, null, !subtitles.Off && subtitles.TrackId == t.Id);
         }));
         SubtitleOptions.Patch(options, o => o.Key);
     }
@@ -349,13 +361,33 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         AudioTrackId = null;
     }
 
+    /// <summary>
+    /// The subtitle a stream starts with: the server's first full track, else the forced one, and off
+    /// under Never. A file played from this device is picked by the rule of Account.subtitleMode, by
+    /// the profile's languages; its audio is not read, so it counts as untagged.
+    /// </summary>
+    private (bool Off, Guid? TrackId) Initial(PlaybackStream s)
+    {
+        var sidecars = s.Sidecars ?? [];
+        if (!SignedIn.Features.Has(ServerFeatures.SubtitleMode))
+            return sidecars.FirstOrDefault(c => c.Forced != true)?.TrackId is { } id ? (false, id) : (false, null);
+        var profile = SignedIn.Profile;
+        var mode = profile.SubtitleMode ?? SubtitleMode.Foreign;
+        if (s.StreamUrl?.StartsWith("file:", StringComparison.OrdinalIgnoreCase) == true)
+            return SubtitlePick.Pick(mode, profile.SubtitleLanguage, profile.AudioLanguage, null,
+                [.. sidecars.Select(c => new SubtitleCandidate(c.Language, c.Title, c.Forced == true))]) is { } at ? (false, sidecars[at].TrackId) : (true, null);
+        return mode == SubtitleMode.Never ? (true, null) : sidecars.FirstOrDefault(c => c.Forced != true)?.TrackId is { } full ? (false, full) : (false, null);
+    }
+
     private void ShowSubtitles()
     {
         var sidecars = Stream?.Sidecars ?? [];
+        // For foreign speech shows what the server's rule left: its full track, else the forced one.
         var shown = subtitles switch
         {
             { Off: true } => null,
             { TrackId: { } id } => sidecars.FirstOrDefault(c => c.TrackId == id),
+            _ when SignedIn.Features.Has(ServerFeatures.SubtitleMode) => sidecars.FirstOrDefault(c => c.Forced != true) ?? sidecars.FirstOrDefault(c => c.Forced == true),
             _ => sidecars.FirstOrDefault(c => c.Forced == true),
         };
         Player.ShowSubtitles(shown?.Url is { } url ? SignedIn.Server.MediaUri(url) : null);
@@ -393,7 +425,7 @@ public abstract partial class PlaybackViewModel : ScreenViewModel
         subtitlesPicked = true;
         ShowSubtitles();
         Refresh();
-        var selection = new TrackSelection { AudioTrackId = AudioTrackId, SubtitleTrackId = choice.TrackId };
+        var selection = Selection(null);
         if (!await AdjustAsync(paused => session.TracksAsync(selection, ReportMs, paused)) && subtitles == choice)
         {
             // The choice before stands again, unless a later pick has replaced this one.

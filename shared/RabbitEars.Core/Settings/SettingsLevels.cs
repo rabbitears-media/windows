@@ -237,6 +237,8 @@ public sealed partial class SettingsLevels : ObservableObject, IDisposable
                 }
                 rows.Add(List("audio-language", "Audio language", settings.AudioLanguages, settings.AudioLanguage, v => settings.AudioLanguage = v));
                 rows.Add(List("subtitle-language", "Subtitle language", settings.SubtitleLanguages, settings.SubtitleLanguage, v => settings.SubtitleLanguage = v));
+                if (settings.OffersSubtitleMode)
+                    rows.Add(List("subtitle-mode", "Show subtitles", SettingsViewModel.SubtitleModes, settings.SubtitleMode, v => settings.SubtitleMode = v));
                 break;
             case SettingsSection.Account:
                 if (settings.OffersGravatar) rows.Add(Box("gravatar", "Use Gravatar", settings.UseGravatar, () => settings.UseGravatar = !settings.UseGravatar));

@@ -42,6 +42,30 @@ public class SettingsTests
         return Sent();
     }
 
+    [Fact]
+    public async Task ShowSubtitlesIsOfferedAsAlwaysForForeignSpeechOrNeverAndSavedAsTheModeItNames()
+    {
+        var (session, server, settings) = await Settings("current");
+        Assert.True(settings.OffersSubtitleMode);
+        Assert.Equal(["Always", "For foreign speech", "Never"], SettingsViewModel.SubtitleModes.Select(c => c.Label));
+        Assert.Equal(SubtitleMode.Foreign, settings.SubtitleMode);
+
+        settings.SubtitleMode = SubtitleMode.Never;
+
+        await Kit.Until(() => session.SignedIn!.Profile.SubtitleMode == SubtitleMode.Never);
+        var action = Assert.Single(await SentActions(server, 1));
+        Assert.Equal("""{"subtitleMode":"never"}""", action.GetProperty("body").GetRawText());
+    }
+
+    [Fact]
+    public async Task AServerBeforeTheSubtitleModeOffersNoShowSubtitlesAndKeepsTheDefault()
+    {
+        var (_, _, settings) = await Settings("0.60.0");
+
+        Assert.False(settings.OffersSubtitleMode);
+        Assert.Equal(SubtitleMode.Foreign, settings.SubtitleMode);
+    }
+
     [Theory]
     [MemberData(nameof(Sets))]
     public async Task AChangeIsMadeInTheReplicaAtOnceQueuedAloneAndShownInMe(string set)

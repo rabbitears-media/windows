@@ -302,6 +302,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
                 ShowId = RunShow(current),
                 AudioTrackId = AudioTrackId,
                 SubtitleTrackId = SubtitleTrackId,
+                SubtitleMode = PickedMode,
                 Snapshot = await SnapshotAsync(Quality),
             }, cancellationToken: c) ?? throw new InvalidOperationException("The server answered no stream."));
         PlaybackStream stream;
@@ -397,6 +398,8 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
     /// <summary>In a Watch together auto shows the Skip control instead: a member's skip is a seek, which every member follows.</summary>
     private SkipMode? Skip(SkipMode? mode) => Together is not null && mode == SkipMode.Auto ? SkipMode.Button : mode;
 
+    protected override Guid? PlayingAudioId => AudioPlaying()?.Id;
+
     /// <summary>The track picked, else the server's pick by the profile's audio language, else the file's default.</summary>
     private Track? AudioPlaying()
     {
@@ -429,7 +432,7 @@ public sealed partial class PlayerViewModel : PlaybackViewModel, ISyncPlayer
         AudioTrackId = id;
         RefreshAudio();
         PickAudio();
-        var selection = new TrackSelection { AudioTrackId = id, SubtitleTrackId = SubtitleTrackId };
+        var selection = Selection(id);
         if (!await AdjustAsync(paused => session.TracksAsync(selection, ReportMs, paused)) && AudioTrackId == id)
         {
             // The track before plays again, unless a later pick has replaced this one.

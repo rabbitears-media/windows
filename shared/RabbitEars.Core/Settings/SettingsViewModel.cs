@@ -130,6 +130,16 @@ public sealed partial class SettingsViewModel : ScreenViewModel
     [ObservableProperty]
     public partial string SubtitleLanguage { get; set; } = "";
 
+    /// <summary>When the player shows subtitles the viewer has not chosen.</summary>
+    [ObservableProperty]
+    public partial SubtitleMode SubtitleMode { get; set; } = SubtitleMode.Foreign;
+
+    /// <summary>Show subtitles is offered: the server has the setting.</summary>
+    public bool OffersSubtitleMode => signedIn.Features.Has(ServerFeatures.SubtitleMode);
+
+    public static IReadOnlyList<Choice<SubtitleMode>> SubtitleModes { get; } =
+        [new(SubtitleMode.Always, "Always"), new(SubtitleMode.Foreign, "For foreign speech"), new(SubtitleMode.Never, "Never")];
+
     /// <summary>Default, then the languages of the library's audio tracks, by name.</summary>
     public ObservableCollection<Choice<string>> AudioLanguages { get; } = [];
 
@@ -403,6 +413,8 @@ public sealed partial class SettingsViewModel : ScreenViewModel
 
     partial void OnSubtitleLanguageChanged(string value) => Save(new ProfilePreferences { SubtitleLanguage = value });
 
+    partial void OnSubtitleModeChanged(SubtitleMode value) => Save(new ProfilePreferences { SubtitleMode = value });
+
     partial void OnColorChanged(string value) => Save(new ProfilePreferences { Color = value.ToUpperInvariant() });
 
     partial void OnUseGravatarChanged(bool value) => Save(new ProfilePreferences { UseGravatar = value });
@@ -463,6 +475,7 @@ public sealed partial class SettingsViewModel : ScreenViewModel
         CreditsSkip = profile.CreditsSkip ?? SkipMode.Button;
         AudioLanguage = profile.AudioLanguage ?? "";
         SubtitleLanguage = profile.SubtitleLanguage ?? "";
+        SubtitleMode = profile.SubtitleMode ?? SubtitleMode.Foreign;
         Color = SessionText.Color(profile).ToUpperInvariant();
         UseGravatar = profile.UseGravatar ?? true;
         ShowHomeRows(rows);

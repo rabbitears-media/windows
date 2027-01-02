@@ -290,7 +290,7 @@ public class PlayerViewModelTests
         await Wait.Until(() => vm.SubtitleOptions.Count == 4);
         Assert.True(fileAsked);
         Assert.False(overlapped);
-        Assert.Equal(["Off", "Only for non-English", "English SDH", "French"], vm.SubtitleOptions.Select(o => o.Title));
+        Assert.Equal(["Off", "For foreign speech", "English SDH", "French"], vm.SubtitleOptions.Select(o => o.Title));
     }
 
     [Fact]
@@ -311,8 +311,8 @@ public class PlayerViewModelTests
         var player = new FakePlayer();
         var vm = await Open(server.SignIn(Me()), player);
         await Wait.Until(() => vm.SubtitleOptions.Count == 4);
-        Assert.Equal(["Off", "Only for non-English", "English SDH", "French"], vm.SubtitleOptions.Select(o => o.Title));
-        Assert.Equal("Includes sound cues", vm.SubtitleOptions[2].Detail);
+        Assert.Equal(["Off", "For foreign speech", "English SDH", "French"], vm.SubtitleOptions.Select(o => o.Title));
+        Assert.All(vm.SubtitleOptions, o => Assert.Null(o.Detail));
         Assert.True(vm.SubtitleOptions[1].Selected);
         await vm.SelectSubtitlesCommand.ExecuteAsync(vm.SubtitleOptions[3]);
         Assert.Equal(FrenchSubtitles, Body(server, "PUT", "/playback/sessions/{id}/tracks").GetProperty("subtitleTrackId").GetString());
@@ -347,6 +347,83 @@ public class PlayerViewModelTests
         await Open(SignedWith(server), new FakePlayer(), new PlayRequest(Guid.Parse(Next)) { ShowId = Guid.CreateVersion7() });
 
         Assert.False(Body(server, "POST", "/playback/sessions").TryGetProperty("showId", out _));
+    }
+
+    [Fact]
+    public async Task OffAndForForeignSpeechGoAsTheModeTheyAreAndATrackGoesAsItselfWithTheAudioAlways()
+    {
+        await UiThread.Enter();
+        var server = Server().Json("PUT", "/playback/sessions/{id}/tracks", Update("continue", Stream()));
+        var vm = await Open(SignedWith(server, "subtitle-mode"), new FakePlayer());
+        await Wait.Until(() => vm.SubtitleOptions.Count == 4);
+
+        await vm.SelectSubtitlesCommand.ExecuteAsync(vm.SubtitleOptions[0]);
+        await vm.SelectSubtitlesCommand.ExecuteAsync(vm.SubtitleOptions[1]);
+        await vm.SelectSubtitlesCommand.ExecuteAsync(vm.SubtitleOptions[3]);
+
+        var picks = server.Sent("PUT", "/playback/sessions/{id}/tracks").Select(p => p.Json).ToList();
+        Assert.Equal(["never", "foreign", null], picks.Select(p => p.TryGetProperty("subtitleMode", out var m) ? m.GetString() : null));
+        Assert.Equal([null, null, FrenchSubtitles], picks.Select(p => p.TryGetProperty("subtitleTrackId", out var t) ? t.GetString() : null));
+        Assert.All(picks, p => Assert.Equal(English, p.GetProperty("audioTrackId").GetString()));
+    }
+
+    [Fact]
+    public async Task AServerWithoutTheSubtitleModeIsSentNoModeAndTheMenuStillSaysForForeignSpeech()
+    {
+        await UiThread.Enter();
+        var server = Server().Json("PUT", "/playback/sessions/{id}/tracks", Update("continue", Stream()));
+        var vm = await Open(SignedWith(server), new FakePlayer());
+        await Wait.Until(() => vm.SubtitleOptions.Count == 4);
+
+        await vm.SelectSubtitlesCommand.ExecuteAsync(vm.SubtitleOptions[0]);
+
+        Assert.False(Body(server, "PUT", "/playback/sessions/{id}/tracks").TryGetProperty("subtitleMode", out _));
+        Assert.Equal("For foreign speech", vm.SubtitleOptions[1].Title);
+    }
+
+    [Fact]
+    public async Task AProfileThatNeverShowsSubtitlesStartsOffAndOneThatDoesNotStartsOnTheServersFullTrack()
+    {
+        await UiThread.Enter();
+        var full = $$"""[{"trackId":"{{FrenchSubtitles}}","language":"fra","format":"webvtt","forced":false,"url":"/api/v2/streams/k1/0/subtitles/4.vtt"}]""";
+        FakeServer Served() => Server(Stream(sidecars: full));
+        var never = await Open(server: Served(), mode: SubtitleMode.Never);
+        var foreign = await Open(server: Served(), mode: SubtitleMode.Foreign);
+
+        await Wait.Until(() => never.SubtitleOptions.Count == 4 && foreign.SubtitleOptions.Count == 4);
+        Assert.True(never.SubtitleOptions[0].Selected);
+        Assert.True(foreign.SubtitleOptions[3].Selected);
+    }
+
+    private static async Task<PlayerViewModel> Open(FakeServer server, SubtitleMode mode)
+    {
+        var account = new Account { Id = Profile, Autoplay = true, SubtitleMode = mode };
+        return await Open(server.SignIn(new Me { ActiveProfileId = Profile, Profiles = [account] }, ["subtitle-mode"]), new FakePlayer());
+    }
+
+    [Theory]
+    [InlineData(SubtitleMode.Always, "fra", "fra.vtt")]
+    [InlineData(SubtitleMode.Always, "", "forced.vtt")]
+    [InlineData(SubtitleMode.Foreign, "", "forced.vtt")]
+    [InlineData(SubtitleMode.Foreign, "fra", null)]
+    [InlineData(SubtitleMode.Never, "fra", null)]
+    public async Task AFileFromThisDeviceIsPickedByTheRuleOfTheProfilesSubtitleMode(SubtitleMode mode, string language, string? shown)
+    {
+        await UiThread.Enter();
+        var tracks = $$"""
+            [{"trackId":"{{English}}","language":"eng","format":"webvtt","forced":false,"url":"file:///kept/eng.vtt"},
+             {"trackId":"{{Sdh}}","language":"eng","title":"Forced","format":"webvtt","forced":true,"url":"file:///kept/forced.vtt"},
+             {"trackId":"{{FrenchSubtitles}}","language":"fra","format":"webvtt","forced":false,"url":"file:///kept/fra.vtt"}]
+            """;
+        var local = Stream(kind: "file", sidecars: tracks).Replace("/api/v2/streams/k1/0/file", "file:///kept/title.mkv", StringComparison.Ordinal);
+        var player = new FakePlayer();
+        var server = Server(local);
+        var signedIn = server.SignIn(Me(a => (a.SubtitleMode, a.SubtitleLanguage) = (mode, language)), ["subtitle-mode"]);
+
+        await Open(signedIn, player);
+
+        var url = player.Subtitles.LastOrDefault()?.ToString();
+        Assert.Equal(shown, url is null ? null : url[(url.LastIndexOf('/') + 1)..]);
     }
 
     [Fact]
@@ -722,7 +799,7 @@ public class PlayerViewModelTests
         await Wait.Until(() => vm.ChapterRows.Count == 2);
         Assert.Equal("Building a Canoe", vm.Title);
         Assert.Null(vm.Subtitle);
-        Assert.Equal(["Off", "Only for non-English"], vm.SubtitleOptions.Select(o => o.Title));
+        Assert.Equal(["Off", "For foreign speech"], vm.SubtitleOptions.Select(o => o.Title));
     }
 
     [Fact]
